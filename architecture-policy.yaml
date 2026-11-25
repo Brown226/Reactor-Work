@@ -2430,3 +2430,9 @@ exceptions:
     rule: unmanaged-new-file
     paths: [ apps/zcode-cli/packages/adapters/src/plugins/manifest.ts ]
     reason: 从既有插件发现中抽出 manifest 解析规则（命名、version 缺省、userConfig 校验），供发现与项目目录插件的声明摘要共用，避免「什么是合法 manifest」出现两份判断；它仍是插件发现的一部分，不引入新的模块边界，接管整个 adapters 未受管模块不在本次范围内。
+  - id: draft-model-migration
+    rule: unmanaged-new-file
+    paths:
+      - packages/ui/src/v4/composer/draftModelMigration.ts
+      - packages/ui/src/v4/composer/newTaskDraft.ts
+    reason: 服务端草稿模型迁移（docs/specs/draft-model-migration.md）在既有 v4 composer 草稿 owner 内新增纯判定/本地标记模块，并让 newTaskDraft 返回本次 Recent 来源供判定使用；状态仍归 useDraftConfigControl，不新增 Host 或 Session 状态，也不接管整个 ui 未受管模块。
