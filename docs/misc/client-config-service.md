@@ -12,8 +12,10 @@ Nacos 的 pluginStoreOrder 格式不变，无需调整已发布配置。
 - `packages/shared/src/clientConfig.ts`：公开配置响应 schema 与裁剪后的 ClientConfigSnapshot。
 - `packages/services/src/client-config/clientConfig.ts`：IClientConfigService 契约与服务频道。
 - `packages/services/src/client-config/clientConfigService.ts`：请求、校验、缓存、刷新和并发合并。
-- `getSnapshot({ forceRefresh? })` 返回校验后的公开字段；当前包含 pluginStoreOrder、zsrcUrl 和 uiPluginRecommendations。
+- `getSnapshot({ forceRefresh? })` 返回校验后的公开字段；当前包含 pluginStoreOrder、zsrcUrl、
+  uiPluginRecommendations 和 draftModelMigration。
   不返回整个远端响应，不把账户或 provider 数据暴露到 Renderer。
+  迁移规则的状态所有者、判定与验收见 [草稿模型迁移](../specs/draft-model-migration.md)。
 - 服务成功但缺失/撤销 pluginStoreOrder 时返回 null；格式损坏的单个模式继续按原排序契约降级。
   envelope/HTTP/网络失败拒绝本次读取，保留服务已有快照；业务端决定默认展示。
 
