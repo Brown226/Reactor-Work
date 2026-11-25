@@ -68,6 +68,17 @@ pnpm dev:desktop:test
 ZCODE_DATA_BASE_DIR="$HOME/.zcode-dev-home" pnpm dev:desktop:test
 ```
 
+### 自建插件运行资产（首次 / 换机必读）
+
+仓库自建的 `file-tools`（文件解析工具）与 `dwg-tools`（图纸解析工具）依赖构建期生成的 `assets/` 资产树（推理引擎 anydoc / canvas、ACadSharp DWG sidecar）。`assets/` 被 `.gitignore` 忽略、不入库，`pnpm bootstrap` / `pnpm build` 也不会自动生成它，因此新克隆、换机或清理构建产物后，首次运行前必须先生成；否则启动时该插件会因「声明了 assets 却收不到文件」被跳过，插件市场详情报 `Bundled plugin cache directory missing`。
+
+```bash
+# 平台键取 win32-x64 / darwin-arm64 / darwin-x64；生成 dwg sidecar 需要 .NET SDK 9
+node scripts/prepare-file-tools-assets.mjs --platform win32-x64
+```
+
+脚本双输出：打包态写入 `packages/desktop/bundled-tools/<platform>/`，dev 副本写入 `apps/zcode-cli/packages/{file-tools,dwg-tools}-plugin/assets/<platform>/`。生成或更新资产后需重启桌面应用（`pnpm dev:desktop` / `pnpm dev:runtime`），让插件 seed 重新写入缓存。`ocr-tools` 不依赖 `assets`，无需该步骤。
+
 ### 远程功能（SSH/WSL）
 
 先执行 `pnpm bootstrap:with-remote` 准备远程资源（mock-cdn），再 `pnpm dev:desktop`；连接远程项目时资源选择「本地下载后上传」。开发态资源取自本地 `packages/desktop/mock-cdn` 和本地构建产物，经 SFTP 上传到远程，不访问 CDN。

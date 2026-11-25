@@ -160,7 +160,7 @@ Schema 契约：`schemaVersion: '1'`，节点 `{ nodeId, kind, props?, children?
 | 阶段 | 内容 | 完成定义 |
 | --- | --- | --- |
 | P0 | schema + 10 节点 + emit_ui_tree + 内联 + 动作回传 | 场景 1–6 |
-| P1 | patch、Table/Chart/SlideDeck、主题 surface | 场景 7 + 扩展节点 |
+| P1 | ~~patch~~（已随 P0 落地）、Table/Chart/SlideDeck、主题 surface | 场景 7 + 扩展节点 |
 | P2 | 导出 PDF（打印/截图）、与右栏产物（另案）对接 | 导出验收另立 |
 
 ### 落地进度（2026-09-28）

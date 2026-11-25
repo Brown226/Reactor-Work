@@ -1,10 +1,11 @@
 # @zcode/dwg-tools-plugin
 
 官方内置插件 `dwg-tools`：DWG 图纸解析/修改（`dwg_modify`）与符号拓扑（`dwg_graph`）。
-引擎为 ACadSharp .NET sidecar（自包含发布，~35MB）。见 `docs/未完成-file-tools拆三插件方案.md`。
+引擎为 ACadSharp .NET sidecar（自包含发布，~35MB）。构建/发布需 **.NET SDK 9**。
+见 `docs/未完成-file-tools拆三插件方案.md`。
 
 ```bash
-# 发布 sidecar（需 .NET SDK；部分环境 NuGet restore 可能失败，prepare 脚本会回退历史产物）
+# 发布 sidecar（需 .NET SDK 9；部分环境 NuGet restore 可能失败，prepare 脚本会回退历史产物）
 node scripts/publish-sidecar.mjs --rid win-x64 --required
 pnpm --filter @zcode/dwg-tools-plugin build
 pnpm --filter @zcode/dwg-tools-plugin typecheck
@@ -20,6 +21,11 @@ node scripts/smoke-stdio.mjs [drawing.dwg]
 ```
 
 ## 资产与分发
+
+> **新克隆 / 换机后必做**：本包 `assets/` 是构建期产物、被 `.gitignore` 忽略，`pnpm bootstrap` / `pnpm build`
+> 都不会生成它。首次运行前必须先在仓库根执行 `node scripts/prepare-file-tools-assets.mjs --platform <platformKey>`
+> （生成 dwg sidecar 需先装 **.NET SDK 9**），否则 `assets` 为空、插件在启动期被整体跳过，插件市场详情
+> 报 `Bundled plugin cache directory missing`。生成后需重启桌面应用让 seed 重新写缓存。
 
 - sidecar 由 `node ../../../../scripts/prepare-file-tools-assets.mjs`（仓库根 `scripts/`）发布：
   - 打包态 → `packages/desktop/bundled-tools/<platformKey>/dwg-tools/dwg-sidecar/<rid>/`

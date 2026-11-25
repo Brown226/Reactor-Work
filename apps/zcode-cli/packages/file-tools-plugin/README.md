@@ -16,7 +16,7 @@ OCR 在 `ocr-tools-plugin`（`ocr_scan`），DWG 在 `dwg-tools-plugin`（`dwg_m
 # 依赖安装（根目录）
 pnpm install
 
-# 生成资产（file-tools=anydoc+canvas，dwg-tools=dwg-sidecar；DWG 需要 .NET SDK）
+# 生成资产（file-tools=anydoc+canvas，dwg-tools=dwg-sidecar；生成 dwg sidecar 需要 .NET SDK 9）
 node scripts/prepare-file-tools-assets.mjs
 
 # 构建（dist/mcp/server.js + dist/mcp/pdf.worker.mjs）
@@ -34,6 +34,11 @@ pnpm --dir apps/zcode-cli/packages/file-tools-plugin exec tsx --test "test/*.tes
 cd apps/zcode-cli/packages/file-tools-plugin
 node scripts/smoke-stdio.mjs [office文档] [pdf]
 ```
+
+> **新克隆 / 换机后必做**：`assets/` 是构建期产物、被 `.gitignore` 忽略，`pnpm bootstrap` / `pnpm build`
+> 都不会生成它。首次运行前必须先在仓库根执行上面的 `prepare-file-tools-assets.mjs`（生成 dwg sidecar
+> 需先装 **.NET SDK 9**），否则插件会在启动期被跳过，插件市场详情报
+> `Bundled plugin cache directory missing`。生成后需重启桌面应用让 seed 重新写缓存。
 
 ## 资产与分发
 

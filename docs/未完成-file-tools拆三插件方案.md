@@ -1,6 +1,6 @@
 # file-tools 拆三插件方案
 
-状态：已收口（2026-09-30，待真机验证）｜适用范围：`apps/zcode-cli/packages/{file,ocr,dwg}-tools-plugin`｜维护者：桌面工具组
+状态：已收口并真机验证（2026-09-30 三插件 build 全过 + 三份 stdio 冒烟 E2E-OK；2026-10-10 补全安装包插件清单，17/17 插件被发现、staged 树 47.3MB、门禁全过）。原"待真机验证"已过期。已知局限：远端 file-tools 的 anydoc/canvas 资产空壳、dwg sidecar 仅 win32-x64（本轮不扩范围）；MCP 面板中 ocr/dwg 进程启动失败已于 2026-10-08 深夜修复（未声明 `cwd` 时回落插件根，2 项单测，待桌面应用面板真机复核）｜适用范围：`apps/zcode-cli/packages/{file,ocr,dwg}-tools-plugin`｜维护者：桌面工具组
 
 ## 1. 背景
 

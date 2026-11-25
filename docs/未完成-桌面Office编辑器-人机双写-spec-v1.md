@@ -55,8 +55,9 @@ KnowWork v0.1.2 验证了「人机双写」的体验：对话和文档并排，�
   - 编辑器保存、AI 修改、另存为、外部改动检测都经它落盘。
   - 按 `workspaceIdentity + 工作区相对路径` 加编辑租约；租约内只有一个写入者。
   - 保存采用「临时文件 + 原子替换」；写前保留备份。
+   - **方案A（已实现，2026-11 落地）**：物理字节既可由服务直接原子写（传 `bytes`），也可由服务指令编辑器把实时缓冲区写回其自身文件（MCP `open_documents save`），随后服务读回字节登记备份/版本/快照。后者的"物理写"由编辑器引擎执行，但**只有服务能触发**（`DocumentEditorPorts.flushBufferToDisk`），版本/备份/冲突仍由服务独占，满足"单一逻辑写入者"。为避免与编辑器打开的文件句柄抢写，服务在该路径下**不再 writeAtomic 覆盖**，只按写回后的字节重算版本并登记快照。
 4. **AI 修改分两条路。**
-  - 文档开着：走 GenOffice 的 HTTP MCP 会话工具（`create_session` / `read_document` / `replace_blocks` / `apply_ops` / `save_session`），调用带 `track: true` + `author`，改动实时出现在编辑器里，Word 记修订。上游 MCP bridge 默认直接改文档、不生成修订，`track`/`author` 依赖 KnowWork 补丁 3。
+  - 文档开着：经 GenOffice HTTP MCP 直改打开中的文档——`run_docx_tool`（docx-agent-tools；入参 `{ tool: <docx 工具名>, input, track: true, author }`，工具名走 spec「AI 工具」的 `docx_tracked_edit`）改写实时文档，Word 记修订；随后 `open_documents save` 把缓冲区写回其自身文件，由 `DocumentEditService` 读回字节登记备份/版本/快照（见核心决策 #3 方案A）。上游 MCP bridge 默认直接改文档、不生成修订，`track`/`author` 依赖 KnowWork 补丁 3。旧的 `create_session`/`read_document`/`replace_blocks`/`apply_ops`/`save_session` 是 GenOffice 会话工具面，本实现改走 `run_docx_tool` 直改打开文档 + `open_documents save` 落盘。
   - 文档没开：走 `genoffice docs read/apply/compare` 或我们的 OOXML 工具离线修改，生成修订后原子写回；下一轮对话与预览看到新版本。
 5. **选区→对话用结构化位置。**
   - Word：块索引 + 稳定锚点/文本哈希；Excel：工作表名 + A1 区域；PPT：页索引 + 元素 ID。
@@ -138,7 +139,7 @@ interface DocumentEditService {
   save(input: {
     sessionId: string;
     expectedVersion: string;
-    bytes?: Uint8Array; // 不传时由编辑器进程导出当前缓冲区
+    bytes?: Uint8Array; // 不传时：先尝试编辑器导出缓冲区，失败再 flushBufferToDisk（MCP open_documents save 写回自身文件后读回）
   }): Promise<{ version: string; conflict?: 'external' | 'stale' }>;
 
   applyAiEdit(input: {
@@ -163,6 +164,7 @@ interface DocumentEditService {
 - `filePath` 必须是工作区相对 posix 路径；拒绝绝对路径、`..`、符号链接逃逸、附件只读目录。
 - `expectedVersion` 不匹配时返回 `conflict: 'stale'`，不写盘；磁盘哈希变了返回 `conflict: 'external'`。
 - `applyAiEdit` 幂等：同 `idempotencyKey` + 同操作返回上次结果；同键不同操作拒绝。
+- `applyAiEdit` 落盘（方案A）：改动先落到编辑器缓冲区并置未保存，随后 `flushBufferToDisk` 把缓冲区写回文件、服务读回字节登记备份/版本/快照并清未保存；落盘失败保留未保存状态、由轮末冲突处理，不丢缓冲区。
 - 所有写盘原子：同目录临时文件 + `rename`；保留最近 N 个版本快照（N 可配置，默认 20）。
 - 备份目录与版本快照不进入工作区可见文件树，放在应用数据目录。
 
@@ -208,7 +210,7 @@ interface DocumentOperation {
 }
 ```
 
-- `docx_tracked_edit`：按段落/选区插入、删除、替换；生成 `w:ins` / `w:del` / `w:delText`，作者 `displayName（AI）`，日期 ISO。
+- `docx_tracked_edit`：按段落/选区插入、删除、替换；生成 `w:ins` / `w:del` / `w:delText`，作者 `displayName（AI）`，日期 ISO。实际经 GenOffice `run_docx_tool` 调用：`{ tool: "docx_tracked_edit", input: { kind, content?, blockStart, blockEnd, anchor?, sheet, range, slideIndex, elements, format? }, track: boolean, author, document }`。`track` 为布尔开关（补丁 3 即使 Track Changes 关闭也记修订），`author` 为署名，`document` 指定打开中的目标文件。改完由 `flushBufferToDisk`（MCP `open_documents save`）落盘并由服务登记版本。
 - `xlsx_edit_range`：按工作表/区域读写、公式重算；一次 AI 批量算一步撤销。
 - `pptx_edit_elements`：按页/元素改文本、位置、样式；一次批量算一步撤销。
 - 工具输出统一带 `changed`、`diff`、`author`、`version`；供 UI 展示与审计。
@@ -387,5 +389,424 @@ interface DocumentOperation {
 - 本机环境：Node 24.14 可用；Rust 未安装。GenOffice 构建需要 Rust + 平台原生工具链，构建 spike 应在专用环境或 CI 执行。
 - 首次 Docker 构建（KnowWork Dockerfile）失败：卡在 Docker Hub 拉取 `node:24.18.0-bookworm` 镜像层，exit code 1，未生成镜像；待镜像源/CI 重试。
 - 结论：**许可证门禁通过；嵌入与修订 spike 的技术路径已明确，但尚未执行构建验证**。下一步验证补丁 rebase、WebContentsView 嵌入、包体积与复杂文档保真度。
+
+---
+
+## Phase 0 复测结论（2026-11-21 更新）
+
+上文「Rust 未安装 / Docker 构建失败」已被实测取代，保留作为历史记录。
+
+### 构建：Windows 原生路线已打通
+
+- **不需要 MSVC / VS Build Tools**。llvm-mingw 便携版（152 MB，无需管理员权限）+ `RUSTUP_TOOLCHAIN=stable-x86_64-pc-windows-gnullvm` 即可编译两个 Rust sidecar。
+- sidecar 只依赖 UCRT（`api-ms-win-crt-*`），无 `vcruntime140.dll`；`ucrtbase.dll` 是 Win10 系统自带。
+- 打包必须在 `apps/shell` 目录执行 `electron-builder --win`；在仓库根执行会因根 `package.json` 无 `main` 而失败。
+- 产物：`GenOffice Setup 0.13.0.exe`，161 MB，实测启动成功，sidecar 已打入包内且协议响应正常。
+
+### web 模式：无需 KnowWork 补丁 1/2
+
+**这是对上文「补丁是硬依赖」的重要修正。**
+
+| 项 | 结论 |
+| --- | --- |
+| 正确基线 | `2a1735d`（PR #2283 头），**不是**上游 main |
+| 上游 main | **没有** `apps/shell/src/web/` |
+| 锁定 commit | **已有完整 web 模式**（13 个文件） |
+| 启动方式 | `--web-server` 或 `GENOFFICE_WEB=1` |
+| 默认端口 | 8931；MCP 默认 3093 |
+| 鉴权 | 随机 token 强制启用，不可关闭 |
+| 防护 | Origin 校验（防 DNS rebinding）+ token 校验 |
+
+因此 Phase 0 的补丁需求缩小为：**仅补丁 3（MCP `track`/`author`）与补丁 4（host-owned AI）** 仍需评估；补丁 1/2（web 模式、嵌入式运行）已包含在 PR #2283 中。
+
+### web 模式运行时验证（2026-11-21 实测通过）
+
+在 `apps/shell` 下执行 `electron . --web-server`（或设 `GENOFFICE_WEB=1`），实测结果：
+
+| 验证项 | 结果 |
+| --- | --- |
+| 服务启动 | ✅ 日志打印 `[web] GenOffice web UI: http://127.0.0.1:<port>/?token=…` |
+| 无 token 访问 | ✅ `HTTP 401` |
+| 带 token 首次访问 | ✅ `HTTP 302`，Set-Cookie `genoffice_web_token_<port>`（HttpOnly, SameSite=Strict） |
+| 带 cookie 访问根路径 | ✅ `HTTP 200`，返回 launcher 页面 |
+| 6 个编辑器挂载点 | ✅ `/docs` `/sheets` `/slides` `/pdf` `/markdown` `/html` 全部 `HTTP 200` |
+| 编辑器 HTML 入口 | ✅ `<title>GenOffice Docs</title>`，注入 `/__web/client.js` 与 `/__web/preload-docs.js` |
+| CSP 端口注入 | ✅ `connect-src 'self' ws://127.0.0.1:<实际端口>` 自动写入 |
+| web preload 资源 | ✅ `client.js` 14,422 字节、`preload-docs.js` 65,079 字节，均 200 |
+
+关键机制（来自 `apps/shell/src/web/static.ts`）：
+
+- 打印的 `?token=` URL 只用于首次鉴权；校验通过后立即 302 到无 token 的干净路径，避免密钥进入历史与 Referer。
+- token 经 Cookie 持久化，键名含端口（`genoffice_web_token_<port>`），避免同机多实例互相串用。
+- 路由规则：`/<appName>` 挂载对应 renderer；`/__web/<name>.js` 提供 web preload 包。
+
+**结论：web 模式在 Windows 上完全可用，WebContentsView 嵌入的技术前提已成立。**
+
+### 补丁应用结果（2026-11-21 实测）
+
+KnowWork 的 5 个补丁按顺序应用到 `2a1735d` 基线：
+
+| 补丁 | 内容 | 应用结果 |
+| --- | --- | --- |
+| 0001 | web 模式与引擎修复 | ✅ 干净应用（30 个文件） |
+| 0002 | 嵌入式运行（`--web-only`） | ✅ 依赖 0001，应用成功（累计 43） |
+| 0003 | **MCP 让外部 Agent 编辑打开中的文档** | ✅ 依赖 0001/0002，应用成功（累计 75） |
+| 0004 | 让嵌入页拥有 AI | 未应用（评估中） |
+| 0005 | 转换修复 | 未应用 |
+
+**关键发现：补丁有顺序依赖。** 单独 `git apply --check` 补丁 3 会报通过，但实际应用会失败——因为它引用了补丁 2 引入的 `../web/web-only` 和 `embedded-files`。必须 0001 → 0002 → 0003 顺序应用。
+
+### 补丁 3 提供的修订能力（已核实源码）
+
+```ts
+// apps/docs/src/renderer/mcp-agent-commands.ts
+track?: ExecuteToolArgs[3]
+const track = access.track || forceTrack
+  ? { author: named ?? access.track?.author ?? aiRevisionAuthor() }
+  : undefined
+```
+
+- `track: true` **强制记修订**，即使文档的 Track Changes 开关是关的
+- `author` 指定修订署名（Reactor 侧传「显示名（AI）」）
+- 新增 MCP 工具：`list_docx_tools` / `run_docx_tool` / `list_xlsx_tools` / `run_xlsx_tool`
+- 另含 `save_checkpoint` / `restore_checkpoint`（整文档回滚点）、`export_document`
+
+### 补丁 3 运行时验证（2026-11-21 实测通过）
+
+补丁 1/2/3 应用后 `npm run build:all` 通过（`REAL_EXIT=0`，0 error），web 与 MCP 服务均实测可用：
+
+| 验证项 | 结果 |
+| --- | --- |
+| 完整构建 | ✅ 8 个包产物齐全，0 error |
+| web 服务 | ✅ `/docs` 等挂载点 HTTP 200 |
+| MCP 服务 | ✅ `127.0.0.1:<port>` LISTENING，协议握手返回 `serverInfo: GenOffice 0.13.0` |
+| 工具总数 | ✅ 28 个 |
+| **补丁 3 新增工具** | ✅ **7 个全部存在** |
+
+补丁 3 新增的 7 个工具（实测 `tools/list` 返回）：
+
+```
+list_docx_tools    run_docx_tool      ← Word 原生工具
+list_xlsx_tools    run_xlsx_tool      ← Excel 原生工具
+save_checkpoint    restore_checkpoint ← 整文档回滚点
+export_document                        ← 运行时转换
+```
+
+### 启动参数与设置（实测确认）
+
+| 项 | 值 | 说明 |
+| --- | --- | --- |
+| web 模式 | `--web-server` 或 `GENOFFICE_WEB=1` | |
+| 嵌入宿主 | `--web-only` 或 `GENOFFICE_WEB_ONLY=1` | **窗口不显示**，正是 Reactor 需要的 |
+| web 端口 | `GENOFFICE_WEB_PORT` | |
+| web token | `GENOFFICE_WEB_TOKEN` | 强制鉴权，不可关闭 |
+| MCP 开关 | `userData/app-settings.json` 的 `mcpEnabled: true` | **默认关闭**，必须写设置 |
+| MCP 端口 | 同文件的 `mcpPort` | 默认 3093 |
+| 修订作者 | 同文件的 `authorName` | |
+| 内置 AI 侧栏 | 同文件的 `aiPanelShowSidebar: false` | 关闭编辑器自带 AI |
+
+**踩坑记录：开发模式下 userData 是 `GenOffice-Dev`，不是 `GenOffice`。** 写错目录会导致 MCP 不启动且无任何报错。
+
+### Supervisor 实现与验证（2026-11-21 完成）
+
+新增 `packages/services/src/document-editing/`：
+
+| 文件 | 职责 |
+| --- | --- |
+| `editorSupervisor.ts` | 端口分配、spawn、健康检查、崩溃重启、整树停止、写编辑器设置 |
+| `mcpClient.ts` | MCP over HTTP 客户端（initialize → initialized → tools/list/call） |
+| `editorPorts.ts` | `DocumentEditorPorts` 实现，把 Supervisor 与 MCP 接到 DocumentEditService |
+
+实测 13/13 通过：
+
+```
+PASS  ensure 返回端点
+PASS  带 token 访问返回 302
+PASS  无 token 访问被拒 401
+PASS  /docs 可加载 200
+PASS  设置写入 mcpEnabled / authorName / 关闭内置 AI
+PASS  MCP 返回工具列表（28 个）
+PASS  MCP 含 run_docx_tool / list_docx_tools / save_checkpoint
+PASS  isRunning / stop 语义正确
+```
+
+#### 三个必须记住的坑
+
+1. **开发模式 userData 走 `GENOFFICE_USER_DATA` 环境变量**。不传就落到 `%APPDATA%/GenOffice-Dev`，我们写的设置读不到，**MCP 静默不启动且无任何报错**。
+2. **必须加 `--web-only`**，否则会弹出桌面窗口。
+3. **打包版与开发模式启动方式不同**：打包版 `GenOffice.exe --web-server`；开发模式 `electron.exe <appPath> --web-server`。
+
+#### 当前限制（未掩盖）
+
+- `exportBuffer` / `selection` 依赖编辑器 control 通道，**尚未打通**，返回 null 并明确 warn，不假装成功。
+- `applyOperations` 当前只接 Word（`run_docx_tool`）；Excel/PPT 的 `run_xlsx_tool` 参数形状不同，待接入。
+- `reload` 由 Renderer 换 webview key 实现，Main 侧只记日志。
+
+### webview 宿主实现（2026-11-21 完成）
+
+| 模块 | 位置 | 层 | 内容 |
+| --- | --- | --- | --- |
+| `document-editor-main` | `packages/desktop/src/main/documentEditor/` | adapters | IPC 入口 + `will-attach-webview` 安全策略 |
+| `document-editor-ui` | `packages/ui/src/document-editor/` | ui | `<webview>` 宿主组件 + 打开/关闭 hook |
+
+安全策略实测 16/16 通过：
+
+```
+PASS  同 origin 放行 / 不同端口拒绝 / https 拒绝 / 外部域名拒绝
+PASS  localhost 与 127.0.0.1 不等价 / about:blank 拒绝 / 非法 URL 拒绝
+PASS  合法请求放行
+PASS  关闭 nodeIntegration / 开启 sandbox / 开启 contextIsolation
+PASS  禁止嵌套 webview / 清除 preload
+PASS  非法 origin 被拒 / 分区不匹配被拒 / origin 未知时拒绝
+```
+
+关键设计（对齐 Reactor 既有 webview 模式）：
+
+- **`<webview>` 而非 `WebContentsView`**：主窗口 `webviewTag: true`，browser-use 已在用；`WebContentsView` 需要 Main 自己管 bounds，Reactor 没有这套基础设施。
+- **分区 `persist:document-editor-<appIdentity>`**：与内置浏览器、插件沙箱隔离；attach 时分区分流，互不干扰。
+- **重载靠重挂**：Electron 的 `<webview src>` 只在首挂生效，用递增 `generation` 作 `key`。
+- **fail closed**：origin 未知（编辑器未启动）时拒绝任何 attach。
+
+### 装配完成（2026-11-21）
+
+| 文件 | 职责 |
+| --- | --- |
+| `packages/services/src/document-editing/factory.ts` | `createDocumentEditingRuntime`：串起 storage + supervisor + editorPorts + service |
+| `packages/desktop/src/host/documentEditorHostBridge.ts` | Host 侧桥接，把 Main 的 IPC 请求转给 `DocumentEditService` |
+
+端到端实测 13/13 通过：
+
+```
+PASS  open 返回 sessionId / editorUrl / version
+PASS  currentEditorOrigin 与 editorUrl 同源
+PASS  编辑器根路径可达（HTTP 302，真实拉起进程）
+PASS  changes 返回磁盘版本、初始无未保存改动
+PASS  save 成功无冲突、磁盘内容真实更新
+PASS  拒绝逃逸路径
+PASS  close 后会话归零
+PASS  dispose 后编辑器停止
+```
+
+实测证据：`open` 真实拉起 GenOffice（随机端口 56969），HTTP 302 响应，保存后磁盘字节真实变化。
+
+### UI 接线（2026-11-21 完成）
+
+| 文件 | 职责 |
+| --- | --- |
+| `packages/ui/src/document-editor/DocumentEditorPanel.tsx` | 面板单元：组合 hook 与 view，处理加载/失败/不支持三态 |
+| `packages/desktop/src/renderer/src/document-editor/desktopDocumentEditorPlatform.ts` | 桌面端 `IPlatformService.documentEditor` 端口 |
+| `packages/desktop/src/preload/index.ts` | 暴露 `documentEditorOpen` / `documentEditorClose` |
+| `packages/desktop/src/renderer/src/desktopPlatform.ts` | 挂载 `documentEditor` 端口 |
+
+会话管理语义实测 11/11 通过：
+
+```
+PASS  首次打开建立会话
+PASS  换文档时先关旧会话
+PASS  只保留一个活跃会话
+PASS  close 释放会话 / 重复 close 不重复释放
+PASS  卸载后到达的会话被释放（无租约泄漏）
+PASS  无端口时降级为 unsupported
+PASS  打开失败进入 failed 且不保留会话
+```
+
+React hooks 处理：**没有使用 `eslint-disable`**。把 `target` 对象拆成 `workspaceIdentity` / `workspacePath` / `filePath` 三个基本类型作为依赖，避免对象每次渲染换引用导致反复打开。
+
+### webview 渲染验证（2026-11-21 实测通过）
+
+用真实 Electron 44.7.0 跑最小宿主，`<webview>` 加载 GenOffice 并截图：
+
+```
+PASS  编辑器就绪 http://127.0.0.1:57658
+PASS  webview attach 已放行并收紧: http://127.0.0.1:57658/?token=***
+PASS  webview guest 已附着
+PASS  宿主页面加载完成
+PASS  webview dom-ready
+PASS  截图已保存 editor.png (44341 bytes)
+```
+
+**截图内容确认**：GenOffice launcher 页面完整渲染，6 个编辑器入口（Docs / Sheets / Slides / PDF / Markdown / HTML）全部可见。
+
+**结论：`<webview>` 承载 GenOffice 完全可行，核心假设成立。**
+
+### 一个必须记录的自引入缺陷（已修复）
+
+`document-editing` 依赖 `node:fs` / `node:path` / `node:child_process` 等 6 个 Node 内置模块。
+我曾把它 `export * from "./document-editing/index.js"` 加到 `packages/services/src/index.ts`
+（浏览器安全的入口），**这会让 renderer 依赖链加载 Node 模块并在求值阶段抛错，导致整个界面白屏**。
+
+已改为只从 Node 入口 `packages/services/src/node.ts`（`@zcode/services/node`）导出，与 knowledge sidecar 同一规则。
+
+### 一个必须记录的方向性纠错（已修复）
+
+早期实现把「打开文档」设计成 `Renderer → Main IPC → Host`。核实代码后发现这与仓库架构不符：
+Reactor 的 Renderer 通过 `connectViaMessagePort` **直连 Host 子进程服务**
+（`packages/desktop/src/renderer/src/main.tsx:336`），`IFileService` / `IGitService` 全都如此。
+Main 是独立进程，拿不到 Host 里的服务实例，`DocumentEditorHostBridge` 因此装配不起来。
+
+已改为正确链路：
+
+```
+Renderer → useServices().documentEditingService → MessagePort → Host
+Main 只保留：webview attach 时校验来源（origin 由 Host 经 parentPort 上报）
+```
+
+同时删除了 Main IPC handler、preload 暴露、`DocumentEditorOpen/Close` 频道与旧 bridge。
+
+### 一个类型检查抓不到的运行时崩溃（已修复）
+
+面板入口首次接线后，应用启动即报错并整块界面降级：
+
+```
+Cannot access 'handleOpenDocumentEditor' before initialization
+```
+
+根因：`handleOpenDocumentEditor` 定义在 `handleOpenCodeViewer` **之后**，但前者被后者在
+依赖数组里引用。函数组件每次渲染都会求值 `useCallback(..., [handleOpenDocumentEditor])`，
+此时该 const 仍处于暂时性死区（TDZ），于是抛 ReferenceError。
+
+**为什么 `tsc` 没报**：这是运行期求值顺序问题，不是类型问题。TypeScript 只检查类型兼容，
+不检查同一作用域内 const 的声明顺序。
+
+**修复**：把 `handleOpenDocumentEditor` 的定义整体前移到 `handleOpenCodeViewer` 之前，
+并在注释里写明这个顺序约束。
+
+**复核方式**：扫描 `useAppPanels.ts` 全部 `const X = useCallback(` 定义，比对每个回调体内
+引用的其它回调是否定义在其后。当前结果：无其它前向引用。
+
+### 面板入口（已实现）
+
+- 新增 `DocumentEditorSidePaneTab`（`type: "document-editor"`），按 `fileKey`（工作区身份 + 路径）复用 tab，
+  同一文件不会多开编辑器，也就不会重复占用写租约。
+- 入口路由：`handleOpenCodeViewer` 遇到 `.docx/.xlsx/.pptx` 且平台提供 `documentEditor` 端口时改开编辑器；
+  否则回退既有 xlsx 插件查看器 / 只读预览。PDF 与 Markdown 不抢占。
+- 渲染分支挂在 `AnimatedSidePanePanel`，平台不支持时 `onUnsupported` 关闭编辑器 tab 并回退只读预览。
+- 工程测试：`packages/ui/test/documentEditorSidePaneTab.test.ts`（8 个用例，覆盖扩展名路由、fileKey 归一化、
+  tab 复用、跨工作区不串用、激活语义）。
+
+### 仍未验证
+
+- **在 Reactor 应用里真实双击 docx 打开编辑器**：面板入口已接线，但尚未在运行中的应用里走完整用户路径。
+- `run_docx_tool` 带 `track: true` 实际生成修订的效果。
+- 修订保真度（表格/批注/脚注）。
+- 打包：`web-preloads` 未打进 `resources`，`app-update.yml` 缺失，打包版启动失败。
+
+### 已知的架构检查残留
+
+`pnpm architecture:check --changed` 报 1 个违规：
+
+```
+unmanaged-new-file apps/zcode-cli/packages/bootstrap/src/app/engineering-runtime.ts
+```
+
+该文件不在 `origin/main` 中（`git cat-file -e` 确认），是工作区既有的未提交改动，与本任务无关。按规则只报告不触碰。
+
+---
+
+## P2 编辑器宿主设计（待实现）
+
+### 进程模型
+
+```text
+Reactor Main
+  └─ EditorProcessSupervisor（本模块新增，唯一 owner）
+       ├─ 启动 GenOffice 子进程：--web-server --web-port <随机> --web-token <随机>
+       ├─ 健康检查：轮询 GET /（带 token）直到 200
+       ├─ 崩溃检测与重启（有上限，超限报错不静默）
+       └─ 退出清理：Main 退出时终止子进程
+
+Reactor Main
+  └─ WebContentsView（每个文档一个）
+       ├─ 独立 session partition：persist:document-editor-<appIdentity>
+       ├─ 加载 http://127.0.0.1:<port>/?token=<token>
+       ├─ webPreferences: nodeIntegration=false, contextIsolation=true, sandbox=true
+       └─ 禁止 window.open、导航到非编辑器 origin、下载、文件选择器
+```
+
+### 端口选择
+
+端口由 Main 分配（`listen(0)` 拿空闲端口后关闭），再传给子进程，避免固定端口冲突。token 由 Main 生成，不经命令行明文传递（改用环境变量）。
+
+### DocumentEditorPorts 实现映射
+
+| 端口方法 | 实现 |
+| --- | --- |
+| `ensureEditor` | Supervisor 确保进程存活，返回 `editorUrl` |
+| `exportBuffer` | 经 MCP `save_session` 或编辑器 control socket 导出当前缓冲区 |
+| `applyOperations` | 经 MCP `apply_ops`，带 `track: true` + `author` |
+| `selection` | 经 control socket 查询选区 |
+| `reload` | 向 view 发 `host:reload` |
+| `dispose` | 关闭 view，释放 partition 资源 |
+
+### 安全边界（沿用 pluginSandbox 契约）
+
+- 文档内容不可信：编辑器 renderer 必须与主 renderer 隔离，不能放进主 renderer。
+- 禁止 `window.open`、任意导航、下载、文件选择器；外链走受控回调，不直接 `shell.openExternal`。
+- 每个 view 独立 partition；文档内脚本无法访问 Reactor 的 IPC。
+
+### 未决
+
+1. 编辑器进程是全局一个（多文档共享）还是每文档一个？**倾向全局一个**，按 sessionId 区分文档，节省内存。
+2. 端口/token 如何传给子进程：环境变量优先（避免命令行可见）。
+3. 崩溃恢复时，未保存缓冲区的备份从哪来（依赖 `DocumentEditService` 的备份）。
+
+## 编辑器内 AI 修改入口改接 Reactor 对话（2026-11-21 决策并实现）
+
+### 背景
+
+GenOffice 的「对选中内容提出修改」气泡（`AiAskPopover`）提交后有两条路：`onSendNow`
+（`setShowAi(true)` + `setAiPreset({autoRun:true})`，驱动它内置的 AI 面板）和
+`onQueueAdd`（锚定编辑队列）。两条路都走 GenOffice 自己的 AI：需要 Genspark 登录，
+改文档不经过 `DocumentEditService`，也用不上 Reactor 的 Agent、工具与权限。
+
+Reactor 已有完整文档改写链路（`documents-plugin` 脚本 + MCP `run_docx_tool` 带
+`track`/`author` 记修订）。因此气泡保留，只把「提交」的目标从内置 AI 改为 Reactor 对话。
+
+### 决策
+
+| 项 | 决定 |
+| --- | --- |
+| 气泡交互 | 保留「选中文字 → 浮出 AI 修改 → 输入要求」 |
+| 提交目标 | Reactor 当前会话的对话输入框 |
+| 发送时机 | **只注入草稿不自动发送**，由用户确认后回车 |
+| 「加入队列」按钮 | **去掉**（Reactor 没有锚定编辑队列的执行者） |
+
+### 链路
+
+```
+GenOffice webview 内气泡
+  → preload 拦截提交（capture 阶段），阻止 GenOffice 自己的 onSendNow
+  → ipcRenderer.sendToHost('document-editor-ai-edit', { instruction, selectedText })
+  → Reactor renderer 的 <webview> 收到 ipc-message
+  → 拼成引用块，requestComposerTextInsert(..., "append", sessionId)
+  → 当前会话输入框出现「指令 + 选区原文」，用户回车发送
+  → Agent 侧改文档走 MCP run_docx_tool（track/author 记修订）
+```
+
+### 为什么必须加 preload
+
+GenOffice 已有的宿主桥 `apps/shell/src/web/shim/host-page.ts` 用
+`window.parent.postMessage`，配合 `hostAiOrigin()` 要求 `window.parent !== window`
+且 URL 带 `?host=` 参数。那是 KnowWork 的 iframe 嵌入模型。
+
+Reactor 用 Electron `<webview>`：独立 webContents，`window.parent === window`，
+`hostAiOrigin()` 返回 null，现有桥全部失效。webview 唯一的回传通道是
+`ipcRenderer.sendToHost`，因此必须注入一个最小 preload。
+
+安全边界不变：不调 `contextBridge`、不向页面暴露任何 API，只做单向上报；
+`contextIsolation` / `sandbox` / `nodeIntegration=false` 全部保持。
+
+### 选区的抓取时机
+
+气泡打开后输入框获得焦点，ProseMirror 选区失活，`window.getSelection()` 指向
+输入框内部。因此必须在**点浮标那一刻**（capture 阶段 `mousedown`）抓取选区文本；
+抓不到时退回气泡摘要 `.ai-ask-pop-sub`（被截断到 60 字）。
+
+### 已知限制
+
+1. 注入的是纯文本引用块，不含结构化位置（ProseMirror 的 from/to）。Agent 需要靠
+   原文匹配定位，模糊时需向用户确认。
+2. 「加入队列」及已有队列项的编辑能力在 Reactor 侧不存在；气泡用 CSS 隐藏对应按钮，
+   preload 再兜一层拦截。
 
 &nbsp;

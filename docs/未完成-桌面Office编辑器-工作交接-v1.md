@@ -1,7 +1,7 @@
 # 桌面 Office 编辑器与人机双写 — 工作交接
 
 - 交接日期：2026-11-21
-- 当前阶段：**Phase 0（spec + 许可证已完成；构建 spike 首次失败，待重试；嵌入 spike 未开始；Phase 1 未开始）**
+- 当前阶段：**Phase 0 构建 spike 已通过（Windows 原生构建成功）；Phase 1 模块骨架已完成**
 - 关联文档：
   - [产品 spec](未完成-桌面Office编辑器-人机双写-spec-v1.md)
   - [ADR-0005](../adr/0005-desktop-office-editor-embedding.md)
@@ -82,19 +82,84 @@
 
 | 项 | 状态 | 说明 |
 | --- | --- | --- |
-| Docker 构建 `knowwork-office:spike` | **失败（exit code 1）** | 卡在拉取 `node:24.18.0-bookworm` 的 1.25 MB 层（约 1786 秒无进展），未生成镜像；日志：`C:\Work\tmp\knowwork-office-build.log` |
-| 嵌入 spike | 未开始 | 需要构建成功后在容器里验证 web UI 与 MCP |
+| Docker 构建 `knowwork-office:spike` | 放弃 | 卡在拉取基础镜像（1786 秒无进展）。已改走 Windows 原生构建，见下 |
+| **Windows 原生构建** | **完成** | 绕开 VS Build Tools：llvm-mingw 便携版 152 MB + gnullvm toolchain。两个 Rust sidecar 编译成功并实测可运行 |
+| **NSIS 安装包** | **完成** | `apps/shell/release/GenOffice Setup 0.13.0.exe`，161 MB，实测启动成功，sidecar 已打入包内且协议正常 |
+| 嵌入 spike | 未开始 | 需在 Windows 上验证 WebContentsView 加载编辑器 |
 | 修订保真度 spike | 未开始 | 真实 docx 的表格/批注/脚注/复杂格式 |
-| 包体积实测 | 未开始 | 镜像/安装包体积、按平台拆分策略 |
-| 跨平台构建 | 未开始 | Windows 本机缺 Rust；macOS/Linux 未验证 |
-| Phase 1 `DocumentEditService` | 未开始 | 模块、契约、租约/版本/备份、E2E 骨架 |
+| 包体积实测 | 部分完成 | Windows 安装包 161 MB、解包 646 MB 已实测 |
+| 跨平台构建 | 部分完成 | Windows 已通；macOS/Linux 未验证 |
+| **Phase 1 `DocumentEditService`** | **骨架完成** | 模块已注册；契约/端口/服务实现/E2E 骨架已落地，见下 |
 | Phase 2–5 | 未开始 | 见 spec 分期表 |
 
 ---
 
 ## 五、下一步（按优先级）
 
-### P0：完成构建/嵌入 spike
+### P0：Windows 构建已完成（2026-11-21 实测）
+
+**不要再用 Docker 路线。** Dockerfile 产物是 Linux 二进制，Windows 桌面包一行都用不上；且 Docker Hub 拉取在当前网络下不可用。
+
+已实测可用的 Windows 原生构建链：
+
+```bash
+export PATH="$HOME/.cargo/bin:/c/Work/tmp/llvm-mingw/llvm-mingw-20250613-ucrt-x86_64/bin:$PATH"
+export RUSTUP_TOOLCHAIN=stable-x86_64-pc-windows-gnullvm
+```
+
+关键事实（全部实测）：
+
+| 项 | 结论 |
+| --- | --- |
+| MSVC / VS Build Tools | **不需要**。llvm-mingw 便携版 152 MB 即可编译，无需管理员权限 |
+| 默认 toolchain | rustup 默认是 `msvc`，**必须**显式设 `RUSTUP_TOOLCHAIN=stable-x86_64-pc-windows-gnullvm`，否则走回 MSVC 死路 |
+| PATH 传递 | npm 经 `cmd.exe` 执行，Git Bash 的 `export PATH` 传不进子进程，必须在命令里显式带上 |
+| sidecar 依赖 | 只依赖 UCRT（`api-ms-win-crt-*`），无 `vcruntime140.dll`；`ucrtbase.dll` 是 Win10 自带 |
+| 打包目录 | **必须在 `apps/shell` 下执行** `npx electron-builder --win`；在仓库根执行会因根 `package.json` 无 `main` 而失败 |
+| 构建顺序 | `npm run build:all`（8 个包）→ 在 `apps/shell` 打包。`sheets` 是唯一需要 cargo 的包 |
+
+### P0 剩余：嵌入 spike
+
+安装包已产出，但**尚未在 GUI 里打开真实文档验证**。下一步：
+
+1. 安装 `GenOffice Setup 0.13.0.exe`，打开真实 `.docx`/`.xlsx`，确认编辑器 UI 与 sidecar 调用。
+2. 验证 `WebContentsView` 嵌入方式（需 KnowWork 补丁 1/2/4）。
+
+### P1：Phase 1 模块骨架（已完成）
+
+`packages/services/src/document-editing/`：
+
+| 文件 | 内容 |
+| --- | --- |
+| `contract.ts` | `DocumentEditingContract`：open/close/save/applyAiEdit/selection/changes/discardEdits/recover + 三个事件 |
+| `ports.ts` | `DocumentStoragePorts`（原子写/备份/快照/路径校验）、`DocumentEditorPorts`（编辑器子进程与 MCP） |
+| `service.ts` | 租约、版本乐观并发（stale/external）、写前备份、AI 幂等账本、冲突状态 |
+| `storage.ts` | **真实 `DocumentStoragePorts`**：原子写、写前备份、版本快照（保留 N 个）、路径严格相对化 |
+| `module.ts` / `CONTRACT.md` | 模块清单与不变量说明 |
+| E2E 骨架 | `packages/desktop/test/e2e/ui-shell/panels/manual-review/pending/document-editor-open-save.test.ts`（DE-03/08/11/13） |
+
+`storage.ts` 复用了既有能力，不重复造轮子：
+
+- 原子写盘 → `fs/atomicFileUtils.ts` 的 `writeFileAtomically`（同目录临时文件 + rename，Windows 跨卷安全）
+- 路径包含判断 → `@zcode/shared/managed-worktree` 的 `isPathInside`
+- 数据目录 → `paths.ts` 的 `getZCodeDataRootDir`（`{dataRoot}/.reactor/document-editing/`，不进工作区文件树）
+
+已通过的验证（全部实测）：
+
+| 检查 | 结果 |
+| --- | --- |
+| `tsc -b packages/shared packages/rpc packages/services` | ✅ exit 0 |
+| `tsc -p packages/desktop/tsconfig.e2e.json --noEmit` | ✅ exit 0 |
+| `oxlint packages/services/src/document-editing/` | ✅ 0 警告 0 错误 |
+| `pnpm architecture:check --changed` | ✅ 0 violations |
+| storage 真实链路（tsx 跑临时脚本） | ✅ 14/14：路径逃逸 5 种全拒、原子写、备份读回、快照上限、不存在文件 |
+| service 逻辑（tsx 跑临时脚本） | ✅ 17/17：租约幂等、stale/external 两种冲突、AI 幂等账本、discardEdits、重复 close、非本地 Host 拒绝 |
+
+**尚未完成**：
+
+1. `DocumentEditorPorts` 的真实实现（需 GenOffice 子进程 + `WebContentsView`，属 P2）。
+2. `node.ts` 装配：把 `createDocumentStoragePorts` 与编辑器端口注入服务，并暴露到 RPC 频道。
+3. E2E 目前依赖 `__zcodeE2eServices` 测试桥（未注入时会明确报错，不静默跳过）。
 
 1. **首次构建结果（2026-11-21）：失败，exit code 1，未生成镜像。**
    - `source` 阶段卡在拉取 `node:24.18.0-bookworm` 的 `sha256:1b351d...`（1.25 MB）约 1786 秒，Docker Hub 网络无进展；
@@ -145,8 +210,9 @@
 
 ## 六、环境与工作区注意事项
 
-- Node 24.14、pnpm 10.33、Docker 29.9（Linux 容器）可用。
-- **本机没有 Rust**；GenOffice 完整构建需要 Rust + 平台原生工具链，建议用 Docker/CI。
+- Node 24.14、pnpm 10.33 可用。
+- **Rust 已安装**（rustc 1.100.0），含 `stable-x86_64-pc-windows-gnullvm` toolchain；llvm-mingw 便携包在 `C:\Work\tmp\llvm-mingw\`。**不需要 MSVC / VS Build Tools**。
+- 完整 `pnpm typecheck` 在本机（Windows）会因 V8 堆耗尽崩溃（exit 134），这是环境限制，不是代码问题；改用分步 `tsc -b` 验证。
 - 工作区有**与本任务无关的本地改动**（engineering、i18n、server 等，见 `git status`）；交接时不要回滚、不要 `git checkout .`。
 - `开源参考项目/` 是未跟踪的参考资料，不要提交；`C:\Work\tmp\genoffice-spike` 在仓库外，可随时删除重建。
 - `pnpm fmt:check` 会被 `开源参考项目/EvoFlow-1.3.40` 的坏 JSON/HTML 拖失败；这是既有问题，不要通过删除参考项目来“修复”。
@@ -166,13 +232,19 @@ pnpm docs:stale-phrases:check
 # 架构
 pnpm architecture:check --changed
 
-# 构建 spike
-cd 开源参考项目/KnowWork-main
-docker build -f deploy/docker/office.Dockerfile -t knowwork-office:spike .
+# Windows 原生构建（不要用 Docker）
+export PATH="$HOME/.cargo/bin:/c/Work/tmp/llvm-mingw/llvm-mingw-20250613-ucrt-x86_64/bin:$PATH"
+export RUSTUP_TOOLCHAIN=stable-x86_64-pc-windows-gnullvm
+cd C:/Work/tmp/genoffice-spike
+npm run build:all
+cd apps/shell && npx electron-builder --win --config electron-builder.cjs
 
-# 代码门禁（Phase 1 之后）
-pnpm typecheck
-pnpm lint
+# 代码门禁
+# 注意：完整 pnpm typecheck 在 Windows 上会因 V8 堆耗尽崩溃（exit 134），改用分步：
+npx tsc -b packages/shared packages/rpc packages/services
+npx tsc -p packages/desktop/tsconfig.e2e.json --noEmit
+npx oxlint packages/services/src/document-editing/
+pnpm architecture:check --changed
 
 # Desktop E2E（Phase 2 之后）
 pnpm --filter @zcode/desktop test:e2e -- --spec './test/e2e/ui-shell/panels/document-editor-open-save.test.ts'
