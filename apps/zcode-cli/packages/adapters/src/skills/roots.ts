@@ -85,7 +85,7 @@ async function resolveProjectSkillDirectories(workingDirectory: string): Promise
   return directories;
 }
 
-async function findWorktreeRoot(workingDirectory: string): Promise<string | null> {
+export async function findWorktreeRoot(workingDirectory: string): Promise<string | null> {
   let current = workingDirectory;
   while (true) {
     if (await pathExists(join(current, GIT_MARKER))) return current;

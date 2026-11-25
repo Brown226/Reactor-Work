@@ -14,6 +14,7 @@ import type {
   SkillPort,
   SkillRoot,
 } from "@zcode/contracts";
+import { SkillNotFoundError } from "@zcode/contracts";
 import { resolveDefaultSkillRoots, type SkillRootResolutionOptions } from "./roots.js";
 import { scanSkillFilesUnderRoot } from "./scan.js";
 
@@ -38,11 +39,13 @@ export interface NodeSkillAdapterOptions extends SkillRootResolutionOptions {
   // 被禁用的 SKILL.md 绝对路径集合（来自 config.json 的 skill.<path>.enable=false）。
   // 命中的 skill 在发现阶段直接剔除，使 discover/load/inspect 全链路保持一致。
   disabledPaths?: Iterable<string>;
+  /** 跨实例共用的插件名缓存：实时目录每次重读都新建 adapter，传同一份避免重复向上查找 manifest。 */
+  pluginNameCache?: Map<string, Promise<string | undefined>>;
 }
 
 export class NodeSkillAdapter implements SkillPort {
   private readonly disabledPaths: ReadonlySet<string>;
-  private readonly pluginNameBySkillRoot = new Map<string, Promise<string | undefined>>();
+  private readonly pluginNameBySkillRoot: Map<string, Promise<string | undefined>>;
 
   constructor(private readonly options: NodeSkillAdapterOptions = {}) {
     this.disabledPaths = new Set(
@@ -54,6 +57,7 @@ export class NodeSkillAdapter implements SkillPort {
           : [resolvedPath];
       }),
     );
+    this.pluginNameBySkillRoot = options.pluginNameCache ?? new Map();
   }
 
   async discoverSkills(
@@ -107,26 +111,9 @@ export class NodeSkillAdapter implements SkillPort {
     );
     const metadata = outcome.skills.find((skill) => matchesSkillRequest(skill, request.name));
     if (!metadata) {
-      throw new Error(`Skill not found: ${request.name}`);
+      throw new SkillNotFoundError(request.name);
     }
-
-    const maxBytes = request.maxBytes ?? DEFAULT_MAX_SKILL_BYTES;
-    const info = await stat(metadata.path);
-    const truncated = info.size > maxBytes;
-    const buffer = truncated
-      ? await readFirstBytes(metadata.path, maxBytes)
-      : await readFile(metadata.path);
-    const rawContent = buffer.toString("utf8");
-    const content = stripFrontmatter(rawContent).trim();
-
-    return {
-      metadata,
-      content,
-      baseDirectory: metadata.directory,
-      bytesRead: buffer.byteLength,
-      sizeBytes: info.size,
-      truncated,
-    };
+    return await readSkillContent(metadata, request.maxBytes);
   }
 
   private async skillFilesUnderRoot(
@@ -254,7 +241,7 @@ export class NodeSkillAdapter implements SkillPort {
     root: SkillRoot,
   ): Promise<Pick<SkillMetadata, "pluginId" | "pluginName" | "qualifiedName"> | undefined> {
     if (root.source !== "plugin") return undefined;
-    const pluginName = await this.resolvePluginName(root.path);
+    const pluginName = await this.resolvePluginName(root);
     if (!pluginName) return undefined;
 
     return {
@@ -264,12 +251,14 @@ export class NodeSkillAdapter implements SkillPort {
     };
   }
 
-  private async resolvePluginName(skillRootPath: string): Promise<string | undefined> {
-    const resolvedRoot = resolve(skillRootPath);
-    let cached = this.pluginNameBySkillRoot.get(resolvedRoot);
+  private async resolvePluginName(root: SkillRoot): Promise<string | undefined> {
+    const resolvedRoot = resolve(root.path);
+    // 缓存可跨重读共用：键带 pluginId，inline 插件原地改名后 id 变化，不沿用旧名。
+    const key = `${root.pluginId ?? ""}\0${resolvedRoot}`;
+    let cached = this.pluginNameBySkillRoot.get(key);
     if (!cached) {
       cached = readPluginNameForSkillRoot(resolvedRoot);
-      this.pluginNameBySkillRoot.set(resolvedRoot, cached);
+      this.pluginNameBySkillRoot.set(key, cached);
     }
     return cached;
   }
@@ -415,8 +404,41 @@ function parseScalar(value: string | undefined): string | undefined {
   return trimmed;
 }
 
-function matchesSkillRequest(skill: SkillMetadata, requestName: string): boolean {
+export function matchesSkillRequest(skill: SkillMetadata, requestName: string): boolean {
   return skill.name === requestName || skill.qualifiedName === requestName;
+}
+
+/** 扫描一个 skill 根的 SKILL.md；实时目录与启动发现共用同一套过滤规则。 */
+export async function scanSkillRoot(root: {
+  path: string;
+  source: SkillRoot["source"];
+}): Promise<string[]> {
+  return await scanSkillFilesUnderRoot(root.path, {
+    followSymbolicLinks: root.source !== "plugin",
+    stopAtSkill: root.source === "plugin",
+  });
+}
+
+/** 读命中项的正文；实时目录的端口与启动 adapter 共用同一份截断规则。 */
+export async function readSkillContent(
+  metadata: SkillMetadata,
+  maxBytes = DEFAULT_MAX_SKILL_BYTES,
+): Promise<SkillContent> {
+  const info = await stat(metadata.path);
+  const truncated = info.size > maxBytes;
+  const buffer = truncated
+    ? await readFirstBytes(metadata.path, maxBytes)
+    : await readFile(metadata.path);
+  const rawContent = buffer.toString("utf8");
+  const content = stripFrontmatter(rawContent).trim();
+  return {
+    metadata,
+    content,
+    baseDirectory: metadata.directory,
+    bytesRead: buffer.byteLength,
+    sizeBytes: info.size,
+    truncated,
+  };
 }
 
 async function readPluginNameForSkillRoot(skillRootPath: string): Promise<string | undefined> {
@@ -465,7 +487,7 @@ async function readFirstBytes(path: string, maxBytes: number): Promise<Buffer> {
   }
 }
 
-function isNotFoundError(error: unknown): boolean {
+export function isNotFoundError(error: unknown): boolean {
   return (
     typeof error === "object" &&
     error !== null &&
@@ -474,7 +496,7 @@ function isNotFoundError(error: unknown): boolean {
   );
 }
 
-function throwIfAborted(options: SkillOperationOptions | undefined): void {
+export function throwIfAborted(options: SkillOperationOptions | undefined): void {
   if (options?.signal?.aborted) {
     throw new Error("Skill operation cancelled");
   }

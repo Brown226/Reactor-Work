@@ -1868,6 +1868,22 @@ modules:
       contract: contract.ts
       adapters: .
     owner: agent
+  # skill-live-catalog：进程级 skill 目录快照与读快照的 SkillPort。
+  - id: skill-live-catalog
+    roots:
+      - apps/zcode-cli/packages/adapters/src/skills/live
+    managed: true
+    requires:
+      - zcode-cli
+      - shared
+      - live-config-watch
+    publicEntrypoints:
+      - apps/zcode-cli/packages/adapters/src/skills/live/catalog.ts
+      - apps/zcode-cli/packages/adapters/src/skills/live/contract.ts
+    layers:
+      contract: contract.ts
+      adapters: .
+    owner: agent
   # workspace-plugin-trust：由 architecture:adopt 登记
   - id: workspace-plugin-trust
     roots:
