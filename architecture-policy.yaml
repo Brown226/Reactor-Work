@@ -1829,7 +1829,7 @@ modules:
       - apps/zcode-cli/packages/bootstrap/src/zcode-protocol/resource-sampler.ts
       - packages/services/src/feedback/feedbackLogArchive.ts
     managed: true
-    requires: [shared, zcode-cli]
+    requires: [ shared, zcode-cli ]
     publicEntrypoints:
       - apps/zcode-cli/packages/adapters/src/memory-diagnostics/index.ts
       - apps/zcode-cli/packages/adapters/src/memory-diagnostics/contract.ts
@@ -1838,6 +1838,19 @@ modules:
     layers:
       adapters: .
     owner: agent
+  # workspace-plugin-declaration：由 architecture:adopt 登记
+  - id: workspace-plugin-declaration
+    roots:
+      - apps/zcode-cli/packages/adapters/src/plugins/workspace-plugin-declaration
+    managed: true
+    requires:
+      - zcode-cli
+    publicEntrypoints:
+      - apps/zcode-cli/packages/adapters/src/plugins/workspace-plugin-declaration/index.ts
+      - apps/zcode-cli/packages/adapters/src/plugins/workspace-plugin-declaration/contract.ts
+    layers:
+      adapters: .
+    owner: plugins
 
 global:
   # 临时时间戳（2026-09-10）：unmanaged-new-file 只约束此日期之后首次入库的文件。
@@ -2368,7 +2381,7 @@ exceptions:
     reason: 启动失败页在现有复制诊断/重试/退出旁增加导出日志按钮（docs/desktop/database-migration-startup-gate-plan.md）。只扩展既有失败页交互，不新增文件、不改变启动状态 owner 或模块边界；接管 packages/ui/src/root 不在本次范围内。
   - id: engineering-mcp-runtime-bundling
     rule: unmanaged-new-file
-    paths: [apps/zcode-cli/packages/bootstrap/src/app/engineering-runtime.ts]
+    paths: [ apps/zcode-cli/packages/bootstrap/src/app/engineering-runtime.ts ]
     reason: 工程能力随 CLI 内置为 MCP 服务与技能包（apps/zcode-cli/docs/design/v2/engineering-mcp.md）新增只读探测模块：按路径约定查找 MCP 入口与技能根，CLI 不依赖 @zcode/services 因此不 import 其实现；产物缺失时静默不注册，node_repl 与插件不受影响。接管整个 zcode-cli 未受管模块不在本次范围内。
   - id: engineering-environment-diagnosis
     rule: unmanaged-new-file
@@ -2391,7 +2404,7 @@ exceptions:
     reason: 随包分发的第一档官方插件（scripts/bundled-official-plugins.json）按上游 zip 字节 vendor 进仓：预构建 dist、hooks、payload 与技能模板属于插件内容而非产品源码；generated 定义文件是 vendor 脚本产出的登记清单，由 bootstrap 作为内置插件清单读取。它们不被业务模块 import，也不构成新的模块边界，接管整个 zcode-cli 未受管模块不在本次范围内。
   - id: wordcraft-runtime-env
     rule: unmanaged-new-file
-    paths: [packages/services/src/runtime-tools/wordcraftEnv.ts]
+    paths: [ packages/services/src/runtime-tools/wordcraftEnv.ts ]
     reason: docx 编辑引擎 WordCraft 的环境补丁构造器（docs/plugins/2026-11-25-wordcraft-docx-editing-engine.md）与既有 officeEnginesEnv 同构：只读资产路径，产出 ZCODE_WORDCRAFT_CLI_PATH 与 PATH 片段，无 IO、不持有状态；接入点仍是 runtimeCommandEnv。接管整个 services 未受管模块不在本次范围内。
   - id: agents-cluster-vendored-ui
     rule: unmanaged-new-file
@@ -2399,3 +2412,7 @@ exceptions:
       - packages/ui/src/bot/adapters/**
       - packages/ui/src/bot/vendor/**
     reason: Agents 集群是 vendored 第三方前端（DS-Bot / deep-view，Apache-2.0；见 docs/specs/agents-cluster-view.md）：vendor 目录原样保留上游代码，adapters 只在本仓项目树与会话服务之上做投影适配，不持有独立业务状态，也不被其他产品模块 import。接管整个 ui 未受管模块不在本次范围内。
+  - id: plugin-manifest-parser-shared
+    rule: unmanaged-new-file
+    paths: [apps/zcode-cli/packages/adapters/src/plugins/manifest.ts]
+    reason: 从既有插件发现中抽出 manifest 解析规则（命名、version 缺省、userConfig 校验），供发现与项目目录插件的声明摘要共用，避免「什么是合法 manifest」出现两份判断；它仍是插件发现的一部分，不引入新的模块边界，接管整个 adapters 未受管模块不在本次范围内。

@@ -15,6 +15,8 @@ export interface PluginCandidate {
   marketplace: string;
   rootPath: string;
   source: PluginSource;
+  /** 来自项目配置 `plugins.dirs` 的候选；启用前需要项目目录插件信任。 */
+  workspace?: boolean;
 }
 
 export interface LoadedPlugin {

@@ -287,6 +287,27 @@ export interface PluginLoadOutcome {
   skillRoots: SkillRoot[];
 }
 
+/** 项目目录插件的信任状态；只有项目 `plugins.dirs` 声明的插件才有（docs/specs/workspace-plugin-dir-trust.md）。 */
+export interface PluginWorkspaceTrust {
+  state: "pending" | "trusted";
+  /** 插件根相对工作区目录的键，`/` 分隔。 */
+  pluginRoot: string;
+  declarationDigest: string;
+}
+
+/** 用户域信任记录；摘要精确命中才视为已信任。 */
+export interface WorkspacePluginTrustRecord {
+  pluginRoot: string;
+  declarationDigest: string;
+}
+
+/** 一次发现使用的项目目录候选与信任记录。 */
+export interface WorkspacePluginDiscovery {
+  workspaceRoot: string;
+  roots: string[];
+  trusted: WorkspacePluginTrustRecord[];
+}
+
 export interface PluginDiscoverRequest {
   workspaceIdentity?: string;
   remoteSessionId?: string;
@@ -297,6 +318,8 @@ export interface PluginDiscoverRequest {
   // 默认空集合, 现有 plugin (含 ios-simulator/android-emulator 这种重负载) 行为不变。
   officialPluginsEnabledByDefault?: ReadonlySet<string>;
   officialPluginRoots?: string[];
+  /** 项目配置 `plugins.dirs` 的候选根与信任记录；缺省表示本次发现没有项目目录插件。 */
+  workspacePlugins?: WorkspacePluginDiscovery;
   storageRoot: string;
   trace?: TraceContext;
   workingDirectory: string;
