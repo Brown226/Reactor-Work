@@ -3301,6 +3301,9 @@ const enUS: Record<string, string> = {
   "settings.appearance.interfaceDescription": "Choose the app theme and interface text size.",
   "settings.appearance.codeTitle": "Code settings",
   "settings.appearance.codeDescription": "Choose code themes, font size, and display options independently from the interface font size.",
+  "settings.fontSmoothing": "Font smoothing",
+  "settings.fontSmoothingDescription":
+    "Use grayscale smoothing. Text may look thinner; results vary by display.",
   "settings.uiFontSize": "UI font size",
   "settings.uiFontSizeDescription": "Adjust interface text without changing icons or layout dimensions.",
   "settings.agentBehavior.title": "Behavior and tools",

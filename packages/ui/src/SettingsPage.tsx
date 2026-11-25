@@ -485,6 +485,8 @@ export function SettingsPage({
   const setCodePreviewSettings = useZCodeStore((state) => state.setCodePreviewSettings);
   const uiFontSizePx = useZCodeStore((state) => state.uiFontSizePx);
   const setUiFontSizePx = useZCodeStore((state) => state.setUiFontSizePx);
+  const fontSmoothingEnabled = useZCodeStore((state) => state.fontSmoothingEnabled);
+  const setFontSmoothingEnabled = useZCodeStore((state) => state.setFontSmoothingEnabled);
   const hideProjectDeviceNames = useZCodeStore((state) => state.hideProjectDeviceNames);
   const setHideProjectDeviceNames = useZCodeStore((state) => state.setHideProjectDeviceNames);
   const notificationEnabled = useZCodeStore((state) => state.notificationEnabled);
@@ -1637,6 +1639,7 @@ export function SettingsPage({
                   sections={settingsSections}
                   availability={{
                     desktop: Boolean(isDesktop),
+                    macDesktop: Boolean(isMacDesktop),
                     windowsHost: hostPlatform === "win32",
                     tray: Boolean(isWindowsDesktop || isLinuxDesktop),
                     notWindows: !isWindowsDesktop,
@@ -2089,6 +2092,23 @@ export function SettingsPage({
                           theme={theme}
                           setTheme={(nextTheme) => handleFooterThemeChange(nextTheme)}
                           uiFontSizePx={uiFontSizePx}
+                          isMacDesktop={Boolean(isMacDesktop)}
+                          fontSmoothingEnabled={fontSmoothingEnabled}
+                          setFontSmoothingEnabled={(enabled) =>
+                            runUserAction({
+                              input: {
+                                featureId: "settings.appearance",
+                                action: "change_font_smoothing",
+                                trigger: "select",
+                              },
+                              operation: () => setFontSmoothingEnabled(enabled),
+                              completed: {
+                                resultSource: "local_commit",
+                                valueAfter: String(enabled),
+                              },
+                              failureStage: "local_commit",
+                            })
+                          }
                           setUiFontSizePx={(fontSizePx) =>
                             runUserAction({
                               input: {
