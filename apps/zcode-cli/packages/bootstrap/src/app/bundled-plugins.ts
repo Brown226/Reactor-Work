@@ -363,11 +363,19 @@ async function prepareBundledOfficialPlugins(
             // 必须在此炸掉并让外层降级回退，不能写出「seed 成功但缺引擎」的缓存 ——
             // 那种缓存的症状是运行期报「未找到 anydoc 原生资产」，且永远不会自愈。
             if (hasDeclaredAssetsButNoFiles(plugin.definition, files)) {
+              // 修复原因（2026-11-21）：file-tools / dwg-tools 的 assets 是 build 期产物（gitignore，
+              // 由 scripts/prepare-file-tools-assets.mjs staging）。在未跑 staging 的 dev checkout
+              // （或打包机缺 .NET/依赖时）里，这两个插件会长期「声明了 assets 却收不到文件」。
+              // 旧实现抛 ZCODE_PLUGIN_SOURCES_CHANGED，被外层当成「源在重建」重试 3 次后抛
+              // `Plugin seed sources changed` 致命错误，导致 prepare() 整体失败，listPlugins /
+              // getPluginsOverview / getPluginReferenceCatalog 全部 500，插件市场直接崩成一行报错。
+              // 按 plugin-compat.md「seed 失败只降级受影响插件」的契约，这里改为可降级的
+              // ZCODE_PLUGIN_SEED_INCOMPLETE：只拒绝这一个插件的缓存并告警，其余插件照常 seed。
               throw Object.assign(
                 new Error(
-                  `Bundled official plugin ${plugin.definition.name} declares runtime assets but none were collected (source assets are being rebuilt?)`,
+                  `Bundled official plugin ${plugin.definition.name} declares runtime assets but none were collected (run scripts/prepare-file-tools-assets.mjs?)`,
                 ),
-                { code: "ZCODE_PLUGIN_SOURCES_CHANGED" },
+                { code: "ZCODE_PLUGIN_SEED_INCOMPLETE" },
               );
             }
             for (const file of files) {
@@ -425,6 +433,9 @@ async function prepareBundledOfficialPlugins(
       );
     } catch (error) {
       if (
+        // 单插件资产残缺（声明了 assets 却没收到文件）只降级该插件：不缓存残缺产物，
+        // 告警后回退到可用旧缓存，不能把整个插件系统一起打崩（见上方 throw 处注释）。
+        isSeedIncompleteError(error) ||
         isTransientOfficialPluginCacheFsError(error) ||
         // seed lock 等待超时只说明同版本缓存锁被别的进程持有或遗留（Windows 上
         // 删不掉的遗留锁 + PID 复用会让接管长期不触发）。seeding 只是刷新缓存，超时必须
@@ -599,7 +610,7 @@ export function findMissingOfficialPluginSeedPaths(
  * 而 marker 已写成完整，之后每次同步都认为缓存是新的，永远不会自愈。
  * 所以这类「声明了却没有」必须在 seed 前当成残缺处理，而不是等运行期报错。
  */
-function hasDeclaredAssetsButNoFiles(
+export function hasDeclaredAssetsButNoFiles(
   definition: Pick<OfficialPluginDefinition, "runtimeTopLevelPaths">,
   files: ReadonlyArray<{ path: string }>,
 ): boolean {
@@ -882,6 +893,19 @@ function isCrossDeviceFsError(error: unknown): error is NodeJS.ErrnoException {
     typeof error === "object" &&
     error !== null &&
     String((error as NodeJS.ErrnoException).code) === "EXDEV"
+  );
+}
+
+/**
+ * 单个官方插件「声明了 runtime assets 却收不到任何文件」（如 dev 未跑
+ * scripts/prepare-file-tools-assets.mjs）时的错误码。它可降级：只拒绝该插件的缓存，
+ * 不能像 transient SOURCES_CHANGED 那样重试后整体失败。
+ */
+export function isSeedIncompleteError(error: unknown): error is NodeJS.ErrnoException {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    String((error as NodeJS.ErrnoException).code) === "ZCODE_PLUGIN_SEED_INCOMPLETE"
   );
 }
 

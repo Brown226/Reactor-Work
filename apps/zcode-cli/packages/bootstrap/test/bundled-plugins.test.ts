@@ -9,7 +9,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { hasDeclaredAssetsButNoFiles } from "../src/app/bundled-plugins.js";
+import { hasDeclaredAssetsButNoFiles, isSeedIncompleteError } from "../src/app/bundled-plugins.js";
 
 const ASSET_PATHS = [
   "assets/win32-x64/anydoc/node_modules/@firecrawl/anydoc/package.json",
@@ -43,4 +43,29 @@ test("seed 守卫：不声明 runtime 资产的插件不受影响", () => {
     hasDeclaredAssetsButNoFiles({ runtimeTopLevelPaths: ["dist"] }, [{ path: "dist/mcp/server.js" }]),
     false,
   );
+});
+
+test("seed 降级：资产残缺错误码只降级单个插件，不当作可重试的源变更", () => {
+  // 回归 2026-11-21：dev 未跑 prepare-file-tools-assets 时 file-tools/dwg-tools
+  // 声明了 assets 却收不到文件，旧代码抛 ZCODE_PLUGIN_SOURCES_CHANGED 被重试后整体失败，
+  // 插件市场报 "Plugin seed sources changed"。现在改为可降级的 ZCODE_PLUGIN_SEED_INCOMPLETE。
+  assert.equal(
+    isSeedIncompleteError(
+      Object.assign(new Error("declares runtime assets but none were collected"), {
+        code: "ZCODE_PLUGIN_SEED_INCOMPLETE",
+      }),
+    ),
+    true,
+  );
+  // 真正的 transient 源变更仍走重试路径，不能被误判为可降级。
+  assert.equal(
+    isSeedIncompleteError(
+      Object.assign(new Error("plugin asset hash mismatch"), {
+        code: "ZCODE_PLUGIN_SOURCES_CHANGED",
+      }),
+    ),
+    false,
+  );
+  assert.equal(isSeedIncompleteError(null), false);
+  assert.equal(isSeedIncompleteError(new Error("no code")), false);
 });
