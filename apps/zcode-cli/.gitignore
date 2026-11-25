@@ -1,4 +1,13 @@
 dist/
+# 随安装包分发的第一档官方插件是 vendored 源码：其预构建 dist/ 必须入库。
+!packages/typst-workbench-plugin/dist/
+!packages/typst-workbench-plugin/dist/**
+!packages/zotero-plugin/dist/
+!packages/zotero-plugin/dist/**
+!packages/jupyter-notebook-plugin/dist/
+!packages/jupyter-notebook-plugin/dist/**
+!packages/mimosa-plugin/payload/dist/
+!packages/mimosa-plugin/payload/dist/**
 node_modules/
 .DS_Store
 *.log

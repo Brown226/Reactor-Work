@@ -24,6 +24,7 @@ import {
 } from "./sharp-package-assets.mjs";
 import { stageKoffiIntoBundledAgents } from "./koffi-package-assets.mjs";
 import { BUNDLED_NPM_VERSION, stageBundledNpm } from "./bundled-npm-assets.mjs";
+import { vendoredOfficialPluginPackages } from "./vendored-official-plugin-packages.generated.mjs";
 
 const scriptDir = dirname(fileURLToPath(import.meta.url));
 const desktopRoot = resolve(scriptDir, "..");
@@ -101,6 +102,7 @@ const browserUseRequiredRuntimePaths = [
 // @zcode/office-runtime 构建进各插件 dist/；插件包自身没有 TypeScript 源码。
 const officeViewerRuntimePaths = ["dist/server.mjs", "dist/ui/assets.json", "dist/ui/panel.html"];
 const officialPluginPackages = [
+  ...vendoredOfficialPluginPackages,
   {
     packageName: "@zcode/android-emulator-plugin",
     relativePath: "apps/zcode-cli/packages/android-emulator-plugin",
@@ -506,7 +508,14 @@ function stageOfficialPlugins() {
 
     const targetRoot = resolve(glmDir, plugin.stagedPath);
     mkdirSync(targetRoot, { recursive: true });
-    for (const entryName of includedOfficialPluginTopLevelPaths) {
+    // 随包插件可能带 payload/references/mcp 等额外顶层目录（内容插件逃生口），
+    // 与 SEA/bootstrap 的 runtimeTopLevelPaths 语义保持一致。
+    const extraTopLevelPaths = plugin.runtimeTopLevelPaths ?? [];
+    const topLevelPaths = [
+      ...includedOfficialPluginTopLevelPaths,
+      ...extraTopLevelPaths.filter((p) => !includedOfficialPluginTopLevelPaths.includes(p)),
+    ];
+    for (const entryName of topLevelPaths) {
       const sourcePath = resolve(sourceRoot, entryName);
       if (!existsSync(sourcePath)) continue;
       cpSync(sourcePath, resolve(targetRoot, entryName), {

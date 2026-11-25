@@ -1,4 +1,5 @@
 import { ZCODE_OFFICIAL_PLUGIN_MARKETPLACE } from "@zcode/contracts";
+import { VENDORED_OFFICIAL_PLUGIN_DEFINITIONS } from "./vendored-official-plugin-definitions.generated.js";
 
 // 内置插件的商店信息 seed（原样写入官方 marketplace.json 的条目 raw，键名与 CDN 目录
 // schema 一致：displayName_i18n / examplePrompts_i18n 等），解析复用 adapter 的
@@ -777,6 +778,8 @@ export const OFFICIAL_PLUGIN_DEFINITIONS: readonly OfficialPluginDefinition[] = 
     runtimeTopLevelPaths: ["assets"],
     version: "0.1.0",
   },
+  // 第一档随包官方插件（脚本 scripts/vendor-bundled-official-plugins.mjs 生成）。
+  ...VENDORED_OFFICIAL_PLUGIN_DEFINITIONS,
 ];
 
 // 在 official plugin 定义里标了 defaultEnabled: true 的, 拼成 `<name>@<marketplace>` 形式,

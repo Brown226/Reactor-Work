@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { join, relative, resolve, sep } from "node:path";
+import { vendoredOfficialSeaPlugins } from "./vendored-official-plugin-assets.generated.mjs";
 
 export const seaOfficialPluginAssetPrefix = "zcode-official-plugins/";
 export const seaOfficialPluginManifestAssetKey = `${seaOfficialPluginAssetPrefix}manifest.json`;
@@ -21,6 +22,7 @@ const browserUseRequiredRuntimePaths = [
 const officeViewerRuntimePaths = ["dist/server.mjs", "dist/ui/assets.json", "dist/ui/panel.html"];
 
 export const officialSeaPlugins = [
+  ...vendoredOfficialSeaPlugins,
   {
     marketplace: "zcode-plugins-official",
     name: "visualize",
