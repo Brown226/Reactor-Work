@@ -4204,6 +4204,17 @@ const ruRU: Record<string, string> = {
   "settings.plugins.toggle.workspaceDisabled":
     "{plugin} отключён в этом рабочем пространстве (переопределяет значение пользователя)",
   "settings.plugins.toggle.failed": "Не удалось обновить {plugin}. Повторите попытку.",
+  "settings.plugins.workspaceTrust.pendingBadge": "Требуется доверие",
+  "settings.plugins.workspaceTrust.trustedBadge": "Доверено",
+  "settings.plugins.workspaceTrust.trust": "Доверять",
+  "settings.plugins.workspaceTrust.revoke": "Отозвать доверие",
+  "settings.plugins.workspaceTrust.trustedToast":
+    "Плагин {plugin} добавлен в доверенные. Новые сеансы будут его использовать.",
+  "settings.plugins.workspaceTrust.revokedToast": "Доверие к {plugin} отозвано.",
+  "settings.plugins.workspaceTrust.failed":
+    "Не удалось обновить доверие к {plugin}. Повторите попытку.",
+  "settings.plugins.workspaceTrust.declarationChanged":
+    "Объявление {plugin} изменилось. Проверьте его и доверьтесь снова.",
   "settings.modelProviderDescription":
     "Свои провайдеры моделей: после настройки их можно выбрать в чате.",
   "settings.modelProvider.add": "Добавить провайдера",

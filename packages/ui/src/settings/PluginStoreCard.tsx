@@ -4,6 +4,7 @@ import {
   LoaderCircle,
   MoreHorizontal,
   Power,
+  ShieldCheck,
   TriangleAlert,
   Trash2,
 } from "lucide-react";
@@ -38,6 +39,13 @@ export interface PluginStoreActions {
   onInstall: (item: StorePluginItem) => void;
   onUninstall: (pluginId: string) => void;
   onSetEnabled?: (pluginId: string, enabled: boolean) => void;
+  /** 项目目录插件：信任或撤销。pending 时 trusted=true；trusted 时 trusted=false。 */
+  onWorkspaceTrust?: (
+    pluginId: string,
+    pluginRoot: string,
+    declarationDigest: string,
+    trusted: boolean,
+  ) => void;
   /** 删除当前 Workspace scope 的显式配置，使其回退到 User。 */
   onResetConfig?: (pluginId: string) => void;
   onUpdate: (pluginId: string) => void;
@@ -77,8 +85,41 @@ export function PluginStorePaidPlanBadge({
   );
 }
 
-/** 已安装条目的「…」菜单：启用/禁用、更新（有更新时）、卸载。卡片与详情页共用。 */
-export function PluginStoreItemMenu({
+/**
+ * 项目目录插件的信任标识（docs/specs/workspace-plugin-dir-trust.md）：pending 时插件不启用，
+ * 只在设置页展示，等待用户逐个信任；trusted 时按配置启停。
+ */
+export function PluginStoreWorkspaceTrustBadge({
+  item,
+}: {
+  item: Pick<StorePluginItem, "id" | "info">;
+}) {
+  const { intl } = useZCodeIntl();
+  const trust = item.info?.workspaceTrust;
+  if (!trust) return null;
+  const pending = trust.state === "pending";
+  return (
+    <span
+      data-testid="plugin-workspace-trust-badge"
+      data-plugin-id={item.id}
+      data-state={trust.state}
+      className={
+        pending
+          ? "inline-flex shrink-0 items-center gap-1 rounded-full bg-warning/10 px-1.5 py-0.5 text-ui-sm leading-none whitespace-nowrap text-warning"
+          : "inline-flex shrink-0 items-center gap-1 rounded-full bg-surface px-1.5 py-0.5 text-ui-sm leading-none whitespace-nowrap text-foreground-subtle"
+      }
+    >
+      <ShieldCheck className="size-3" aria-hidden="true" />
+      {intl.formatMessage({
+        id: pending
+          ? "settings.plugins.workspaceTrust.pendingBadge"
+          : "settings.plugins.workspaceTrust.trustedBadge",
+      })}
+    </span>
+  );
+}
+
+/** 已安装条目的「…」菜单：启用/禁用、更新（有更新时）、卸载。卡片与详情页共用。 */export function PluginStoreItemMenu({
   item,
   actions,
   triggerClassName,
@@ -96,10 +137,15 @@ export function PluginStoreItemMenu({
   const { intl } = useZCodeIntl();
   const enabled = item.info?.enabled ?? false;
   const busy = isItemBusy(item, actions);
-  const canToggleEnabled = showEnabledAction && Boolean(item.info && actions.onSetEnabled);
+  const workspaceTrust = item.info?.workspaceTrust;
+  const workspacePending = workspaceTrust?.state === "pending";
+  // 未信任的项目目录插件不能启用：菜单里也不提供「启用」，只能先信任。
+  const canToggleEnabled =
+    showEnabledAction && Boolean(item.info && actions.onSetEnabled) && !workspacePending;
   // 分隔线不应跟随 item.installed 无条件渲染；启停/更新/恢复配置都不出现时，
   // 菜单只剩「卸载」一项，上方却留下一条孤立横线。分隔线只在卸载前确有其他操作项时才有意义。
-  const hasActionsBeforeUninstall = canToggleEnabled;
+  const hasActionsBeforeUninstall =
+    canToggleEnabled || Boolean(workspaceTrust && actions.onWorkspaceTrust);
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -136,6 +182,26 @@ export function PluginStoreItemMenu({
             {enabled
               ? intl.formatMessage({ id: "settings.plugins.store.menu.disable" })
               : intl.formatMessage({ id: "settings.plugins.store.menu.enable" })}
+          </DropdownMenuItem>
+        ) : null}
+        {workspaceTrust && actions.onWorkspaceTrust ? (
+          <DropdownMenuItem
+            data-testid="plugin-store-menu-workspace-trust"
+            data-plugin-id={item.id}
+            disabled={busy}
+            onSelect={() =>
+              actions.onWorkspaceTrust?.(
+                item.id,
+                workspaceTrust.pluginRoot,
+                workspaceTrust.declarationDigest,
+                workspacePending,
+              )
+            }
+          >
+            <ShieldCheck className="size-4" aria-hidden="true" />
+            {workspacePending
+              ? intl.formatMessage({ id: "settings.plugins.workspaceTrust.trust" })
+              : intl.formatMessage({ id: "settings.plugins.workspaceTrust.revoke" })}
           </DropdownMenuItem>
         ) : null}
         {item.installed ? (
@@ -336,6 +402,8 @@ export function PluginStoreCard({
   const { intl } = useZCodeIntl();
   const displayName = resolveItemDisplayName(item, locale);
   const description = resolveItemDescription(item, locale);
+  const workspaceTrust = item.info?.workspaceTrust;
+  const workspacePending = workspaceTrust?.state === "pending";
   // 卡片整行统一进入详情；打开 UI 只走会话右侧市场提供的「打开」按钮。
   const open = () => actions.onOpenDetail(item.id);
   return (
@@ -361,6 +429,7 @@ export function PluginStoreCard({
             {displayName}
           </span>
           <PluginStorePaidPlanBadge item={item} />
+          <PluginStoreWorkspaceTrustBadge item={item} />
           <PluginStoreUpdateBadge item={item} />
         </div>
         {item.orphaned ? (
@@ -395,6 +464,27 @@ export function PluginStoreCard({
             {/* 启停中的加载提示只由「…」菜单按钮承担（isItemBusy 含 togglingPluginId）。
                 这里曾另放一个独立 LoaderCircle，点开关时卡片处于 hover/focus-within，菜单按钮显形，
                 同一状态并排出现两个 spinner。开关自身保留 disabled + aria-busy。 */}
+            {/* 未信任的项目目录插件：先信任才能启用；开关锁定为关。 */}
+            {workspacePending && workspaceTrust && actions.onWorkspaceTrust ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                data-testid="plugin-workspace-trust-button"
+                data-plugin-id={item.id}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  actions.onWorkspaceTrust?.(
+                    item.id,
+                    workspaceTrust.pluginRoot,
+                    workspaceTrust.declarationDigest,
+                    true,
+                  );
+                }}
+              >
+                {intl.formatMessage({ id: "settings.plugins.workspaceTrust.trust" })}
+              </Button>
+            ) : null}
             {item.info && actions.onSetEnabled ? (
               <Switch
                 className="after:-inset-x-2"
@@ -402,8 +492,8 @@ export function PluginStoreCard({
                   management ? "plugin-settings-enabled-switch" : "plugin-store-enabled-switch"
                 }
                 data-plugin-id={item.id}
-                checked={item.info.enabled}
-                disabled={isItemBusy(item, actions)}
+                checked={workspacePending ? false : item.info.enabled}
+                disabled={isItemBusy(item, actions) || workspacePending}
                 aria-busy={actions.togglingPluginId === item.id}
                 aria-label={intl.formatMessage(
                   {

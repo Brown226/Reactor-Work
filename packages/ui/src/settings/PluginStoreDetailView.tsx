@@ -37,6 +37,7 @@ import {
   PluginStoreInstallButton,
   PluginStoreItemMenu,
   PluginStorePaidPlanBadge,
+  PluginStoreWorkspaceTrustBadge,
   PluginStoreOpenUiButton,
   PluginStoreUpdateButton,
   type PluginStoreActions,
@@ -124,6 +125,8 @@ export function PluginStoreDetailView({
     [];
   const describeMetadata =
     describeEntry?.status === "loaded" ? describeEntry.data?.metadata : undefined;
+  const workspaceTrust = item.info?.workspaceTrust;
+  const workspacePending = workspaceTrust?.state === "pending";
 
   const componentGroups: PluginComponentDisplayGroup[] = item.info
     ? buildInstalledPluginDisplayGroups(item.info)
@@ -150,8 +153,28 @@ export function PluginStoreDetailView({
               {displayName}
             </h1>
             <PluginStorePaidPlanBadge item={item} />
+            <PluginStoreWorkspaceTrustBadge item={item} />
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            {workspacePending && workspaceTrust && actions.onWorkspaceTrust ? (
+              <Button
+                type="button"
+                variant="default"
+                size="lg"
+                data-testid="plugin-workspace-trust-button"
+                data-plugin-id={item.id}
+                onClick={() =>
+                  actions.onWorkspaceTrust?.(
+                    item.id,
+                    workspaceTrust.pluginRoot,
+                    workspaceTrust.declarationDigest,
+                    true,
+                  )
+                }
+              >
+                {intl.formatMessage({ id: "settings.plugins.workspaceTrust.trust" })}
+              </Button>
+            ) : null}
             <PluginStoreUpdateButton item={item} actions={actions} size="lg" />
             {item.installed ? (
               <>

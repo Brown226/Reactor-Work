@@ -190,6 +190,7 @@ function PluginList({
   const currentWorkspaceIdentity = usePluginManagementStore((state) => state.workspaceIdentity);
   const initialize = usePluginManagementStore((state) => state.initialize);
   const setEnabled = usePluginManagementStore((state) => state.setEnabled);
+  const setWorkspaceTrust = usePluginManagementStore((state) => state.setWorkspaceTrust);
   const updatePlugin = usePluginManagementStore((state) => state.updatePlugin);
   const configurePlugin = usePluginManagementStore((state) => state.configurePlugin);
   const currentAuthorityKey = usePluginManagementStore((state) => state.authorityKey);
@@ -381,8 +382,55 @@ function PluginList({
       storeItemById,
     ],
   );
-  const handleResetPluginConfig = useCallback(
-    async (pluginId: string) => {
+  const handleWorkspaceTrust = useCallback(
+    async (
+      pluginId: string,
+      pluginRoot: string,
+      declarationDigest: string,
+      trusted: boolean,
+    ) => {
+      const plugin = plugins.find((candidate) => candidate.id === pluginId);
+      const pluginLabel = plugin
+        ? resolveManagedPluginDisplay(plugin, storeItemById.get(plugin.id), locale).name
+        : pluginId;
+      const succeeded = await setWorkspaceTrust(
+        pluginId,
+        pluginRoot,
+        declarationDigest,
+        trusted,
+        pluginManagementService,
+      );
+      if (!succeeded) {
+        const reason = usePluginManagementStore.getState().error;
+        toast(
+          reason === "workspace_plugin_declaration_changed"
+            ? intl.formatMessage(
+                { id: "settings.plugins.workspaceTrust.declarationChanged" },
+                { plugin: pluginLabel },
+              )
+            : (reason ??
+                intl.formatMessage(
+                  { id: "settings.plugins.workspaceTrust.failed" },
+                  { plugin: pluginLabel },
+                )),
+          { variant: "warning" },
+        );
+        return;
+      }
+      toast(
+        intl.formatMessage(
+          {
+            id: trusted
+              ? "settings.plugins.workspaceTrust.trustedToast"
+              : "settings.plugins.workspaceTrust.revokedToast",
+          },
+          { plugin: pluginLabel },
+        ),
+      );
+    },
+    [intl, locale, pluginManagementService, plugins, setWorkspaceTrust, storeItemById],
+  );
+  const handleResetPluginConfig = useCallback(    async (pluginId: string) => {
       const plugin = plugins.find((candidate) => candidate.id === pluginId);
       const pluginLabel = plugin
         ? resolveManagedPluginDisplay(plugin, storeItemById.get(plugin.id), locale).name
@@ -587,6 +635,8 @@ function PluginList({
       onInstall: () => onOpenPluginStore(),
       onUninstall: uninstall.requestUninstall,
       onSetEnabled: (pluginId, enabled) => void handleSetEnabled(pluginId, enabled),
+      onWorkspaceTrust: (pluginId, pluginRoot, declarationDigest, trusted) =>
+        void handleWorkspaceTrust(pluginId, pluginRoot, declarationDigest, trusted),
       onResetConfig:
         configScope === "workspace"
           ? (pluginId) => void handleResetPluginConfig(pluginId)
@@ -600,6 +650,7 @@ function PluginList({
       handleResetPluginConfig,
       handleSetEnabled,
       handleUpdatePlugin,
+      handleWorkspaceTrust,
       onDetailOpenChange,
       onOpenPluginStore,
       activeOperations,

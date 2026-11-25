@@ -4125,6 +4125,17 @@ const koKR: Record<string, string> = {
   "settings.plugins.toggle.workspaceDisabled":
     "이 워크스페이스에서 {plugin}을(를) 비활성화했습니다(사용자 기본값 재정의)",
   "settings.plugins.toggle.failed": "{plugin}을(를) 업데이트할 수 없습니다. 다시 시도하세요.",
+  "settings.plugins.workspaceTrust.pendingBadge": "신뢰 필요",
+  "settings.plugins.workspaceTrust.trustedBadge": "신뢰됨",
+  "settings.plugins.workspaceTrust.trust": "신뢰",
+  "settings.plugins.workspaceTrust.revoke": "신뢰 취소",
+  "settings.plugins.workspaceTrust.trustedToast":
+    "{plugin}을(를) 신뢰했습니다. 새 세션부터 적용됩니다.",
+  "settings.plugins.workspaceTrust.revokedToast": "{plugin}의 신뢰를 취소했습니다.",
+  "settings.plugins.workspaceTrust.failed":
+    "{plugin}의 신뢰를 업데이트할 수 없습니다. 다시 시도하세요.",
+  "settings.plugins.workspaceTrust.declarationChanged":
+    "{plugin}의 선언이 변경되었습니다. 내용을 확인한 뒤 다시 신뢰하세요.",
   "settings.modelProviderDescription":
     "사용자 지정 모델 공급자를 관리합니다. 구성하면 채팅 중에 선택할 수 있습니다.",
   "settings.modelProvider.add": "공급자 추가",

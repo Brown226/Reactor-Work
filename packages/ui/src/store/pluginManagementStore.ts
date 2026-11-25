@@ -111,6 +111,14 @@ export interface PluginManagementState {
     pluginService: IPluginManagementService,
     scope?: ZCodePluginScope,
   ) => Promise<boolean>;
+  /** 项目目录插件信任：成功后刷新列表，只影响之后新建的会话。 */
+  setWorkspaceTrust: (
+    pluginId: string,
+    pluginRoot: string,
+    declarationDigest: string,
+    trusted: boolean,
+    pluginService: IPluginManagementService,
+  ) => Promise<boolean>;
   // 按需拉取插件组件清单（名称+描述）；force 跳过缓存重试。
   describePlugin: (
     pluginId: string,
@@ -430,6 +438,37 @@ export const createPluginManagementStore = (initialService?: IPluginManagementSe
 
     async setEnabled(pluginId, enabled, pluginService, scope = "user") {
       return setPluginEnabledOptimistically(set, get, pluginId, enabled, pluginService, scope);
+    },
+
+    async setWorkspaceTrust(pluginId, pluginRoot, declarationDigest, trusted, pluginService) {
+      const { workspacePath, workspaceIdentity } = get();
+      if (!workspacePath) return false;
+      set({ togglingPluginId: pluginId, error: null, lastFailedPluginId: null });
+      try {
+        const result = await pluginService.setWorkspacePluginTrust({
+          workspacePath,
+          ...(workspaceIdentity ? { workspaceIdentity } : {}),
+          pluginRoot,
+          declarationDigest,
+          trusted,
+        });
+        if (!result.accepted) {
+          // declaration_changed 表示审核后插件声明又变了，列表需要重新拉取让用户再确认。
+          set({
+            error: result.reasonCode ?? "workspace_plugin_trust_failed",
+            lastFailedPluginId: pluginId,
+          });
+          return false;
+        }
+        await get().refresh(pluginService, { background: true });
+        return true;
+      } catch (error) {
+        logger.error("[plugins] workspace trust failed", { pluginId, error: toMessage(error) });
+        set({ error: toMessage(error), lastFailedPluginId: pluginId });
+        return false;
+      } finally {
+        set({ togglingPluginId: null });
+      }
     },
 
     async describePlugin(pluginId, pluginName, marketplace, pluginService, force = false) {

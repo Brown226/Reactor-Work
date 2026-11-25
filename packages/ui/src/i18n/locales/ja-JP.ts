@@ -4228,6 +4228,17 @@ const jaJP: Record<string, string> = {
   "settings.plugins.toggle.workspaceDisabled":
     "このワークスペースで {plugin}を無効にしました（ユーザーのデフォルトを上書き）",
   "settings.plugins.toggle.failed": "{plugin}を更新できませんでした。もう一度お試しください。",
+  "settings.plugins.workspaceTrust.pendingBadge": "信頼が必要",
+  "settings.plugins.workspaceTrust.trustedBadge": "信頼済み",
+  "settings.plugins.workspaceTrust.trust": "信頼",
+  "settings.plugins.workspaceTrust.revoke": "信頼を取り消す",
+  "settings.plugins.workspaceTrust.trustedToast":
+    "{plugin}を信頼しました。新しいセッションから適用されます。",
+  "settings.plugins.workspaceTrust.revokedToast": "{plugin}の信頼を取り消しました。",
+  "settings.plugins.workspaceTrust.failed":
+    "{plugin}の信頼を更新できませんでした。もう一度お試しください。",
+  "settings.plugins.workspaceTrust.declarationChanged":
+    "{plugin}の宣言が変更されました。内容を確認して再度信頼してください。",
   "settings.modelProviderDescription":
     "カスタムモデルプロバイダーを管理します。構成すると、チャット中に選択できるようになります。",
   "settings.modelProvider.add": "プロバイダーを追加",
