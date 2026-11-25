@@ -11,7 +11,9 @@ export async function resolve(specifier, context, next) {
     try {
       return await next(specifier, context);
     } catch (error) {
-      const code = (error as { code?: string }).code;
+      // 本文件是 .mjs，不能写 TS 类型断言：原 `(error as { code?: string }).code`
+      // 会让 Node 与 oxlint 在解析阶段直接报 Unexpected token，这里改用运行时判断。
+      const code = error && typeof error === "object" ? error.code : undefined;
       if (code !== "ERR_MODULE_NOT_FOUND" && code !== "ERR_PACKAGE_PATH_NOT_EXPORTED") {
         throw error;
       }

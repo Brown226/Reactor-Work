@@ -158,7 +158,9 @@
         "**/packages/ui/src/remote-connection-flow/index.ts",
         // 知识库页是 EvoFlow 既有实现的整体搬迁（UI 壳 + 多个模态框集合，原文件即 4245 行），
         // 本次只做接口适配不拆结构；登记为行数告警，后续按职责分离再重构。
-        "**/packages/ui/src/knowledge/knowledge-owned.jsx"
+        "**/packages/ui/src/knowledge/knowledge-owned.jsx",
+        // 服务端用量/审计聚合入口沿用存量实现（851 行），本次未改职责边界，先登记告警。
+        "**/packages/services/src/reactor-server/reactorServerService.ts"
       ],
       "rules": {
         "max-lines": ["warn", { "max": 800, "skipBlankLines": true, "skipComments": true }]
@@ -214,6 +216,9 @@
   "globals": {},
   "ignorePatterns": [
     "dist-release",
+    // server/ 是从旧独立项目搬来的服务端 workspace：不在本仓 pnpm-workspace 内，
+    // 也不参与本仓 lint / fmt / 架构门禁（见 docs/README.md），因此不扫描。
+    "server",
     "packages/ui/src/components/ui",
     "packages/ui/src/components/ai-elements",
     ".claude/skills",
