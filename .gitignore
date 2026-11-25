@@ -83,3 +83,12 @@ __pycache__/
 .tmp-probe/
 # 本地会话计划产物（zcode 运行时写入）
 .zcode/
+
+# 文档编辑器联调临时测试文档，不入库。
+.docedit-test/
+
+# 本地临时分析目录、临时补丁/日志与流水线产物，不入库（2026-11-25）。
+/.tmp-*
+/output/
+/.workbuddy/
+
