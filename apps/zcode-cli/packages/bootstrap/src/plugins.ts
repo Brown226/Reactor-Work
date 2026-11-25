@@ -76,6 +76,7 @@ import {
   savePluginOptions,
   withPluginSecrets,
 } from "./plugin-secrets.js";
+import { resolveWorkspacePluginDiscovery } from "./workspace-plugin-trust/index.js";
 
 export interface ResolveZCodePluginsOptions {
   pluginStorageLock?: PluginStorageLock;
@@ -306,6 +307,15 @@ export async function resolveZCodePlugins(
     );
     const configResult = secrets.configResult;
 
+    // 项目配置 plugins.dirs 只产生候选；信任记录命中才在发现时启用（docs/specs/workspace-plugin-dir-trust.md）。
+    const workspacePlugins = await resolveWorkspacePluginDiscovery({
+      workingDirectory,
+      ...(options.workspaceIdentity ? { workspaceIdentity: options.workspaceIdentity } : {}),
+      env: options.env ?? process.env,
+      configResult,
+      ...(options.logger ? { logger: options.logger } : {}),
+    });
+
     const outcome = await (
       options.pluginDiscovery
         ? options.pluginDiscovery.discoverPlugins.bind(options.pluginDiscovery)
@@ -325,6 +335,7 @@ export async function resolveZCodePlugins(
           suppressedBuiltins: new Set(configResult.config.plugins.suppressedBuiltins),
         }),
         officialPluginsEnabledByDefault: DEFAULT_ENABLED_OFFICIAL_PLUGIN_IDS,
+        ...(workspacePlugins ? { workspacePlugins } : {}),
         storageRoot: pluginStorageRoot,
         workingDirectory,
       },

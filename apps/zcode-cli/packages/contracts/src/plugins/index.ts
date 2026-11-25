@@ -225,6 +225,8 @@ export interface PluginMetadata {
   source: PluginSource;
   /** 清单 `ui.surfaces[]` 解析结果（已校验）；未声明或全部非法时缺省。 */
   uiSurfaces?: PluginUiSurfaceDefinition[];
+  /** 项目目录插件的信任状态；只有项目 `plugins.dirs` 声明的插件才有。 */
+  workspaceTrust?: PluginWorkspaceTrust;
   userConfig?: Record<string, PluginUserConfigOption>;
   version?: string;
 }

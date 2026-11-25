@@ -272,7 +272,12 @@ function assembleConfig(options: ConfigFactoryOptions, sources: LoadedConfigSour
     .find((file) => file.config.ui?.theme !== undefined)?.path;
 
   for (const projectConfig of projectConfigFiles) {
-    configs.push(createPrioritizedConfig(projectConfig.config, ConfigScope.Project));
+    // 项目配置的 plugins.dirs 只作为「项目目录插件候选」（sources.plugins.dirs.workspace），
+    // 不进入可执行的 config.plugins.dirs；发现时按用户域信任记录准入
+    // （docs/specs/workspace-plugin-dir-trust.md）。
+    configs.push(
+      createPrioritizedConfig(withoutWorkspacePluginDirs(projectConfig.config), ConfigScope.Project),
+    );
   }
 
   // 4. Environment variables
@@ -442,6 +447,16 @@ function resolvePluginConfigSources(input: {
       workspace: input.projectPath,
     },
   };
+}
+
+/**
+ * 项目配置的 plugins.dirs 只保留在 sources 里作为候选，不进入可执行的 config.plugins.dirs。
+ * 复制一份去掉 dirs，避免改动 LoadedConfig 原文或影响 sources 的 workspace 列表。
+ */
+function withoutWorkspacePluginDirs(config: RuntimeConfigPatch): RuntimeConfigPatch {
+  if (!config.plugins || config.plugins.dirs === undefined) return config;
+  const { dirs: _workspaceDirs, ...plugins } = config.plugins;
+  return { ...config, plugins };
 }
 
 function withHookConfigSource(

@@ -319,7 +319,13 @@ const projectConfigFileSchema = ZCodeConfigFileSchema.pick({
   command: true,
 })
   .extend({
-    plugins: pluginsSchema.pick({ enabledPlugins: true, options: true }).optional(),
+    // dirs 保留给 sources.plugins.dirs.workspace 作为候选；可执行 config 在合并前剔除，
+    // 发现时按用户域信任记录准入（docs/specs/workspace-plugin-dir-trust.md）。
+    // 非法值（非数组/空串）按未声明处理，不能拖垮同一份项目配置里的其它字段。
+    plugins: pluginsSchema
+      .pick({ enabledPlugins: true, options: true })
+      .extend({ dirs: z.array(z.string().min(1)).optional().catch(undefined) })
+      .optional(),
     skills: z
       .preprocess(
         (value) =>

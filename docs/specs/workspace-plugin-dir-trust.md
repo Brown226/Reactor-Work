@@ -1,6 +1,6 @@
 # 项目目录插件的手动信任
 
-> 状态：实现中（Phase 1 已完成声明摘要与类型；信任存储、发现准入、协议与 UI 待接）
+> 状态：实现中（Phase 1 声明摘要、Phase 2 候选分离 / 信任存储 / 发现准入已完成；协议与 UI 待接）
 > 上游来源：ZCode v4.0.0 `docs/plugins/workspace-plugin-dir-trust.md`（`a4b44451`）
 > 关联：[Workspace Hook Trust](./workspace-hook-trust.md)、
 > [Workspace-level Plugin Architecture](../plugins/workspace-level-plugin-architecture.md)、
@@ -95,5 +95,5 @@
 | 阶段 | 内容 | 状态 |
 | --- | --- | --- |
 | Phase 1 | 声明摘要、根键、候选去重、`PluginWorkspaceTrust` / `WorkspacePluginDiscovery` 类型 | ✅ 本轮 |
-| Phase 2 | 项目候选与用户 `plugins.dirs` 分离、发现准入、用户域信任存储 | 待做 |
+| Phase 2 | 项目候选与用户 `plugins.dirs` 分离、发现准入、用户域信任存储 | ✅ 本轮 |
 | Phase 3 | `plugins/workspaceTrust` 协议、`IPluginManagementService` 路由、设置页「项目」视图信任入口 | 待做 |

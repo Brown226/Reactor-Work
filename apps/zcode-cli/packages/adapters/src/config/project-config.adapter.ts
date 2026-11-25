@@ -127,9 +127,14 @@ function normalizeProjectConfig(config: RuntimeConfigPatch, baseDir: string): Ru
     : { ...config };
 
   if (normalized.plugins?.dirs) {
-    // 工作区目录插件曾绕过用户安装直接注册 Hook/MCP；项目配置不能引入插件根目录。
-    const { dirs: _dirs, ...plugins } = normalized.plugins;
-    normalized.plugins = plugins;
+    // 修复原因（2026-11-25）：项目目录插件改为「先信任后启用」。这里不再直接丢弃 dirs，
+    // 而是解析成绝对路径保留，供 sources.plugins.dirs.workspace 作为候选；可执行
+    // config.plugins.dirs 在 assembleConfig 合并前剔除，发现时按用户域信任记录准入
+    // （docs/specs/workspace-plugin-dir-trust.md）。仓库仍不能靠目录插件直接执行 Hook/MCP。
+    normalized.plugins = {
+      ...normalized.plugins,
+      dirs: normalized.plugins.dirs.map((dir) => (isAbsolute(dir) ? dir : resolve(baseDir, dir))),
+    };
   }
 
   if (!normalized.mcp?.servers) return normalized;

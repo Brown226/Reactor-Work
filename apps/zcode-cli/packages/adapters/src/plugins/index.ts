@@ -40,6 +40,7 @@ import {
 } from "./helpers.js";
 import { loadPluginMcpServerDefinitions, resolvePluginMcpServers } from "./mcp.js";
 import { parsePluginManifest } from "./manifest.js";
+import { candidatesOf, trustOf } from "./workspace-plugin-declaration/index.js";
 import { parsePluginUiSurfaces } from "./ui-surfaces.js";
 import { createHookPluginContext, listPluginHookSources } from "./hook-sources.js";
 import {
@@ -105,6 +106,9 @@ export {
 } from "./official-marketplace.js";
 
 export { getPluginSourceDiagnosticCode } from "./source-errors.js";
+
+// 项目目录插件的信任写入需要与发现同一套摘要/根键实现。
+export { inspectWorkspacePluginRoot, workspacePluginRootKey } from "./workspace-plugin-declaration/index.js";
 
 export {
   comparePluginUpdate,
@@ -220,22 +224,32 @@ export class NodePluginAdapter implements PluginPort {
 
       // candidate.defaultEnabled 在 candidate 构造时无法访问 plugin id,
       // 这里再叠加 bootstrap 提供的 "默认开" 名单 (按 `<name>@<marketplace>` 匹配)。
+      // 项目目录插件未信任时不启用：不解析 Hook/MCP/技能/命令，只给设置页展示 pending
+      // （docs/specs/workspace-plugin-dir-trust.md）。
+      const workspaceTrust = await trustOf(request, candidate, loaded);
+      const pendingWorkspacePlugin = workspaceTrust?.state === "pending";
       const candidateDefaultEnabled =
         candidate.defaultEnabled ||
         (request.officialPluginsEnabledByDefault?.has(loaded.id) ?? false);
-      const enabled = resolveEnabled(request.config, loaded.id, candidateDefaultEnabled);
+      const enabled = pendingWorkspacePlugin
+        ? false
+        : resolveEnabled(request.config, loaded.id, candidateDefaultEnabled);
       const dataPath = join(dataRoot, sanitizePluginId(loaded.id));
       // 只从启用后解析出的 component.mcpServers 生成 mcpServerNames，
       // 未启用插件的内置 MCP 就会在管理页完全不可见。这里先读取声明名给 UI 只读展示，
       // 实际 runtime 注入仍只使用 enabled 分支解析出的 component.mcpServers。
-      const mcpServerDefinitions = await loadPluginMcpServerDefinitions({ diagnostics, loaded });
+      const mcpServerDefinitions = pendingWorkspacePlugin
+        ? {}
+        : await loadPluginMcpServerDefinitions({ diagnostics, loaded });
       const hooksRunnable = canRunPluginHooks(loaded);
-      const hookInspection = await inspectPluginHooks({
-        dataPath,
-        diagnostics,
-        loaded,
-        runnable: hooksRunnable,
-      });
+      const hookInspection = pendingWorkspacePlugin
+        ? { details: [], events: {} }
+        : await inspectPluginHooks({
+            dataPath,
+            diagnostics,
+            loaded,
+            runnable: hooksRunnable,
+          });
       const component = enabled
         ? await resolveEnabledComponents({
             dataPath,
@@ -257,18 +271,18 @@ export class NodePluginAdapter implements PluginPort {
       skillRoots.push(...component.skillRoots);
       commandRoots.push(...component.commandRoots);
       const declaredMcpServerNames = Object.keys(mcpServerDefinitions);
-      plugins.push(
-        await createPluginMetadata(
-          loaded,
-          component,
-          dataPath,
-          enabled,
-          declaredMcpServerNames,
-          request.config.options[loaded.id] ?? {},
-          // 插件 UI 面板入口（A5）：与启用态无关地解析，禁用插件的入口由 listUiSurfaces 过滤。
-          parsePluginUiSurfaces({ loaded, declaredMcpServerNames, diagnostics }),
-        ),
+      const metadata = await createPluginMetadata(
+        loaded,
+        component,
+        dataPath,
+        enabled,
+        declaredMcpServerNames,
+        request.config.options[loaded.id] ?? {},
+        // 插件 UI 面板入口（A5）：与启用态无关地解析，禁用插件的入口由 listUiSurfaces 过滤。
+        parsePluginUiSurfaces({ loaded, declaredMcpServerNames, diagnostics }),
       );
+      if (workspaceTrust) metadata.workspaceTrust = workspaceTrust;
+      plugins.push(metadata);
     }
 
     return {
@@ -282,7 +296,10 @@ export class NodePluginAdapter implements PluginPort {
   }
 
   private async resolveCandidates(
-    request: Pick<PluginDiscoverRequest, "config" | "officialPluginRoots" | "storageRoot">,
+    request: Pick<
+      PluginDiscoverRequest,
+      "config" | "officialPluginRoots" | "storageRoot" | "workspacePlugins"
+    >,
     diagnostics: PluginDiagnostic[],
     materials: PluginMaterialReader,
     options?: PluginAbortOptions,
@@ -296,6 +313,8 @@ export class NodePluginAdapter implements PluginPort {
         source: "inline",
       });
     }
+    // 项目配置 plugins.dirs 的候选只在信任记录命中后启用；用户已登记的同一目录不重复要求信任。
+    candidates.push(...candidatesOf(request.workspacePlugins, candidates));
     for (const rootPath of request.officialPluginRoots ?? []) {
       candidates.push({
         defaultEnabled: false,

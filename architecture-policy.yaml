@@ -1851,6 +1851,20 @@ modules:
     layers:
       adapters: .
     owner: plugins
+  # workspace-plugin-trust：由 architecture:adopt 登记
+  - id: workspace-plugin-trust
+    roots:
+      - apps/zcode-cli/packages/bootstrap/src/workspace-plugin-trust
+    managed: true
+    requires:
+      - shared
+      - zcode-cli
+    publicEntrypoints:
+      - apps/zcode-cli/packages/bootstrap/src/workspace-plugin-trust/index.ts
+      - apps/zcode-cli/packages/bootstrap/src/workspace-plugin-trust/contract.ts
+    layers:
+      adapters: .
+    owner: plugins
 
 global:
   # 临时时间戳（2026-09-10）：unmanaged-new-file 只约束此日期之后首次入库的文件。
@@ -2414,5 +2428,5 @@ exceptions:
     reason: Agents 集群是 vendored 第三方前端（DS-Bot / deep-view，Apache-2.0；见 docs/specs/agents-cluster-view.md）：vendor 目录原样保留上游代码，adapters 只在本仓项目树与会话服务之上做投影适配，不持有独立业务状态，也不被其他产品模块 import。接管整个 ui 未受管模块不在本次范围内。
   - id: plugin-manifest-parser-shared
     rule: unmanaged-new-file
-    paths: [apps/zcode-cli/packages/adapters/src/plugins/manifest.ts]
+    paths: [ apps/zcode-cli/packages/adapters/src/plugins/manifest.ts ]
     reason: 从既有插件发现中抽出 manifest 解析规则（命名、version 缺省、userConfig 校验），供发现与项目目录插件的声明摘要共用，避免「什么是合法 manifest」出现两份判断；它仍是插件发现的一部分，不引入新的模块边界，接管整个 adapters 未受管模块不在本次范围内。

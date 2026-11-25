@@ -3,6 +3,7 @@ import { discoverNodePlugins } from "@zcode/adapters/plugins";
 import type { AgentRuntimeConfig } from "@zcode/core";
 import type { Logger, McpServerConfig, PluginLoadOutcome } from "@zcode/contracts";
 import { resolvePluginSecretsPath, withPluginSecrets } from "../plugin-secrets.js";
+import { resolveWorkspacePluginDiscovery } from "../workspace-plugin-trust/index.js";
 import type { StartupTimer } from "../startup-logging.js";
 import { resolveOfficialPluginRoots } from "./bundled-plugins.js";
 import { DEFAULT_ENABLED_OFFICIAL_PLUGIN_IDS } from "./official-plugin-definitions.js";
@@ -36,6 +37,16 @@ export async function resolveStartupPlugins(input: {
       resolvePluginSecretsPath(pluginStorageRoot),
       input.logger,
     );
+    // 项目配置 plugins.dirs 只产生候选；信任记录命中才在发现时启用（docs/specs/workspace-plugin-dir-trust.md）。
+    const workspacePlugins = await resolveWorkspacePluginDiscovery({
+      workingDirectory: input.workingDirectory,
+      ...(input.options.runtimeConfig?.memory?.workspaceIdentity
+        ? { workspaceIdentity: input.options.runtimeConfig.memory.workspaceIdentity }
+        : {}),
+      env: input.env ?? process.env,
+      configResult: secrets.configResult,
+      ...(input.logger ? { logger: input.logger } : {}),
+    });
     const outcome = await (
       input.options.pluginDiscovery
         ? input.options.pluginDiscovery.discoverPlugins.bind(input.options.pluginDiscovery)
@@ -58,6 +69,7 @@ export async function resolveStartupPlugins(input: {
         // (resolveZCodePlugins) 和应用启动路径都要传，否则 `/skill skill-creator` 在会话里
         // 报 "Skill not found: skill-creator"，但 `zcode plugins list` 却显示它是 enabled。
         officialPluginsEnabledByDefault: DEFAULT_ENABLED_OFFICIAL_PLUGIN_IDS,
+        ...(workspacePlugins ? { workspacePlugins } : {}),
         storageRoot: pluginStorageRoot,
         workingDirectory: input.workingDirectory,
       },

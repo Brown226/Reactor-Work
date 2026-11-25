@@ -623,7 +623,8 @@ describe("config adapters", () => {
       });
       expect(result.sources.plugins.dirs).toEqual({
         user: [join(dir, "user-plugin")],
-        workspace: [],
+        // 项目 plugins.dirs 只作为等待信任的候选，不再进入可执行配置。
+        workspace: [join(dir, "workspace-plugin"), join(dir, "absolute-workspace-plugin")],
       });
       expect(result.config.plugins.dirs).toEqual([join(dir, "user-plugin")]);
       expect(result.sources.plugins.options).toEqual({
@@ -639,7 +640,7 @@ describe("config adapters", () => {
   });
 
   it.each(["zcode.json", ".zcode/config.json", "explicit-project.json"])(
-    "ignores plugin directories from project config %s",
+    "keeps plugin directories from project config %s as untrusted candidates",
     async (fileName) => {
       const dir = await mkdtemp(join(tmpdir(), "zcode-project-plugin-dirs-"));
       const projectConfigPath = join(dir, fileName);
@@ -659,7 +660,11 @@ describe("config adapters", () => {
         });
         expect(result.sources.project.loaded).toBe(true);
         expect(result.config.plugins.dirs).toEqual([]);
-        expect(result.sources.plugins.dirs.workspace).toEqual([]);
+        // 候选只进 sources，等待用户域信任；仓库文件本身不被改写。
+        expect(result.sources.plugins.dirs.workspace).toEqual([
+          join(dir, "plugin"),
+          join(dir, "absolute-plugin"),
+        ]);
         expect(JSON.parse(await readFile(projectConfigPath, "utf8")).plugins.dirs).toHaveLength(2);
       } finally {
         await rm(dir, { force: true, recursive: true });
