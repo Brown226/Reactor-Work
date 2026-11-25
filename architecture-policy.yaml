@@ -1851,6 +1851,23 @@ modules:
     layers:
       adapters: .
     owner: plugins
+  # live-config-watch：打开的会话重读配置与插件的共享原语（docs/specs/skills-live-catalog.md）。
+  - id: live-config-watch
+    roots:
+      - apps/zcode-cli/packages/adapters/src/watch
+      - apps/zcode-cli/packages/adapters/src/plugins/live-inventory.ts
+    managed: true
+    requires:
+      - zcode-cli
+      - workspace-plugin-declaration
+    publicEntrypoints:
+      - apps/zcode-cli/packages/adapters/src/watch/watched-source.ts
+      - apps/zcode-cli/packages/adapters/src/watch/contract.ts
+      - apps/zcode-cli/packages/adapters/src/plugins/live-inventory.ts
+    layers:
+      contract: contract.ts
+      adapters: .
+    owner: agent
   # workspace-plugin-trust：由 architecture:adopt 登记
   - id: workspace-plugin-trust
     roots:

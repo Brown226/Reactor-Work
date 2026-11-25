@@ -121,6 +121,8 @@ const CLAUDE_MANIFEST_PATH = join(".claude-plugin", "plugin.json");
 const CODEX_MANIFEST_PATH = join(".codex-plugin", "plugin.json");
 const FIRST_PLUGIN_PRIORITY = 1_000;
 const PRIORITY_STEP = 10;
+/** 插件 skill 根的优先级区间；实时 skill 目录按与启动发现相同的候选顺序分配。 */
+export const PLUGIN_SKILL_ROOT_PRIORITY = { first: FIRST_PLUGIN_PRIORITY, step: PRIORITY_STEP };
 const PLUGIN_DISCOVERY_REBUILD_LIMIT = 3;
 const UNSUPPORTED_COMPONENT_KEYS = ["channels", "lspServers", "outputStyles", "settings"] as const;
 const SUPPORTED_HOOK_EVENTS = new Set<string>(Object.values(HookEventNameValue));
@@ -433,7 +435,7 @@ async function resolveEnabledComponents(input: {
 }): Promise<PluginComponents> {
   await mkdir(input.dataPath, { recursive: true });
 
-  const skillRoots = await resolveSkillRoots(input, input.priority);
+  const skillRoots = await resolvePluginSkillRoots(input, input.priority);
   return {
     commandRoots: await resolveCommandRoots(input, input.priority + 1),
     hooks: input.hookEvents,
@@ -470,7 +472,8 @@ function warnUnsupportedComponents(loaded: LoadedPlugin, diagnostics: PluginDiag
   }
 }
 
-async function resolveSkillRoots(
+/** 启动发现与实时 skill 目录共用的插件 skill 根解析：显式声明与默认 `skills/` 规则只有这一份。 */
+export async function resolvePluginSkillRoots(
   input: { diagnostics: PluginDiagnostic[]; loaded: LoadedPlugin },
   priority: number,
 ): Promise<SkillRoot[]> {
