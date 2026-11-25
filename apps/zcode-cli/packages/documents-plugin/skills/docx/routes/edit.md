@@ -1,6 +1,70 @@
 # Route: Edit Existing Document
 
-## Workflow Overview
+## Step -1: Prefer the WordCraft engine
+
+Command-level editing beats hand-editing OOXML: it keeps numbering, styles, fields, sections and
+image anchors intact, and it records real tracked changes so the user can review what changed.
+Check for the engine first — `wordcraft-cli` ships with the **Windows** desktop app only.
+
+```bash
+# Resolution order: ZCODE_WORDCRAFT_CLI_PATH → <resources>/tools/wordcraft → bundled-tools/win32-x64/wordcraft
+wordcraft-cli --version    # "wordcraft-cli 0.18.1" means the fast path is available
+```
+
+If it prints a version, use the engine workflow below and **skip Steps 0–8**. If the command is
+missing (`command not found`), fall back to the OOXML surgery workflow starting at Step 0 — and tell
+the user that fidelity may drop, because that path re-packs the archive by hand.
+
+### Engine workflow
+
+Write one script file, then run it once. Every command id and param shape is verified against
+v0.18.1; use `wordcraft-cli commands --json` if you need to look up more.
+
+```json
+{
+  "file": "input.docx",
+  "commands": [
+    { "command": "file.setAuthor", "params": { "name": "Reactor AI" } },
+    { "command": "review.trackChanges", "params": { "value": true } },
+    { "command": "select.text", "params": { "text": "12 percent" } },
+    { "command": "text.insert", "params": { "text": "15 percent" } },
+    { "command": "review.newComment", "params": { "text": "Updated to the latest figures." } }
+  ],
+  "save": ["report_updated.docx"]
+}
+```
+
+```bash
+wordcraft-cli run --script edit.json          # relative paths resolve against the script's folder
+```
+
+Output path rules are unchanged from this route: `save` points at `<stem>_updated.docx` by default
+and never at the input. Only when the user explicitly asks to edit their own file, copy it to
+`<stem>_backup.docx` first and then point `save` at the original path.
+
+Useful commands for this route (params verified):
+
+| Need | Command |
+| --- | --- |
+| Read structure before editing | `wordcraft-cli inspect input.docx` (blocks, styles, runs, tables, comments) |
+| Set revision author | `file.setAuthor {"name": "..."}` |
+| Turn revisions on | `review.trackChanges {"value": true}` |
+| Select text to replace | `select.text {"text": "...", "occurrence"?: n}` |
+| Replace the selection | `text.insert {"text": "..."}` |
+| Add a comment | `review.newComment {"text": "..."}` |
+| Inspect after saving | `wordcraft-cli inspect report_updated.docx` |
+| Visual check | `wordcraft-cli render report_updated.docx page1.png --page 1` |
+| Strict PDF | `wordcraft-cli convert report_updated.docx out.pdf --strict` |
+
+`convert --strict` writes nothing and exits 3 when a glyph cannot be drawn or a picture is missing,
+with a one-line JSON report on stderr. Use it whenever the PDF is a deliverable; the LibreOffice
+path in Step 5 can silently emit an incomplete PDF.
+
+> 🔴 **Scope:** WordCraft handles `.docx` (and reads `.doc`/`.odt`/`.rtf`). It has **no** spreadsheet
+> or presentation editing. For `.xlsx` / `.pptx` stop here and use the `xlsx` / `pptx` skills — never
+> route them through this engine.
+
+## Fallback Workflow (OOXML surgery — only when the engine is unavailable)
 
 ```
 1. Receive .docx (or .doc → convert)

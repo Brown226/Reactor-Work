@@ -3,6 +3,7 @@ import { delimiter } from "node:path";
 import { buildZCodeToolEnvPassthroughEnv, sanitizeZCodeRuntimeEnvInPlace } from "@zcode/shared";
 import { appendPathEntries, buildRuntimeToolEnvPatch } from "./runtimeToolResolver.js";
 import { buildOfficeEnginesEnvPatch } from "./officeEnginesEnv.js";
+import { buildWordcraftEnvPatch } from "./wordcraftEnv.js";
 import {
   buildShellBootstrapPath,
   captureLoginShellEnvSnapshot,
@@ -176,10 +177,14 @@ export function buildRuntimeProcessEnvPatch(
   // 办公四件套 skill 的本地引擎（LibreOffice / 便携 Python / 字体）：安装器预置时翻译成
   // skill env_check.sh 认识的 env 契约，并把可执行目录并入 PATH；未预置时不注入任何变量。
   const officeEngines = buildOfficeEnginesEnvPatch(normalizedBaseEnv);
+  // docx 编辑引擎（WordCraft CLI）：只随 Windows 桌面版分发，无资产时不注入；
+  // 注入 ZCODE_WORDCRAFT_CLI_PATH 与所在目录，技能里的裸命令才解析得到。
+  const wordcraft = buildWordcraftEnvPatch(normalizedBaseEnv);
 
   const runtimeToolPathEntries = [
     ...(runtimeToolEnvPatch.PATH?.split(delimiter).filter(Boolean) ?? []),
     ...officeEngines.pathEntries,
+    ...wordcraft.pathEntries,
   ];
   // 远端 server 可能由非交互 SSH /bin/sh 启动，原始 PATH 只有系统目录；
   // login shell 探测失败时如果继续沿用该 PATH，后续 mcp/list 的 app-server 直接 spawn("npx")
@@ -192,6 +197,7 @@ export function buildRuntimeProcessEnvPatch(
     ...toolEnvPassthroughPatch,
     ...runtimeToolEnvPatch,
     ...officeEngines.env,
+    ...wordcraft.env,
     // Python on Windows inherits the active code page (often GBK/936) when no explicit
     // encoding is set. ZCode/Bash tool output is consumed as UTF-8, so force Python
     // subprocesses spawned by agents to emit UTF-8.

@@ -299,7 +299,7 @@ async function tokensToParagraphs(tokens: Token[]): Promise<DocxBlock[]> {
   return out;
 }
 
-async function tableToTables(table: Tokens.Table): Promise<Table[]> {
+async function tableToTables(table: Tokens.Table): Promise<DocxBlock[]> {
   const properties = markdownTableProperties(table.header.length);
   const columnWidth = {
     size: Math.floor(100 / Math.max(1, table.header.length)),

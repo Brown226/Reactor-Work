@@ -925,6 +925,18 @@ export default {
       to: "tools/ripgrep",
       filter: ["**/*"],
     },
+    ...(targetPlatform.os === "win32"
+      ? [
+          {
+            // WordCraft CLI：docx 技能「编辑已有文档」的命令级引擎（docs/plugins/2026-11-25-wordcraft-docx-editing-engine.md）。
+            // 只随 Windows 分发（spec §5.1）；由 scripts/prepare-wordcraft-assets.mjs 在构建期 staging，
+            // 只含 CLI 与许可证，不含 GUI。未先执行 staging 时 from 目录缺失，打包会直接失败。
+            from: `bundled-tools/${targetPlatform.key}/wordcraft`,
+            to: "tools/wordcraft",
+            filter: ["**/*"],
+          },
+        ]
+      : []),
     ...nativeSearchReleasePlan.extraResourceToolIds.map((toolId) => ({
       from: `bundled-tools/${targetPlatform.key}/${toolId}`,
       to: `tools/${toolId}`,

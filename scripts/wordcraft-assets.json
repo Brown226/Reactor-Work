@@ -1,0 +1,13 @@
+{
+  "version": "0.18.1",
+  "license": "MIT OR Apache-2.0",
+  "note": "压缩包 sha256 取自上游 release 的 SHA256SUMS.txt；cliSha256 为解包后二次校验，未实测平台为 null。",
+  "platforms": {
+    "win32-x64": {
+      "archive": "wordcraft-0.18.1-windows-x64-portable.zip",
+      "archiveSha256": "257f670514057cb14967b88c85ac82d165da43ee7671e185acead61420af0389",
+      "cliName": "wordcraft-cli.exe",
+      "cliSha256": "30981622793de8ef7e1bda4aa577cef104527107b1f9fc89719208ab20081211"
+    }
+  }
+}
