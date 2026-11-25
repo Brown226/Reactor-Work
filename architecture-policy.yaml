@@ -2376,3 +2376,26 @@ exceptions:
       - packages/shared/src/engineering.ts
       - packages/ui/src/settings/EngineeringSection.tsx
     reason: 设置页工程软件环境诊断面板（docs/未完成-工程软件MCP接入-工作交接-v1.md）新增一份诊断报告类型与一个只读展示组件；类型只做 main→renderer 的进程边界投影，组件经 IPlatformService 的可选 engineering 端口取数，不直连 services 实现、不读 window.zcode。接管整个 shared 与 ui 未受管模块不在本次范围内。
+  - id: vendored-official-plugin-content
+    rule: unmanaged-new-file
+    paths:
+      - apps/zcode-cli/packages/bootstrap/src/app/vendored-official-plugin-definitions.generated.ts
+      - apps/zcode-cli/packages/jupyter-notebook-plugin/dist/**
+      - apps/zcode-cli/packages/typst-workbench-plugin/dist/**
+      - apps/zcode-cli/packages/zotero-plugin/dist/**
+      - apps/zcode-cli/packages/mimosa-plugin/hooks/**
+      - apps/zcode-cli/packages/mimosa-plugin/payload/**
+      - apps/zcode-cli/packages/tripo-3d-plugin/hooks/**
+      - apps/zcode-cli/packages/video2code-plugin/skills/**
+      - apps/zcode-cli/packages/zcode-mcp-app-dev-plugin/skills/**
+    reason: 随包分发的第一档官方插件（scripts/bundled-official-plugins.json）按上游 zip 字节 vendor 进仓：预构建 dist、hooks、payload 与技能模板属于插件内容而非产品源码；generated 定义文件是 vendor 脚本产出的登记清单，由 bootstrap 作为内置插件清单读取。它们不被业务模块 import，也不构成新的模块边界，接管整个 zcode-cli 未受管模块不在本次范围内。
+  - id: wordcraft-runtime-env
+    rule: unmanaged-new-file
+    paths: [packages/services/src/runtime-tools/wordcraftEnv.ts]
+    reason: docx 编辑引擎 WordCraft 的环境补丁构造器（docs/plugins/2026-11-25-wordcraft-docx-editing-engine.md）与既有 officeEnginesEnv 同构：只读资产路径，产出 ZCODE_WORDCRAFT_CLI_PATH 与 PATH 片段，无 IO、不持有状态；接入点仍是 runtimeCommandEnv。接管整个 services 未受管模块不在本次范围内。
+  - id: agents-cluster-vendored-ui
+    rule: unmanaged-new-file
+    paths:
+      - packages/ui/src/bot/adapters/**
+      - packages/ui/src/bot/vendor/**
+    reason: Agents 集群是 vendored 第三方前端（DS-Bot / deep-view，Apache-2.0；见 docs/specs/agents-cluster-view.md）：vendor 目录原样保留上游代码，adapters 只在本仓项目树与会话服务之上做投影适配，不持有独立业务状态，也不被其他产品模块 import。接管整个 ui 未受管模块不在本次范围内。
