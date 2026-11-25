@@ -3134,6 +3134,16 @@ export const zcodePluginUiSurfaceSchema = z
   .strict();
 export type ZCodePluginUiSurface = z.infer<typeof zcodePluginUiSurfaceSchema>;
 
+/** 项目目录插件的信任状态（docs/specs/workspace-plugin-dir-trust.md）；只有项目 plugins.dirs 的插件才有。 */
+export const zcodePluginWorkspaceTrustSchema = z
+  .object({
+    state: z.enum(["pending", "trusted"]),
+    pluginRoot: nonEmptyString,
+    declarationDigest: z.string().regex(/^[a-f0-9]{64}$/u),
+  })
+  .strict();
+export type ZCodePluginWorkspaceTrust = z.infer<typeof zcodePluginWorkspaceTrustSchema>;
+
 export const zcodePluginInfoSchema = z
   .object({
     id: nonEmptyString,
@@ -3169,6 +3179,8 @@ export const zcodePluginInfoSchema = z
     rootSource: zcodePluginScopeSchema.optional(),
     enabledSource: zcodePluginScopeSchema.optional(),
     optionSources: z.record(z.string(), zcodePluginScopeSchema).optional(),
+    /** 项目目录插件的信任状态；缺省表示不是项目目录插件。 */
+    workspaceTrust: zcodePluginWorkspaceTrustSchema.optional(),
   })
   .strict();
 export type ZCodePluginInfo = z.infer<typeof zcodePluginInfoSchema>;
@@ -3711,6 +3723,27 @@ export const zcodePluginsSetEnabledResultSchema = z
   })
   .strict();
 export type ZCodePluginsSetEnabledResult = z.infer<typeof zcodePluginsSetEnabledResultSchema>;
+
+/** 信任或撤销一个项目目录插件（docs/specs/workspace-plugin-dir-trust.md）。只影响之后新建的会话。 */
+export const zcodePluginsWorkspaceTrustParamsSchema = z
+  .object({
+    workspace: zcodeWorkspaceRefSchema,
+    pluginRoot: nonEmptyString,
+    declarationDigest: z.string().regex(/^[a-f0-9]{64}$/u),
+    trusted: z.boolean(),
+  })
+  .strict();
+export const zcodePluginsWorkspaceTrustResultSchema = z
+  .object({
+    accepted: z.boolean(),
+    reasonCode: z
+      .enum(["workspace_plugin_declaration_changed", "workspace_plugin_trust_unavailable"])
+      .optional(),
+  })
+  .strict();
+export type ZCodePluginsWorkspaceTrustResult = z.infer<
+  typeof zcodePluginsWorkspaceTrustResultSchema
+>;
 
 /**
  * 目录条目的扩展摘要（docs/plugins/plugin-publishing.md §4.2–4.3）：插件要求的插件 API 版本范围与
@@ -4466,6 +4499,7 @@ export const zcodeProtocolMethods = {
   workflowsForRun: "workflows/forRun",
   pluginsResolveSuggestedReference: "plugins/resolveSuggestedReference",
   pluginsSetEnabled: "plugins/setEnabled",
+  pluginsWorkspaceTrust: "plugins/workspaceTrust",
   pluginsOverview: "plugins/overview",
   pluginsMarketplaceAdd: "plugins/marketplace/add",
   pluginsMarketplaceRemove: "plugins/marketplace/remove",

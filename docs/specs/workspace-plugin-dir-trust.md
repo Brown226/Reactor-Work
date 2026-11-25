@@ -96,4 +96,5 @@
 | --- | --- | --- |
 | Phase 1 | 声明摘要、根键、候选去重、`PluginWorkspaceTrust` / `WorkspacePluginDiscovery` 类型 | ✅ 本轮 |
 | Phase 2 | 项目候选与用户 `plugins.dirs` 分离、发现准入、用户域信任存储 | ✅ 本轮 |
-| Phase 3 | `plugins/workspaceTrust` 协议、`IPluginManagementService` 路由、设置页「项目」视图信任入口 | 待做 |
+| Phase 3 | `plugins/workspaceTrust` 协议、`IPluginManagementService` 路由 | ✅ 本轮 |
+| Phase 4 | 设置页「项目」视图：待信任标识、锁定开关、信任/撤销入口 | 待做 |

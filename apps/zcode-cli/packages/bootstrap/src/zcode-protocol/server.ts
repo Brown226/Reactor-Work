@@ -88,6 +88,7 @@ import {
   resetPluginConfig,
   restoreBuiltinPlugin,
   setPluginEnabled,
+  setWorkspacePluginTrust,
   uninstallPlugin,
   updatePlugin,
   updatePluginMarketplace,
@@ -178,6 +179,7 @@ export type { ZCodeProtocolAgentDependencies, ZCodeProtocolSessionRecord };
 import { closeMcpUiInstance, openMcpUiInstance, validateMcpUiInstance } from "./mcp-ui/index.js";
 const PLUGIN_PREPARATION_MUTATION_METHODS = new Set<string>([
   zcodeProtocolMethods.pluginsSetEnabled,
+  zcodeProtocolMethods.pluginsWorkspaceTrust,
   zcodeProtocolMethods.pluginsInstall,
   zcodeProtocolMethods.pluginsUninstall,
   zcodeProtocolMethods.pluginsUpdate,
@@ -959,6 +961,10 @@ export class ZCodeProtocolAgentServer {
       case zcodeProtocolMethods.pluginsSetEnabled:
         return await this.withPluginOperationSignal(request, (signal) =>
           setPluginEnabled(this.context, request.params, signal),
+        );
+      case zcodeProtocolMethods.pluginsWorkspaceTrust:
+        return await this.withPluginOperationSignal(request, (signal) =>
+          setWorkspacePluginTrust(this.context, request.params, signal),
         );
       case zcodeProtocolMethods.pluginsOverview:
         return await getPluginsOverview(this.context, request.params);

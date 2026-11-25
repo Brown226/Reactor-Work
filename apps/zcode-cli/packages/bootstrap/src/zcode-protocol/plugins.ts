@@ -8,6 +8,7 @@ import {
   zcodePluginsOverviewParamsSchema,
   zcodePluginsListParamsSchema,
   zcodePluginsSetEnabledParamsSchema,
+  zcodePluginsWorkspaceTrustParamsSchema,
   zcodePluginsUninstallParamsSchema,
   zcodePluginsUpdateParamsSchema,
   zcodePluginsValidateParamsSchema,
@@ -29,6 +30,7 @@ import {
   type ZCodePluginsOverviewResult,
   type ZCodePluginsRestoreBuiltinResult,
   type ZCodePluginsSetEnabledResult,
+  type ZCodePluginsWorkspaceTrustResult,
   type ZCodePluginsUninstallResult,
   type ZCodePluginsValidateResult,
   isUserFacingPlugin,
@@ -52,6 +54,7 @@ import {
   validateZCodePlugin,
 } from "../plugins.js";
 import { listInstalledPluginRecords } from "@zcode/adapters/plugins";
+import { setWorkspacePluginTrust as setWorkspacePluginTrustRecord } from "../workspace-plugin-trust/index.js";
 import { withPluginStorageLock } from "../lib/plugin-storage-lock.js";
 import { getCliStorageRoot, getPluginStorageRoot } from "../app/paths.js";
 import {
@@ -123,6 +126,8 @@ function toPluginInfo(plugin: PluginMetadata, configResult?: ConfigResult): ZCod
     ...(rootSource ? { rootSource } : {}),
     ...(enabledSource ? { enabledSource } : {}),
     ...(optionSources && Object.keys(optionSources).length > 0 ? { optionSources } : {}),
+    // 项目目录插件的信任状态；未信任时 enabled=false，只给设置页展示。
+    ...(plugin.workspaceTrust ? { workspaceTrust: plugin.workspaceTrust } : {}),
   };
 }
 
@@ -289,6 +294,29 @@ export async function setPluginEnabled(
     },
     enabled: result.enabled,
   };
+}
+
+export async function setWorkspacePluginTrust(
+  context: ZCodeProtocolAgentServerContext,
+  rawParams: unknown,
+  abortSignal?: AbortSignal,
+): Promise<ZCodePluginsWorkspaceTrustResult> {
+  const params = parseParams(zcodePluginsWorkspaceTrustParamsSchema, rawParams);
+  abortSignal?.throwIfAborted();
+  // 信任记录写入用户域存储；重读声明后摘要不一致会返回 declaration_changed。
+  const result = await setWorkspacePluginTrustRecord({
+    workingDirectory: params.workspace.workspacePath,
+    ...(params.workspace.workspaceIdentity
+      ? { workspaceIdentity: params.workspace.workspaceIdentity }
+      : {}),
+    env: process.env,
+    pluginRoot: params.pluginRoot,
+    declarationDigest: params.declarationDigest,
+    trusted: params.trusted,
+    ...(context.logger ? { logger: context.logger } : {}),
+  });
+  abortSignal?.throwIfAborted();
+  return result;
 }
 
 export async function getPluginsOverview(
