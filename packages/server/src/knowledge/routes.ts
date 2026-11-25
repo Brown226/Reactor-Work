@@ -25,7 +25,7 @@ import type { Context } from "hono";
 import type { Hono } from "hono";
 
 import { formatLogPrefix } from "@zcode/shared";
-import { KnowledgeClient, KnowledgeRpcCallError, KnowledgeUnavailableError } from "@zcode/services";
+import { KnowledgeClient, KnowledgeRpcCallError, KnowledgeUnavailableError } from "@zcode/services/node";
 
 import { registerKnowledgeExtraRoutes } from "./routesExtra.js";
 

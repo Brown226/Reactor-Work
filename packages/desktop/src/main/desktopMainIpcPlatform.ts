@@ -74,6 +74,8 @@ export function registerPlatformIpcHandlers(options: {
     warn: (...args: unknown[]) => void;
   };
   applyApplicationLocale: (locale: Locale) => Promise<void>;
+  /** 保存 Agent 回复语言并推送给各窗口 Host；写盘失败时抛出。 */
+  applyReplyLanguage: (language: string) => Promise<void>;
   resolveSystemLocale: () => Locale;
   focusWorkspaceInExistingWindow: (
     path: string,
@@ -285,6 +287,12 @@ export function registerPlatformIpcHandlers(options: {
     }
 
     return options.applyApplicationLocale(result.data);
+  });
+
+  ipcMain.handle(PlatformChannels.SetReplyLanguage, (_event, language: unknown) => {
+    // 空串表示清除；长度由 applyReplyLanguage 按 schema 校验。非法值要让设置页收到失败并恢复原值。
+    if (typeof language !== "string") throw new Error("Invalid reply language");
+    return options.applyReplyLanguage(language);
   });
 
   ipcMain.handle(PlatformChannels.GetSystemLocale, () => options.resolveSystemLocale());

@@ -3481,6 +3481,13 @@ const koKR: Record<string, string> = {
   "settings.nativeSearchEnhancements": "향상된 Find 및 Grep",
   "settings.nativeSearchEnhancementsDescription":
     "새 세션과 앱 재시작 후 복원된 세션에서 향상된 Find 및 Grep을 사용합니다. 활성 세션은 현재 설정을 유지하며, Windows에서는 Find가 변경되지 않습니다.",
+  "settings.replyLanguage": "응답 언어",
+  "settings.replyLanguageDescription":
+    "에이전트가 이 언어로 응답합니다. 비워 두면 대화 언어를 따릅니다.",
+  "settings.replyLanguagePlaceholder": "예: 한국어, English, 日本語",
+  "settings.replyLanguageSaveError": "응답 언어를 저장할 수 없습니다",
+  "settings.replyLanguageLocalOnly":
+    "응답 언어는 로컬 데스크톱에서만 설정할 수 있습니다. 데스크톱 앱에서 설정 → 동작 및 도구를 여세요.",
   "settings.memory": "메모리",
   "settings.personalization.title": "개인 설정",
   "settings.personalization.description":

@@ -3546,6 +3546,13 @@ const ruRU: Record<string, string> = {
   "settings.nativeSearchEnhancements": "Улучшенные Find и Grep",
   "settings.nativeSearchEnhancementsDescription":
     "Использовать улучшенные Find и Grep в новых сеансах и сеансах, восстановленных после перезапуска. Активные сеансы сохраняют текущую настройку; в Windows Find не меняется.",
+  "settings.replyLanguage": "Язык ответов",
+  "settings.replyLanguageDescription":
+    "Агент отвечает на этом языке. Оставьте пустым, чтобы следовать языку беседы.",
+  "settings.replyLanguagePlaceholder": "Например: Русский, English, 日本語",
+  "settings.replyLanguageSaveError": "Не удалось сохранить язык ответов",
+  "settings.replyLanguageLocalOnly":
+    "Язык ответов можно задать только в локальном приложении. Откройте «Настройки → Поведение и инструменты» в настольном приложении.",
   "settings.memory": "Память",
   "settings.personalization.title": "Персонализация",
   "settings.personalization.description":

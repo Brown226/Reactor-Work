@@ -25,13 +25,16 @@ import {
 } from "../../agent/message-history.js";
 import {
   buildDateChangeReminderBody,
+  buildLanguageReminderBody,
   buildOutputStyleInstructionsBody,
+  LANGUAGE_CLEARED_REMINDER,
+  languageOfReminderBody,
   OUTPUT_STYLE_RESET_REMINDER,
 } from "../helpers/runtime-reminders.js";
 import { querySourceForTask } from "./turn-model-step-usage.js";
 import { commitTurnRequestEntries } from "./turn-output-token-continuation.js";
 import type { TurnRequestState } from "./turn-loop-state.js";
-import { countContextPrefixMessages } from "../deps.js";
+import { countContextPrefixMessages, traceContextToLogContext } from "../deps.js";
 import type { Model, OutputStylePromptConfig } from "../deps.js";
 import type { RuntimeMessageEntry } from "../../agent/message-history.js";
 import type { AgentRuntimeInternal } from "../internal.js";
@@ -106,6 +109,8 @@ export async function appendRuntimeContextAnnouncements(
   signal?: AbortSignal,
 ): Promise<void> {
   const contextResult = runtime.latestContextBuildResult;
+  // 回复语言与环境互不依赖，先发出拉取再读环境，两者的等待重叠。
+  const replyLanguage = readCurrentReplyLanguage(runtime, traceContext, signal);
   const environment = announcesEnvironment(contextResult)
     ? await resolveCurrentEnvironment(
         runtime,
@@ -119,6 +124,7 @@ export async function appendRuntimeContextAnnouncements(
     environment,
     model,
     outputStyle,
+    replyLanguage: await replyLanguage,
   });
   throwIfTurnAborted(signal);
   await persistAnnouncements(runtime, state, attachments, traceContext);
@@ -126,6 +132,33 @@ export async function appendRuntimeContextAnnouncements(
 
 function announcesEnvironment(contextResult: ContextBuildResult | undefined): boolean {
   return contextResult?.sections.some((section) => section.source === "env_info") === true;
+}
+
+/**
+ * 回复语言只对主线程宣告，每次收集都向 Host 读当前设置（不推送、不缓存）。
+ * null 是没有设置；undefined 是不读或读取失败，只跳过本次公告，不影响本轮。
+ * 返回的 promise 不会 reject（docs/i18n/agent-reply-language.md）。
+ */
+async function readCurrentReplyLanguage(
+  runtime: AgentRuntimeInternal,
+  traceContext: TraceContext,
+  signal?: AbortSignal,
+): Promise<string | null | undefined> {
+  const read = runtime.readReplyLanguage;
+  if (!read || querySourceForTask(runtime.config.taskType) !== "main_turn") return undefined;
+  try {
+    // await 同时接住端口的同步 throw 与 reject。
+    return await read({ sessionId: runtime.sessionId, signal, traceContext });
+  } catch (error) {
+    // 每次收集输入附件都会读一次，与消息流同量级：只记 debug，生产不落盘。
+    runtime.logger?.debug("Reply language read skipped", {
+      ...traceContextToLogContext(traceContext),
+      event: "reply_language.read_skipped",
+      module: "core.runtime",
+      errorMessage: error instanceof Error ? error.message : String(error),
+    });
+    return undefined;
+  }
 }
 
 /**
@@ -140,6 +173,8 @@ export function buildRuntimeContextAnnouncements(
     environment: EnvironmentSnapshot | undefined;
     model: Model;
     outputStyle: OutputStylePromptConfig | undefined;
+    /** Host 的回复语言设置；null 是没有设置；缺省（不读、读取失败、context 组成预演）时不改变。 */
+    replyLanguage?: string | null;
   },
 ): RuntimeAttachmentEntry[] {
   if (!announcesEnvironment(input.contextResult)) return [];
@@ -167,6 +202,17 @@ export function buildRuntimeContextAnnouncements(
       (previousStyle === undefined ? undefined : OUTPUT_STYLE_RESET_REMINDER);
     if (instructions !== undefined && instructions !== previousStyle) {
       attachments.push(systemReminderAttachmentEntry("output_style_instructions", instructions));
+    }
+    // 回复语言同理：与最近一次宣告不同时再宣告；没有设置（null）时，若最近一次宣告的是
+    // 某个语言，宣告一次清除。读取失败是暂时的，不当作清除，否则下次读到同一语言会再公告一次。
+    const previousLanguage = last.get("language")?.content;
+    const language = input.replyLanguage
+      ? buildLanguageReminderBody(input.replyLanguage)
+      : input.replyLanguage === null && previousLanguage !== undefined
+        ? LANGUAGE_CLEARED_REMINDER
+        : undefined;
+    if (language !== undefined && language !== previousLanguage) {
+      attachments.push(systemReminderAttachmentEntry("language", language));
     }
   }
   return attachments;
@@ -529,7 +575,7 @@ export function restateContextAfterCompact(
     ...(runtime.latestContextBuildResult?.sections.some((section) => section.source === "env_info")
       ? restateEnvironmentAndModel(preCompactEntries, keptEntries)
       : []),
-    ...restateOutputStyle(preCompactEntries, keptEntries),
+    ...restateLatestAnnouncements(preCompactEntries, keptEntries),
   ];
 }
 
@@ -573,15 +619,33 @@ function environmentAttachment(
   };
 }
 
-function restateOutputStyle(
+// output style 指令与回复语言：保留段没有同类公告时，按顺序重述 compact 前最近一次；
+// 最近一次是该来源自己的重置 / 清除公告时不重述。
+const RESTATED_SOURCES = [
+  ["output_style_instructions", OUTPUT_STYLE_RESET_REMINDER],
+  ["language", LANGUAGE_CLEARED_REMINDER],
+] as const;
+
+function restateLatestAnnouncements(
   preCompactEntries: readonly RuntimeMessageEntry[],
   keptEntries: readonly RuntimeMessageEntry[],
 ): RuntimeAttachmentEntry[] {
-  if (lastAnnouncedAttachments(keptEntries).has("output_style_instructions")) return [];
-  const latest = lastAnnouncedAttachments(preCompactEntries).get("output_style_instructions");
-  return latest && latest.content !== OUTPUT_STYLE_RESET_REMINDER
-    ? [systemReminderAttachmentEntry("output_style_instructions", latest.content)]
-    : [];
+  const kept = lastAnnouncedAttachments(keptEntries);
+  const previous = lastAnnouncedAttachments(preCompactEntries);
+  return RESTATED_SOURCES.flatMap(([source, sentinel]) => {
+    const latest = previous.get(source);
+    return latest && !kept.has(source) && latest.content !== sentinel
+      ? [systemReminderAttachmentEntry(source, latest.content)]
+      : [];
+  });
+}
+
+/** 历史中最近一次回复语言公告的语言（已转义，标题生成用）；没有公告或最近一次是清除时为 undefined。 */
+export function latestAnnouncedLanguage(
+  entries: readonly RuntimeMessageEntry[],
+): string | undefined {
+  const latest = lastAnnouncedAttachments(entries).get("language");
+  return latest && languageOfReminderBody(latest.content);
 }
 
 /**

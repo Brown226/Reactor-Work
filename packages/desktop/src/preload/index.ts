@@ -372,11 +372,12 @@ contextBridge.exposeInMainWorld("zcode", {
     ipcRenderer.invoke(PlatformChannels.SelectDirectories),
   /** 打开系统文件选择框，返回选中文件路径或 null */
   selectFile: (): Promise<string | null> => ipcRenderer.invoke(PlatformChannels.SelectFile),
+  /** 打开文档编辑器：返回带 token 的入口 URL 与 webview 分区名 */
+  /** 打开系统多文件选择框，返回选中文件路径；取消时返回空数组 */
+  selectFiles: (): Promise<string[]> => ipcRenderer.invoke(PlatformChannels.SelectFiles),
   /** 工程软件环境诊断：main 执行只读探测，renderer 只负责渲染 */
   diagnoseEngineeringEnvironment: (): Promise<EngineeringDiagnosticReport> =>
     ipcRenderer.invoke(PlatformChannels.EngineeringDiagnose),
-  /** 打开系统多文件选择框，返回选中文件路径；取消时返回空数组 */
-  selectFiles: (): Promise<string[]> => ipcRenderer.invoke(PlatformChannels.SelectFiles),
   /** 通过 main process 的原生另存为对话框明确落盘 */
   saveFile: (payload: SaveFileRequest): Promise<SaveFileResult> =>
     ipcRenderer.invoke(PlatformChannels.SaveFile, payload),
@@ -1042,7 +1043,6 @@ contextBridge.exposeInMainWorld("zcode", {
   /** 读取宿主系统语言 */
   getSystemLocale: (): Promise<Locale> => ipcRenderer.invoke(PlatformChannels.GetSystemLocale),
   /** 同步标题栏亮暗色 */
-
   setTitleBarTheme: (theme: DesktopTitleBarTheme) =>
     ipcRenderer.invoke(PlatformChannels.SetTitleBarTheme, theme),
   /** 获取桌面端设备标识符（deviceMid） */

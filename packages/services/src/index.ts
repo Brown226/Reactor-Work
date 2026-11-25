@@ -443,12 +443,12 @@ export * from "./server-skills/serverSkillSync.js";
 //
 // 上游 v3.18.0 无此模块；整包同步会用上游 index.ts 覆盖本文件，勿删。
 // 进程生命周期与 RPC 契约见 src/knowledge/knowledgeClient.ts。
+//
+// 该模块依赖 node:child_process / node:fs / node:path，只从 Node 入口
+// （src/node.ts，即 `@zcode/services/node`）导出。放在这里会被 renderer 的
+// 依赖链一并加载——浏览器环境把 node:path 替换成空 stub，静态 import 在
+// 模块求值阶段访问 join 即抛错，导致整个界面白屏。
 // ============================================================
-export {
-  KnowledgeClient,
-  KnowledgeRpcCallError,
-  KnowledgeUnavailableError,
-} from "./knowledge/knowledgeClient.js";
 
 // ============================================================
 // 工程软件连接层（PKPM/BIMBase、AutoCAD、SAP2000、ETABS、Rhino）
@@ -456,9 +456,10 @@ export {
 // 以命名空间导出，避免与主命名空间里同名的通用类型（Contract/Agent 等）冲突。
 // 使用方按 `engineering.connectToServer` / `engineering.EngineeringExecutor` 访问。
 // 能力边界与状态所有权见 specs/engineering-mcp-link.md。
-// ============================================================
 //
 // 该命名空间整体依赖 node:net / node:fs / node:child_process 等 Node 内置模块，
 // 只从 Node 入口（src/node.ts，即 `@zcode/services/node`）导出。放在这里会被
 // renderer 的依赖链一并加载，浏览器环境访问 node:net.createConnection 即抛错，
 // 与 knowledge sidecar 白屏同因。
+// ============================================================
+

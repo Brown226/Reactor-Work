@@ -18,7 +18,7 @@ import type { Context } from "hono";
 import type { Hono } from "hono";
 
 import { formatLogPrefix } from "@zcode/shared";
-import { type KnowledgeClient, KnowledgeRpcCallError, KnowledgeUnavailableError } from "@zcode/services";
+import { type KnowledgeClient, KnowledgeRpcCallError, KnowledgeUnavailableError } from "@zcode/services/node";
 
 const logError = (...args: unknown[]) =>
   console.error(formatLogPrefix("zcode-server:knowledge-extra", process.pid), ...args);

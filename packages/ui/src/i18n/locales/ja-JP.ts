@@ -3573,6 +3573,13 @@ const jaJP: Record<string, string> = {
   "settings.nativeSearchEnhancements": "Find と Grep の強化",
   "settings.nativeSearchEnhancementsDescription":
     "新しいセッションとアプリ再起動後に復元されたセッションで、強化版の Find と Grep を使用します。実行中のセッションは現在の設定を維持します。Windows では Find は変更されません。",
+  "settings.replyLanguage": "応答言語",
+  "settings.replyLanguageDescription":
+    "エージェントはこの言語で応答します。空欄の場合は会話の言語に合わせます。",
+  "settings.replyLanguagePlaceholder": "例：日本語、English、简体中文",
+  "settings.replyLanguageSaveError": "応答言語を保存できませんでした",
+  "settings.replyLanguageLocalOnly":
+    "応答言語はローカルのデスクトップでのみ設定できます。デスクトップアプリで 設定 → 動作とツール を開いてください。",
   "settings.memory": "メモリ",
   "settings.personalization.title": "パーソナライズ",
   "settings.personalization.description":

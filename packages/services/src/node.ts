@@ -355,6 +355,13 @@ export { createServerSkillSyncService } from "./server-skills/serverSkillSyncSer
 export { createServerAgentSyncService } from "./server-agents/serverAgentSyncService.js";
 // 知识缓存同步（文件审查的依据）：只读登录态与凭据，把标准清单/术语白名单/规范库拉到用户数据目录。
 export { createKnowledgeSyncService } from "./knowledge/knowledgeSyncService.js";
+// 知识库 sidecar 客户端：依赖 node:child_process / node:fs / node:path，只允许从 Node 入口导出。
+// 若放回 src/index.ts，renderer 的依赖链会一并加载它，浏览器环境访问 node:path.join 直接抛错导致白屏。
+export {
+  KnowledgeClient,
+  KnowledgeRpcCallError,
+  KnowledgeUnavailableError,
+} from "./knowledge/knowledgeClient.js";
 // 工程软件连接层：整体依赖 node:net / node:fs / node:child_process，只允许从 Node 入口导出。
 // 若放回 src/index.ts，renderer 会一并加载并访问 node:net.createConnection 导致白屏。
 export * as engineering from "./engineering/index.js";
@@ -1309,6 +1316,8 @@ export function createLocalServices(options: {
   hostApiNetworkTransport?: HostApiNetworkTransport;
   /** Desktop Host 注入 Main 推送的实时界面语言，供 ZCode endpoint 的 X-Client-Language；远端 server 不注入。 */
   resolveClientLanguage?: () => string | undefined;
+  /** Desktop Host 注入 Main 推送的 Agent 回复语言（null 为未设置）；远端与 Web 不注入，CLI 读到 null。 */
+  resolveReplyLanguage?: () => string | null;
   /** Desktop Host 请求 Main 登记 Agent 已授权的精确本地视频路径。 */
   authorizeLocalMediaPreviewPath?: (path: string) => Promise<string>;
   /**
@@ -2846,6 +2855,8 @@ export function createLocalServices(options: {
           readSubagentRuntimeConfig: subagentsService.readRuntimeConfig,
         }
       : {}),
+    // 只有 Desktop Host 注入回复语言；远端与 Web 不注入，CLI 读到 null 后按对话语言回复。
+    resolveReplyLanguage: options?.resolveReplyLanguage,
     ...(isDesktopAttachedRemote
       ? { sessionRuntimePreferencesAuthority: "external" as const }
       : {

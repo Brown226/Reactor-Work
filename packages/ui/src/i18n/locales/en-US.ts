@@ -7903,7 +7903,6 @@ const enUS: Record<string, string> = {
   "voiceInput.error.permissionDenied.linux": "Cannot access the microphone. Check the system microphone permission and the PulseAudio / PipeWire input device.",
   "voiceInput.error.silent": "No sound came from the microphone. Usually the system microphone permission is off or the wrong input device is selected.",
   "voiceInput.error.silent.linux": "No sound came from the microphone. Check the PulseAudio / PipeWire input device and volume.",
-
   "voiceInput.error.noDevice": "No microphone found. Connect a microphone and try again.",
   "voiceInput.error.noDevice.linux": "No microphone found. Connect a microphone and check the PulseAudio / PipeWire input device.",
   "voiceInput.error.deviceBusy": "The microphone cannot be used. Another app may be using it.",
