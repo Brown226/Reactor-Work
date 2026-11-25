@@ -36,8 +36,10 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@/components/ui/tooltip.js";
-import { AlertCircle, CheckIcon, ChevronDownIcon, LoaderCircle, PackageIcon } from "lucide-react";
+import { AlertCircle, CheckIcon, ChevronDownIcon, LoaderCircle, PackageIcon, XIcon } from "lucide-react";
 import {
+  TID_CHAT_MODEL_GUIDE,
+  TID_CHAT_MODEL_GUIDE_DISMISS,
   TID_CHAT_MODEL_SELECT_GROUP,
   TID_CHAT_MODEL_SELECT_ITEM,
   TID_CHAT_MODEL_SELECT_TRIGGER,
@@ -145,6 +147,15 @@ export function getModelTriggerLabelClassName({
   return cn("min-w-0 text-left", labelVisibilityClassName);
 }
 
+/** 锚在模型按钮上的一次性引导气泡（如服务端规则切换草稿模型后的提示）。 */
+export interface ModelConfigSelectGuide {
+  message: string;
+  dismissLabel: string;
+  /** 气泡真正显示时调用；隐藏期间不调用，调用方据此记录“已提示”。 */
+  onShown: () => void;
+  onDismiss: () => void;
+}
+
 interface ModelConfigSelectProps {
   /** Composer 合并入口；其他使用点保持原有模型选择交互。 */
   composerOptions?: ComposerModelOptions;
@@ -162,9 +173,8 @@ interface ModelConfigSelectProps {
   onConnectionValueChange?: (option: ModelSelectConnectionOption) => void;
   disabled?: boolean;
   tooltipTitle?: string;
-  guideTooltipTitle?: ReactNode;
-  guideTooltipOpen?: boolean;
-  onGuideTooltipDismiss?: () => void;
+  /** 引导气泡；打开菜单、点关闭按钮或在气泡外按下指针即结束。 */
+  guide?: ModelConfigSelectGuide | null;
   shortcutLabel?: string;
   triggerRef?: RefObject<HTMLSpanElement | null>;
   /** 传入时由调用方统一协调菜单；省略则保持组件原有的内部开关状态。 */
@@ -215,9 +225,7 @@ export const ModelConfigSelect = memo(function ModelConfigSelectComponent({
   onConnectionValueChange,
   disabled,
   tooltipTitle,
-  guideTooltipTitle,
-  guideTooltipOpen = false,
-  onGuideTooltipDismiss,
+  guide = null,
   shortcutLabel,
   triggerRef,
   open: controlledOpen,
@@ -307,6 +315,28 @@ export const ModelConfigSelect = memo(function ModelConfigSelectComponent({
     },
     [controlledOpen, onOpenChange, composerOptions],
   );
+
+  // 菜单打开时不显示气泡；任何打开方式（点击、键盘、快捷键）都视为用户已看到并结束气泡。
+  const guideOpen = guide !== null && !open;
+  const guideRef = useRef(guide);
+  guideRef.current = guide;
+  useEffect(() => {
+    if (open) guideRef.current?.onDismiss();
+  }, [open]);
+  useEffect(() => {
+    if (!guideOpen) return;
+    guideRef.current?.onShown();
+    const handleOutsidePointerDown = (event: PointerEvent) => {
+      const target = event.target;
+      // 按钮本身交给菜单打开流程；气泡内的关闭按钮自己处理。
+      if (!(target instanceof Node) || buttonRef.current?.contains(target)) return;
+      const element = target instanceof Element ? target : target.parentElement;
+      if (element?.closest("[data-model-guide]")) return;
+      guideRef.current?.onDismiss();
+    };
+    document.addEventListener("pointerdown", handleOutsidePointerDown, true);
+    return () => document.removeEventListener("pointerdown", handleOutsidePointerDown, true);
+  }, [guideOpen]);
 
   useEffect(() => {
     if (openRequestKey <= 0 || openRequestKey === lastOpenRequestKeyRef.current) {
@@ -622,7 +652,6 @@ export const ModelConfigSelect = memo(function ModelConfigSelectComponent({
         }
         data-composer-combined-model={composerOptions ? "true" : undefined}
         data-composer-collapse-priority={composerOptions ? "3" : undefined}
-        onClick={guideTooltipOpen ? onGuideTooltipDismiss : undefined}
         className={cn(
           "w-fit justify-between gap-1 rounded-lg pl-2 pr-1.5 text-ui-base whitespace-nowrap",
           triggerClassName,
@@ -647,19 +676,30 @@ export const ModelConfigSelect = memo(function ModelConfigSelectComponent({
 
   return (
     <DropdownMenu open={open} onOpenChange={handlePopoverOpenChange}>
-      {tooltipTitle ? (
+      {tooltipTitle || guideOpen ? (
+        // 引导气泡复用悬停提示的 Tooltip；有悬停文案时切换气泡不重建触发器，菜单锚点保持稳定。
         <ControlHintTooltip
           // 合并入口的 Tooltip 应提示操作，不重复按钮已有的模型和档位。
           title={
-            guideTooltipOpen && guideTooltipTitle
-              ? guideTooltipTitle
-              : (composerOptions?.selectModelLabel ?? tooltipTitle)
+            guideOpen && guide ? (
+              <ModelGuideContent guide={guide} />
+            ) : (
+              (composerOptions?.selectModelLabel ?? tooltipTitle)
+            )
           }
-          shortcut={guideTooltipOpen ? undefined : shortcutLabel}
+          shortcut={guideOpen ? undefined : shortcutLabel}
           triggerRef={triggerRef}
           // 菜单打开时 Tooltip 不能再成为最上层；否则 Escape 只关闭提示，菜单仍锁住指针。
-          open={open ? false : guideTooltipOpen ? true : undefined}
-          className={guideTooltipOpen ? "bg-background py-0.5 pr-0.5 pl-2" : undefined}
+          open={open ? false : guideOpen ? true : undefined}
+          // 引导气泡比按钮宽：居中会越过输入框右边缘、在手机上贴住屏幕边。改为右边缘对齐按钮、
+          // 向输入区内侧展开，离视口至少 8px，宽度不超过可用空间，长文案在气泡内换行。
+          align={guideOpen ? "end" : undefined}
+          collisionPadding={guideOpen ? 8 : undefined}
+          className={
+            guideOpen
+              ? "max-w-[min(28rem,var(--radix-tooltip-content-available-width))] bg-background py-0.5 pr-0.5 pl-2"
+              : undefined
+          }
         >
           {modelTrigger}
         </ControlHintTooltip>
@@ -826,3 +866,32 @@ export const ModelConfigSelect = memo(function ModelConfigSelectComponent({
     </DropdownMenu>
   );
 });
+
+function ModelGuideContent({ guide }: { guide: ModelConfigSelectGuide }) {
+  return (
+    <span
+      role="status"
+      className="flex min-w-0 items-start gap-1.5"
+      data-model-guide
+      data-testid={TID_CHAT_MODEL_GUIDE}
+    >
+      {/* 行高与关闭按钮同高：单行时居中，多行时关闭按钮停在第一行右侧。 */}
+      <span className="min-w-0 break-words text-ui-sm/5">{guide.message}</span>
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-xs"
+        className="shrink-0 rounded-full text-foreground-subtle"
+        aria-label={guide.dismissLabel}
+        data-testid={TID_CHAT_MODEL_GUIDE_DISMISS}
+        onPointerDown={(event) => event.stopPropagation()}
+        onClick={(event) => {
+          event.stopPropagation();
+          guide.onDismiss();
+        }}
+      >
+        <XIcon aria-hidden="true" />
+      </Button>
+    </span>
+  );
+}

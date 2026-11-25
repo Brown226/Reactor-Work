@@ -38,7 +38,7 @@ import type {
   SessionPhase,
   SessionUsageState,
 } from "@zcode/shared/zcode-protocol-v4";
-import { ModelConfigSelect, type ModelSelectGroup } from "@/ModelConfigSelect.js";
+import { ModelConfigSelect, type ModelConfigSelectGuide, type ModelSelectGroup } from "@/ModelConfigSelect.js";
 import { useReactorServer } from "@/hooks/useReactorServer.js";
 import { useDevModeUnlocked } from "@/lib/devMode.js";
 import { resolveEnterpriseModelScope, scopeModelSelectionView } from "@/lib/modelScope.js";
@@ -66,6 +66,7 @@ import { resolveModelSelectTriggerDisplay } from "@/chat-input-toolbar/modelSele
 import { resolveV4ModelTriggerDisplay } from "@/v4/composer/modelTriggerDisplay.js";
 import { setPendingSettingsUsageCodingPlanIntent } from "@/lib/settingsNavigation.js";
 import { useTabStore } from "@/store/TabStoreProvider.js";
+import { isSettingsTab } from "@/store/tabStore.js";
 import type { ModelSelectionView } from "@zcode/services";
 import type {
   ModelSelectionState,
@@ -386,6 +387,8 @@ export interface V4ComposerToolbarProps {
   modelSelectionState?: ModelSelectionState;
   modelSelectionReload?: () => void;
   modelSelectionRefresh?: () => Promise<ModelSelectionRefreshResult>;
+  /** 服务端规则迁移草稿模型后的引导气泡；只在本工作区可见时显示。 */
+  modelGuide?: ModelConfigSelectGuide | null;
   sessionId: string | null;
   phase: SessionPhase | null;
   provider?: ZCodeProvider;
@@ -445,6 +448,7 @@ function V4ComposerModelControlsImpl({
   modelSelectionState = MODEL_SELECTION_LOADING_STATE,
   modelSelectionReload,
   modelSelectionRefresh,
+  modelGuide = null,
   sessionId,
   provider,
   isWebRemoteControl = false,
@@ -495,6 +499,10 @@ function V4ComposerModelControlsImpl({
     suppressProviderFingerprintAutoRefresh: true,
   });
   const openSettingsTab = useTabStore((state) => state.openSettingsTab);
+  // 气泡 Portal 位于 body，工作区的 opacity/inert 隐藏不了它；必须跟随设置标签的可见性。
+  const isWorkspaceVisible = useTabStore(
+    (state) => !state.tabs.some((tab) => tab.id === state.activeTabId && isSettingsTab(tab)),
+  );
   const modelTriggerRef = useRef<HTMLSpanElement | null>(null);
   const thoughtTriggerRef = useRef<HTMLSpanElement | null>(null);
   // Ctrl+M 热键：递增 openRequestKey 请求 ModelConfigSelect 打开菜单（旧 handleOpenModelMenuShortcut 语义）。
@@ -1366,6 +1374,7 @@ function V4ComposerModelControlsImpl({
               !(modelSelectionState.status === "loading" && modelSelectionState.catalog))
           }
           tooltipTitle={modelTriggerDisplay.fullLabel}
+          guide={isWorkspaceVisible ? modelGuide : null}
           shortcutLabel={modelShortcutLabel}
           triggerRef={modelTriggerRef}
           open={!modelLocked && activeConfigPicker === "model"}

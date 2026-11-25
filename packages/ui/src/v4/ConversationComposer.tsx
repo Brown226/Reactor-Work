@@ -226,6 +226,7 @@ import {
 } from "@/v4/composer/configPickerState.js";
 import { WebElementContextAttachmentChip } from "@/v4/composer/WebElementContextAttachmentChip.js";
 import { ElementMentionSyncPlugin } from "@/v4/composer/ElementMentionSyncPlugin.js";
+import type { ModelConfigSelectGuide } from "@/ModelConfigSelect.js";
 import { ConversationSelectionReferenceChip } from "@/v4/composer/ConversationSelectionReferenceChip.js";
 import type { AttachmentPutFn } from "@/v4/composer/attachmentUpload.js";
 import { useScopedConversationTelemetrySupervisor } from "@/v4/telemetry/ConversationTelemetryAttachment.js";
@@ -470,6 +471,8 @@ export interface ConversationComposerProps {
   /** Model Selection 首次读取失败后的显式重试入口。 */
   modelSelectionReload?: () => void;
   modelSelectionRefresh?: () => Promise<ModelSelectionRefreshResult>;
+  /** 服务端规则迁移草稿模型后的引导气泡；由 SessionPane 提供文案与关闭回调。 */
+  modelGuide?: ModelConfigSelectGuide | null;
   /** 草稿态使用预热 session 作附件 transaction 载体。 */
   attachmentSessionId?: string | null;
   attachmentPut: AttachmentPutFn;
@@ -609,6 +612,7 @@ function ConversationComposerImpl({
   modelSelectionState = MODEL_SELECTION_LOADING_STATE,
   modelSelectionReload,
   modelSelectionRefresh,
+  modelGuide = null,
   attachmentSessionId = null,
   attachmentPut,
   onRuntimeRestart,
@@ -2683,6 +2687,7 @@ function ConversationComposerImpl({
               modelSelectionState={modelSelectionState}
               modelSelectionReload={modelSelectionReload}
               modelSelectionRefresh={modelSelectionRefresh}
+              modelGuide={modelGuide}
               sessionId={sessionId ?? null}
               phase={composerPhase}
               provider={provider}
@@ -2784,6 +2789,7 @@ function ConversationComposerImpl({
       handleSelectModelTrace,
       modelSelectionReload,
       modelSelectionRefresh,
+      modelGuide,
       modelSelectionState,
       modelSelectionView,
       onSelectThought,

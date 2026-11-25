@@ -559,6 +559,10 @@ export const TID_MODEL_PROVIDER_ADD_MODEL_BUTTON = "model-provider-add-model-but
 // Chat Toolbar
 /** 聊天工具栏模型选择按钮 */
 export const TID_CHAT_MODEL_SELECT_TRIGGER = "chat-model-select-trigger";
+/** 模型选择按钮上的引导气泡（如服务端规则切换草稿模型后的提示） */
+export const TID_CHAT_MODEL_GUIDE = "chat-model-guide";
+/** 模型引导气泡的关闭按钮 */
+export const TID_CHAT_MODEL_GUIDE_DISMISS = "chat-model-guide-dismiss";
 /** 聊天工具栏模型供应商分组（动态后缀为 provider group key） */
 export const TID_CHAT_MODEL_SELECT_GROUP = "chat-model-select-group";
 /** 聊天工具栏模型选择条目（动态后缀为模型 value） */
