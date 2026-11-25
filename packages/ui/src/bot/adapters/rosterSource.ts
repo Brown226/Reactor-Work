@@ -43,9 +43,26 @@ export interface DsBotRoster {
   agentsById: Record<string, unknown>;
   agentOf: Record<string, string>;
   ready: boolean;
+  /**
+   * 审批与成员工作状态（DS-Bot `state` 端点里的 work）。
+   *
+   * 为什么挂在 roster 上：vendor 的 ApprovalCard / 侧栏等待标记 / approval-notices
+   * 都从 `work.approvals` 取数据，而 work 与 state 是同一次读取的两个字段。
+   * 早前 botStore 收集完 approvals 却没返回，审批卡片永远不出现。
+   */
+  work?: {
+    bots?: Record<string, unknown>;
+    rooms?: Record<string, unknown>;
+    approvals?: Array<Record<string, unknown>>;
+  };
 }
 
 /** DS-Bot 的 Bot 形状里视图真正会读的字段（其余按需补）。 */
+export interface DsBotAvatar {
+  shape?: string;
+  image?: string;
+}
+
 export interface DsBot {
   id: string;
   name: string;
@@ -55,11 +72,78 @@ export interface DsBot {
   createdAt: number;
   pinned?: boolean;
   hidden?: boolean;
+  /** 侧栏分组 id；null / 缺省表示不分组。 */
+  sectionId?: string | null;
+  /** 侧栏手动排序位次（越小越靠前）；缺省按最近活跃时间排序。 */
+  order?: number;
   model?: string;
-  /** 头像：emoji 或图片 URL，DS-Bot 的 mark.js 两种都认。 */
-  avatar?: string;
+  /** 思考强度（DS-Bot 的 ModelMenu 读它显示当前档位）。 */
+  effort?: string | null;
+  /** 头像：DS-Bot 的 mark.js 读 `{ shape, image }`，两者都没有时按 id 生成默认角色。 */
+  avatar?: DsBotAvatar;
   color?: string;
   instructions?: string;
+}
+
+/**
+ * 群待办（DS-Bot 的 GroupTodos / `room.todos`）。
+ * Reactor 没有独立的群待办实体，按本地群设置持久化。
+ */
+export interface DsBotTodo {
+  id: string;
+  text: string;
+  done: boolean;
+  createdAt: number;
+}
+
+/** 群任务板的一条任务（`room.tasks[id]`）。 */
+export interface DsBotTask {
+  id: string;
+  botId: string;
+  status: "active" | "review" | "blocked" | "done" | "cancelled";
+  goal?: string;
+  progress?: number;
+  result?: string;
+  reason?: string;
+  startedAt?: number;
+  notes?: Array<{ text: string }>;
+}
+
+/** 群协作目标的一个阶段。 */
+export interface DsBotGoalStage {
+  title?: string;
+  acceptance?: string;
+  status?: string;
+  tasks?: Array<{ botId?: string; task?: string; status?: string }>;
+  evidence?: string;
+  reworks?: number;
+  feedback?: string;
+}
+
+/**
+ * 群协作目标（`room.goal`，DS-Bot 的 `GoalIsland` 读它）。
+ * 真正「多 Agent 调度执行」在 Reactor 侧没有运行时；这里给可用的状态/阶段视图，
+ * 写入落到本地群设置，让它能在 UI 上草稿 / 暂停 / 恢复 / 停止。
+ */
+export interface DsBotGoal {
+  id: string;
+  status: "drafting" | "active" | "paused" | "complete" | "stopped";
+  title?: string;
+  brief?: string;
+  objective?: string;
+  acceptance?: string;
+  constraints?: string;
+  stages?: DsBotGoalStage[];
+  /** 当前阶段索引（goal.js 按数字取 stages[current]）；历史写成了标题字符串，兼容两者。 */
+  current?: number | string;
+  summary?: string;
+  reason?: string;
+  idle?: boolean;
+  botId?: string;
+  bot?: string;
+  task?: string;
+  tasks?: Array<{ botId?: string; task?: string; status?: string }>;
+  size?: string;
 }
 
 export interface DsBotRoom {
@@ -72,11 +156,41 @@ export interface DsBotRoom {
   pinned?: boolean;
   hidden?: boolean;
   preview?: string;
+  /** 群成员（Agent id）。 */
+  members?: string[];
+  /** 群内发言位 taskId → Agent id，聚合群消息时用来标发言人。 */
+  memberSessions?: Record<string, string>;
+  /** 群待办（本地持久化）。 */
+  todos?: DsBotTodo[];
+  /** 群任务板（本地持久化）。 */
+  tasks?: Record<string, DsBotTask>;
+  /** 群协作目标（本地持久化）。 */
+  goal?: DsBotGoal | null;
+  /** 群公告（DS-Bot 群设置页会读）。 */
+  notice?: string;
+  /** 是否已命名（未命名的群显示成员名拼接）。 */
+  named?: boolean;
+  /** 群主（Agent id）：只有它能在 admin 模式下代表全群发言。 */
+  admin?: string | null;
+  /** 发言模式：`admin` 只有群主答，`everyone` 成员轮流答。 */
+  mode?: string;
+  /** 群工作目录（群设置页的文件夹选择）。 */
+  workDir?: string;
+  /** 群权限预设。 */
+  permission?: unknown;
+  /** 侧栏分组 id。 */
+  sectionId?: string | null;
+  /** 侧栏手动排序位次（越小越靠前）；缺省按最近活跃时间排序。 */
+  order?: number;
 }
 
 export interface DsBotModel {
   ref: string;
+  /** 展示名（模型菜单/按钮文案读它）。 */
+  name?: string;
   label?: string;
+  provider?: string;
+  providerName?: string;
   needsKey?: boolean;
 }
 
@@ -84,7 +198,7 @@ export interface DsBotModel {
 const PERSONA_KEY = "reactor-bot-persona-v1";
 
 interface Persona {
-  avatar?: string;
+  avatar?: DsBotAvatar | null;
   color?: string;
   role?: string;
   instructions?: string;
@@ -107,9 +221,132 @@ function writePersonas(value: Record<string, Persona>): void {
   }
 }
 
-/** 未设人格时的默认头像：按 projectId 稳定取一个 emoji + 底色。 */
-const DEFAULT_AVATARS = ["🧠", "📖", "⚙️", "📈", "🌐", "📊", "🎬", "🌱", "🎞️", "📐", "🛰️", "📜"];
-const DEFAULT_COLORS = ["blue", "green", "amber", "violet", "rose", "slate", "cyan"];
+/**
+ * 侧栏分组：`[{ id, name }]`。
+ *
+ * 为什么放本地：Reactor 没有「分组」这个持久化实体（项目树只有 project / task 两层），
+ * 而 DS-Bot 的侧栏分组是纯展示组织，不参与任何协议。等产品形态确定再升级成 Host 表，
+ * 与 persona 走同一套策略，避免为纯展示引入迁移。
+ */
+const SECTIONS_KEY = "reactor-bot-sections-v1";
+
+/** Agent 的组织/展示覆盖字段：Reactor 项目本身没有这些列，只能本地叠加。 */
+const FLAGS_KEY = "reactor-bot-flags-v1";
+
+export interface BotSection {
+  id: string;
+  name: string;
+}
+
+/** 本地叠加在项目之上的展示字段（不改项目事实）。 */
+export interface BotFlags {
+  hidden?: boolean;
+  sectionId?: string | null;
+  /** 侧栏手动排序位次。 */
+  order?: number;
+  model?: string;
+  effort?: string | null;
+}
+
+/**
+ * 群的组织/展示覆盖字段。
+ *
+ * Reactor 的 TaskGroup 只有标题和成员，群公告 / 发言模式 / 群主 / 权限预设
+ * 在 DS-Bot 的群设置页里可编辑但没有 Host 列，只能像 persona 一样本地叠加。
+ */
+export interface RoomFlags {
+  notice?: string;
+  mode?: string;
+  admin?: string | null;
+  workDir?: string;
+  permission?: unknown;
+  sectionId?: string | null;
+  /** 侧栏手动排序位次。 */
+  order?: number;
+  pinned?: boolean;
+  hidden?: boolean;
+  /**
+   * 群成员（Agent id）与群内发言位（taskId → Agent id）。
+   *
+   * 为什么存在本地：Reactor 的 TaskGroup 只提供「群」这一层组织关系，群的成员
+   * 表要求 task 已进入 project tree；而新建 Agent 的空会话要等首条消息才会被
+   * CLI 事实收录，建群时 admit 必然报 task-group.created-task-unavailable。
+   * 群成员本来就是 DS-Bot 的视图概念，这里按本地群设置持久化，发送时再按成员
+   * 的真实会话投递。
+   */
+  members?: string[];
+  memberSessions?: Record<string, string>;
+  /** 群待办 / 任务板 / 协作目标，按本地群设置持久化（见 DsBotTodo/DsBotTask/DsBotGoal）。 */
+  todos?: DsBotTodo[];
+  tasks?: Record<string, DsBotTask>;
+  goal?: DsBotGoal | null;
+}
+
+const ROOMS_KEY = "reactor-bot-rooms-v1";
+
+function readJson<T>(key: string, fallback: T): T {
+  if (typeof localStorage === "undefined") return fallback;
+  try {
+    return (JSON.parse(localStorage.getItem(key) ?? "null") ?? fallback) as T;
+  } catch {
+    return fallback;
+  }
+}
+
+function writeJson(key: string, value: unknown): void {
+  try {
+    localStorage?.setItem(key, JSON.stringify(value));
+  } catch {
+    /* 配额满 / 隐私模式：组织字段退回默认，不影响会话本身。 */
+  }
+}
+
+export function readSections(): BotSection[] {
+  const rows = readJson<BotSection[]>(SECTIONS_KEY, []);
+  return Array.isArray(rows)
+    ? rows.filter((row) => row && typeof row.id === "string")
+    : [];
+}
+
+export function writeSections(sections: BotSection[]): void {
+  writeJson(SECTIONS_KEY, sections);
+}
+
+export function readFlags(): Record<string, BotFlags> {
+  return readJson<Record<string, BotFlags>>(FLAGS_KEY, {});
+}
+
+export function writeFlags(value: Record<string, BotFlags>): void {
+  writeJson(FLAGS_KEY, value);
+}
+
+/** 写单个 Agent 的组织字段（合并，不覆盖其它 Agent）。 */
+export function patchFlags(projectId: string, patch: BotFlags): void {
+  const all = readFlags();
+  writeFlags({ ...all, [projectId]: { ...all[projectId], ...patch } });
+}
+
+export function readRooms(): Record<string, RoomFlags> {
+  return readJson<Record<string, RoomFlags>>(ROOMS_KEY, {});
+}
+
+/** 写单个群的组织字段（合并，不覆盖其它群）。 */
+export function patchRoom(roomId: string, patch: RoomFlags): void {
+  const all = readRooms();
+  writeJson(ROOMS_KEY, { ...all, [roomId]: { ...all[roomId], ...patch } });
+}
+
+/** 未设人格时的默认底色（必须是 vendor/characters.js 的 CHARACTER_COLORS 里的值）。 */
+const DEFAULT_COLORS = [
+  "blue",
+  "green",
+  "orange",
+  "violet",
+  "cyan",
+  "red",
+  "magenta",
+  "yellow",
+];
 
 function hashOf(id: string): number {
   let hash = 0;
@@ -142,6 +379,8 @@ export function buildRoster(params: {
   prefs: Record<string, unknown>;
 }): DsBotRoster {
   const personas = readPersonas();
+  const flagsById = readFlags();
+  const sections = readSections();
   const tasksByProject = new Map<string, RosterTask[]>();
   for (const task of params.tasks) {
     const projectId = task.projectId;
@@ -155,6 +394,7 @@ export function buildRoster(params: {
     .filter((project) => !project.deleted)
     .map((project) => {
       const persona = personas[project.id] ?? {};
+      const flags = flagsById[project.id] ?? {};
       const bucket = hashOf(project.id);
       // DS-Bot 的 Bot id 同时是「第一段会话 id」；Reactor 里我们没有这条链，
       // 用项目 id 代替，视图只拿它做索引和选择，不发协议。
@@ -170,23 +410,37 @@ export function buildRoster(params: {
         parts,
         createdAt: project.createdAt,
         pinned: project.pinned,
-        model: params.defaultModel ?? undefined,
-        avatar: persona.avatar ?? DEFAULT_AVATARS[bucket % DEFAULT_AVATARS.length],
+        // 模型：用户在 Agent 详情里显式选过就用自己的，否则跟随默认模型。
+        model: flags.model ?? params.defaultModel ?? undefined,
+        effort: flags.effort ?? null,
+        hidden: flags.hidden === true,
+        sectionId: flags.sectionId ?? null,
+        ...(flags.order !== undefined ? { order: flags.order } : {}),
+        // mark.js 读 `{ shape, image }`；空对象时它按 id 生成稳定的默认角色，
+        // 不能塞 emoji 字符串（那会被当成没有 shape/image 而静默丢头像）。
+        avatar: persona.avatar ?? {},
         color: persona.color ?? DEFAULT_COLORS[bucket % DEFAULT_COLORS.length],
         instructions: persona.instructions ?? "",
       };
     });
 
   const byId = Object.fromEntries(bots.map((bot) => [bot.id, bot]));
+  // 主 Agent 用用户显式设定，缺失时才退回第一个（上游的 mainBotId 决定「首页」）。
+  const preferredMain =
+    typeof params.prefs.mainBotId === "string" ? params.prefs.mainBotId : null;
+  const mainBotId =
+    preferredMain && byId[preferredMain]
+      ? preferredMain
+      : (bots[0]?.id ?? null);
 
   return {
     revision: Date.now(),
-    mainBotId: bots[0]?.id ?? null,
-    mainBotIds: bots[0] ? [bots[0].id] : [],
+    mainBotId,
+    mainBotIds: mainBotId ? [mainBotId] : [],
     bots,
     rooms: [],
     agents: [],
-    sections: [],
+    sections,
     exchangeTurns: {},
     questions: {},
     btwCards: {},

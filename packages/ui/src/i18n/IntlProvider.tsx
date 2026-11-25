@@ -401,3 +401,14 @@ export function useZCodeIntl(): IntlContextValue {
   }
   return ctx;
 }
+
+/**
+ * 不抛错的 `useZCodeIntl`：上下文缺失时返回 null。
+ *
+ * 为什么需要：Agents 集群（src/bot/）是整棵第三方前端子树，它会在挂载边界上
+ * 自带 Provider 兜底（父层 Provider 在重新挂载的同一 commit 里可能尚未就位）。
+ * 这类"可选消费者"必须能探测上下文，而不是直接抛错把整页打成白屏。
+ */
+export function useOptionalZCodeIntl(): IntlContextValue | null {
+  return useContext(IntlContext);
+}

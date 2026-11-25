@@ -7,11 +7,9 @@ export const sidebarTrackWidth = () =>
   typeof document === 'undefined' ? null : document.querySelector('[class*="_sidebarCol"]')?.getBoundingClientRect().width ?? null
 
 // The shell frame marks itself [data-sidebar-collapsed]; null when no frame is found.
-export const dshCollapsed = () => {
-  if (typeof document === 'undefined') return null
-  const column = document.querySelector('[class*="_sidebarCol"]')
-  return column ? (column.parentElement?.hasAttribute('data-sidebar-collapsed') ?? false) : null
-}
+// [Reactor 本地定制] Reactor 的工作区侧栏也带 `_sidebarCol` 类名，会被这里误认成
+// DSH 外壳侧栏；Bot 视图没有 DSH 外壳，固定按「已收起」处理，跳过那次自动切换。
+export const dshCollapsed = () => true
 
 // The track the collapsed shell sidebar keeps: nothing under a frameless window
 // (Windows title bar, macOS desktop), its icon rail elsewhere.

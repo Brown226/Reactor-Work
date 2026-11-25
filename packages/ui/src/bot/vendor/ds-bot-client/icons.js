@@ -108,4 +108,8 @@ export const ChatsIcon = lineIcon(['M3.5 5.5A1.5 1.5 0 0 1 5 4h7a1.5 1.5 0 0 1 1
 export const ImIcon = lineIcon(['M6.5 3.5h7A1.5 1.5 0 0 1 15 5v10a1.5 1.5 0 0 1-1.5 1.5h-7A1.5 1.5 0 0 1 5 15V5a1.5 1.5 0 0 1 1.5-1.5z', 'M8 15.8h4', 'M8 6.5h4A1 1 0 0 1 13 7.5v2a1 1 0 0 1-1 1h-2.5L8 12v-5.5A1 1 0 0 1 8 6.5z'])
 // Stacked lines with a running start: queued messages.
 export const QueueIcon = lineIcon(['M4 6h12', 'M4 10h12', 'M4 14h8', 'M14 12.5l2 1.5-2 1.5'])
+// [Reactor 本地定制] 改动审查 / 任务板需要的两个图标，上游 icons.js 有而裁剪版缺失。
+// 用同一套 lineIcon 画法补齐，保证 vendor 文件可原样引用。
+export const DiffIcon = lineIcon(['M5.5 3.5h5l4 4v9h-9z', 'M10.5 3.5V8h4', 'M7.5 11h5', 'M7.5 13.5h3'])
+export const AlertIcon = lineIcon(['M10 3.4 2.8 16.3h14.4z', 'M10 8.3v3.4', 'M10 14.2h.01'])
 export const SETTINGS_ICONS = { general: GearIcon, bots: PeopleIcon, groups: ChatsIcon, im: ImIcon, usage: GaugeIcon }

@@ -1,6 +1,11 @@
 import { createElement as h, Fragment, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+// [Reactor 本地定制] 通知监听 + 群搜索浮层（上游排除项，Reactor 全量补全）
+import { NotificationWatcher } from './notifications.js'
 import { CommandPalette } from './palette.js'
+import { GroupSearch } from './group-search.js'
+// [Reactor 本地定制] 改动审查浮层（上游排除项，Reactor 全量补全）
+import { ChangesReview } from './changes-review.js'
 import { NewChat } from './new-chat.js'
 import { ExchangeDialog } from './exchange.js'
 import { VoiceMode } from './voice.js'
@@ -61,9 +66,19 @@ export function Overlays({ useRoster, useUi, useSessions, useSessionStatus, useA
   const owner = memory ? memoryOwner(memory) : null
   const [menu, menuLeaving] = useLinger(ui.menu, MENU_EXIT_MS)
   return h(Fragment, null,
+    // [Reactor 本地定制] 通知监听：会话状态变化时发系统通知；无 window.dsBotApp 时静默跳过
+    h(NotificationWatcher, { key: 'ds-bot:notifications', useSessions, useSessionStatus, useRoster, useWork, actions }),
     pane ? createPortal(h(BotPanel, { pane, leaving: shown === null, room: layout.room, overlay: layout.panel === 'overlay', roster, actions, useSessions, useSessionStatus, useActivity, useWork, useBrowserTabs, useBrowserPages, useBrowserHolds }), document.body) : null,
     ui.newChat ? createPortal(h(NewChat, { key: `${ui.newChat}:${ui.newChatSection ?? ''}`, mode: ui.newChat, sectionId: ui.newChatSection ?? null, paneLeft: layout.column, roster, actions }), document.body) : null,
     ui.palette ? createPortal(h(CommandPalette, { key: ui.palette.token, start: ui.palette.query, token: ui.palette.token, roster, actions, useSessions }), document.body) : null,
+    // [Reactor 本地定制] 群搜索浮层
+    ui.groupSearch && roster.roomsById[ui.groupSearch.roomId]
+      ? createPortal(h(GroupSearch, { key: ui.groupSearch.token, room: roster.roomsById[ui.groupSearch.roomId], roster, token: ui.groupSearch.token, actions }), document.body)
+      : null,
+    // [Reactor 本地定制] 改动审查浮层：openChanges 写入 ui.changesReview
+    ui.changesReview
+      ? createPortal(h(ChangesReview, { key: ui.changesReview.seq, changes: ui.changesReview, paneLeft: layout.column, actions }), document.body)
+      : null,
     ui.exchange ? createPortal(h(ExchangeDialog, { pair: ui.exchange, paneLeft: layout.column, roster, actions }), document.body) : null,
     ui.voice ? createPortal(h(VoiceMode, { key: ui.voice, sessionId: ui.voice, paneLeft: layout.column, roster, actions, useSessions, useSessionStatus }), document.body) : null,
     menu ? createPortal(h(ContextMenu, { key: `${menu.kind ?? ''}:${menu.id}:${menu.x}:${menu.y}`, menu, roster, actions, useWork, leaving: menuLeaving }), document.body) : null,

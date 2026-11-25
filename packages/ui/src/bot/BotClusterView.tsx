@@ -11,13 +11,27 @@
  * 所以不接管 body 背景、不接管 `#root` 尺寸（那些由 Reactor 的壳决定）。
  */
 import { useEffect, useMemo, useRef, useState } from "react";
-import { generateTraceId } from "@zcode/shared";
+import {
+  DEFAULT_LOCALE,
+  generateTraceId,
+  getConversationMessageProjectionPolicy,
+} from "@zcode/shared";
 import { useServices } from "@/hooks/useServices.js";
-import { useZCodeIntl } from "@/i18n/IntlProvider.js";
+import { useOptionalPlatform } from "@/hooks/usePlatform.js";
+import {
+  useOptionalZCodeIntl,
+  useZCodeIntl,
+  ZCodeIntlProvider,
+} from "@/i18n/IntlProvider.js";
 import { logger } from "@/logger.js";
 import { App as DsBotApp } from "@/bot/shell/app.js";
 import { createLocale } from "@/bot/shell/locale.js";
-import { createBotStore, botStore } from "@/bot/adapters/botStore.js";
+import {
+  createBotStore,
+  botStore,
+  type BotStoreDeps,
+} from "@/bot/adapters/botStore.js";
+import { bindNotifyPlatform } from "@/bot/adapters/notifyBridge.js";
 import { installLocale } from "@/bot/vendor/ds-bot-client/i18n.js";
 import { installStyles } from "@/bot/vendor/ds-bot-client/styles.js";
 import { ABOUT_CSS } from "@/bot/vendor/ds-bot-client/about.js";
@@ -31,7 +45,10 @@ import { PROVIDERS_CSS } from "@/bot/vendor/ds-bot-client/providers-page.js";
 import { SCHEDULE_CSS } from "@/bot/vendor/ds-bot-client/schedules.js";
 import { SECRET_CSS } from "@/bot/vendor/ds-bot-client/secret-card.js";
 import { SIDEBAR_CSS } from "@/bot/vendor/ds-bot-client/sidebar.js";
-import { CONVERSATION_CSS, SHELL_CSS } from "@/bot/vendor/ds-bot-client/styles.js";
+import {
+  CONVERSATION_CSS,
+  SHELL_CSS,
+} from "@/bot/vendor/ds-bot-client/styles.js";
 import { USAGE_CSS } from "@/bot/vendor/ds-bot-client/usage-page.js";
 import "@/bot/vendor/ds-bot-app.css";
 
@@ -50,20 +67,118 @@ const SHEETS = [
   ["members", MEMBER_CSS],
 ];
 
-export function BotClusterView({
+/**
+ * Agents 集群的挂载边界。
+ *
+ * 为什么这里要自带一层 `ZCodeIntlProvider`：集群是整棵第三方前端子树，它的
+ * 侧栏、覆盖层、对话框会把 DOM portal 到 `document.body`。主视图在
+ * `workspaceMainView === "bot"` 分支里会被反复卸载/重挂，而父层 Provider 在同一
+ * commit 里可能尚未就位（桌面端入口会在同一个 root 上先后渲染两次不同 Provider
+ * 实例，见 `packages/desktop/src/renderer/src/main.tsx` 的 initializeBusinessRoot）。
+ * 一旦本组件读不到 IntlContext，`useZCodeIntl` 会抛错把整页打成根级错误边界 ——
+ * 表现为「进过集群、返回、再进必崩」。这里做两件事兜住：
+ *   1. 父层有上下文就沿用（不重建 Provider，避免语言状态分裂）；
+ *   2. 父层没有就自带一份 Provider，保证子树永远能拿到 locale。
+ */
+export function BotClusterView(props: {
+  workspacePath: string;
+  workspaceIdentity?: string;
+  /**
+   * 是否运行在桌面端。平台判断的唯一来源：IPlatformService 无 isDesktop 字段，
+   * Web 桩也实现 executeDesktopCommand（no-op），只能靠注入的 prop 分流。
+   */
+  isDesktop?: boolean;
+  /** 返回 Reactor 对话主视图。外层侧栏在本视图下是收起的，必须留这条路径。 */
+  onExit?: () => void;
+}) {
+  const parentIntl = useOptionalZCodeIntl();
+  // 父层缺上下文时，用宿主 locale 偏好兜底；缺失时退回默认语言，而不是抛错。
+  const fallbackLocale =
+    parentIntl?.locale ?? parentIntl?.localePreference ?? DEFAULT_LOCALE;
+  if (parentIntl) return <BotClusterMain {...props} />;
+  return (
+    <ZCodeIntlProvider
+      initialLocale={
+        fallbackLocale === "system" ? DEFAULT_LOCALE : fallbackLocale
+      }
+    >
+      <BotClusterMain {...props} />
+    </ZCodeIntlProvider>
+  );
+}
+
+function BotClusterMain({
   workspacePath,
   workspaceIdentity,
+  isDesktop = false,
   onExit,
 }: {
   workspacePath: string;
   workspaceIdentity?: string;
+  /** 是否运行在桌面端（见 BotClusterView 的说明）。 */
+  isDesktop?: boolean;
   /** 返回 Reactor 对话主视图。外层侧栏在本视图下是收起的，必须留这条路径。 */
   onExit?: () => void;
 }) {
   const services = useServices();
+  // [本地定制] 桌面端才能调用的原生能力（更新/CUA/截图/浏览器/供应商/IM）。
+  // 用 useOptionalPlatform 而非 usePlatform：集群可能挂在还没装 Provider 的 root 上，
+  // 拿不到平台时按 Web 降级，不能让整页崩。
+  const platform = useOptionalPlatform();
+  // [Reactor 本地定制] 把当前平台注入通知桥：vendor 的 NotificationWatcher 在子组件
+  // effect 里就会读桥，渲染期同步绑定，保证首帧的通知点击订阅指向正确平台。
+  bindNotifyPlatform(platform);
   const { locale } = useZCodeIntl();
   const installed = useRef(false);
   const [isDark, setIsDark] = useState(false);
+  // 宿主 Registry 的首选模型（`provider/model`）。由 listProviders 读取时写入，
+  // 供同步端口 defaultModel() 使用；不放进 store 状态，避免多一份事实源。
+  const preferredModel = useRef<string | null>(null);
+  // 模型 → 思考档位。Host 的 createTask 要求「需要思考档位的模型」必须显式带档位，
+  // 否则首条消息会报 `Reasoning level is required`；DS-Bot 的模型菜单只保存
+  // provider/model（effort 单独存），所以这里保留一份 Registry 声明用于补默认档。
+  const modelReasoning = useRef(
+    new Map<
+      string,
+      { efforts: Array<{ id: string; name: string }>; defaultEffort?: string }
+    >(),
+  );
+
+  /** 记住 Registry 每个模型声明的思考档位，供创建会话时补默认 reasoningLevel。 */
+  const rememberModelReasoning = (
+    providers: ReadonlyArray<{
+      providerId: string;
+      models: ReadonlyArray<{ modelId: string; config?: unknown }>;
+    }>,
+  ) => {
+    const next = new Map<
+      string,
+      { efforts: Array<{ id: string; name: string }>; defaultEffort?: string }
+    >();
+    for (const provider of providers) {
+      for (const model of provider.models) {
+        const reasoning = reasoningOf(model);
+        if (reasoning)
+          next.set(`${provider.providerId}/${model.modelId}`, reasoning);
+      }
+    }
+    modelReasoning.current = next;
+  };
+
+  /** 把 DS-Bot 的 model ref（+ 可选 effort）解析成带 reasoningLevel 的 ModelSelection。 */
+  const resolveModelSelection = (
+    model: string | null | undefined,
+    effort?: string | null,
+  ) => {
+    const parsed = parseModelSelection(model);
+    if (!parsed) return undefined;
+    const key = `${parsed.providerId}/${parsed.modelId}`;
+    const level =
+      (effort ?? "").trim() ||
+      modelReasoning.current.get(key)?.defaultEffort ||
+      undefined;
+    return level ? { ...parsed, options: { reasoningLevel: level } } : parsed;
+  };
 
   // 1) 样式 + 语言：全局只装一次，重复安装会堆叠 <style>。
   useEffect(() => {
@@ -91,195 +206,399 @@ export function BotClusterView({
       projectService,
       taskGroupService,
       workspacePath,
-        ...(workspaceIdentity ? { workspaceIdentity } : {}),
-        // 会话列表直接复用项目树的组织字段，不另开查询。
-        listTasks: async () => {
-          const tree = await projectService.readTree();
-          return tree.tasks.map((task) => ({
-            taskId: task.taskId,
-            projectId: task.projectId,
-            updatedAt: task.updatedAt,
-            pinned: task.pinned,
-            archived: task.archived,
-          }));
-        },
-        respondPermission: async ({ taskId, requestId, optionId, response }) => {
-          await services.zcodeTaskService.respondPermission({
-            taskId,
-            requestId,
-            optionId,
-            response: response as never,
-          });
-          return true;
-        },
-        respondElicitation: async ({ taskId, requestId, action, content }) => {
-          await services.zcodeTaskService.respondElicitation({
-            taskId,
-            requestId,
-            action,
-            ...(content ? { content } : {}),
-          });
-          return true;
-        },
-        startNewPart: async ({ botId }) => {
-          // 新分段 = 同一 Agent（project）下再开一个会话，与 Reactor 侧栏的任务同级。
-          const created = await services.zcodeTaskService.createTask({
-            workspacePath,
-            ...(workspaceIdentity ? { workspaceIdentity } : {}),
-            projectId: botId,
-          });
-          return created.taskId;
-        },
-        readEarlier: async ({ taskId, cursor }) => {
-          const messages = await services.zcodeSessionService.readSessionMessages({
-            workspacePath,
-            ...(workspaceIdentity ? { workspaceIdentity } : {}),
-            sessionId: taskId,
-            ...(cursor ? { afterMessageId: cursor } : {}),
-          });
-          return { sessionId: taskId, items: toDsBotChatItems(messages), cursor: null };
-        },
-        readPendingInteractions: async ({ taskId }) => {
-          // 审批卡片的数据源。
-          //
-          // 为什么走任务列表而不是 v4 订阅：完整 options 只在
-          // subscribeConversationV4 的快照里，而那是一条有生命周期的长连接
-          // （见 v4/conversationProjectionStore 的 770 行注释），Bot 视图不应该
-          // 为每张卡片各开一条。
-          //
-          // 折中：用 ProjectTask.pendingInteraction 摘要判断「有东西等你」，
-          // 卡片因此能出现并给出提示；实际应答仍走 respondPermission /
-          // respondElicitation（已接）。用户点进主会话就能看到完整卡片。
-          const tree = await services.projectService?.readTree();
-          const task = tree?.tasks.find((entry) => entry.taskId === taskId);
-          const pending = task?.pendingInteraction;
-          if (!pending) return [];
-          return [
-            {
-              interactionId: pending.interactionId,
-              kind: pending.kind === "permission" ? "permission" : "userInput",
-              toolCallId: pending.interactionId,
-              summary:
-                pending.kind === "permission"
-                  ? "这个 Agent 在等你授权后才能继续。点进对话查看完整的权限选项。"
-                  : "这个 Agent 有问题等你回答。点进对话查看完整问题。",
-            },
-          ];
-        },
-        stopGeneration: async ({ taskId }) => {
-          await services.zcodeTaskService.stopGeneration({
-            taskId,
-            workspacePath,
-            ...(workspaceIdentity ? { workspaceIdentity } : {}),
-          });
-        },
-        setModel: async ({ taskId, modelSelection }) => {
-          await services.zcodeSessionService.setModel({
-            workspacePath,
-            ...(workspaceIdentity ? { workspaceIdentity } : {}),
-            sessionId: taskId,
-            // ZCodeSessionSetModelParams 的字段名是 model（ModelSelection）。
-            model: modelSelection as never,
-          });
-        },
-        setThoughtLevel: async ({ taskId, level }) => {
-          await services.zcodeSessionService.setThoughtLevel({
-            workspacePath,
-            ...(workspaceIdentity ? { workspaceIdentity } : {}),
-            sessionId: taskId,
-            ...(level ? { thoughtLevel: level } : {}),
-          });
-        },
-        setMode: async ({ taskId, mode }) => {
-          await services.zcodeSessionService.setMode({
-            workspacePath,
-            ...(workspaceIdentity ? { workspaceIdentity } : {}),
-            sessionId: taskId,
-            mode: mode as never,
-          });
-        },
-        resumeTask: async ({ taskId }) => {
-          await services.zcodeTaskService.resumeTask({
-            taskId,
-            workspacePath,
-            ...(workspaceIdentity ? { workspaceIdentity } : {}),
-          });
-        },
-        createTask: async ({ projectId }) => {
-          // 建空会话：沿用 Reactor 的建任务入口，标题留空由首条消息决定。
-          const created = await services.zcodeTaskService.createTask({
-            workspacePath,
-            ...(workspaceIdentity ? { workspaceIdentity } : {}),
-            projectId,
-          });
-          return created.taskId;
-        },
-        sendMessage: async ({ taskId, text }) => {
-          await services.zcodeTaskService.sendPrompt({
-            taskId,
-            content: text,
-            traceId: generateTraceId(taskId),
-          });
-        },
-        readChat: async ({ taskId, cursor }) => {
-          // 上游 chat 端点按 cursor 向前翻页；Reactor 用 afterMessageId 表达同一件事。
-          // cursor 为空 = 首页（最新一段），视图不会因为拿不到旧页而异常。
-          const messages = await services.zcodeSessionService.readSessionMessages({
+      ...(workspaceIdentity ? { workspaceIdentity } : {}),
+      // 会话列表直接复用项目树的组织字段，不另开查询。
+      listTasks: async () => {
+        const tree = await projectService.readTree();
+        return tree.tasks.map((task) => ({
+          taskId: task.taskId,
+          projectId: task.projectId,
+          updatedAt: task.updatedAt,
+          pinned: task.pinned,
+          archived: task.archived,
+        }));
+      },
+      respondPermission: async ({ taskId, requestId, optionId, response }) => {
+        await services.zcodeTaskService.respondPermission({
+          taskId,
+          requestId,
+          optionId,
+          response: response as never,
+        });
+        return true;
+      },
+      respondElicitation: async ({ taskId, requestId, action, content }) => {
+        await services.zcodeTaskService.respondElicitation({
+          taskId,
+          requestId,
+          action,
+          ...(content ? { content } : {}),
+        });
+        return true;
+      },
+      startNewPart: async ({ botId, model, effort }) => {
+        // 新分段 = 同一 Agent（project）下再开一个会话，与 Reactor 侧栏的任务同级。
+        // 带上 Agent 配置的模型：否则新建 Agent 的首个会话会退回工作区默认模型，
+        // 用户在模型菜单里的选择看起来「没生效」。
+        // 注意：modelId 本身可能含斜杠（如 `new-provider/auto/hy4flash-free`
+        // 的 modelId 是 `auto/hy4flash-free`），只能按**第一个**斜杠切分。
+        const modelSelection = resolveModelSelection(model, effort);
+        const created = await services.zcodeTaskService.createTask({
+          workspacePath,
+          ...(workspaceIdentity ? { workspaceIdentity } : {}),
+          projectId: botId,
+          // 空会话建完立刻 sendPrompt：必须让 V4 admission 在首发前统一持久化
+          // session 主记录，否则第一条 prompt 会稳定触发 FOREIGN KEY constraint failed。
+          deferPersistenceUntilFirstPrompt: true,
+          ...(modelSelection ? { modelSelection } : {}),
+          ...(effort ? { thoughtLevel: effort } : {}),
+        });
+        return created.taskId;
+      },
+      readEarlier: async ({ taskId, cursor }) => {
+        const messages = await services.zcodeSessionService.readSessionMessages(
+          {
             workspacePath,
             ...(workspaceIdentity ? { workspaceIdentity } : {}),
             sessionId: taskId,
             ...(cursor ? { afterMessageId: cursor } : {}),
-          });
-          return {
-            sessionId: taskId,
-            items: toDsBotChatItems(messages),
-            // Reactor 侧返回全部历史，没有更早一页；null 表示到底。
-            cursor: null,
-          };
-        },
-        listProviders: async () => {
-          const view = await services.modelSelectionService.getView();
-          return (view?.providers ?? []).map((provider) => ({
-            providerId: provider.providerId,
-            ...(provider.providerName ? { providerName: provider.providerName } : {}),
-            // needsKey：Reactor 用 config 判断是否缺密钥；这里只取「模板要求」这一项，
-            // 避免把账号态（登录后才知）泄漏给 Bot 视图。
-            needsKey: Boolean((provider.config as { needsKey?: boolean } | undefined)?.needsKey),
-            models: (provider.models ?? []).map((model) => ({
-              modelId: model.modelId,
-              // DS-Bot 的 label 是展示名；Reactor 的展示名在 model.config 里。
-              label:
-                (model.config as { label?: string; displayName?: string } | undefined)?.label ??
-                (model.config as { label?: string; displayName?: string } | undefined)
-                  ?.displayName ??
-                model.modelId,
+          },
+        );
+        return {
+          sessionId: taskId,
+          items: toDsBotChatItems(messages),
+          cursor: null,
+        };
+      },
+      readPendingInteractions: async ({ taskId }) => {
+        // 审批 / 提问卡片的数据源。
+        //
+        // 为什么走 v4 快照的 runtime：完整选项（optionId / value）只存在于
+        // snapshot.runtime.pendingPermissions / pendingElicitations 里，
+        // 而 ProjectTask.pendingInteraction 只有摘要。拿摘要当数据源时卡片
+        // 虽然能出现，却没有可点的选项（vendor ApprovalCard 只会回传
+        // allow / reject），点了必然匹配不到真实 optionId。
+        const snapshot = await services.zcodeTaskService.getTaskSnapshot({
+          taskId,
+          workspacePath,
+          ...(workspaceIdentity ? { workspaceIdentity } : {}),
+          messageLimit: 0,
+          toolLimit: 0,
+        });
+        const runtime = snapshot?.runtime;
+        const pending: Awaited<
+          ReturnType<BotStoreDeps["readPendingInteractions"]>
+        > = [];
+        for (const request of runtime?.pendingPermissions ?? []) {
+          pending.push({
+            interactionId: request.requestId,
+            kind: "permission",
+            toolCallId: request.requestId,
+            toolName: request.kind,
+            summary: request.title ?? request.description,
+            options: request.options.map((option) => ({
+              optionId: option.optionId,
+              label: option.name,
+              kind: option.kind,
             })),
-          }));
-        },
-        listModels: async () => {
-          // 兼容旧端口：Bot 侧栏的模型徽标仍读这个。取第一个可用 provider 的模型表。
-          const view = await services.modelSelectionService.getView();
-          const first = view?.providers?.[0];
-          return (first?.models ?? []).map((model) => ({
-            ref: `${first?.providerId}/${model.modelId}`,
+          });
+        }
+        for (const request of runtime?.pendingElicitations ?? []) {
+          const first = request.questions?.[0];
+          const choices = first?.options ?? request.options;
+          pending.push({
+            interactionId: request.requestId,
+            kind: "userInput",
+            toolCallId: request.requestId,
+            summary: request.message,
+            question: first?.question ?? request.message,
+            detail: first?.header ?? request.header,
+            choices: choices.map((choice) => ({
+              value: choice.value,
+              label: choice.label,
+            })),
+            multiSelect: first?.multiSelect ?? request.multiSelect === true,
+          });
+        }
+        return pending;
+      },
+      stopGeneration: async ({ taskId }) => {
+        await services.zcodeTaskService.stopGeneration({
+          taskId,
+          workspacePath,
+          ...(workspaceIdentity ? { workspaceIdentity } : {}),
+        });
+      },
+      setModel: async ({ taskId, modelSelection }) => {
+        await services.zcodeSessionService.setModel({
+          workspacePath,
+          ...(workspaceIdentity ? { workspaceIdentity } : {}),
+          sessionId: taskId,
+          // ZCodeSessionSetModelParams 的字段名是 model（ModelSelection）。
+          model: modelSelection as never,
+        });
+      },
+      setThoughtLevel: async ({ taskId, level }) => {
+        await services.zcodeSessionService.setThoughtLevel({
+          workspacePath,
+          ...(workspaceIdentity ? { workspaceIdentity } : {}),
+          sessionId: taskId,
+          ...(level ? { thoughtLevel: level } : {}),
+        });
+      },
+      setMode: async ({ taskId, mode }) => {
+        await services.zcodeSessionService.setMode({
+          workspacePath,
+          ...(workspaceIdentity ? { workspaceIdentity } : {}),
+          sessionId: taskId,
+          mode: mode as never,
+        });
+      },
+      resumeTask: async ({ taskId }) => {
+        await services.zcodeTaskService.resumeTask({
+          taskId,
+          workspacePath,
+          ...(workspaceIdentity ? { workspaceIdentity } : {}),
+        });
+      },
+      sendMessage: async ({ taskId, text }) => {
+        await services.zcodeTaskService.sendPrompt({
+          taskId,
+          content: text,
+          traceId: generateTraceId(taskId),
+        });
+      },
+      readChat: async ({ taskId, cursor }) => {
+        // 上游 chat 端点按 cursor 向前翻页；Reactor 用 afterMessageId 表达同一件事。
+        // cursor 为空 = 首页（最新一段），视图不会因为拿不到旧页而异常。
+        const messages = await services.zcodeSessionService.readSessionMessages(
+          {
+            workspacePath,
+            ...(workspaceIdentity ? { workspaceIdentity } : {}),
+            sessionId: taskId,
+            ...(cursor ? { afterMessageId: cursor } : {}),
+          },
+        );
+        return {
+          sessionId: taskId,
+          items: toDsBotChatItems(messages),
+          // Reactor 侧返回全部历史，没有更早一页；null 表示到底。
+          cursor: null,
+        };
+      },
+      listProviders: async () => {
+        const view = await services.modelSelectionService.getView();
+        // 顺手把首选模型记下来给 defaultModel()：端口是同步签名，
+        // 而 Registry 视图只能异步取，借这次读取更新缓存。
+        const preferred = view?.preferredSelection;
+        preferredModel.current =
+          preferred?.providerId && preferred?.modelId
+            ? `${preferred.providerId}/${preferred.modelId}`
+            : null;
+        rememberModelReasoning(view?.providers ?? []);
+        return (view?.providers ?? []).map((provider) => ({
+          providerId: provider.providerId,
+          ...(provider.providerName
+            ? { providerName: provider.providerName }
+            : {}),
+          // needsKey：Reactor 用 config 判断是否缺密钥；这里只取「模板要求」这一项，
+          // 避免把账号态（登录后才知）泄漏给 Bot 视图。
+          needsKey: Boolean(
+            (provider.config as { needsKey?: boolean } | undefined)?.needsKey,
+          ),
+          models: (provider.models ?? []).map((model) => ({
+            modelId: model.modelId,
+            // DS-Bot 的 label 是展示名；Reactor 的展示名在 model.config 里。
             label:
-              (model.config as { label?: string; displayName?: string } | undefined)?.label ??
+              (
+                model.config as
+                  | { label?: string; displayName?: string }
+                  | undefined
+              )?.label ??
+              (
+                model.config as
+                  | { label?: string; displayName?: string }
+                  | undefined
+              )?.displayName ??
               model.modelId,
-          }));
-        },
-        defaultModel: () => null,
-      });
+            ...reasoningOf(model),
+          })),
+        }));
+      },
+      listModels: async () => {
+        // 侧栏的模型徽标 / 模型选择器都读这个列表，必须是**全部** provider 的模型。
+        // 早前只取 providers[0]，导致「模型选择器只剩一排空圆圈」。
+        const view = await services.modelSelectionService.getView();
+        // listModels 是 loadRoster 唯一会走的模型端口（Models 设置页在 Web 里隐藏，
+        // listProviders 可能一次都不被调用），所以首选模型必须在这里也记一次，
+        // 否则 defaultModel() 恒为 null，新建 Agent 永远没有默认模型。
+        const preferred = view?.preferredSelection;
+        preferredModel.current =
+          preferred?.providerId && preferred?.modelId
+            ? `${preferred.providerId}/${preferred.modelId}`
+            : null;
+        rememberModelReasoning(view?.providers ?? []);
+        return (view?.providers ?? []).flatMap((provider) =>
+          (provider.models ?? []).map((model) => {
+            const label =
+              (
+                model.config as
+                  | { label?: string; displayName?: string }
+                  | undefined
+              )?.label ??
+              (
+                model.config as
+                  | { label?: string; displayName?: string }
+                  | undefined
+              )?.displayName ??
+              model.modelId;
+            return {
+              ref: `${provider.providerId}/${model.modelId}`,
+              // DS-Bot 的模型项读 name（按钮/气泡文案）与 providerName（分组标题）。
+              // 早前只给 label，模型选择器渲染成一排没有文字的按钮。
+              name: label,
+              label,
+              provider: provider.providerId,
+              providerName: provider.providerName ?? provider.providerId,
+              // 模型菜单的 Thinking 区读 reasoning；缺它时用户无法选思考档位。
+              ...reasoningOf(model),
+            };
+          }),
+        );
+      },
+      // 默认模型 = 宿主 Registry 的首选选择（view.preferredSelection）。
+      // 早前恒返回 null，新建 Agent 因此永远没有模型。
+      // 端口是同步签名，而 Registry 视图要异步取，所以由 listProviders
+      // （每次读 state 都会经过它）把结果记进 preferredModel 供这里读取。
+      defaultModel: () => preferredModel.current,
+      // 用量页：Reactor 只有「按日 × 按模型」聚合（AppUsageSnapshot），
+      // 没有按 Bot / 按小时的分桶；botStore.usage() 会把它摊成视图需要的行。
+      getUsageSnapshot: async () => {
+        return await services.usageStatsService.getAppUsageSnapshot({
+          range: "30d",
+          timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+        });
+      },
+      // 定时任务：读 Reactor 侧栏「自动化」里的任务（只读 + 删除，新建仍回侧栏）。
+      listAutomations: async () => {
+        return await services.zcodeAgentService.listAutomations({
+          workspacePath,
+          ...(workspaceIdentity ? { workspaceIdentity } : {}),
+        });
+      },
+      deleteAutomation: async (automationId: string) => {
+        await services.zcodeAgentService.deleteAutomation({
+          workspacePath,
+          ...(workspaceIdentity ? { workspaceIdentity } : {}),
+          automationId,
+        });
+      },
+      // 集群内新建定时任务（spec 第 7 节补全）：把视图的 {target,title,prompt,when}
+      // 映射到 Reactor 的 ZCodeAutomationCreateParams。target 是 Bot id（项目 id）。
+      createAutomation: async (input: {
+        target?: string;
+        title?: string;
+        prompt?: string;
+        when?: {
+          kind?: string;
+          at?: string;
+          time?: string;
+          weekdays?: number[];
+          minutes?: number;
+        };
+      }) => {
+        const when = input.when ?? {};
+        // vendor 未直接产出 cron，但保留一个 kind='cron' 的兼容入口（表达式走 expression 字段）。
+        const cronExpr: string | undefined =
+          (when as { kind?: string; expression?: string }).kind === "cron"
+            ? (when as { expression?: string }).expression
+            : undefined;
+        let relativeDelayMinutes: number | undefined;
+        let scheduleRule:
+          | { unit: "minute"; interval: number }
+          | { unit: "daily"; hour: number; minute: number }
+          | { unit: "weekly"; weekdays: number[]; hour: number; minute: number }
+          | undefined;
+        const [hourRaw, minuteRaw] = (when.time ?? "09:00").split(":");
+        const hour = Number(hourRaw ?? 9);
+        const minute = Number(minuteRaw ?? 0);
+        if (when.kind === "at" && when.at) {
+          relativeDelayMinutes = Math.max(
+            1,
+            Math.round((Date.parse(when.at) - Date.now()) / 60000),
+          );
+        } else if (when.kind === "every" && when.minutes) {
+          scheduleRule = { unit: "minute", interval: Math.max(1, when.minutes) };
+        } else if (when.kind === "weekly" && when.weekdays?.length) {
+          scheduleRule = {
+            unit: "weekly",
+            weekdays: when.weekdays,
+            hour,
+            minute,
+          };
+        } else {
+          scheduleRule = { unit: "daily", hour, minute };
+        }
+        return await services.zcodeAgentService.createAutomation({
+          workspacePath,
+          ...(workspaceIdentity ? { workspaceIdentity } : {}),
+          ...(input.target ? { projectId: input.target } : {}),
+          title: input.title ?? "定时任务",
+          prompt: input.prompt ?? "",
+          ...(cronExpr ? { cronExpr } : {}),
+          ...(relativeDelayMinutes !== undefined ? { relativeDelayMinutes } : {}),
+          ...(scheduleRule ? { scheduleRule } : {}),
+        } as never);
+      },
+      // 按会话读 token 用量（用量页按 Bot 拆分 owner）。
+      getTaskTokenUsage: async (input: {
+        workspacePath: string;
+        workspaceIdentity?: string;
+        sessionId: string;
+      }) =>
+        (await services.zcodeAgentService.getTaskTokenUsage(
+          input as never,
+        )) as { totalTokens?: number; inputTokens?: number; outputTokens?: number } | null,
+      // 记忆面板数据源：Reactor 的 IMemoryService（每个 Agent 一份记忆）。
+      memoryService: {
+        loadMemory: async (input) =>
+          await services.memoryService.loadMemory(input),
+        saveMemory: async (input) =>
+          await services.memoryService.saveMemory(input),
+      },
+      // 改动审查数据源：Reactor 的 IGitService。
+      gitService: {
+        getChanges: async (input) => await services.gitService.getChanges(input),
+        getDiff: async (input) => await services.gitService.getDiff(input),
+      },
+      // [本地定制] 桌面接入与平台判断（spec 第 9 节）：只有桌面端才走真实底层，
+      // Web 端保留可读降级。platform 可能为 null（未装 Provider），按 Web 处理。
+      isDesktop,
+      // 真实服务的结构比端口声明更严格（readonly 数组 / 必需入参），
+      // 端口只声明本适配器调用的子集，按 never 断言即可（与上方 deps 一致）。
+      platform: platform as never,
+      providerSettingsService: services.providerSettingsService as never,
+      botsService: services.botsService as never,
+      ...(services.cuaPermissionService
+        ? { cuaPermissionService: services.cuaPermissionService as never }
+        : {}),
+    });
     // 注册必须发生在渲染期（见下方 effect 的注释）：早于子组件 effect 里的 team.start()。
     botStore.register(instance);
     return instance;
-  }, [services, workspacePath, workspaceIdentity]);
+  }, [services, workspacePath, workspaceIdentity, isDesktop, platform]);
 
   // 注册必须发生在渲染期，不能用 useEffect。
   // 为什么：React 的 effect 是**子先父后**，而 DS-Bot 的 <App> 在它自己的 useEffect
   // 里立刻 `team.start()` → 首个 `call('state')`。若在这里用 useEffect 注册，父层
   // effect 会排在子层之后，首个读取必然撞上「Agents 集群尚未就绪」。
   // useMemo 只在依赖变化时重跑，重复注册是幂等的，因此放在这里安全。
-  useEffect(() => () => botStore.register(null), [store]);
+  // 但清理要按「只释放自己」的语义：React 严格模式会 mount → cleanup → 再 mount，
+  // 直接 register(null) 会把第二次挂载的实例清掉。
+  useEffect(() => {
+    botStore.register(store);
+    return () => botStore.release(store);
+  }, [store]);
 
   // 3) 深色主题：DS-Bot 的样式按 body[data-ds-dark-theme] 切换，
   //    Reactor 的深浅由 <html class="dark"> 表达，这里把两者对齐。
@@ -305,9 +624,14 @@ export function BotClusterView({
   // 4) 渲染 DS-Bot 自己的整个界面（侧栏 + 聊天 + 覆盖层）。
   //    它的 App 组件内部自己管自己的尺寸，这里只给一个撑满的容器。
   return (
-    <div className="bot-cluster" data-testid="agents-cluster" data-dark={isDark ? "" : undefined}>
+    <div
+      className="bot-cluster"
+      data-testid="agents-cluster"
+      data-dark={isDark ? "" : undefined}
+    >
       {/* 返回按钮：本视图下 Reactor 外层侧栏是收起的，用户需要一个不依赖侧栏的出口。
-          放在左上角并让出 DS-Bot 自己的顶部按钮位，用 fixed 定位保证始终可点。 */}
+          位置让开 DS-Bot 自己的左上角控件（窄侧栏的「展开侧边栏」按钮就在 left-2/top-2），
+          否则本按钮的 z-50 会盖住它，点展开实际点到返回（实测踩过）。 */}
       {onExit ? (
         <button
           type="button"
@@ -315,9 +639,15 @@ export function BotClusterView({
           title="返回对话"
           aria-label="返回对话"
           data-testid="agents-cluster-exit"
-          className="absolute left-2 top-2 z-50 flex size-8 items-center justify-center rounded-full bg-black/25 text-white backdrop-blur-sm transition hover:bg-black/40"
+          className="absolute left-16 top-2 z-50 flex size-8 items-center justify-center rounded-full bg-black/25 text-white backdrop-blur-sm transition hover:bg-black/40"
         >
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <svg
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            aria-hidden="true"
+          >
             <path
               d="M15 18l-6-6 6-6"
               stroke="currentColor"
@@ -349,24 +679,77 @@ export function reportBotClusterError(error: unknown): void {
  * user / assistant；工具调用、推理等上游用别的 kind，Reactor 的消息里它们也是
  * 独立 part，首版先按文本投影，避免视图拿到不认识的 kind 白屏。
  */
+/**
+ * 把 `providerId/modelId` 拆成 ModelSelection。
+ *
+ * modelId 本身允许含斜杠（例如宿主 Provider Registry 里的
+ * `new-provider/auto/hy4flash-free`，modelId 是 `auto/hy4flash-free`），
+ * 因此只能按**第一个**斜杠切分；`split("/")` 解构会丢掉第三段。
+ */
+function parseModelSelection(model: string | null | undefined) {
+  const value = model ?? "";
+  const slash = value.indexOf("/");
+  if (slash <= 0 || slash >= value.length - 1) return undefined;
+  return { providerId: value.slice(0, slash), modelId: value.slice(slash + 1) };
+}
+
+/** 模型在 Registry 里声明的思考档位；缺省时视图不显示思考滑块。 */
+function reasoningOf(model: {
+  config?: unknown;
+}):
+  | { efforts: Array<{ id: string; name: string }>; defaultEffort?: string }
+  | undefined {
+  const spec = (
+    model.config as
+      | { optionSpecs?: { reasoningLevel?: { values?: readonly string[] } } }
+      | undefined
+  )?.optionSpecs?.reasoningLevel;
+  const values = spec?.values ?? [];
+  if (values.length === 0) return undefined;
+  return {
+    efforts: values.map((value) => ({ id: value, name: value })),
+    defaultEffort: values[values.length - 1],
+  };
+}
+
 function toDsBotChatItems(messages: unknown[]) {
   const items = [];
   for (const message of messages ?? []) {
-    const role = (message as any)?.role ?? (message as any)?.info?.role;
+    const info = (message as any)?.info;
+    if (!info) continue;
+    const role = info.role;
     if (role !== "user" && role !== "assistant") continue;
+    // 会话里有一批「provider context」消息（SessionStart hook、AGENTS.md、环境说明等），
+    // 它们是模型输入而不是用户说的话。主会话用同一套投影策略把它们判成
+    // providerContextOnly / hiddenSynthetic；这里必须复用，否则 Bot 聊天区会把
+    // 几万字的系统上下文当成用户气泡显示。
+    const rawParts = Array.isArray((message as any)?.parts)
+      ? (message as any).parts
+      : [];
+    const policy = getConversationMessageProjectionPolicy({
+      info,
+      parts: rawParts.filter(Boolean),
+    } as never);
+    if (policy !== "realUserInput" && policy !== "visibleAssistant") continue;
     const text = extractText(message as any);
     if (!text) continue;
     items.push({
       kind: role === "user" ? "user" : "bot",
       text,
-      time: Number((message as any)?.createdAt ?? (message as any)?.info?.time?.created ?? Date.now()),
-      ...((message as any)?.id ? { id: String((message as any).id) } : {}),
+      time: Number(
+        (message as any)?.info?.time?.created ??
+          (message as any)?.createdAt ??
+          Date.now(),
+      ),
+      ...(((message as any)?.info?.id ?? (message as any)?.id)
+        ? { id: String((message as any).info?.id ?? (message as any).id) }
+        : {}),
     });
   }
   return items;
 }
 
-/** 从消息里取纯文本：兼容 {text} / {content: [{type:'text',text}]} 两种常见形状。 */
+/** 从消息里取纯文本：只取 type='text' 的正文片段，跳过 reasoning / tool 等。 */
 function extractText(message: any) {
   const parts = (message as any)?.parts ?? (message as any)?.content;
   if (typeof parts === "string") return parts;
@@ -374,8 +757,13 @@ function extractText(message: any) {
   const texts = [];
   for (const part of parts) {
     if (typeof part === "string") texts.push(part);
-    else if (part?.type === "text" && typeof part.text === "string") texts.push(part.text);
-    else if (typeof part?.text === "string") texts.push(part.text);
+    else if (
+      part?.type === "text" &&
+      part?.synthetic !== true &&
+      part?.ignored !== true &&
+      typeof part.text === "string"
+    )
+      texts.push(part.text);
   }
   return texts.join("\n");
 }

@@ -41,7 +41,7 @@ const LAST_PAGES = new Set(['feedback', 'about'])
 const REACTOR_HIDDEN_PAGES = new Set([
   // 'groups' 已开放：群聊由 Reactor 的 TaskGroupService 承载（见 adapters/botStore.ts
   // 的 createRoom），成员/改名/解散都是真实可用的。
-  'connectors', 'im', 'capabilities', 'computer', 'local-agents', 'secrets',
+  'connectors', 'im', 'capabilities', 'browser', 'computer', 'local-agents', 'secrets',
 ])
 // DSH sections DS Bot's own pages already hold.
 const MERGED_SECTIONS = new Set(['general', 'models'])

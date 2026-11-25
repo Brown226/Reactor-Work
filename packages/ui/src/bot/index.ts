@@ -13,4 +13,4 @@
  * 单一事实源是 Reactor 的项目树与会话服务；本目录不持有独立的业务状态，
  * 因此不会与侧栏、会话列表产生分叉（AGENTS.md：避免重复状态和多条写入路径）。
  */
-export { BotClusterView } from "./BotClusterView.js";
+export { BotClusterView, reportBotClusterError } from "./BotClusterView.js";

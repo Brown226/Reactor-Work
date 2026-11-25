@@ -1,160 +1,264 @@
 // The team as the window keeps it: the Bot views' own sources and actions, fed by the
 // engine's `state` endpoint and live feed. The views also read a few Session facts that
 // DSH keeps for them in the plugin; here the window keeps those as well.
-import { useRef, useSyncExternalStore } from 'react'
-import { call } from './hostApi.js'
-import { workPhrase } from '@/bot/vendor/ds-bot-client/cells.js'
-import { language } from '@/bot/vendor/ds-bot-client/i18n.js'
-import { toolState } from '@/bot/vendor/ds-bot-client/mark.js'
-import { noteLeft, setUnread, sharedMap, toggleReaction } from '@/bot/vendor/ds-bot-client/shared-map.js'
-import { createSource, EMPTY_ROSTER, indexRoster } from '@/bot/vendor/ds-bot-client/sources.js'
-import { STORAGE, migrateStorage } from '@/bot/vendor/ds-bot-client/storage.js'
-import { teamActions } from '@/bot/vendor/ds-bot-client/team-actions.js'
-import { currentPart } from '@/bot/vendor/ds-bot-client/text.js'
-import { DSH_NARROW } from '@/bot/vendor/ds-bot-client/frame-layout.js'
-import { registry } from '@/bot/vendor/ds-bot-client/themes.js'
-import { openFeed } from './hostApi.js'
+import { useRef, useSyncExternalStore } from "react";
+import { call } from "./hostApi.js";
+import { workPhrase } from "@/bot/vendor/ds-bot-client/cells.js";
+import { language } from "@/bot/vendor/ds-bot-client/i18n.js";
+import { toolState } from "@/bot/vendor/ds-bot-client/mark.js";
+import {
+  noteLeft,
+  setUnread,
+  sharedMap,
+  toggleReaction,
+} from "@/bot/vendor/ds-bot-client/shared-map.js";
+import {
+  createSource,
+  EMPTY_ROSTER,
+  indexRoster,
+} from "@/bot/vendor/ds-bot-client/sources.js";
+import { STORAGE, migrateStorage } from "@/bot/vendor/ds-bot-client/storage.js";
+import { teamActions } from "@/bot/vendor/ds-bot-client/team-actions.js";
+import { currentPart } from "@/bot/vendor/ds-bot-client/text.js";
+import { DSH_NARROW } from "@/bot/vendor/ds-bot-client/frame-layout.js";
+import { registry } from "@/bot/vendor/ds-bot-client/themes.js";
+import { openFeed } from "./hostApi.js";
 
 // Memory news and connector states change without a notice on the feed.
-const CATCH_UP_MS = 15_000
-const READ_AGAIN = new Set(['hello', 'revision', 'live'])
-const NO_WORK = { bots: {}, approvals: [] }
+const CATCH_UP_MS = 15_000;
+const READ_AGAIN = new Set(["hello", "revision", "live"]);
+const NO_WORK = { bots: {}, rooms: {}, approvals: [] };
 
 // A selection from a source. The value is kept per snapshot and selector, so React reads
 // one value until the source changes.
 function useSelect(source, selector) {
-  const kept = useRef(null)
+  const kept = useRef(null);
   const read = () => {
-    const snapshot = source.getSnapshot()
-    const last = kept.current
-    if (last?.snapshot === snapshot && last.selector === selector) return last.value
-    const value = selector(snapshot)
-    kept.current = { snapshot, selector, value: last && Object.is(last.value, value) ? last.value : value }
-    return kept.current.value
-  }
-  return useSyncExternalStore(source.subscribe, read)
+    const snapshot = source.getSnapshot();
+    const last = kept.current;
+    if (last?.snapshot === snapshot && last.selector === selector)
+      return last.value;
+    const value = selector(snapshot);
+    kept.current = {
+      snapshot,
+      selector,
+      value: last && Object.is(last.value, value) ? last.value : value,
+    };
+    return kept.current.value;
+  };
+  return useSyncExternalStore(source.subscribe, read);
 }
 
 function createBus() {
-  const listeners = new Set()
+  const listeners = new Set();
   return {
     on(listener) {
-      listeners.add(listener)
-      return () => { listeners.delete(listener) }
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
     },
-    emit(event, data) { for (const listener of listeners) listener(event, data) },
-  }
+    emit(event, data) {
+      for (const listener of listeners) listener(event, data);
+    },
+  };
 }
 
-const setChanged = (source, value) => { if (JSON.stringify(source.getSnapshot()) !== JSON.stringify(value)) source.set(value) }
+const setChanged = (source, value) => {
+  if (JSON.stringify(source.getSnapshot()) !== JSON.stringify(value))
+    source.set(value);
+};
 
 export function createTeam() {
-  migrateStorage()
-  const unreadStore = sharedMap(STORAGE.unread)
-  const reactionStore = sharedMap(STORAGE.reactions)
+  migrateStorage();
+  const unreadStore = sharedMap(STORAGE.unread);
+  const reactionStore = sharedMap(STORAGE.reactions);
   // When each conversation was last left; a visit compares new entries against it.
-  const seenStore = sharedMap(STORAGE.seen)
-  let seenAt = seenStore.read()
-  const roster = createSource(EMPTY_ROSTER)
-  const ui = createSource({ details: null, view: 'details', renaming: false, tab: null, newChat: null, exchange: null, menu: null, voice: null, palette: null, quote: null, settings: null, memory: null, toast: null, signIn: null, renameAgent: null, unread: unreadStore.read(), reactions: reactionStore.read(), visits: {} })
-  const activity = createSource({})
-  const work = createSource(NO_WORK)
-  const memoryNews = createSource({})
-  const live = createSource({})
-  const cards = createSource({})
-  const turnClock = createSource({})
-  const update = createSource({ available: false, phase: 'idle' })
-  const browserPages = createSource({})
-  const browserTabs = createSource({})
+  const seenStore = sharedMap(STORAGE.seen);
+  let seenAt = seenStore.read();
+  const roster = createSource(EMPTY_ROSTER);
+  const ui = createSource({
+    details: null,
+    view: "details",
+    renaming: false,
+    tab: null,
+    newChat: null,
+    exchange: null,
+    menu: null,
+    voice: null,
+    palette: null,
+    quote: null,
+    settings: null,
+    memory: null,
+    toast: null,
+    signIn: null,
+    renameAgent: null,
+    unread: unreadStore.read(),
+    reactions: reactionStore.read(),
+    visits: {},
+  });
+  const activity = createSource({});
+  const work = createSource(NO_WORK);
+  const memoryNews = createSource({});
+  const live = createSource({});
+  const cards = createSource({});
+  const turnClock = createSource({});
+  const update = createSource({ available: false, phase: "idle" });
+  const browserPages = createSource({});
+  const browserTabs = createSource({});
   // [Reactor 本地定制] 上游窗口默认宽栏（桌面 Electron）；Reactor 的 Web 主视图
   // 在手机上只有 393px 左右，宽栏会把对话区挤没。按视口初值，并在窗口尺寸变化时
   // 跟随 DSH 自己的窄屏阈值（frame-layout.js 的 DSH_NARROW = 1024）。
-  const wideAt = () => (typeof window === 'undefined' ? true : window.innerWidth >= DSH_NARROW)
-  const layout = createSource({ wide: wideAt() })
+  const wideAt = () =>
+    typeof window === "undefined" ? true : window.innerWidth >= DSH_NARROW;
+  const layout = createSource({ wide: wideAt() });
   // The Session facts: the list (each one's latest entry and change, and which one fills
   // the main view), the status (running, a reply not yet seen) and what was just sent.
-  const sessions = createSource({ ids: [], byId: {} })
-  const status = createSource(new Map())
-  const sent = createSource({})
-  const shown = createSource(null)
-  const chat = createBus()
+  const sessions = createSource({ ids: [], byId: {} });
+  const status = createSource(new Map());
+  const sent = createSource({});
+  const shown = createSource(null);
+  const chat = createBus();
 
-  const editRow = (id, edit) => sessions.set((list) => {
-    const row = list.byId[id] ?? { id }
-    return { ids: list.ids.includes(id) ? list.ids : [...list.ids, id], byId: { ...list.byId, [id]: edit(row) } }
-  })
-  const setStatus = (id, patch) => status.set((map) => {
-    const entry = map.get(id) ?? {}
-    if (Object.entries(patch).every(([key, value]) => (entry[key] ?? false) === value)) return map
-    return new Map(map).set(id, { ...entry, ...patch })
-  })
+  const editRow = (id, edit) =>
+    sessions.set((list) => {
+      const row = list.byId[id] ?? { id };
+      return {
+        ids: list.ids.includes(id) ? list.ids : [...list.ids, id],
+        byId: { ...list.byId, [id]: edit(row) },
+      };
+    });
+  const setStatus = (id, patch) =>
+    status.set((map) => {
+      const entry = map.get(id) ?? {};
+      if (
+        Object.entries(patch).every(
+          ([key, value]) => (entry[key] ?? false) === value,
+        )
+      )
+        return map;
+      return new Map(map).set(id, { ...entry, ...patch });
+    });
   const show = (id) => {
-    if (shown.getSnapshot() === id) return
-    const before = shown.getSnapshot()
-    shown.set(id)
-    if (before) editRow(before, row => ({ ...row, retainedBy: { mainView: 0 } }))
-    editRow(id, row => ({ ...row, retainedBy: { mainView: 1 } }))
-    setStatus(id, { completionUnread: false })
-  }
+    if (shown.getSnapshot() === id) return;
+    const before = shown.getSnapshot();
+    shown.set(id);
+    if (before)
+      editRow(before, (row) => ({ ...row, retainedBy: { mainView: 0 } }));
+    editRow(id, (row) => ({ ...row, retainedBy: { mainView: 1 } }));
+    setStatus(id, { completionUnread: false });
+  };
 
-  let newsKey
+  let newsKey;
   const noteNews = (next) => {
-    const key = JSON.stringify(next)
-    if (key === newsKey) return
-    const opening = newsKey === undefined
-    newsKey = key
-    memoryNews.set(state => Object.fromEntries(Object.entries(next).map(([id, entry]) => [id,
-      state[id]?.at === entry.at ? state[id] : { ...entry, seen: opening ? 0 : Date.now() }])))
-  }
-  const seenKey = id => roster.getSnapshot().byId?.[id]?.id ?? id
+    const key = JSON.stringify(next);
+    if (key === newsKey) return;
+    const opening = newsKey === undefined;
+    newsKey = key;
+    memoryNews.set((state) =>
+      Object.fromEntries(
+        Object.entries(next).map(([id, entry]) => [
+          id,
+          state[id]?.at === entry.at
+            ? state[id]
+            : { ...entry, seen: opening ? 0 : Date.now() },
+        ]),
+      ),
+    );
+  };
+  const seenKey = (id) => roster.getSnapshot().byId?.[id]?.id ?? id;
   const leaveVisits = (ids) => {
-    seenAt = seenStore.update(seen => noteLeft(seen, ids.map(seenKey), Date.now()), seenAt)
-  }
+    seenAt = seenStore.update(
+      (seen) => noteLeft(seen, ids.map(seenKey), Date.now()),
+      seenAt,
+    );
+  };
   const writeUnread = (id, value) => {
-    const unread = unreadStore.update(marks => setUnread(marks, id, value), ui.getSnapshot().unread)
-    ui.set(state => (JSON.stringify(state.unread) === JSON.stringify(unread) ? state : { ...state, unread }))
-  }
+    const unread = unreadStore.update(
+      (marks) => setUnread(marks, id, value),
+      ui.getSnapshot().unread,
+    );
+    ui.set((state) =>
+      JSON.stringify(state.unread) === JSON.stringify(unread)
+        ? state
+        : { ...state, unread },
+    );
+  };
 
   // Reads can overlap (the feed and a finished action); an older answer never wins.
-  let pulls = 0
-  let applied = 0
+  let pulls = 0;
+  let applied = 0;
   const pull = async () => {
-    const order = ++pulls
-    const known = roster.getSnapshot()
-    const value = await call('state', { since: known.revision, models: known.modelsKey ?? '', locale: language() })
-    if (order < applied) return
-    applied = order
-    setChanged(activity, value.activity ?? {})
-    setChanged(work, value.work ?? NO_WORK)
-    noteNews(value.memoryNews ?? {})
-    const current = roster.getSnapshot()
-    const changed = {}
-    if (value.connectors !== undefined && JSON.stringify(value.connectors) !== JSON.stringify(current.connectors ?? [])) changed.connectors = value.connectors
-    if (value.capabilityStatuses !== undefined && JSON.stringify(value.capabilityStatuses) !== JSON.stringify(current.capabilityStatuses ?? {})) changed.capabilityStatuses = value.capabilityStatuses
-    if (Object.keys(changed).length > 0 && current.ready) roster.set({ ...current, ...changed })
-    if (value.unchanged || (value.revision === current.revision && value.modelsKey === current.modelsKey)) return
+    const order = ++pulls;
+    const known = roster.getSnapshot();
+    const value = await call("state", {
+      since: known.revision,
+      models: known.modelsKey ?? "",
+      locale: language(),
+    });
+    if (order < applied) return;
+    applied = order;
+    setChanged(activity, value.activity ?? {});
+    setChanged(work, value.work ?? NO_WORK);
+    noteNews(value.memoryNews ?? {});
+    const current = roster.getSnapshot();
+    const changed = {};
+    if (
+      value.connectors !== undefined &&
+      JSON.stringify(value.connectors) !==
+        JSON.stringify(current.connectors ?? [])
+    )
+      changed.connectors = value.connectors;
+    if (
+      value.capabilityStatuses !== undefined &&
+      JSON.stringify(value.capabilityStatuses) !==
+        JSON.stringify(current.capabilityStatuses ?? {})
+    )
+      changed.capabilityStatuses = value.capabilityStatuses;
+    if (Object.keys(changed).length > 0 && current.ready)
+      roster.set({ ...current, ...changed });
+    if (
+      value.unchanged ||
+      (value.revision === current.revision &&
+        value.modelsKey === current.modelsKey)
+    )
+      return;
     // In a window with no visit record yet, everything already there counts as seen.
-    if (Object.keys(seenAt).length === 0) leaveVisits([...value.bots, ...value.rooms].map(entry => entry.id))
-    roster.set(indexRoster(value))
-  }
-  const after = promise => promise.then(async (value) => { await pull().catch(() => {}); return value })
+    if (Object.keys(seenAt).length === 0)
+      leaveVisits([...value.bots, ...value.rooms].map((entry) => entry.id));
+    roster.set(indexRoster(value));
+  };
+  const after = (promise) =>
+    promise.then(async (value) => {
+      await pull().catch(() => {});
+      return value;
+    });
   const partFor = (id) => {
-    const bot = roster.getSnapshot().byId[id]
-    return bot ? currentPart(bot) : id
-  }
+    const bot = roster.getSnapshot().byId[id];
+    return bot ? currentPart(bot) : id;
+  };
 
   const actions = {
-    ...teamActions({ call, after, partFor, roster, ui, live, cards, turnClock }),
+    ...teamActions({
+      call,
+      after,
+      partFor,
+      roster,
+      ui,
+      live,
+      cards,
+      turnClock,
+    }),
     // [Reactor 本地定制] 上游 About 页的「应用更新 / DSH 更新 / 检查更新」一组动作。
     // Reactor 是 Web 宿主：没有 Electron 自动更新，也没有「DSH」这个宿主概念
     // （Reactor 自己就是宿主）。所以这里全部给诚实空实现——页面能打开、状态显示
     // 「不可用」，而不是点了没反应或抛 undefined is not a function。
-    checkOwnApp: async () => ({ available: false, reason: 'web' }),
-    installOwnApp: async () => ({ ok: false, reason: 'web' }),
+    checkOwnApp: async () => ({ available: false, reason: "web" }),
+    installOwnApp: async () => ({ ok: false, reason: "web" }),
     openOwnApp: () => {},
     checkUpdate: async () => ({ available: false }),
-    installUpdate: async () => ({ ok: false, reason: 'web' }),
-    installDshUpdate: async () => ({ ok: false, reason: 'web' }),
+    installUpdate: async () => ({ ok: false, reason: "web" }),
+    installDshUpdate: async () => ({ ok: false, reason: "web" }),
     openAppUpdates: () => {},
     // [Reactor 本地定制] 记忆面板的一组动作。Reactor 的记忆体系（mnemon）由
     // Harness 统一管理，不在 Bot 视图里提供「按 Bot 增删改」的入口，所以这里给
@@ -162,136 +266,219 @@ export function createTeam() {
     memoryView: async () => ({ entries: [] }),
     memoryAsk: async () => ({ answer: null }),
     memoryHistory: async () => ({ entries: [] }),
-    memoryPin: async () => ({ ok: false, reason: 'web' }),
-    memoryForget: async () => ({ ok: false, reason: 'web' }),
-    memoryMove: async () => ({ ok: false, reason: 'web' }),
-    memoryLayer: async () => ({ ok: false, reason: 'web' }),
-    memoryRestore: async () => ({ ok: false, reason: 'web' }),
-    memoryTidyUndo: async () => ({ ok: false, reason: 'web' }),
+    memoryPin: async () => ({ ok: false, reason: "web" }),
+    memoryForget: async () => ({ ok: false, reason: "web" }),
+    memoryMove: async () => ({ ok: false, reason: "web" }),
+    memoryLayer: async () => ({ ok: false, reason: "web" }),
+    memoryRestore: async () => ({ ok: false, reason: "web" }),
+    memoryTidyUndo: async () => ({ ok: false, reason: "web" }),
     // [Reactor 本地定制] 群聊 Goal。Reactor 侧还没有「多 Agent 一个会话」的运行时，
     // 目标拆解/阶段验收整组不可用；同样给只读空实现，保证面板可开。
     goalDraft: () => {},
-    goalControl: async () => ({ ok: false, reason: 'web' }),
+    goalControl: async () => ({ ok: false, reason: "web" }),
     composeGoal: () => {},
     closeGoalCompose: () => {},
     toggleGoal: () => {},
     closeGoal: () => {},
     // The full-pane overlays sit above the conversation, so opening one dismisses them.
     openSession: (id) => {
-      ui.set(state => (state.newChat || state.exchange || state.menu || state.palette ? { ...state, newChat: null, exchange: null, menu: null, palette: null } : state))
-      show(partFor(id))
+      ui.set((state) =>
+        state.newChat || state.exchange || state.menu || state.palette
+          ? {
+              ...state,
+              newChat: null,
+              exchange: null,
+              menu: null,
+              palette: null,
+            }
+          : state,
+      );
+      show(partFor(id));
     },
-    landOn: id => show(partFor(id)),
-    toggleSidebar: () => layout.set(state => ({ ...state, wide: !state.wide })),
-    markUnread: id => writeUnread(id, true),
-    clearUnread: id => writeUnread(id, false),
+    landOn: (id) => show(partFor(id)),
+    toggleSidebar: () =>
+      layout.set((state) => ({ ...state, wide: !state.wide })),
+    markUnread: (id) => writeUnread(id, true),
+    clearUnread: (id) => writeUnread(id, false),
     beginVisit: (id) => {
       // A conversation a Bot started, never opened here, is unread from its start.
-      const made = roster.getSnapshot().byId[id] ?? roster.getSnapshot().roomsById[id]
-      const seen = seenAt[seenKey(id)] ?? (made?.createdBy && Number.isFinite(made.createdAt) ? made.createdAt : null)
-      ui.set(state => ({ ...state, visits: { ...state.visits, [id]: { seen, entered: Date.now() } } }))
+      const made =
+        roster.getSnapshot().byId[id] ?? roster.getSnapshot().roomsById[id];
+      const seen =
+        seenAt[seenKey(id)] ??
+        (made?.createdBy && Number.isFinite(made.createdAt)
+          ? made.createdAt
+          : null);
+      ui.set((state) => ({
+        ...state,
+        visits: { ...state.visits, [id]: { seen, entered: Date.now() } },
+      }));
     },
     endVisit: (id) => {
-      leaveVisits([id])
+      leaveVisits([id]);
       ui.set((state) => {
-        if (!(id in (state.visits ?? {}))) return state
-        const visits = { ...state.visits }
-        delete visits[id]
-        return { ...state, visits }
-      })
+        if (!(id in (state.visits ?? {}))) return state;
+        const visits = { ...state.visits };
+        delete visits[id];
+        return { ...state, visits };
+      });
     },
     toggleReaction: (key, index, emoji) => {
-      const reactions = reactionStore.update(saved => toggleReaction(saved, key, index, emoji), ui.getSnapshot().reactions)
-      ui.set(state => ({ ...state, reactions }))
+      const reactions = reactionStore.update(
+        (saved) => toggleReaction(saved, key, index, emoji),
+        ui.getSnapshot().reactions,
+      );
+      ui.set((state) => ({ ...state, reactions }));
     },
     // The window has no DSH status bar, so the Bot's details show its figures.
-    runStats: botId => call('run-stats', { botId }),
+    runStats: (botId) => call("run-stats", { botId }),
+    // [Reactor 本地定制] 模型 provider 与 API key 由 Reactor 自己的设置页管理，
+    // 这里不提供 providers 端点，DS-Bot 的 Models 页会自动隐藏；否则页面会拿到
+    // 空 view（available 缺失）并渲染出一排没有文字的模型标签。
     // Nor DSH's settings: model providers and their keys have a Models page here, and a
     // first model choice takes a missing API key itself.
-    providers: () => call('providers'),
-    setProviderKey: (provider, value) => after(call('provider-key', { provider, value })),
-    addProvider: body => after(call('provider-add', body)),
-    providerModels: body => call('provider-models', body),
-    removeProvider: provider => after(call('provider-remove', { provider })),
-    openModels: () => actions.openSettings('models'),
+    setProviderKey: (provider, value) =>
+      after(call("provider-key", { provider, value })),
+    addProvider: (body) => after(call("provider-add", body)),
+    providerModels: (body) => call("provider-models", body),
+    removeProvider: (provider) => after(call("provider-remove", { provider })),
+    // [Reactor 本地定制] 侧栏账号菜单的「Models and API keys」在 Web 宿主没有对应设置页，
+    // 模型与 API Key 由 Reactor 自己的「设置 → 模型」管理。保留入口并明确提示，
+    // 比隐藏入口更不容易让用户以为模型不可配置。
+    openModels: () => {
+      actions.reportError(
+        new Error("请在侧栏「设置 → 模型」里管理模型和 API Key。"),
+        "models",
+      );
+    },
+    // [Reactor 本地定制] 侧栏账号菜单的「Automation tasks」调的是 layout.selectPanel，
+    // 而 Web 壳的 layout 只有宽窄状态、没有面板选择，点击会抛
+    // `ctx.layout.selectPanel is not a function`。映射到设置页的 schedules。
+    selectPanel: (id) => actions.openSettings(id),
     // Nothing else draws in the window: no shell panels, right sidebar, "@" menu or voice plugin.
     hasRightSidebar: () => false,
     canReferenceChat: () => false,
     speech: () => undefined,
     voiceSetup: () => null,
+    // [Reactor 本地定制] 语音模式（VoiceMode）与「旁问」卡片在上游由 DSH 的
+    // 回合事件驱动：closingReply / watchTurns / turnFacts 都读宿主自己的 turn 流。
+    // Reactor 没有这条流，给诚实空实现，保证打开语音面板不会崩（面板显示不可用）。
+    closingReply: () => undefined,
+    watchTurns: () => () => {},
+    turnFacts: () => ({ turns: 0, openTurn: null }),
+    steerQueued: async () => "noop",
     noteSent: (sessionId) => {
-      sent.set(state => ({ ...state, [sessionId]: [...(state[sessionId] ?? []), { placement: 'direct', time: Date.now() }] }))
+      sent.set((state) => ({
+        ...state,
+        [sessionId]: [
+          ...(state[sessionId] ?? []),
+          { placement: "direct", time: Date.now() },
+        ],
+      }));
     },
-  }
+  };
 
   // Running and the tool at work come with the team's state; the plugin reads them from
   // DSH's Session status and its own tool cells.
   const followWork = () => {
-    const bots = work.getSnapshot().bots ?? {}
+    const bots = work.getSnapshot().bots ?? {};
     for (const bot of roster.getSnapshot().bots) {
-      const part = currentPart(bot)
-      const doing = bots[bot.id]?.roomId === undefined ? bots[bot.id] : undefined
-      setStatus(part, { running: doing !== undefined })
-      actions.noteLive(part, 'tool', doing?.tool ? { label: workPhrase(doing), state: toolState(doing.tool) } : null)
+      const part = currentPart(bot);
+      const doing =
+        bots[bot.id]?.roomId === undefined ? bots[bot.id] : undefined;
+      setStatus(part, { running: doing !== undefined });
+      actions.noteLive(
+        part,
+        "tool",
+        doing?.tool
+          ? { label: workPhrase(doing), state: toolState(doing.tool) }
+          : null,
+      );
     }
-  }
-  roster.subscribe(followWork)
-  work.subscribe(followWork)
+  };
+  roster.subscribe(followWork);
+  work.subscribe(followWork);
 
   const onFeed = (event, data) => {
-    if (event === 'message' && data?.sessionId && data.item) {
-      const { sessionId, item } = data
-      const text = item.kind === 'bot' || item.kind === 'user' ? item.text : ''
-      editRow(sessionId, row => ({
+    if (event === "message" && data?.sessionId && data.item) {
+      const { sessionId, item } = data;
+      const text = item.kind === "bot" || item.kind === "user" ? item.text : "";
+      editRow(sessionId, (row) => ({
         ...row,
         updatedAt: Math.max(row.updatedAt ?? 0, item.time ?? 0),
         // The sidebar's preview line; turn -1 is never a hidden exchange turn.
-        projectionValues: text ? { turnOutline: [{ turn: -1, [item.kind === 'bot' ? 'response' : 'prompt']: text }] } : row.projectionValues,
-      }))
-      if (item.kind === 'bot' && shown.getSnapshot() !== sessionId) setStatus(sessionId, { completionUnread: true })
-      if (item.kind === 'user') sent.set(state => (state[sessionId]?.length ? { ...state, [sessionId]: state[sessionId].slice(1) } : state))
+        projectionValues: text
+          ? {
+              turnOutline: [
+                {
+                  turn: -1,
+                  [item.kind === "bot" ? "response" : "prompt"]: text,
+                },
+              ],
+            }
+          : row.projectionValues,
+      }));
+      if (item.kind === "bot" && shown.getSnapshot() !== sessionId)
+        setStatus(sessionId, { completionUnread: true });
+      if (item.kind === "user")
+        sent.set((state) =>
+          state[sessionId]?.length
+            ? { ...state, [sessionId]: state[sessionId].slice(1) }
+            : state,
+        );
     }
     // While a reply streams in, it stands in for the activity row.
-    if (event === 'stream' && data?.sessionId) actions.noteLive(data.sessionId, 'reply', data.phase === undefined && data.text ? { text: true } : null)
-    chat.emit(event, data)
-  }
+    if (event === "stream" && data?.sessionId)
+      actions.noteLive(
+        data.sessionId,
+        "reply",
+        data.phase === undefined && data.text ? { text: true } : null,
+      );
+    chat.emit(event, data);
+  };
 
   const start = () => {
-    let stopped = false
+    let stopped = false;
     const read = () => {
       void pull().catch((error) => {
-        if (stopped) return
-        console.warn('[ds-bot] state', error)
-        if (!roster.getSnapshot().ready) actions.reportError(error, 'state')
-      })
-    }
-    read()
+        if (stopped) return;
+        console.warn("[ds-bot] state", error);
+        if (!roster.getSnapshot().ready) actions.reportError(error, "state");
+      });
+    };
+    read();
     const closeFeed = openFeed((event, data) => {
-      if (READ_AGAIN.has(event)) read()
-      onFeed(event, data)
-    })
+      if (READ_AGAIN.has(event)) read();
+      onFeed(event, data);
+    });
     // [Reactor 本地定制] 额外轮询当前会话的消息增量。
     // 上游的 feed 是 SSE 推送（message/stream），Reactor 没有把 v4 流式传输接到
     // botBridge，所以回复不会主动到达。这里对 shown 的会话周期性调 chat 端点，
     // 由 botStore 做增量去重后以 message/stream 事件广播（见 readChat 的注释）。
     // 间隔取 CATCH_UP_MS 的一半：流式场景下 15s 太钝，7.5s 接近可用。
-    const chatTimer = setInterval(() => {
-      const id = shown.getSnapshot()
-      if (!id) return
-      void call('chat', { botId: id }).catch(() => {})
-    }, Math.max(1000, Math.floor(CATCH_UP_MS / 2)))
-    const onPageHide = () => leaveVisits(Object.keys(ui.getSnapshot().visits ?? {}))
-    window.addEventListener('pagehide', onPageHide)
+    const chatTimer = setInterval(
+      () => {
+        const id = shown.getSnapshot();
+        if (!id) return;
+        void call("chat", { botId: id }).catch(() => {});
+      },
+      Math.max(1000, Math.floor(CATCH_UP_MS / 2)),
+    );
+    const onPageHide = () =>
+      leaveVisits(Object.keys(ui.getSnapshot().visits ?? {}));
+    window.addEventListener("pagehide", onPageHide);
     return () => {
-      stopped = true
-      closeFeed()
-      clearInterval(timer)
-      clearInterval(chatTimer)
-      window.removeEventListener('pagehide', onPageHide)
-    }
-  }
+      stopped = true;
+      closeFeed();
+      // [Reactor 本地定制] 上游这里还写了一句 clearInterval(timer)，但本作用域没有
+      // 名为 timer 的变量（轮询计时器叫 chatTimer），执行到就会抛 ReferenceError，
+      // 后面的 removeEventListener 永远不执行。删掉死代码，只清真实存在的计时器。
+      clearInterval(chatTimer);
+      window.removeEventListener("pagehide", onPageHide);
+    };
+  };
 
-  const use = source => selector => useSelect(source, selector)
+  const use = (source) => (selector) => useSelect(source, selector);
   const hooks = {
     useRoster: use(roster),
     useUi: use(ui),
@@ -307,11 +494,15 @@ export function createTeam() {
     useBrowserTabs: use(browserTabs),
     useSessions: use(sessions),
     useSessionStatus: use(status),
-    useSessionRetainInfo: (id, selector) => useSelect(sessions, list => selector(list.byId[id])),
+    useSessionRetainInfo: (id, selector) =>
+      useSelect(sessions, (list) => selector(list.byId[id])),
     useLayout: use(layout),
     useShown: use(shown),
-  }
+  };
   // The Session one view shows, as DSH hands it to a view: what was just sent there.
-  const sessionHook = sessionId => selector => useSelect(sent, state => selector({ pendingSubmissions: state[sessionId] ?? [] }))
-  return { actions, hooks, sessionHook, chat, start }
+  const sessionHook = (sessionId) => (selector) =>
+    useSelect(sent, (state) =>
+      selector({ pendingSubmissions: state[sessionId] ?? [] }),
+    );
+  return { actions, hooks, sessionHook, chat, start };
 }

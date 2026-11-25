@@ -10,10 +10,54 @@
  * 翻译成 DS-Bot 视图认识的 roster / chat / feed 形状。它不持有一份独立的业务状态，
  * 因此不会和侧栏、会话列表产生分叉。
  */
+
+/* eslint-disable max-lines -- Agents 集群 store 集中维护 roster/chat/端点桥接；已拆出 botStatusGroups / botCatalogGroups / botRoomGroups / botPending / botChatGroups / botPrefs / botStoreFacade / chatItems，剩余方法共享同一份缓存与失效路径，继续拆分会让写入路径跨文件。 */
 import type { IProjectService } from "@/project-sidebar/contract.js";
 import type { ProjectTree } from "@/project-sidebar/contract.js";
-import { buildRoster, readPersona, savePersona, type DsBotRoster, type RosterTask } from "./rosterSource.js";
+import { readPrefs, writePrefs } from "./botPrefs.js";
+import {
+  buildRoster,
+  patchFlags,
+  patchRoom,
+  readFlags,
+  readPersona,
+  readRooms,
+  savePersona,
+  type DsBotRoster,
+  type RosterTask,
+} from "./rosterSource.js";
+import { afterSeen, lastKeyOf } from "./chatItems.js";
+import { mergeRoomItems } from "./botChatGroups.js";
+import { createAvatarGroups } from "./avatarLibrary.js";
+import { createCatalogGroups } from "./botCatalogGroups.js";
+import { createRoomGroups } from "./botRoomGroups.js";
+import {
+  createStatusGroups,
+  type DsBotAutomation,
+  type DsBotUsageSnapshot,
+} from "./botStatusGroups.js";
 import { createUnsupportedGroups } from "./unsupportedGroups.js";
+import {
+  createFeatureGroups,
+  type FeatureGitService,
+  type FeatureMemoryService,
+} from "./botFeatureGroups.js";
+import {
+  createPlatformGroups,
+  type BotsPort,
+  type CuaPermissionPort,
+  type PlatformPort,
+  type ProviderSettingsPort,
+} from "./botPlatformGroups.js";
+import {
+  approvalTargets,
+  pendingSignature,
+  questionTargets,
+  readPending,
+  type PendingInteraction,
+} from "./botPending.js";
+
+export type { DsBotAutomation, DsBotUsageSnapshot } from "./botStatusGroups.js";
 
 type FeedListener = (event: string, data: unknown) => void;
 
@@ -26,6 +70,9 @@ export interface DsBotChatItem {
   text?: string;
   time?: number;
   id?: string;
+  /** 群聊消息的发言人（chatRow 的 `post` 分支按 botId + name 渲染）。 */
+  botId?: string;
+  name?: string;
 }
 
 /** DS-Bot 的 chat 端点返回形状（见 vendor/ds-bot-client 的 chat 分页用法）。 */
@@ -41,8 +88,6 @@ export interface BotStoreDeps {
   workspaceIdentity?: string;
   /** 读该工作区下的全部会话（含组织字段）。 */
   listTasks(): Promise<RosterTask[]>;
-  /** 新建一个空会话并返回 id（用于「新话题」）。 */
-  createTask(input: { projectId: string; title?: string }): Promise<string>;
   /** 向某个会话发送一条用户消息。 */
   sendMessage(input: { taskId: string; text: string }): Promise<void>;
   /** 读取某个会话的消息流（已转成 DS-Bot 的 item 形状）。 */
@@ -69,30 +114,24 @@ export interface BotStoreDeps {
     content?: Record<string, unknown>;
   }): Promise<boolean>;
   /** 会话分段（DS-Bot 的 bot-new-part / bot-open-part）。 */
-  startNewPart(input: { botId: string }): Promise<string>;
+  startNewPart(input: {
+    botId: string;
+    model?: string | null;
+    effort?: string | null;
+  }): Promise<string>;
   /** 历史消息分页（DS-Bot 的 earlier）。 */
-  readEarlier(input: { taskId: string; cursor?: string }): Promise<DsBotChatPage>;
+  readEarlier(input: {
+    taskId: string;
+    cursor?: string;
+  }): Promise<DsBotChatPage>;
   /**
    * 读取某个会话当前的待处理交互（权限请求 / 用户提问）。
    * 这是审批卡片的数据源：不读它，Agent 请求权限时用户看不到任何卡片，
    * 任务就永久挂起。Reactor 的对应物是 v4 快照的 snapshot.pendingInteractions。
    */
-  readPendingInteractions(input: { taskId: string }): Promise<
-    Array<{
-      interactionId: string;
-      kind: "permission" | "userInput" | string;
-      /** 权限请求：DS-Bot 卡片的 callId 用 toolCallId。 */
-      toolCallId?: string;
-      toolName?: string;
-      summary?: string;
-      options?: Array<{ optionId: string; label?: string; kind?: string }>;
-      /** 提问：题干与可选项。 */
-      question?: string;
-      detail?: string;
-      choices?: Array<{ value: string; label?: string }>;
-      multiSelect?: boolean;
-    }>
-  >;
+  readPendingInteractions(input: {
+    taskId: string;
+  }): Promise<PendingInteraction[]>;
   /** 停止当前生成（DS-Bot 的 stop-member-work / stop-room-work）。 */
   stopGeneration(input: { taskId: string }): Promise<void>;
   /** 切换模型 / 思考强度 / 模式。 */
@@ -105,9 +144,17 @@ export interface BotStoreDeps {
     /** Reactor 的 TaskGroupStructure：groups + members + order。 */
     read(): Promise<{
       groups: Array<{ id: string; title: string }>;
-      members: Array<{ groupId: string; workspaceKey: string; taskId: string; sortOrder: number }>;
+      members: Array<{
+        groupId: string;
+        workspaceKey: string;
+        taskId: string;
+        sortOrder: number;
+      }>;
     }>;
-    save(input: { id?: string; title?: string }): Promise<{ id: string; title: string }>;
+    save(input: {
+      id?: string;
+      title?: string;
+    }): Promise<{ id: string; title: string }>;
     ungroup(id: string): Promise<void>;
     /** 把一个 task 登记进某个 group（群聊成员落库的唯一入口）。 */
     admit(input: {
@@ -128,6 +175,20 @@ export interface BotStoreDeps {
         creationId: string;
       };
     }): Promise<void>;
+    /** 把成员任务移入 / 移出群（群设置页增删成员用）。 */
+    move(input: {
+      node: {
+        type: "task";
+        task: {
+          hostId: string;
+          workspacePath: string;
+          workspaceIdentity?: string;
+          taskId: string;
+        };
+      };
+      sourceGroupId: string | null;
+      groupId: string | null;
+    }): Promise<void>;
   };
   /**
    * 模型供应商视图（DS-Bot 的 Models 设置页）。
@@ -142,71 +203,38 @@ export interface BotStoreDeps {
       models: Array<{ modelId: string; label?: string }>;
     }>
   >;
+  /** 用量快照（按日 × 按模型）。缺省时用量页显示空态。 */
+  getUsageSnapshot?(): Promise<DsBotUsageSnapshot | null>;
+  /** 该工作区已有的定时任务（Reactor 的自动化中心）。 */
+  listAutomations?(): Promise<DsBotAutomation[]>;
+  /** 删除一条定时任务。 */
+  deleteAutomation?(automationId: string): Promise<void>;
+  /** 在集群内新建一条定时任务（缺省时引导到侧栏「自动化」）。 */
+  createAutomation?(input: Record<string, unknown>): Promise<unknown>;
+  /** 按会话读 token 用量（用量页按 Bot 拆分owner 用）。 */
+  getTaskTokenUsage?(input: {
+    workspacePath: string;
+    workspaceIdentity?: string;
+    sessionId: string;
+  }): Promise<{ totalTokens?: number; inputTokens?: number; outputTokens?: number } | null>;
+  /** 记忆服务（分层记忆面板的真实数据源）。 */
+  memoryService?: FeatureMemoryService;
+  /** Git 服务（改动审查面板的真实数据源）。 */
+  gitService?: FeatureGitService;
+  /** 是否桌面端（平台判断的唯一来源；Web 不传）。桌面端点据此分流。 */
+  isDesktop?: boolean;
+  /** 平台服务（更新 / 截图 / CUA / 浏览器）；未装 Provider 时为 null。 */
+  platform?: PlatformPort | null;
+  /** 模型供应商设置服务（provider-* 端点）。 */
+  providerSettingsService?: ProviderSettingsPort | null;
+  /** IM 机器人服务（im-* 端点）。 */
+  botsService?: BotsPort | null;
+  /** CUA 权限服务（computer-system-status）。 */
+  cuaPermissionService?: CuaPermissionPort | null;
 }
 
-const PREFS_KEY = "reactor-bot-prefs-v1";
-
-/**
- * 每个会话已下发的最后一条消息 key（见 readChat 的增量语义）。
- * 只在 store 生命周期内有效：刷新后重新全量拉一次，不会丢历史。
- */
+/** 每个会话已下发的最后一条消息 key（见 readChat 的增量语义）。 */
 const chatCursors = new Map<string, string>();
-
-/** 消息在 DS-Bot item 形状里的稳定 key：有 id 用 id，否则退回 时间+文本。 */
-function itemKeyOf(item: DsBotChatItem): string {
-  return item.id ? `id:${item.id}` : `t:${item.time ?? 0}:${item.text ?? ""}`;
-}
-
-function lastKeyOf(items: DsBotChatItem[]): string {
-  return items.length > 0 ? itemKeyOf(items[items.length - 1]!) : "";
-}
-
-/** seen 之后的所有条目（按 key 顺序，seen 为空则全量）。 */
-function afterSeen<T extends DsBotChatItem>(items: T[], seen: string): T[] {
-  if (!seen) return items;
-  const index = items.findIndex((item) => itemKeyOf(item) === seen);
-  return index === -1 ? items : items.slice(index + 1);
-}
-
-function readPrefs(): Record<string, unknown> {
-  try {
-    return JSON.parse(localStorage.getItem(PREFS_KEY) ?? "{}") ?? {};
-  } catch {
-    return {};
-  }
-}
-
-const AVATAR_LIBRARY_KEY = "reactor-bot-avatars-v1";
-
-interface StoredAvatar {
-  id: string;
-  url: string;
-  name?: string;
-}
-
-function readAvatarLibrary(): StoredAvatar[] {
-  try {
-    return JSON.parse(localStorage.getItem(AVATAR_LIBRARY_KEY) ?? "[]") ?? [];
-  } catch {
-    return [];
-  }
-}
-
-function writeAvatarLibrary(value: StoredAvatar[]): void {
-  try {
-    localStorage?.setItem(AVATAR_LIBRARY_KEY, JSON.stringify(value));
-  } catch {
-    /* 配额满：头像库退回内存空态，不影响 Agent 本身。 */
-  }
-}
-
-function writePrefs(value: Record<string, unknown>): void {
-  try {
-    localStorage?.setItem(PREFS_KEY, JSON.stringify(value));
-  } catch {
-    /* 配额满：偏好退回默认。 */
-  }
-}
 
 /**
  * 单个工作区的 Agents 集群 store。
@@ -218,6 +246,17 @@ export function createBotStore(deps: BotStoreDeps) {
   const listeners = new Set<FeedListener>();
   let cached: DsBotRoster | null = null;
   let inflight: Promise<DsBotRoster> | null = null;
+  let refreshing: Promise<DsBotRoster> | null = null;
+  let lastPendingSignature = "";
+
+  /**
+   * 新建但还没被 project tree 收录的会话（deferPersistenceUntilFirstPrompt）。
+   *
+   * 为什么需要：首条消息会先 createTask 再 sendPrompt，此时 session 记录还没落盘，
+   * 下一次 roster 重建时 `bot.parts` 里仍然没有它。若不在这里补一笔，Chat 组件的
+   * `part` 会继续停在项目 id，首条消息发完聊天区仍然是空的（要切走再切回才出现）。
+   */
+  const startedParts = new Map<string, string>();
 
   const emit = (event: string, data: unknown) => {
     for (const listener of listeners) listener(event, data);
@@ -229,7 +268,12 @@ export function createBotStore(deps: BotStoreDeps) {
       deps.listModels().catch(() => [] as { ref: string; label?: string }[]),
       deps.taskGroupService
         .read()
-        .catch(() => ({ groups: [], members: [] }) as Awaited<ReturnType<typeof deps.taskGroupService.read>>),
+        .catch(
+          () =>
+            ({ groups: [], members: [] }) as Awaited<
+              ReturnType<typeof deps.taskGroupService.read>
+            >,
+        ),
     ]);
     const roster = buildRoster({
       projects: tree.projects,
@@ -239,80 +283,225 @@ export function createBotStore(deps: BotStoreDeps) {
       prefs: readPrefs(),
     });
 
+    // 群成员在群里各有一个「发言位」task，它的 projectId 也是成员 Bot；这些 task
+    // 只属于群，不能算进 Bot 自己的会话列表，否则 Bot 的最新会话会变成群内会话，
+    // 点开单聊看到的是群聊内容。
+    const groupTaskIds = new Set(
+      (structure.members ?? []).map((row) => row.taskId),
+    );
+    if (groupTaskIds.size > 0) {
+      for (const bot of roster.bots) {
+        const own = bot.parts.filter((part) => !groupTaskIds.has(part));
+        bot.parts = own;
+        bot.sessionId = own.at(-1) ?? bot.id;
+      }
+    }
+
+    // 新会话在 project tree 里出现之前先按本地记录补上（见 startedParts 注释）。
+    for (const [botId, part] of startedParts) {
+      const bot = roster.byId[botId];
+      if (!bot) continue;
+      if (!bot.parts.includes(part)) bot.parts.push(part);
+      bot.sessionId = part;
+    }
+
     // 群聊：TaskGroup → DS-Bot 的 room。
-    // 成员从 structure.members 取：每个成员在群里有一个 task，其 projectId 即成员 Bot。
+    // 成员优先从 structure.members 取（有 CLI 事实的群）；新建群没有成员行，
+    // 改用本地群设置里的 members / memberSessions（见 botRoomGroups.ts 注释）。
     const projectIds = new Set(roster.bots.map((bot) => bot.id));
+    const roomFlags = readRooms();
     const rooms = (structure.groups ?? []).map((group) => {
       const rows = (structure.members ?? [])
         .filter((row) => row.groupId === group.id)
         .slice()
         .sort((left, right) => left.sortOrder - right.sortOrder);
-      const parts = rows.map((row) => row.taskId);
-      const members = [
+      const flags = roomFlags[group.id] ?? {};
+      const partsFromTasks = rows.map((row) => row.taskId);
+      const membersFromTasks = [
         ...new Set(
           tree.tasks
-            .filter((task) => parts.includes(task.taskId) && task.projectId !== null)
+            .filter(
+              (task) =>
+                partsFromTasks.includes(task.taskId) && task.projectId !== null,
+            )
             .map((task) => task.projectId as string)
             .filter((projectId) => projectIds.has(projectId)),
         ),
       ];
+      const memberSessionsFromTasks = Object.fromEntries(
+        tree.tasks
+          .filter(
+            (task) =>
+              partsFromTasks.includes(task.taskId) && task.projectId !== null,
+          )
+          .map((task) => [task.taskId, task.projectId as string]),
+      );
+      const localMemberSessions = flags.memberSessions ?? {};
+      const parts =
+        partsFromTasks.length > 0
+          ? partsFromTasks
+          : Object.keys(localMemberSessions);
+      const members =
+        membersFromTasks.length > 0
+          ? membersFromTasks
+          : (flags.members ?? Object.values(localMemberSessions)).filter((id) =>
+              projectIds.has(id),
+            );
+      const memberSessions =
+        partsFromTasks.length > 0
+          ? memberSessionsFromTasks
+          : localMemberSessions;
       return {
         id: group.id,
         name: group.title,
-        sessionId: parts[0] ?? group.id,
+        // 群键必须是群 id：用第一个成员的会话 id 会和该 Bot 的真实会话撞键，
+        // indexRoster 后 Chat 会把 Bot 单聊误判成群聊。
+        sessionId: group.id,
         ownParts: [],
         parts,
         createdAt: Date.now(),
         members,
+        memberSessions,
         named: true,
-        notice: "",
+        notice: flags.notice ?? "",
         preview: "",
+        ...(flags.admin !== undefined ? { admin: flags.admin } : {}),
+        ...(flags.mode !== undefined ? { mode: flags.mode } : {}),
+        ...(flags.workDir !== undefined ? { workDir: flags.workDir } : {}),
+        ...(flags.permission !== undefined
+          ? { permission: flags.permission }
+          : {}),
+        ...(flags.sectionId !== undefined
+          ? { sectionId: flags.sectionId }
+          : {}),
+        ...(flags.order !== undefined ? { order: flags.order } : {}),
+        ...(flags.pinned !== undefined ? { pinned: flags.pinned } : {}),
+        ...(flags.hidden !== undefined ? { hidden: flags.hidden } : {}),
+        ...(flags.todos !== undefined ? { todos: flags.todos } : {}),
+        ...(flags.tasks !== undefined ? { tasks: flags.tasks } : {}),
+        ...(flags.goal !== undefined ? { goal: flags.goal } : {}),
       };
     });
     const roomsById = Object.fromEntries(rooms.map((room) => [room.id, room]));
 
+    // 群里的审批卡片要能就地回答：vendor 的 ApprovalCard 只有在
+    // `approval.roomId !== undefined` 时才画 Allow / Reject 按钮
+    // （member-status.js:147），否则只当作「去对应会话里处理」的提示。
+    // 这段逻辑已并入下面的 pendingTargets（群内发言位带 roomId）。
+
     // 待处理交互 → DS-Bot 的 questions / work.approvals。
     // 为什么必须在这里读：Agent 请求权限时若无卡片，任务永久挂起。
-    // 对每个有会话的 Agent 拉一次；数量通常 0~2，成本可接受。
-    const questions: Record<string, unknown> = {};
-    const approvals: Array<Record<string, unknown>> = [];
-    await Promise.all(
-      roster.bots.map(async (bot) => {
-        const sessionId = bot.sessionId;
-        if (!sessionId || !sessionId.startsWith("sess_")) return;
-        const pending = await deps
-          .readPendingInteractions({ taskId: sessionId })
-          .catch(() => [] as Awaited<ReturnType<typeof deps.readPendingInteractions>>);
-        for (const interaction of pending) {
-          if (interaction.kind === "permission") {
-            approvals.push({
-              id: interaction.toolCallId ?? interaction.interactionId,
-              sessionId,
-              toolName: interaction.toolName,
-              summary: interaction.summary,
-              options: interaction.options ?? [],
-            });
-          } else if (interaction.kind === "userInput") {
-            questions[sessionId] = {
-              id: interaction.interactionId,
-              callId: interaction.toolCallId ?? interaction.interactionId,
-              question: interaction.question ?? "",
-              detail: interaction.detail,
-              options: interaction.choices ?? [],
-              multiSelect: interaction.multiSelect === true,
-            };
-          }
-        }
-      }),
-    );
+    // 单聊会话与群内发言位都要查：群成员的审批落在群任务里，只查 bot.sessionId 会漏。
+    const pendingTargets = [
+      ...roster.bots
+        .filter((bot) => bot.sessionId?.startsWith("sess_"))
+        .map((bot) => ({ sessionId: bot.sessionId as string, botId: bot.id })),
+      ...rooms.flatMap((room) =>
+        Object.entries(room.memberSessions ?? {}).map(([taskId, botId]) => ({
+          sessionId: taskId,
+          botId,
+          roomId: room.id,
+        })),
+      ),
+    ];
+    const { questions, approvals } = await readPending(deps, pendingTargets);
+    lastPendingSignature = pendingSignature(questions, approvals);
 
-    return { ...roster, rooms, roomsById, questions };
+    // work.approvals 才是审批卡片的数据源（member-status.js:19-27 按 botId 过滤它）。
+    // 早前收集完 approvals 却没返回，等于审批卡片永远不出现。
+    const work = { bots: {}, rooms: {}, approvals };
+
+    return { ...roster, rooms, roomsById, questions, work };
   }
+
+  // 群协作 / 记忆 / 改动 / 群搜索端点（spec 第 7 节全量补齐）。
+  // 放在 return 之前构造，绑定「当前 roster」读取器：feature 端点需要按群 id
+  // 找成员会话（群搜索）与按 Bot 找记忆 owner。
+  const featureGroups = createFeatureGroups({
+    workspacePath: deps.workspacePath,
+    ...(deps.memoryService ? { memoryService: deps.memoryService } : {}),
+    ...(deps.gitService ? { gitService: deps.gitService } : {}),
+    readChat: (input) => deps.readChat(input),
+  });
+  featureGroups._bindRoster(() => cached);
+
+  // 桌面接入端点 + 空端点真实语义（spec 第 9 节），拆在 botPlatformGroups.ts。
+  // 展开顺序在最后：覆盖 unsupportedGroups 里的空实现（exchange/file-text 等），
+  // 也覆盖 botBridge 里 Web 降级前的 provider/computer/im/update 端点。
+  const platformGroups = createPlatformGroups({
+    isDesktop: deps.isDesktop === true,
+    workspacePath: deps.workspacePath,
+    ...(deps.workspaceIdentity ? { workspaceIdentity: deps.workspaceIdentity } : {}),
+    platform: deps.platform ?? null,
+    ...(deps.providerSettingsService
+      ? { providerSettingsService: deps.providerSettingsService }
+      : {}),
+    ...(deps.botsService ? { botsService: deps.botsService } : {}),
+    ...(deps.cuaPermissionService
+      ? { cuaPermissionService: deps.cuaPermissionService }
+      : {}),
+    stopGeneration: (input) => deps.stopGeneration(input),
+  });
 
   return {
     // Reactor 无对应运行时的端点（记忆分层 / 跨会话注入 / gen-ui 应答等），
     // 拆在 unsupportedGroups.ts 里以守住单文件行数上限。
     ...createUnsupportedGroups(),
+    // 全量补齐的端点覆盖 unsupportedGroups 里的记忆空实现：展开顺序在后，
+    // 真正的 memory* 走 IMemoryService 而不是空态（见 botFeatureGroups.ts）。
+    ...featureGroups,
+    // 桌面真接入 + 空端点真实语义（顺序最后，覆盖 unsupported 空态）。
+    ...platformGroups,
+    // 用量 / 定时任务 / 诊断三组端点同理，拆在 botStatusGroups.ts。
+    ...createStatusGroups(
+      {
+        workspacePath: deps.workspacePath,
+        ...(deps.getUsageSnapshot
+          ? { getUsageSnapshot: deps.getUsageSnapshot }
+          : {}),
+        ...(deps.listAutomations
+          ? { listAutomations: deps.listAutomations }
+          : {}),
+        ...(deps.deleteAutomation
+          ? { deleteAutomation: deps.deleteAutomation }
+          : {}),
+        ...(deps.createAutomation
+          ? { createAutomation: deps.createAutomation }
+          : {}),
+        ...(deps.getTaskTokenUsage
+          ? { getTaskTokenUsage: deps.getTaskTokenUsage }
+          : {}),
+      },
+      () => cached,
+      () => {
+        cached = null;
+        emit("revision", {});
+        emit("hello", {});
+      },
+    ),
+    // 侧栏分组与模型目录端点同理，拆在 botCatalogGroups.ts。
+    ...createCatalogGroups(
+      {
+        workspacePath: deps.workspacePath,
+        listProviders: deps.listProviders,
+        defaultModel: deps.defaultModel,
+      },
+      () => {
+        cached = null;
+        emit("revision", {});
+        emit("hello", {});
+      },
+    ),
+    // 群聊 CRUD 同理，拆在 botRoomGroups.ts（成员落本地群设置，见该文件注释）。
+    ...createRoomGroups(
+      { taskGroupService: deps.taskGroupService },
+      () => cached,
+      () => {
+        cached = null;
+        emit("revision", {});
+        emit("hello", {});
+      },
+    ),
     subscribe(listener: FeedListener) {
       listeners.add(listener);
       return () => {
@@ -320,24 +509,78 @@ export function createBotStore(deps: BotStoreDeps) {
       };
     },
 
-    /** DS-Bot 的 `state` 端点。`since` / `models` / `locale` 参数上游用于增量，这里忽略。 */
-    async readState(): Promise<DsBotRoster> {
-      if (cached) return cached;
-      if (inflight) return inflight;
-      inflight = loadRoster()
-        .then((roster) => {
-          cached = roster;
-          return roster;
-        })
-        .finally(() => {
-          inflight = null;
-        });
-      return inflight;
+    /** DS-Bot 的 `state` 端点。`since` / `locale` 上游用于增量，这里忽略；`models` 变了要重建缓存。 */
+    async readState(
+      payload?: { models?: string } | null,
+    ): Promise<DsBotRoster> {
+      // 模型目录变化（设置页加了 provider / 改了模型）时上游会带新的 modelsKey；
+      // 缓存里还是旧目录的话，模型菜单会一直显示过期条目。
+      if (
+        cached &&
+        payload?.models !== undefined &&
+        payload.models !== cached.modelsKey
+      ) {
+        cached = null;
+      }
+      if (!cached) {
+        if (inflight) return inflight;
+        inflight = loadRoster()
+          .then((roster) => {
+            cached = roster;
+            return roster;
+          })
+          .finally(() => {
+            inflight = null;
+          });
+        return inflight;
+      }
+      // 缓存命中时也要刷新待处理交互：审批/提问是外部事件，不刷新的话卡片永远不会出现。
+      // 只有集合真的变化才提升 revision，避免每 7.5 秒无意义地重绘整个侧栏。
+      if (refreshing) return refreshing;
+      const current = cached;
+      refreshing = (async () => {
+        const targets = [
+          ...current.bots
+            .filter((bot) => bot.sessionId?.startsWith("sess_"))
+            .map((bot) => ({
+              sessionId: bot.sessionId as string,
+              botId: bot.id,
+            })),
+          ...(current.rooms ?? []).flatMap((room) =>
+            Object.entries(room.memberSessions ?? {}).map(
+              ([taskId, botId]) => ({
+                sessionId: taskId,
+                botId,
+                roomId: room.id,
+              }),
+            ),
+          ),
+        ];
+        const next = await readPending(deps, targets).catch(() => null);
+        if (!next) return current;
+        const signature = pendingSignature(next.questions, next.approvals);
+        if (signature === lastPendingSignature) return current;
+        lastPendingSignature = signature;
+        cached = {
+          ...current,
+          revision: Date.now(),
+          questions: next.questions,
+          work: {
+            ...(current.work ?? { bots: {}, rooms: {}, approvals: [] }),
+            approvals: next.approvals,
+          },
+        };
+        return cached;
+      })().finally(() => {
+        refreshing = null;
+      });
+      return refreshing;
     },
 
     /** 丢掉缓存并通知视图重拉（新建/删除 Agent、会话标题变化等）。 */
     invalidate(reason = "revision") {
       cached = null;
+      lastPendingSignature = "";
       emit(reason, {});
       emit("hello", {});
     },
@@ -352,56 +595,278 @@ export function createBotStore(deps: BotStoreDeps) {
      *
      * cursor 为空 = 首屏（全量）；之后由调用方周期性重拉（见 start() 的轮询）。
      */
-    async readChat(payload: { botId?: string; cursor?: string } | null): Promise<DsBotChatPage> {
-      const taskId = payload?.botId;
-      if (!taskId) return { sessionId: "", items: [], cursor: null };
-      const page = await deps.readChat({ taskId, ...(payload?.cursor ? { cursor: payload.cursor } : {}) });
+    async readChat(
+      payload: { botId?: string; cursor?: string } | null,
+    ): Promise<DsBotChatPage> {
+      const requested = payload?.botId;
+      if (!requested) return { sessionId: "", items: [], cursor: null };
+
+      // 群聊：chat.js 传进来的是房间 id。老版本还会传 room.sessionId，两者都认。
+      // 为什么必须聚合：不聚合的话群聊视图显示的是「第一个成员的单聊」，
+      // 其他成员的话永远看不到。
+      const room =
+        cached?.roomsById?.[requested] ??
+        (cached
+          ? Object.values(cached.roomsById ?? {}).find(
+              (entry) => entry.sessionId === requested,
+            )
+          : undefined);
+      const channelId = requested;
+      if (room) {
+        const byPart = room.memberSessions ?? {};
+        const pages = await Promise.all(
+          (room.parts ?? []).map(async (part) => {
+            const page = await deps.readChat({ taskId: part }).catch(
+              () =>
+                ({
+                  sessionId: part,
+                  items: [],
+                  cursor: null,
+                }) as DsBotChatPage,
+            );
+            return { botId: byPart[part] ?? "", items: page.items ?? [] };
+          }),
+        );
+        const botNames: Record<string, string | undefined> = {};
+        for (const [botId, bot] of Object.entries(cached?.byId ?? {}))
+          botNames[botId] = bot.name;
+        const deduped = mergeRoomItems(room.name, pages, botNames);
+        const seen = chatCursors.get(channelId);
+        const firstScreen =
+          payload?.cursor === undefined ||
+          payload.cursor === null ||
+          payload.cursor === "";
+        if (seen !== undefined) {
+          const fresh = afterSeen(deduped, seen);
+          for (const item of fresh) {
+            emit("message", { sessionId: channelId, item });
+            if (item.kind === "post")
+              emit("stream", {
+                sessionId: channelId,
+                phase: "done",
+                text: item.text,
+              });
+          }
+          if (fresh.length > 0) chatCursors.set(channelId, lastKeyOf(deduped));
+          if (!firstScreen)
+            return { sessionId: channelId, items: fresh, cursor: null };
+        }
+        if (deduped.length > 0) chatCursors.set(channelId, lastKeyOf(deduped));
+        return { sessionId: channelId, items: deduped, cursor: null };
+      }
+
+      // 单聊：chat.js 传的是 Agent（项目）id，而读会话需要真实 sessionId。
+      // 新建的 Agent 还没有任何会话（sessionId 暂时等于项目 id，见 rosterSource 的
+      // `sessionId: parts.at(-1) ?? project.id`），拿项目 id 去读会话必失败，
+      // 视图会显示「更早的消息没加载出来 · 重试」。这里直接返回空页。
+      const owner = cached?.byId?.[requested];
+      if (owner && owner.parts.length === 0)
+        return { sessionId: requested, items: [], cursor: null };
+      const taskId = owner?.sessionId ?? requested;
+      if (!taskId.startsWith("sess_"))
+        return { sessionId: requested, items: [], cursor: null };
+
+      const page = await deps.readChat({
+        taskId,
+        ...(payload?.cursor ? { cursor: payload.cursor } : {}),
+      });
       const items = page.items ?? [];
       const seen = chatCursors.get(taskId);
-      const firstScreen = payload?.cursor === undefined || payload.cursor === null || payload.cursor === "";
+      const firstScreen =
+        payload?.cursor === undefined ||
+        payload.cursor === null ||
+        payload.cursor === "";
 
-      if (firstScreen || seen === undefined) {
-        // 首屏：全量下发，只记进度，不广播（避免把历史当成新消息刷未读）。
-        if (items.length > 0) chatCursors.set(taskId, lastKeyOf(items));
-        return { sessionId: taskId, items, cursor: null };
+      // team.js 的轮询就是用「无 cursor」每 7.5s 调一次这个端点并丢弃返回值，
+      // 增量只能靠这里广播出去。所以即使 cursor 为空，只要之前读过这个会话，
+      // 也要把新增条目发到 feed 上（首屏的 chat.js 会按 sameItem 去重）。
+      // feed 的 sessionId 必须是「当前会话」（视图侧的 part），聊天区的过滤条件就是它。
+      if (seen !== undefined) {
+        const fresh = afterSeen(items, seen);
+        for (const item of fresh) {
+          emit("message", { sessionId: taskId, item });
+          // 助手回复进行中：给活动行一个「正在回复」的信号。Reactor 的消息是完成态
+          // 快照，没有 phase，所以这里只在新增助手消息时发一次。
+          if (item.kind === "bot")
+            emit("stream", {
+              sessionId: taskId,
+              phase: "done",
+              text: item.text,
+            });
+        }
+        if (fresh.length > 0) chatCursors.set(taskId, lastKeyOf(items));
+        if (!firstScreen)
+          return { sessionId: taskId, items: fresh, cursor: null };
       }
 
-      // 增量屏：从 seen 之后开始，逐条广播。
-      const fresh = items.filter((item) => itemKeyOf(item) !== seen && afterSeen(items, seen));
-      for (const item of fresh) {
-        emit("message", { sessionId: taskId, item });
-        // 助手回复进行中：给活动行一个「正在回复」的信号。Reactor 的消息是完成态
-        // 快照，没有 phase，所以这里只在新增助手消息时发一次。
-        if (item.kind === "bot") emit("stream", { sessionId: taskId, phase: "done", text: item.text });
-      }
-      if (fresh.length > 0) chatCursors.set(taskId, lastKeyOf(items));
-      return { sessionId: taskId, items: fresh, cursor: null };
+      // 首屏：全量下发，只记进度（避免把历史当成新消息刷未读）。
+      if (items.length > 0) chatCursors.set(taskId, lastKeyOf(items));
+      return { sessionId: taskId, items, cursor: null };
     },
 
     /** DS-Bot 的 `send` 端点。 */
     async send(payload: { botId?: string; text?: string } | null) {
-      const taskId = payload?.botId;
+      let taskId = payload?.botId;
       const text = payload?.text?.trim();
       if (!taskId || !text) return { ok: false };
+
+      // 群聊：DS-Bot 的「群」是多个 Agent 共享一个话题，消息发给每个成员，
+      // 各自在自己的会话里回复，再由 readChat 聚合成一条时间线。
+      const room =
+        cached?.roomsById?.[taskId] ??
+        (cached
+          ? Object.values(cached.roomsById ?? {}).find(
+              (entry) => entry.sessionId === taskId,
+            )
+          : undefined);
+      if (room) {
+        const members = (room.members ?? []).flatMap((id) => {
+          const member = cached?.byId?.[id];
+          return member ? [member] : [];
+        });
+        if (members.length === 0) return { ok: false };
+        // 群里每个成员有自己的会话（本地群设置里的 memberSessions）。消息直接发到
+        // 成员会话；readChat 会按这些会话聚合群时间线。没有会话的成员先开一个。
+        const memberTasks = new Map(
+          Object.entries(room.memberSessions ?? {}).map(([taskId, botId]) => [
+            botId,
+            taskId,
+          ]),
+        );
+        const memberSessions: Record<string, string> = {
+          ...room.memberSessions,
+        };
+        let startedMember = false;
+
+        // 群调度（spec 第 9 节）：决定这一轮谁发言。
+        // - @Name 点名优先：文本里显式点到的成员，覆盖群模式；
+        // - admin 模式：只有群主代表全群发言（无群主时退回全员，与上游一致）；
+        // - everyone 模式：群主先，其余按 members 顺序。
+        const mentioned = members.filter(
+          (member) => member.name && text.includes(`@${member.name}`),
+        );
+        const mode = room.mode ?? "everyone";
+        const adminId = room.admin ?? undefined;
+        let speakers: typeof members;
+        if (mentioned.length > 0) {
+          speakers = mentioned;
+        } else if (mode === "admin" && adminId) {
+          const admin = members.find((member) => member.id === adminId);
+          speakers = admin ? [admin] : members;
+        } else {
+          const admin = members.find((member) => member.id === adminId);
+          speakers = admin
+            ? [admin, ...members.filter((member) => member.id !== adminId)]
+            : members;
+        }
+
+        // Goal 协作：活动目标的当前阶段任务作为 <group_goal> 上下文下发，
+        // 让成员知道自己在这一轮里要做什么（Reactor 无独立调度运行时，用上下文近似）。
+        const goal = room.goal;
+        const stageIndex =
+          typeof goal?.current === "number" ? goal.current : 0;
+        const activeStage = goal?.stages?.[stageIndex];
+        const goalContext =
+          goal && goal.status !== "stopped" && activeStage
+            ? [
+                "<group_goal>",
+                `目标：${goal.objective ?? goal.title ?? goal.brief ?? ""}`,
+                `当前阶段：${activeStage.title ?? ""}`,
+                ...(activeStage.tasks ?? []).map(
+                  (task) => `- ${task.task ?? ""}`,
+                ),
+                "</group_goal>",
+              ].join("\n")
+            : "";
+
+        for (const member of speakers) {
+          let memberTaskId = memberTasks.get(member.id);
+          if (!memberTaskId) {
+            const created = await deps.startNewPart({
+              botId: member.id,
+              model: member.model,
+              effort: member.effort,
+            });
+            if (!created) continue;
+            memberTaskId = created;
+            memberTasks.set(member.id, created);
+            memberSessions[created] = member.id;
+            startedParts.set(member.id, created);
+            startedMember = true;
+          }
+          const dispatchText = goalContext ? `${goalContext}\n\n${text}` : text;
+          await deps.sendMessage({ taskId: memberTaskId, text: dispatchText });
+          // 回报写回：把该成员在当前阶段的任务标记为已派发（working）。
+          if (activeStage?.tasks?.some((task) => task.botId === member.id)) {
+            const stages = goal!.stages!.map((stage, index) =>
+              index === stageIndex
+                ? {
+                    ...stage,
+                    tasks: stage.tasks?.map((task) =>
+                      task.botId === member.id
+                        ? { ...task, status: "working" }
+                        : task,
+                    ),
+                  }
+                : stage,
+            );
+            patchRoom(room.id, { goal: { ...goal!, stages } });
+          }
+        }
+        if (startedMember) {
+          patchRoom(room.id, { memberSessions });
+          // 群成员的新会话只存在本地群设置里，必须重建 roster 才能进入 room.parts；
+          // 否则 readChat 仍然按旧的空 parts 聚合，群里永远看不到刚发出的消息。
+          this.invalidate();
+        }
+        return { ok: true };
+      }
+
+      // 新建 Agent 的第一条消息：此时它还没有任何会话（sessionId 暂时等于项目 id），
+      // 直接把项目 id 当会话发会失败。先在项目下开一个新会话，再把消息发进去；
+      // 之后 invalidate 让 roster 带上新 sessionId，视图随之切到新会话。
+      const owner = cached?.byId?.[taskId];
+      let started = false;
+      if (owner && owner.parts.length === 0) {
+        const created = await deps.startNewPart({
+          botId: taskId,
+          model: owner?.model,
+          effort: owner?.effort,
+        });
+        if (created) {
+          startedParts.set(taskId, created);
+          owner.parts.push(created);
+          owner.sessionId = created;
+          taskId = created;
+          started = true;
+        }
+      }
       await deps.sendMessage({ taskId, text });
-      // 立即回显用户消息（不等轮询）。给它一个稳定 key 并记进 cursor，
-      // 这样随后的轮询拉到同一条时不会重复广播。
-      const optimistic = { kind: "user" as const, text, time: Date.now(), id: `local-${Date.now()}` };
-      chatCursors.set(taskId, itemKeyOf(optimistic));
-      emit("message", { sessionId: taskId, item: optimistic });
+      if (started) this.invalidate();
+      // 用户消息不在这里广播：chat.js 的 submit 已经先画了 pending 气泡，
+      // 等轮询把服务端那条拉到 feed 时再按文本匹配移除 pending（见 chat.js:66-71）。
+      // 这里再发一条会变成重复气泡（本地 time 和服务端 time 必然不同，去重不了）。
       return { ok: true };
     },
 
     /** 新建 Agent = 新建虚拟项目（单 root，名字即角色名）。 */
-    async createBot(payload: {
-      name?: string;
-      avatar?: string;
-      color?: string;
-      instructions?: string;
-      role?: string;
-    } | null) {
+    async createBot(
+      payload: {
+        name?: string;
+        avatar?: { shape?: string; image?: string } | null;
+        color?: string;
+        instructions?: string;
+        role?: string;
+        model?: string;
+        effort?: string | null;
+        sectionId?: string | null;
+      } | null,
+    ) {
       const name = payload?.name?.trim();
-      if (!name) throw Object.assign(new Error("Agent 名称不能为空"), { code: "bot/invalid" });
+      if (!name)
+        throw Object.assign(new Error("Agent 名称不能为空"), {
+          code: "bot/invalid",
+        });
       const project = await deps.projectService.saveProject({
         name,
         roots: [deps.workspacePath],
@@ -411,27 +876,53 @@ export function createBotStore(deps: BotStoreDeps) {
         ...(payload?.avatar ? { avatar: payload.avatar } : {}),
         ...(payload?.color ? { color: payload.color } : {}),
         ...(payload?.role ? { role: payload.role } : {}),
-        ...(payload?.instructions ? { instructions: payload.instructions } : {}),
+        ...(payload?.instructions
+          ? { instructions: payload.instructions }
+          : {}),
       });
+      // 模型与分组是项目表里没有的展示字段，落在本地 flags。
+      // 早前这两项被直接丢弃，导致新建 Agent 永远没有模型（选择器只剩空圆圈）。
+      if (
+        payload?.model !== undefined ||
+        payload?.effort !== undefined ||
+        payload?.sectionId !== undefined
+      ) {
+        patchFlags(project.id, {
+          ...(payload?.model ? { model: payload.model } : {}),
+          ...(payload?.effort !== undefined ? { effort: payload.effort } : {}),
+          ...(payload?.sectionId !== undefined
+            ? { sectionId: payload.sectionId }
+            : {}),
+        });
+      }
       this.invalidate();
       return project;
     },
 
-    /** 改 Agent：名字走项目，其余写人格缓存。 */
-    async updateBot(payload: {
-      botId?: string;
-      patch?: {
-        name?: string;
-        avatar?: string;
-        color?: string;
-        role?: string;
-        instructions?: string;
-        pinned?: boolean;
-      };
-    } | null) {
+    /** 改 Agent：名字/置顶走项目，其余写人格缓存或本地 flags。 */
+    async updateBot(
+      payload: {
+        botId?: string;
+        patch?: {
+          name?: string;
+          avatar?: { shape?: string; image?: string } | null;
+          color?: string;
+          role?: string;
+          instructions?: string;
+          pinned?: boolean;
+          hidden?: boolean;
+          sectionId?: string | null;
+          model?: string;
+          effort?: string | null;
+        };
+      } | null,
+    ) {
       const botId = payload?.botId;
       const patch = payload?.patch ?? {};
-      if (!botId) throw Object.assign(new Error("缺少 Agent id"), { code: "bot/invalid" });
+      if (!botId)
+        throw Object.assign(new Error("缺少 Agent id"), {
+          code: "bot/invalid",
+        });
       if (patch.name !== undefined || patch.pinned !== undefined) {
         await deps.projectService.saveProject({
           id: botId,
@@ -443,16 +934,59 @@ export function createBotStore(deps: BotStoreDeps) {
         ...(patch.avatar !== undefined ? { avatar: patch.avatar } : {}),
         ...(patch.color !== undefined ? { color: patch.color } : {}),
         ...(patch.role !== undefined ? { role: patch.role } : {}),
-        ...(patch.instructions !== undefined ? { instructions: patch.instructions } : {}),
+        ...(patch.instructions !== undefined
+          ? { instructions: patch.instructions }
+          : {}),
       };
       if (Object.keys(persona).length > 0) savePersona(botId, persona);
+      if (
+        patch.hidden !== undefined ||
+        patch.sectionId !== undefined ||
+        patch.model !== undefined ||
+        patch.effort !== undefined
+      ) {
+        patchFlags(botId, {
+          ...(patch.hidden !== undefined ? { hidden: patch.hidden } : {}),
+          ...(patch.sectionId !== undefined
+            ? { sectionId: patch.sectionId }
+            : {}),
+          ...(patch.model !== undefined ? { model: patch.model } : {}),
+          ...(patch.effort !== undefined ? { effort: patch.effort } : {}),
+        });
+      }
+      // 模型菜单改的是「这个 Agent 的默认模型/思考强度」，同时也要作用到它当前的会话，
+      // 否则用户点完模型、下一次发消息还在用旧模型。
+      const target = cached?.byId?.[botId];
+      if (target?.sessionId?.startsWith("sess_")) {
+        if (patch.model) {
+          const slash = patch.model.indexOf("/");
+          if (slash > 0) {
+            await deps.setModel({
+              taskId: target.sessionId,
+              modelSelection: {
+                providerId: patch.model.slice(0, slash),
+                modelId: patch.model.slice(slash + 1),
+              },
+            });
+          }
+        }
+        if (patch.effort !== undefined) {
+          await deps.setThoughtLevel({
+            taskId: target.sessionId,
+            level: patch.effort ?? "",
+          });
+        }
+      }
       this.invalidate();
       return { ok: true };
     },
 
     /** 删 Agent = 软删项目（任务与会话保留，可恢复；与 Reactor 侧栏行为一致）。 */
     async deleteBot(payload: { botId?: string } | null) {
-      if (!payload?.botId) throw Object.assign(new Error("缺少 Agent id"), { code: "bot/invalid" });
+      if (!payload?.botId)
+        throw Object.assign(new Error("缺少 Agent id"), {
+          code: "bot/invalid",
+        });
       await deps.projectService.deleteProject(payload.botId);
       this.invalidate();
       return { ok: true };
@@ -473,204 +1007,150 @@ export function createBotStore(deps: BotStoreDeps) {
     },
 
     /**
-     * 建群聊 = 建一个 TaskGroup，并把每个成员的会话挂进去。
+     * 权限请求应答。
      *
-     * DS-Bot 的语义：admin 是群主，members 是其他 Bot，每人一个 hidden group session。
-     * Reactor 的对应物：一个 TaskGroup + 每个成员一个 task（taskGroupService.admit）。
-     * 第一版不做「管理员代答 / 顺序发言 / Goal」这些协作策略（那需要 Agent 间的
-     * 调度运行时），但**群本身、成员、群内会话**是真实可用的。
-     */
-    async createRoom(payload: { members?: string[]; admin?: string; name?: string } | null) {
-      const memberIds = payload?.members ?? [];
-      const adminId = payload?.admin;
-      if (memberIds.length < 2) {
-        throw Object.assign(new Error("群聊至少需要两个 Agent"), { code: "bot/invalid" });
-      }
-      const group = await deps.taskGroupService.save({
-        title: payload?.name?.trim() || memberIds.length + " 个 Agent 的群聊",
-      });
-      // 每个成员建一个空会话，作为它在群里的发言位。
-      const sessions = [];
-      for (const botId of memberIds) {
-        const taskId = await deps.createTask({ projectId: botId });
-        sessions.push({ botId, taskId });
-        await deps.taskGroupService.admit({
-          tasks: [
-            {
-              hostId: "local",
-              workspacePath: deps.workspacePath,
-              ...(deps.workspaceIdentity ? { workspaceIdentity: deps.workspaceIdentity } : {}),
-              taskId,
-            },
-          ],
-          placement: {
-            task: {
-              hostId: "local",
-              workspacePath: deps.workspacePath,
-              ...(deps.workspaceIdentity ? { workspaceIdentity: deps.workspaceIdentity } : {}),
-              taskId,
-            },
-            groupId: group.id,
-            creationId: `room-${group.id}`,
-          },
-        });
-      }
-      const byBot = Object.fromEntries(sessions.map((item) => [item.botId, item.taskId]));
-      this.invalidate();
-      return {
-        id: group.id,
-        name: group.title,
-        sessionId: sessions[0]?.taskId ?? group.id,
-        ownParts: [],
-        parts: sessions.map((item) => item.taskId),
-        createdAt: Date.now(),
-        admin: adminId,
-        members: memberIds,
-        memberSessions: byBot,
-        // `named` 表示用户是否显式命名（DS-Bot 据此决定是否自动跟随成员名）。
-        named: Boolean(payload?.name?.trim()),
-        notice: "",
-        preview: "",
-      };
-    },
-
-    /** 改名 / 置顶群：Reactor 的 TaskGroup 只有 title，其余字段忽略。 */
-    async updateRoom(payload: { id?: string; patch?: { name?: string; pinned?: boolean } } | null) {
-      const id = payload?.id;
-      if (!id) throw Object.assign(new Error("缺少群 id"), { code: "bot/invalid" });
-      const name = payload?.patch?.name;
-      if (name === undefined) return { ok: true };
-      await deps.taskGroupService.save({ id, title: name.trim() || id });
-      this.invalidate();
-      return { ok: true };
-    },
-
-    /** 解散群 = ungroup。Reactor 侧只解除组织关系，不删会话（与侧栏行为一致）。 */
-    async deleteRoom(payload: { id?: string } | null) {
-      const id = payload?.id;
-      if (!id) throw Object.assign(new Error("缺少群 id"), { code: "bot/invalid" });
-      await deps.taskGroupService.ungroup(id);
-      this.invalidate();
-      return { ok: true };
-    },
-    async saveSection() {
-      throw Object.assign(new Error("Reactor 暂未支持侧栏分组"), { code: "bot/unsupported" });
-    },
-    async orderSections() {
-      throw Object.assign(new Error("Reactor 暂未支持侧栏分组"), { code: "bot/unsupported" });
-    },
-    async deleteSection() {
-      throw Object.assign(new Error("Reactor 暂未支持侧栏分组"), { code: "bot/unsupported" });
-    },
-
-    async models() {
-      // DS-Bot 的 Models 页读的是 { models, defaultModel }，models 每项含
-      // ref / label / needsKey / reasoning。Reactor 的 ModelSelectionView 提供
-      // providerId + modelId，这里拼成 DS-Bot 的 ref 形态（`provider/model`）。
-      const providers = await deps.listProviders();
-      const models = providers.flatMap((provider) =>
-        provider.models.map((model) => ({
-          ref: `${provider.providerId}/${model.modelId}`,
-          label: model.label ?? model.modelId,
-          provider: provider.providerId,
-          needsKey: provider.needsKey === true,
-        })),
-      );
-      return { models, defaultModel: deps.defaultModel() };
-    },
-
-    async providers() {
-      const providers = await deps.listProviders();
-      return {
-        providers: providers.map((provider) => ({
-          id: provider.providerId,
-          name: provider.providerName ?? provider.providerId,
-          needsKey: provider.needsKey === true,
-          models: provider.models.map((model) => ({
-            id: model.modelId,
-            name: model.label ?? model.modelId,
-          })),
-        })),
-      };
-    },
-
-    async efforts() {
-      // 思考强度由 Reactor 的模型选择器统一管理，Bot 视图不需要自己的档位表。
-      return { efforts: [] };
-    },
-
-    /**
-     * 工作区与文件夹。
-     * DS-Bot 的 General 页用它显示「团队工作区」；Reactor 的对应物就是当前工作区，
-     * 所以原样返回当前路径，不伪造多选。
-     */
-    async folders() {
-      return { team: deps.workspacePath };
-    },
-    async folderList() {
-      return { folders: [] };
-    },
-    async folderPick() {
-      throw Object.assign(new Error("Reactor 请用侧栏的项目入口选择文件夹"), {
-        code: "bot/unsupported",
-      });
-    },
-
-    /**
-     * 权限请求应答。DS-Bot 的卡片给用户一组 option，用户选一个；
-     * Reactor 的 respondPermission 需要 (requestId, optionId, response)。
+     * vendor 的 ApprovalCard 只回传 `(approval.id, 'allow' | 'reject')`
+     * （member-status.js:136），既没有 sessionId 也没有 optionId。真实的三元组
+     * 在 loadRoster 组装 approvals 时记进了 approvalTargets，这里反查：
+     * - taskId 必须是真实会话 id（respondPermission 用它路由 resolveInteraction）；
+     * - optionId 要匹配 CLI 侧投放的选项，否则 interaction-broker 找不到映射。
      */
     async approvalAnswer(payload: { id?: string; optionId?: string } | null) {
-      const requestId = payload?.id;
-      const optionId = payload?.optionId;
-      if (!requestId || !optionId) {
-        throw Object.assign(new Error("缺少请求 id 或选项"), { code: "bot/invalid" });
+      const approvalId = payload?.id;
+      if (!approvalId) {
+        throw Object.assign(new Error("缺少请求 id 或选项"), {
+          code: "bot/invalid",
+        });
       }
+      const target = approvalTargets.get(approvalId);
+      if (!target) {
+        throw Object.assign(
+          new Error("这条审批请求已经失效，请在对话里重新确认"),
+          {
+            code: "bot/not-found",
+          },
+        );
+      }
+      const choice = payload?.optionId ?? "allow";
+      const wantsAllow = choice === "allow" || choice === "allowOnce";
+      // 卡片只有 allow / reject 两个语义，但真实选项可能细分（allowOnce /
+      // allowAlways / deny）。kind 是自由字符串，先按语义匹配，再退回位置：
+      // 允许 = 第一个选项，拒绝 = 最后一个选项（CLI 投放的顺序就是「允许在前」）。
+      const matches = (option: { optionId: string; kind?: string }) => {
+        const text = `${option.kind ?? ""} ${option.optionId}`.toLowerCase();
+        return wantsAllow
+          ? text.includes("allow") ||
+              text.includes("approve") ||
+              text.includes("yes")
+          : text.includes("deny") ||
+              text.includes("reject") ||
+              text.includes("no");
+      };
+      const fallback = wantsAllow
+        ? target.options[0]
+        : target.options[target.options.length - 1];
+      const optionId =
+        target.options.find(matches)?.optionId ??
+        fallback?.optionId ??
+        (wantsAllow ? "allow" : "deny");
       await deps.respondPermission({
-        // DS-Bot 的审批卡片不带 taskId；requestId 在 Reactor 侧本身就绑定会话，
-        // 这里用当前打开的会话作为兜底传入。
-        taskId: requestId,
-        requestId,
+        taskId: target.sessionId,
+        requestId: target.requestId,
         optionId,
         response: { kind: "option", optionId },
       });
+      approvalTargets.delete(approvalId);
+      this.invalidate();
       return { ok: true };
     },
 
-    /** 问答请求应答（accept / decline / cancel）。 */
-    async answerQuestion(payload: {
-      sessionId?: string;
-      questionId?: string;
-      answer?: unknown;
-    } | null) {
+    /**
+     * 问答请求应答。
+     *
+     * vendor 的 PendingQuestion 回传 `{ selected: string[], custom: string }`
+     * （questions.js:188-209）。Reactor 侧 content 的形状由
+     * `ElicitationDialog.buildElicitationResponseContent` 定义：
+     * `{ answers: { [题干]: 逗号串 }, answer_0: ..., answer: ... }`。
+     * 早前把整个 answer 对象原样当 content，CLI 侧读不到任何答案。
+     */
+    async answerQuestion(
+      payload: {
+        sessionId?: string;
+        questionId?: string;
+        answer?: unknown;
+      } | null,
+    ) {
       const sessionId = payload?.sessionId;
       const questionId = payload?.questionId;
       if (!sessionId || !questionId) {
-        throw Object.assign(new Error("缺少会话 id 或问题 id"), { code: "bot/invalid" });
+        throw Object.assign(new Error("缺少会话 id 或问题 id"), {
+          code: "bot/invalid",
+        });
       }
       const answer = payload?.answer;
-      const action =
-        answer === "accept" || answer === "decline" || answer === "cancel"
-          ? answer
-          : "accept";
+      // 群聊表单以 room.id 为键；真正要回写的 taskId 是群内发言位，从表里反查。
+      const route = questionTargets.get(sessionId);
+      const taskId = route?.sessionId ?? sessionId;
+      const requestId = route?.requestId ?? questionId;
+      if (answer === "accept" || answer === "decline" || answer === "cancel") {
+        await deps.respondElicitation({ taskId, requestId, action: answer });
+        questionTargets.delete(sessionId);
+        this.invalidate();
+        return { ok: true };
+      }
+      const draft = (answer ?? {}) as {
+        selected?: unknown;
+        custom?: unknown;
+        question?: unknown;
+      };
+      const selected = Array.isArray(draft.selected)
+        ? draft.selected.filter(
+            (value): value is string => typeof value === "string",
+          )
+        : [];
+      const custom =
+        typeof draft.custom === "string" ? draft.custom.trim() : "";
+      const picked = custom ? [...selected, custom] : selected;
+      // vendor 只回传 selected / custom，不带题干；题干在 roster.questions 里，
+      // 而 `answers` 映射的键必须是题干原文（见 ElicitationDialog）。
+      const card = cached?.questions?.[sessionId] as
+        | { question?: string }
+        | undefined;
+      const prompt =
+        typeof draft.question === "string"
+          ? draft.question
+          : (card?.question ?? "");
+      const joined = picked.join(", ");
+      const content: Record<string, unknown> = {
+        ...(prompt ? { answers: { [prompt]: joined } } : {}),
+        answer_0: picked.length > 1 ? picked : joined,
+        answer: picked[0] ?? "",
+      };
       await deps.respondElicitation({
-        taskId: sessionId,
-        requestId: questionId,
-        action,
-        ...(typeof answer === "object" && answer !== null
-          ? { content: answer as Record<string, unknown> }
-          : {}),
+        taskId,
+        requestId,
+        action: "accept",
+        content,
       });
+      questionTargets.delete(sessionId);
+      this.invalidate();
       return { ok: true };
     },
 
     async dismissQuestion(payload: { sessionId?: string } | null) {
-      if (!payload?.sessionId) return { ok: false };
+      const sessionId = payload?.sessionId;
+      if (!sessionId) return { ok: false };
+      // dismiss-question 只带 sessionId（team-actions.js:130），而 respondElicitation
+      // 必须给 requestId：从 loadRoster 记下的表里反查，查不到就当成已收起。
+      const route = questionTargets.get(sessionId);
+      if (!route) return { ok: true };
       await deps.respondElicitation({
-        taskId: payload.sessionId,
-        requestId: "",
+        taskId: route.sessionId,
+        requestId: route.requestId,
         action: "cancel",
       });
+      questionTargets.delete(sessionId);
+      this.invalidate();
       return { ok: true };
     },
 
@@ -682,8 +1162,20 @@ export function createBotStore(deps: BotStoreDeps) {
     /** 开启新分段：Reactor 的对应物是在同一项目下新建一个会话。 */
     async botNewPart(payload: { botId?: string } | null) {
       const botId = payload?.botId;
-      if (!botId) throw Object.assign(new Error("缺少 Agent id"), { code: "bot/invalid" });
-      return { sessionId: await deps.startNewPart({ botId }) };
+      if (!botId)
+        throw Object.assign(new Error("缺少 Agent id"), {
+          code: "bot/invalid",
+        });
+      const bot = cached?.byId?.[botId];
+      const sessionId = await deps.startNewPart({
+        botId,
+        model: bot?.model,
+        effort: bot?.effort,
+      });
+      startedParts.set(botId, sessionId);
+      // 新会话要立刻出现在侧栏的会话列表里（roster 缓存必须失效）。
+      this.invalidate();
+      return { sessionId };
     },
 
     /** 历史分页：复用 Reactor 的 afterMessageId。 */
@@ -705,29 +1197,125 @@ export function createBotStore(deps: BotStoreDeps) {
       return { ok: true };
     },
 
-    /** 思考强度。 */
-    async thinking(payload: { sessionId?: string; level?: string } | null) {
-      const taskId = payload?.sessionId;
-      if (!taskId) return { ok: false };
-      await deps.setThoughtLevel({ taskId, ...(payload?.level ? { level: payload.level } : {}) });
-      return { ok: true };
+    /**
+     * 思考耗时查询。
+     *
+     * 语义纠正：上游 `thinking` 端点问的是「这一回合思考用了多少毫秒」
+     * （vendor/ds-bot-client/cells.js:187-198 读返回值的 `value?.ms`），
+     * **不是**改思考强度。早前这里转发 setThoughtLevel，等于每渲染一条历史
+     * 气泡就改一次当前会话的思考强度。
+     *
+     * Reactor 没有按回合统计思考耗时，返回空对象让视图退回实时计时。
+     */
+    async thinking() {
+      return {};
     },
 
-    /** 会话级开关批量设置（模型 / 模式 / 思考强度）。 */
-    async setFlags(payload: {
-      sessionId?: string;
-      flags?: { modelSelection?: unknown; mode?: string; thoughtLevel?: string };
-    } | null) {
+    /**
+     * 会话级开关批量设置。
+     *
+     * 上游 `set-flags` 的 payload 是 `{ id, ...flags }`（team-actions.js:87），
+     * 同一个入口既切模型/模式/思考强度，也做「移到分组 / 隐藏 / 置顶」
+     * （context-menu.js、bot-settings.js、palette.js、new-chat.js 都走它）。
+     * 早前只认 sessionId，于是侧栏的组织类操作全部静默失效。
+     */
+    async setFlags(
+      payload: {
+        sessionId?: string;
+        flags?: {
+          modelSelection?: unknown;
+          mode?: string;
+          thoughtLevel?: string;
+          pinned?: boolean;
+          hidden?: boolean;
+          sectionId?: string | null;
+          /** 侧栏手动排序位次（拖拽排序写入）。 */
+          order?: number;
+          model?: string;
+        };
+      } | null,
+    ) {
       const taskId = payload?.sessionId;
       const flags = payload?.flags ?? {};
+      const orgTouched =
+        flags.pinned !== undefined ||
+        flags.hidden !== undefined ||
+        flags.sectionId !== undefined ||
+        flags.order !== undefined;
       if (!taskId) return { ok: false };
+
       if (flags.modelSelection !== undefined) {
         await deps.setModel({ taskId, modelSelection: flags.modelSelection });
       }
       if (flags.thoughtLevel !== undefined) {
         await deps.setThoughtLevel({ taskId, level: flags.thoughtLevel });
       }
-      if (flags.mode !== undefined) await deps.setMode({ taskId, mode: flags.mode });
+      if (flags.mode !== undefined)
+        await deps.setMode({ taskId, mode: flags.mode });
+
+      if (orgTouched) {
+        // 群聊的置顶 / 隐藏 / 分组记在本地群设置里（TaskGroup 没有这些列）；
+        // Agent（项目）才写项目表。
+        const room = cached?.roomsById?.[taskId];
+        const bot = cached?.byId?.[taskId];
+        if (room) {
+          patchRoom(taskId, {
+            ...(flags.pinned !== undefined ? { pinned: flags.pinned } : {}),
+            ...(flags.hidden !== undefined ? { hidden: flags.hidden } : {}),
+            ...(flags.sectionId !== undefined
+              ? { sectionId: flags.sectionId }
+              : {}),
+            ...(flags.order !== undefined ? { order: flags.order } : {}),
+          });
+          this.invalidate();
+        } else if (bot) {
+          if (flags.pinned !== undefined) {
+            await deps.projectService.saveProject({
+              id: taskId,
+              pinned: flags.pinned,
+            });
+          }
+          if (
+            flags.hidden !== undefined ||
+            flags.sectionId !== undefined ||
+            flags.order !== undefined ||
+            flags.model !== undefined
+          ) {
+            patchFlags(taskId, {
+              ...(flags.hidden !== undefined ? { hidden: flags.hidden } : {}),
+              ...(flags.sectionId !== undefined
+                ? { sectionId: flags.sectionId }
+                : {}),
+              ...(flags.order !== undefined ? { order: flags.order } : {}),
+              ...(flags.model !== undefined ? { model: flags.model } : {}),
+            });
+          }
+          this.invalidate();
+        }
+      }
+      return { ok: true };
+    },
+
+    /**
+     * 侧栏拖拽排序：一次写入整组 order。
+     *
+     * 不能逐条调用 setFlags：setFlags 每次都会 invalidate，Promise.all 的后续条目
+     * 会读到空缓存而丢失，只剩第一条 order 落盘。这里在缓存仍有效时批量 patch，
+     * 最后统一重建一次 roster。
+     */
+    async reorderItems(
+      payload: { items?: Array<{ id?: string; order?: number }> } | null,
+    ) {
+      const items = payload?.items ?? [];
+      for (const item of items) {
+        if (!item.id || typeof item.order !== "number") continue;
+        if (cached?.roomsById?.[item.id]) {
+          patchRoom(item.id, { order: item.order });
+        } else if (cached?.byId?.[item.id]) {
+          patchFlags(item.id, { order: item.order });
+        }
+      }
+      this.invalidate();
       return { ok: true };
     },
 
@@ -750,8 +1338,16 @@ export function createBotStore(deps: BotStoreDeps) {
      */
     async sideNew(payload: { sessionId?: string } | null) {
       const botId = payload?.sessionId;
-      if (!botId) throw Object.assign(new Error("缺少会话 id"), { code: "bot/invalid" });
-      return { sessionId: await deps.startNewPart({ botId }) };
+      if (!botId)
+        throw Object.assign(new Error("缺少会话 id"), { code: "bot/invalid" });
+      const bot = cached?.byId?.[botId];
+      const sessionId = await deps.startNewPart({
+        botId,
+        model: bot?.model,
+        effort: bot?.effort,
+      });
+      startedParts.set(botId, sessionId);
+      return { sessionId };
     },
     async sideAsk(payload: { sessionId?: string; text?: string } | null) {
       const taskId = payload?.sessionId;
@@ -769,7 +1365,39 @@ export function createBotStore(deps: BotStoreDeps) {
 
     /** 群聊进度：Reactor 侧没有群内调度，给空进度。 */
     async roomProgress(payload: { roomId?: string } | null) {
-      return { roomId: payload?.roomId ?? null, progress: null };
+      // vendor cells.js:987 期望数组 [{callId, replies, speaking}]，不是对象。
+      // Reactor 没有独立的「一轮群答」运行时，进度从本地群目标/任务板投影：
+      // 正在 working/active 的成员 = speaking，reported/done 的成员 = replies。
+      const room = cached?.roomsById?.[payload?.roomId ?? ""];
+      if (!room) return [];
+      const stageTasks =
+        room.goal?.stages?.flatMap((stage) => stage.tasks ?? []) ?? [];
+      const boardTasks = Object.values(room.tasks ?? {});
+      const allTasks = [...stageTasks, ...boardTasks];
+      const entries = room.members ?? [];
+      const botName = (id: string) => cached?.byId?.[id]?.name ?? id;
+      const speaking = entries.filter((id) =>
+        allTasks.some(
+          (task) =>
+            task.botId === id &&
+            (task.status === "working" || task.status === "active"),
+        ),
+      );
+      const replies = entries.filter((id) =>
+        allTasks.some(
+          (task) =>
+            task.botId === id &&
+            (task.status === "reported" || task.status === "done"),
+        ),
+      );
+      if (speaking.length === 0 && replies.length === 0) return [];
+      return [
+        {
+          callId: room.goal?.id ?? room.id,
+          replies: replies.map(botName),
+          speaking: speaking.map(botName),
+        },
+      ];
     },
 
     /** 团队工作区 = 当前工作区。 */
@@ -784,66 +1412,39 @@ export function createBotStore(deps: BotStoreDeps) {
       // 首版不聚合用量维度：Reactor 的用量统计在设置页，不按 Bot 拆分。
       return { sessionStats: {}, tokenUsage: {}, contextPressure: {} };
     },
-    async usage() {
-      return { byBot: [], byModel: [], byDay: [] };
-    },
-
-    async schedules() {
-      // 定时任务：Reactor 的自动化中心在侧栏「自动化」入口，Bot 视图不重复一份。
-      return { schedules: [] };
-    },
-    async scheduleCreate() {
-      throw Object.assign(new Error("请在侧栏「自动化」里创建"), { code: "bot/unsupported" });
-    },
-    async scheduleDelete() {
-      throw Object.assign(new Error("请在侧栏「自动化」里删除"), { code: "bot/unsupported" });
-    },
-
-    async diagnostics() {
-      return { lines: [] };
-    },
-    async diagnosticsLog() {
-      return { lines: [] };
-    },
-    async diagnosticsClear() {
-      return { ok: true };
-    },
 
     /**
      * 头像库。DS-Bot 的头像是一组 emoji / data URL，存在宿主 state 里；
      * Reactor 首版用 localStorage 存（persona 已用同一套键），不落库。
+     * 实现拆在 avatarLibrary.ts，以守住单文件行数上限。
      */
-    async avatarLibrary() {
-      return { avatars: readAvatarLibrary() };
-    },
-    async avatarImport(payload: { dataUrl?: string; name?: string } | null) {
-      const dataUrl = payload?.dataUrl;
-      if (!dataUrl) throw Object.assign(new Error("缺少图片数据"), { code: "bot/invalid" });
-      const avatars = readAvatarLibrary();
-      const id = `avatar-${Date.now()}`;
-      writeAvatarLibrary([...avatars, { id, url: dataUrl, name: payload?.name ?? "" }]);
-      return { id, url: dataUrl };
-    },
-    async avatarDelete(payload: { id?: string } | null) {
-      if (!payload?.id) return { ok: false };
-      writeAvatarLibrary(readAvatarLibrary().filter((item) => item.id !== payload.id));
-      return { ok: true };
-    },
+    ...createAvatarGroups(),
 
     /** 复制 Agent：同名副本 + 独立 id，人格字段一起复制。 */
     async duplicateBot(payload: { botId?: string } | null) {
       const botId = payload?.botId;
-      if (!botId) throw Object.assign(new Error("缺少 Agent id"), { code: "bot/invalid" });
+      if (!botId)
+        throw Object.assign(new Error("缺少 Agent id"), {
+          code: "bot/invalid",
+        });
       const tree = await deps.projectService.readTree();
       const source = tree.projects.find((project) => project.id === botId);
-      if (!source) throw Object.assign(new Error("Agent 不存在"), { code: "bot/not-found" });
+      if (!source)
+        throw Object.assign(new Error("Agent 不存在"), {
+          code: "bot/not-found",
+        });
       const copy = await deps.projectService.saveProject({
         name: `${source.name} 副本`,
         roots: source.roots.map((root) => root.rootPath),
-        primaryRoot: source.roots.find((root) => root.isPrimary)?.rootPath ?? source.roots[0]?.rootPath,
+        primaryRoot:
+          source.roots.find((root) => root.isPrimary)?.rootPath ??
+          source.roots[0]?.rootPath,
       });
       const persona = readPersona(botId);
       savePersona(copy.id, persona);
+      // 模型/思考强度/分组属于「组织字段」，不复制的话副本会掉回默认模型。
+      const flags = readFlags()[botId];
+      if (flags) patchFlags(copy.id, flags);
       this.invalidate();
       return copy;
     },
@@ -862,109 +1463,8 @@ export function createBotStore(deps: BotStoreDeps) {
 
 export type BotStore = ReturnType<typeof createBotStore>;
 
-/** 供 botBridge 使用的当前 store；由视图在挂载时登记。 */
-let current: BotStore | null = null;
-
-export const botStore = {
-  register(store: BotStore | null) {
-    current = store;
-  },
-  readState: () => requireStore().readState(),
-  readChat: (payload: Parameters<BotStore["readChat"]>[0]) => requireStore().readChat(payload),
-  send: (payload: Parameters<BotStore["send"]>[0]) => requireStore().send(payload),
-  createBot: (payload: Parameters<BotStore["createBot"]>[0]) => requireStore().createBot(payload),
-  updateBot: (payload: Parameters<BotStore["updateBot"]>[0]) => requireStore().updateBot(payload),
-  deleteBot: (payload: Parameters<BotStore["deleteBot"]>[0]) => requireStore().deleteBot(payload),
-  setMain: (payload: Parameters<BotStore["setMain"]>[0]) => requireStore().setMain(payload),
-  setPrefs: (payload: Parameters<BotStore["setPrefs"]>[0]) => requireStore().setPrefs(payload),
-  createRoom: (payload?: { members?: string[]; admin?: string; name?: string } | null) =>
-    requireStore().createRoom(payload ?? null),
-  updateRoom: (payload?: { id?: string; patch?: { name?: string; pinned?: boolean } } | null) =>
-    requireStore().updateRoom(payload ?? null),
-  deleteRoom: (payload?: { id?: string } | null) => requireStore().deleteRoom(payload ?? null),
-  saveSection: () => requireStore().saveSection(),
-  orderSections: () => requireStore().orderSections(),
-  deleteSection: () => requireStore().deleteSection(),
-  models: () => requireStore().models(),
-  providers: () => requireStore().providers(),
-  efforts: () => requireStore().efforts(),
-  folders: () => requireStore().folders(),
-  folderList: () => requireStore().folderList(),
-  folderPick: () => requireStore().folderPick(),
-  schedules: () => requireStore().schedules(),
-  scheduleCreate: () => requireStore().scheduleCreate(),
-  scheduleDelete: () => requireStore().scheduleDelete(),
-  memoryView: (_payload?: unknown) => requireStore().memoryView(),
-  memoryAsk: (_payload?: unknown) => requireStore().memoryAsk(),
-  memoryHistory: (_payload?: unknown) => requireStore().memoryHistory(),
-  memoryLayer: (_payload?: unknown) => requireStore().memoryLayer(),
-  memoryMove: (_payload?: unknown) => requireStore().memoryMove(),
-  memoryPin: (_payload?: unknown) => requireStore().memoryPin(),
-  memoryForget: (_payload?: unknown) => requireStore().memoryForget(),
-  memoryRestore: (_payload?: unknown) => requireStore().memoryRestore(),
-  memoryTidyUndo: (_payload?: unknown) => requireStore().memoryTidyUndo(),
-  fileText: (payload?: { sessionId?: string; path?: string } | null) =>
-    requireStore().fileText(payload ?? null),
-  exchange: () => requireStore().exchange(),
-  exchangeText: () => requireStore().exchangeText(),
-  viewReply: () => requireStore().viewReply(),
-  learningAnswer: () => requireStore().learningAnswer(),
-  abandonWork: () => requireStore().abandonWork(),
-  btwDelete: () => requireStore().btwDelete(),
-  stopWork: (payload?: { sessionId?: string } | null) => requireStore().stopWork(payload ?? null),
-  thinking: (payload?: { sessionId?: string; level?: string } | null) =>
-    requireStore().thinking(payload ?? null),
-  setFlags: (payload?: { sessionId?: string; flags?: Record<string, unknown> } | null) =>
-    requireStore().setFlags(payload ?? null),
-  resume: (payload?: { sessionId?: string } | null) => requireStore().resume(payload ?? null),
-  botOpenPart: (payload?: { botId?: string; sessionId?: string } | null) =>
-    requireStore().botOpenPart(payload ?? null),
-  sideNew: (payload?: { sessionId?: string } | null) => requireStore().sideNew(payload ?? null),
-  sideAsk: (payload?: { sessionId?: string; text?: string } | null) =>
-    requireStore().sideAsk(payload ?? null),
-  sideClose: () => requireStore().sideClose(),
-  sideCancel: () => requireStore().sideCancel(),
-  roomProgress: (payload?: { roomId?: string } | null) =>
-    requireStore().roomProgress(payload ?? null),
-  teamWorkspace: () => requireStore().teamWorkspace(),
-  setTeamWorkspace: (payload?: { path?: string } | null) =>
-    requireStore().setTeamWorkspace(payload ?? null),
-  approvalAnswer: (payload: Parameters<BotStore["approvalAnswer"]>[0]) =>
-    requireStore().approvalAnswer(payload),
-  answerQuestion: (payload: Parameters<BotStore["answerQuestion"]>[0]) =>
-    requireStore().answerQuestion(payload),
-  dismissQuestion: (payload?: { sessionId?: string } | null) =>
-    requireStore().dismissQuestion(payload ?? null),
-  dismissView: () => requireStore().dismissView(),
-  botNewPart: (payload?: { botId?: string } | null) => requireStore().botNewPart(payload ?? null),
-  earlier: (payload: Parameters<BotStore["earlier"]>[0]) => requireStore().earlier(payload),
-  avatarLibrary: () => requireStore().avatarLibrary(),
-  avatarImport: (payload?: { dataUrl?: string; name?: string } | null) =>
-    requireStore().avatarImport(payload ?? null),
-  avatarDelete: (payload?: { id?: string } | null) =>
-    requireStore().avatarDelete(payload ?? null),
-  duplicateBot: (payload: Parameters<BotStore["duplicateBot"]>[0]) =>
-    requireStore().duplicateBot(payload),
-  privateRelease: (payload: Parameters<BotStore["privateRelease"]>[0]) =>
-    requireStore().privateRelease(payload),
-  diagnostics: () => requireStore().diagnostics(),
-  diagnosticsLog: () => requireStore().diagnosticsLog(),
-  diagnosticsClear: () => requireStore().diagnosticsClear(),
-  repoStars: () => requireStore().repoStars(),
-  // 这两个端点上游带 payload（botId / 时间范围），Reactor 首版不区分维度，
-  // 收下参数但不使用，避免 Parameters<无参方法> 退化成空元组。
-  runStats: (_payload?: unknown) => requireStore().runStats(),
-  usage: (_payload?: unknown) => requireStore().usage(),
-  subscribe(listener: FeedListener) {
-    return requireStore().subscribe(listener);
-  },
-};
-
-function requireStore(): BotStore {
-  if (!current) {
-    throw Object.assign(new Error("Agents 集群尚未就绪"), { code: "bot/not-found" });
-  }
-  return current;
-}
+// 模块级门面（当前挂载的 store 指针 + 转发）拆到 botStoreFacade.ts，
+// 只为守住单文件行数上限；这里原样转出，导入方无需改动。
+export { botStore } from "./botStoreFacade.js";
 
 export type { DsBotRoster, ProjectTree };

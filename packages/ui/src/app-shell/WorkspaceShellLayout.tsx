@@ -74,7 +74,7 @@ import { PluginStorePage } from "@/settings/PluginStorePage.js";
 import { MarketPage } from "@/marketplace/MarketPage.js";
 import { MySpacePage } from "@/my-space/index.js";
 import { KnowledgePage } from "@/knowledge/index.js";
-import { BotClusterView } from "@/bot/index.js";
+import { BotClusterView, reportBotClusterError } from "@/bot/index.js";
 import { createChatComposerPathAttachment } from "@/lib/chatAttachments.js";
 import { pushSystemComposerInjection } from "@/store/systemComposerInjection.js";
 import { TaskFindDialog } from "@/quickpick/TaskFindDialog.js";
@@ -3254,11 +3254,30 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
                             // （侧栏 + 对话 + 覆盖层，见 src/bot/）。
                             // 这一支同时收起 Reactor 外层侧栏（isSidebarPanelVisible），
                             // 避免两套导航并排；所以必须自带一条返回对话的路径。
-                            <BotClusterView
-                              workspacePath={workspaceAbsPath}
-                              workspaceIdentity={workspaceIdentity}
-                              onExit={() => onWorkspaceMainViewChange("chat")}
-                            />
+                            // 为什么不加面包屑框：集群自带两栏导航，套 Reactor 的
+                            // 顶部条会和它自己的 band 叠成两条工具栏。
+                            // 必须包 ScopedErrorBoundary：集群是第三方整棵子树，
+                            // 没有这层时它内部任何渲染异常都会冒到根级
+                            // AppErrorBoundary，把整个应用打成错误页（用户只能刷新）。
+                            <main className="flex h-full min-h-0 flex-1 flex-col bg-background">
+                              <ScopedErrorBoundary
+                                scope="agents-cluster"
+                                resetKeys={workspaceOnlyResetKeys}
+                                variant="panel"
+                                className="h-full"
+                                onCaughtReactError={reportBotClusterError}
+                              >
+                                <BotClusterView
+                                  workspacePath={workspaceAbsPath}
+                                  workspaceIdentity={workspaceIdentity}
+                                  // [本地定制] 平台判断唯一来源：IPlatformService 没有 isDesktop 字段，
+                                  // Web 桩也实现 executeDesktopCommand（no-op），只能靠注入的 prop 分流
+                                  // 桌面真接入与 Web 降级。
+                                  isDesktop={Boolean(isDesktop)}
+                                  onExit={() => onWorkspaceMainViewChange("chat")}
+                                />
+                              </ScopedErrorBoundary>
+                            </main>
                           ) : workspaceMainView === "knowledge" ? (
                             // [本地定制] 知识库主视图：整页交给 src/knowledge/
                             // （EvoFlow 既有实现的适配搬迁，见 knowledge/kb-api.ts）。

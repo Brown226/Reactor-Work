@@ -20,6 +20,9 @@ import { VOICE_BUNDLE, closingReplyText, requestPreparation } from './speech.js'
 import { sameVersion } from './dsh-offer.js'
 import { QuestionCard, QuestionDock } from './questions.js'
 import { AnsweredReply, WidgetDock, WIDGET_CSS } from './widget-cell.js'
+// [Reactor 本地定制] 改动审查 + 任务板样式（上游排除项，Reactor 全量补全）
+import { CHANGES_CSS } from './changes-card.js'
+import { TASK_CSS } from './task-board.js'
 import { HandoffDock, HANDOFF_CSS } from './handoff-card.js'
 import { AppAccessDock, ComputerHandoffDock, ComputerIndicator, COMPUTER_CSS } from './computer.js'
 import { installHeaderNavigation } from './header-navigation.js'
@@ -1040,6 +1043,9 @@ export function apply(ctx) {
     [GOAL_CSS, 'goal'],
     [USER_MESSAGE_CSS, 'user-messages'],
     [WIDGET_CSS, 'widgets'],
+    // [Reactor 本地定制] 改动审查 + 群任务板样式
+    [CHANGES_CSS, 'changes'],
+    [TASK_CSS, 'tasks'],
     [HANDOFF_CSS, 'handoff'],
     [SIDE_CSS, 'side'],
     [BROWSER_CSS, 'browser'],

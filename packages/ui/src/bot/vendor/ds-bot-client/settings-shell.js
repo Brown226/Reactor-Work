@@ -14,6 +14,8 @@ import {
 } from '../../adapters/primitives.js'
 import { SettingsDialog } from './settings.js'
 import { Switch } from './bot-settings.js'
+// [Reactor 本地定制] 通知设置行（上游排除项，Reactor 全量补全）
+import { NotificationsRow } from './notifications.js'
 import { GearIcon } from './icons.js'
 import { useLinger } from './motion.js'
 import { t } from './i18n.js'
@@ -483,6 +485,10 @@ export function installSettingsShell(ctx, { face, actions, ui, held }) {
         }),
       }, HostReleasePrompt)), 'ds-bot: host release prompt')
     }),
+    // [Reactor 本地定制] 通知开关：本窗口自己的偏好，无需 form，直接注册
+    ctx.effect(() => slots.inject('settings.general.item', () => slots.register({
+      name: 'settings.general.item', id: 'notifications', order: 5,
+    }, NotificationsRow)), 'ds-bot: notifications row'),
     ctx.inject(['configForms'], (scope) => {
       scope.effect(() => slots.inject('settings.general.item', () => slots.register({
         name: 'settings.general.item', id: 'developer-tools', order: 15,

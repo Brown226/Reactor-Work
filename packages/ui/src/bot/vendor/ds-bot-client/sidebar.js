@@ -60,7 +60,7 @@ const waitingFor = (roster, waits) => {
   return names.length === 0 ? '' : t('Waiting for {names}', { names: names.join(t(' and ')) })
 }
 
-function BotRow({ bot, roster, actions, useSessions, useSessionStatus, useSessionRetainInfo, useActivity, useWork, wide, marked, onDragStart }) {
+function BotRow({ bot, roster, actions, useSessions, useSessionStatus, useSessionRetainInfo, useActivity, useWork, wide, marked, onDragStart, onDragOverRow, onDropRow }) {
   const id = bot.id
   const part = currentPart(bot)
   const preview = useSessions(list => previewOf(list, part, roster.exchangeTurns[part]))
@@ -104,6 +104,8 @@ function BotRow({ bot, roster, actions, useSessions, useSessionStatus, useSessio
     'data-bot-id': id, title: wide ? undefined : bot.name,
     draggable: wide && !tile && onDragStart ? true : undefined,
     onDragStart: wide && !tile && onDragStart ? event => onDragStart(event, id) : undefined,
+    onDragOver: wide && onDragOverRow ? event => onDragOverRow(event, id) : undefined,
+    onDrop: wide && onDropRow ? event => onDropRow(event, id) : undefined,
     onMouseEnter: wide ? nameIfCut : undefined, onClick: () => actions.openSession(id), onContextMenu,
   },
   h(BotAvatar, { bot, size: wide ? 36 : 44, state, main }),
@@ -118,7 +120,7 @@ function BotRow({ bot, roster, actions, useSessions, useSessionStatus, useSessio
     : !wide && !active && (alert || unread) ? h('span', { className: `bt-dot${alert ? ' bt-dot-wait' : ''}`, 'aria-hidden': true }) : null)
 }
 
-function RoomRow({ room, roster, actions, useSessions, useSessionStatus, useSessionRetainInfo, useWork, wide, marked, onDragStart }) {
+function RoomRow({ room, roster, actions, useSessions, useSessionStatus, useSessionRetainInfo, useWork, wide, marked, onDragStart, onDragOverRow, onDropRow }) {
   const id = room.id
   // The group's own Session is a chain of parts; the row shows the current one.
   const sessionId = room.sessionId ?? id
@@ -139,6 +141,8 @@ function RoomRow({ room, roster, actions, useSessions, useSessionStatus, useSess
     'data-room-id': id, title: wide ? undefined : room.name,
     draggable: wide && onDragStart ? true : undefined,
     onDragStart: wide && onDragStart ? event => onDragStart(event, id) : undefined,
+    onDragOver: wide && onDragOverRow ? event => onDragOverRow(event, id) : undefined,
+    onDrop: wide && onDropRow ? event => onDropRow(event, id) : undefined,
     onMouseEnter: wide ? nameIfCut : undefined, onClick: () => actions.openSession(id),
     onContextMenu: (event) => { event.preventDefault(); actions.openMenu({ kind: 'room', id, x: event.clientX, y: event.clientY }) },
   },
@@ -522,7 +526,7 @@ export function TeamSidebar(props) {
       // The Agent sorts by its most recent Session, falling back to when it was added.
       ...(roster.agents ?? []).map(agent => ({ kind: 'agent', item: agent, at: Math.max(0, ...agent.sessions.map(id => stamps[id] ?? 0)) || agent.createdAt })),
     ]
-    return entries.sort((a, b) => Number(Boolean(b.item.pinned)) - Number(Boolean(a.item.pinned)) || b.at - a.at)
+    return entries.sort((a, b) => Number(Boolean(b.item.pinned)) - Number(Boolean(a.item.pinned)) || Number(a.item.order ?? Number.MAX_SAFE_INTEGER) - Number(b.item.order ?? Number.MAX_SAFE_INTEGER) || b.at - a.at)
   }, [roster, updated])
   const sections = roster.sections ?? []
   const sectionSet = useMemo(() => new Set(sections.map(sec => sec.id)), [sections])
@@ -544,6 +548,35 @@ export function TeamSidebar(props) {
     setDragId(id)
     event.dataTransfer?.setData?.('text/plain', id)
     if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move'
+  }
+  // [Reactor 本地定制] 同一分组内的行拖拽排序：把被拖的行插到目标行之前，
+  // 再把整组按 10 递增写回本地 flags。分组之间的拖拽仍由 SectionBlock 的
+  // onDragOverSec/onDropSec 处理（拖到分组标题上即改 sectionId）。
+  const onDragOverRow = (event, id) => {
+    if (!dragId || dragId === id) return
+    event.preventDefault()
+    event.stopPropagation()
+    if (dropTarget !== `row:${id}`) setDropTarget(`row:${id}`)
+  }
+  const onDropRow = (event, id) => {
+    event.preventDefault()
+    event.stopPropagation()
+    const source = dragId
+    setDragId(null)
+    setDropTarget(null)
+    if (!source || source === id) return
+    const sourceEntry = order.find(entry => entry.item.id === source)
+    const targetEntry = order.find(entry => entry.item.id === id)
+    if (!sourceEntry || !targetEntry) return
+    const sourceSection = sourceEntry.item.sectionId ?? null
+    if (sourceSection !== (targetEntry.item.sectionId ?? null)) return
+    const scope = order.filter(entry => (entry.item.sectionId ?? null) === sourceSection)
+    const next = scope.filter(entry => entry.item.id !== source)
+    const insertAt = next.findIndex(entry => entry.item.id === id)
+    if (insertAt < 0) return
+    next.splice(insertAt, 0, sourceEntry)
+    void Promise.resolve(actions.reorder(next.map((entry, index) => ({ id: entry.item.id, order: (index + 1) * 10 }))))
+      .catch(error => actions.reportError(error, 'section'))
   }
   const onDragOverSec = (event, secId) => {
     if (!dragId) return
@@ -757,7 +790,7 @@ export function TeamSidebar(props) {
     openAgentSession: id => navigate(actions.openAgentSession, id),
     newAgentSession: id => navigate(actions.newAgentSession, id),
   }
-  const rowProps = { roster, actions: rowActions, useSessions, useUi, useSessionStatus: props.useSessionStatus, useSessionRetainInfo: props.useSessionRetainInfo, useActivity: props.useActivity, useWork: props.useWork, wide: wideContent }
+  const rowProps = { roster, actions: rowActions, useSessions, useUi, useSessionStatus: props.useSessionStatus, useSessionRetainInfo: props.useSessionRetainInfo, useActivity: props.useActivity, useWork: props.useWork, wide: wideContent, onDragOverRow, onDropRow }
   // Typing while the sidebar has focus starts a search.
   const typeToSearch = (event) => {
     if (event.defaultPrevented || event.key.length !== 1 || event.key === ' ' || event.metaKey || event.ctrlKey || event.altKey || event.nativeEvent.isComposing) return

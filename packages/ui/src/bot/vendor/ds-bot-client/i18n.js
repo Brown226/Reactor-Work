@@ -1693,5 +1693,16 @@ export function language() {
 
 export const dateLocale = () => (language().startsWith('zh') ? 'zh-CN' : 'en-US')
 
+// [Reactor 本地定制] changes-review.js 渲染 diff 时传给 MarkdownText 的标签，
+// 上游 i18n.js 有而裁剪版缺失。缺失时代码块没有「复制」按钮，审查面板不可用。
+let labels = null
+export function mdLabels() {
+  const [copyLabel, copiedLabel, footnotes] = [t('Copy'), t('Copied'), t('Footnotes')]
+  if (!labels || labels.code.copyLabel !== copyLabel || labels.code.copiedLabel !== copiedLabel || labels.footnotes !== footnotes) {
+    labels = { code: { copyLabel, copiedLabel }, footnotes }
+  }
+  return labels
+}
+
 // Translations for the tests: the Chinese dictionary itself.
 export const DICTIONARY = { zh: ZH }

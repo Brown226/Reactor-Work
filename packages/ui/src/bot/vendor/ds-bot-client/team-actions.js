@@ -59,7 +59,10 @@ export function teamActions({ call, after, partFor, roster, ui, live, cards, hel
     closeSettings: () => { ui.set(state => (state.settings ? { ...state, settings: null } : state)) },
     openMemory: (id) => { ui.set(state => ({ ...state, memory: id, menu: null, palette: null })) },
     closeMemory: () => { ui.set(state => (state.memory ? { ...state, memory: null } : state)) },
-    openConnectors: () => { ui.set(state => ({ ...state, settings: { page: 'connectors', id: null }, menu: null, palette: null, newChat: null })) },
+    // [Reactor 本地定制] 连接器页只在桌面版提供；Web 版明确拒绝，避免打开空设置页。
+    // 注意这里必须返回 rejected Promise，调用方的 async 包装只等待 Promise，同步 throw 会漏出去。
+    openConnectors: () =>
+      Promise.reject(new Error('该功能只在桌面版提供，Web 版暂不可用。')),
     setPanelView: (view) => {
       if (view !== 'details' && view !== 'browser' && view !== 'side') return
       ui.set(state => (state.details && state.view !== view ? { ...state, view, panelYield: yieldTo(state, view) } : state))
@@ -85,9 +88,18 @@ export function teamActions({ call, after, partFor, roster, ui, live, cards, hel
     quote: (sessionId, text) => ui.set(state => ({ ...state, quote: { sessionId, text, token: Date.now() } })),
     clearQuote: token => ui.set(state => (state.quote?.token === token ? { ...state, quote: null } : state)),
     setFlags: (id, flags) => after(call('set-flags', { id, ...flags })),
+    // [Reactor 本地定制] 侧栏拖拽排序一次提交整组 order，避免逐条 setFlags
+    // 在第一次 invalidate 后丢掉后续写入。
+    reorder: items => after(call('reorder-items', { items })),
     saveSection: payload => after(call('section-save', payload)),
     reorderSections: ids => after(call('section-order', { ids })),
     deleteSection: id => after(call('section-delete', { id })),
+    // [Reactor 本地定制] 群搜索 / 群待办（上游排除项，Reactor 全量补全）
+    openGroupSearch: roomId => { if (roomId) ui.set(state => ({ ...state, groupSearch: { roomId, token: Date.now() }, palette: null, newChat: null, menu: null })) },
+    closeGroupSearch: token => { ui.set(state => (state.groupSearch && (token === undefined || state.groupSearch.token === token) ? { ...state, groupSearch: null } : state)) },
+    roomTodoCheck: (roomId, id, done) => after(call('room-todo', { roomId, id, done })),
+    roomTodoRemove: (roomId, id) => after(call('room-todo', { roomId, id, action: 'remove' })),
+    roomTodoClear: roomId => after(call('room-todo', { roomId, action: 'clear' })),
     beginSectionRename: id => ui.set(state => ({ ...state, renameSection: id })),
     endSectionRename: () => ui.set(state => (state.renameSection ? { ...state, renameSection: null } : state)),
     deleteRoom: id => after(call('delete-room', { id })),
@@ -148,6 +160,9 @@ export function teamActions({ call, after, partFor, roster, ui, live, cards, hel
     computerUserActive: idleSeconds => call('computer-user-active', { idleSeconds }),
     stopMemberWork: (roomId, botId) => after(call('stop-member-work', { roomId, botId })),
     stopRoomWork: roomId => after(call('stop-room-work', { roomId })),
+    // [Reactor 本地定制] 任务板动作（上游排除项，Reactor 全量补全）
+    taskNote: (roomId, id, text) => after(call('task-note', { roomId, id, text })),
+    taskCancel: (roomId, id) => after(call('task-cancel', { roomId, id })),
     goalDraft: (roomId, text) => after(call('goal-draft', { roomId, text })),
     goalControl: (roomId, goalId, action, stopWork) => after(call('goal-control', { roomId, goalId, action, ...(stopWork ? { stopWork: true } : {}) })),
     // The goal island: `goalCompose` holds the room whose draft form is open,
@@ -216,6 +231,22 @@ export function teamActions({ call, after, partFor, roster, ui, live, cards, hel
     diagnosticsLog: () => call('diagnostics-log'),
     diagnosticsClear: () => call('diagnostics-clear'),
     repoStars: () => call('repo-stars'),
+    // [Reactor 本地定制] 改动审查（上游排除项，Reactor 全量补全）。
+    // 本地无 DSH 侧栏 resource 机制，改用 ui.changesReview 状态在自有浮层里渲染。
+    changesCheck: payload => call('changes-check', payload).catch(() => false),
+    changesSummary: payload => call('changes-summary', payload),
+    changesDiff: (payload, index) => call('changes-diff', { ...payload, index }),
+    openChanges: async (changes) => {
+      if (changes === null || typeof changes !== 'object' || typeof changes.sessionId !== 'string') return
+      let available = false
+      try { available = (await call('changes-check', { sessionId: changes.sessionId, seq: changes.seq })) === true } catch { available = false }
+      if (!available) {
+        ui.set(state => ({ ...state, toast: { text: 'These changes are no longer available', token: Date.now() } }))
+        return
+      }
+      ui.set(state => ({ ...state, changesReview: changes, newChat: null, exchange: null, palette: null, menu: null }))
+    },
+    closeChanges: () => { ui.set(state => (state.changesReview ? { ...state, changesReview: null } : state)) },
     // A failed action away from any form (a menu, the palette) shows as a toast.
     reportError: (error, where = 'action') => {
       noteClientError(where, error)
