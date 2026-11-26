@@ -53,6 +53,7 @@ export {
   withFileLock,
   withCredentialFileRead,
   withCredentialFileMutation,
+  withCredentialGeneration,
   captureCredentialFileGuard,
   type CredentialFileGuard,
   type SharedFileLockOptions,
