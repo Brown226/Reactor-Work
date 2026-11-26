@@ -29,3 +29,8 @@ apps/zcode-cli/packages/visualize-plugin/skills/visualize/assets/vendor/** -text
 apps/zcode-cli/packages/design-plugin/skills/design/design-resources/** -text -whitespace linguist-vendored=true
 apps/zcode-cli/packages/design-plugin/hooks/design-rules text eol=lf
 apps/zcode-cli/packages/design-plugin/hooks/run-hook.cmd text eol=lf
+# 技能正文与脚本按上游字节保存：audit.mjs 读 skill 正文、hook 注入 base directory，
+# 且 design-plugin 测试按 LF 断言 frontmatter 与体量；Windows autocrlf 检出成 CRLF 会误报。
+apps/zcode-cli/packages/design-plugin/skills/design/SKILL.md text eol=lf
+apps/zcode-cli/packages/design-plugin/skills/design/references/** text eol=lf
+apps/zcode-cli/packages/design-plugin/skills/design/scripts/** text eol=lf

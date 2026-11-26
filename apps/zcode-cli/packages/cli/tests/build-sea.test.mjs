@@ -758,7 +758,12 @@ test("includes bundled official plugin assets", async () => {
     for (const path of [
       ".zcode-plugin/plugin.json",
       "skills/design/SKILL.md",
-      "skills/design/references/output.md",
+      "skills/design/references/app.md",
+      "skills/design/references/motion.md",
+      "skills/design/references/page.md",
+      "skills/design/scripts/audit.mjs",
+      "skills/design/scripts/audit-page.js",
+      "skills/design/scripts/probe.js",
       "skills/design/scripts/design-lint.mjs",
       "skills/design/scripts/design-tokens.mjs",
       "skills/design/design-resources/NOTICE.md",
