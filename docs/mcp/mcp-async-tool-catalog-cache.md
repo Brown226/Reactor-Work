@@ -11,6 +11,17 @@
 MCP 进程和内存持续增长。后者若仍存在，应单独按 session ownership / close lifecycle 定位，不能把
 tool catalog cache 当成资源回收机制。
 
+### 实施进度
+
+- 已落地（adapter 层）：`apps/zcode-cli/packages/adapters/src/mcp/tool-catalog-cache.ts` 实现
+  `McpToolCatalogPort`（`createInMemoryMcpToolCatalog`：按 `mcpConfigKey` 分键、容量 / 单条 / 总量字节
+  上限、TTL、`invalidate`），`McpPort` 增加 `getToolSnapshot()` / `waitForServer()`；回归见
+  `adapters/tests/mcp-tool-catalog-cache.test.ts`。
+- 未落地（runtime / bootstrap 接线）：首轮请求读缓存快照（`catalogOnly` 工具只作 advertisement）、
+  执行前经 `resolveForExecution` 换到 live descriptor、bootstrap 进程级单例与失效订阅。这些需要
+  runtime 的 MCP 会话所有权一起改，尚未接入，当前缓存模块不被运行路径调用。
+
+
 ## 背景
 
 ZCode 当前已经在 session/runtime 创建时提前调度 MCP 初始化，但首个 provider request 之前仍会执行：

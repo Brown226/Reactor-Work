@@ -2133,6 +2133,13 @@ exceptions:
       - apps/zcode-cli/packages/adapters/src/mcp/node-fallback.ts
       - apps/zcode-cli/packages/bootstrap/src/app/mcp-node-fallback.ts
     reason: 桌面 Electron Node 下 stdio MCP 的 node/npm/npx 回退（apps/zcode-cli/docs/design/v2/mcp-node-fallback.md）。adapters 文件只负责 shim 目录与子进程 env 合并，经 CreateMcpAdapterOptions.nodeFallback 注入；bootstrap 文件只判定 Electron 并给出随包 npm 候选目录。两者同属未受管的 zcode-cli，接管 adapters/mcp 或 bootstrap/app 需要单独的模块边界整理。
+  - id: mcp-v4-adapter-layer-unmanaged-file
+    rule: unmanaged-new-file
+    paths:
+      - apps/zcode-cli/packages/adapters/src/mcp/resource-subscriptions.ts
+      - apps/zcode-cli/packages/adapters/src/mcp/transport-errors.ts
+      - apps/zcode-cli/packages/adapters/src/mcp/tool-catalog-cache.ts
+    reason: 按上游 v4 对齐 MCP 适配层的三个可独立文件——资源订阅登记表（serverName → uri → subscriberKey，唯一 owner）、传输错误分类（把 ECONNREFUSED 等传输码与连接失败分类分开）与进程级工具目录缓存（docs/mcp/mcp-async-tool-catalog-cache.md 的 McpToolCatalogPort 实现）。三者与同目录既有文件同属未受管的 zcode-cli，接管 adapters/mcp 目录需要单独的模块边界整理；本轮不改变 runtime 的 MCP 接线，缓存尚未接入启动快路径。
   - id: workflow-unrecognized-code-cap-unmanaged-edit
     rule: unmanaged-new-file
     paths: [ apps/zcode-cli/packages/adapters/src/model/workflow-model-failure-policy.ts ]

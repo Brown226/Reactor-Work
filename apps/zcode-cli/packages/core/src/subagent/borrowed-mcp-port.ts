@@ -63,6 +63,20 @@ export function createBorrowedSubagentMcpAccess(
       async listTools() {
         return [...snapshot.tools];
       },
+      /** 借用范围只暴露创建时的启动快照；child 不观察父会话后续的 list_changed。 */
+      getToolSnapshot() {
+        return Object.fromEntries(
+          Object.entries(snapshot.statuses).map(([serverName, status]) => [
+            serverName,
+            connectedServerNames.has(serverName)
+              ? {
+                  status,
+                  tools: snapshot.tools.filter((tool) => tool.serverName === serverName),
+                }
+              : { status },
+          ]),
+        );
+      },
       async status() {
         return { ...snapshot.statuses };
       },

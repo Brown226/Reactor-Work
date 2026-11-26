@@ -156,7 +156,7 @@ export function normalizeProjectConfig(
   };
 }
 
-function normalizeProjectMcpServer(server: McpServerConfig, baseDir: string): McpServerConfig {
+export function normalizeProjectMcpServer(server: McpServerConfig, baseDir: string): McpServerConfig {
   if (server.type !== "stdio") return server;
 
   const cwd = server.cwd ?? CURRENT_DIRECTORY;
