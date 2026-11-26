@@ -52,6 +52,9 @@ export * from "./rewind/index.js";
 export * from "./model/index.js";
 export * from "./model/image-media.js";
 export * from "./model/media-policy.js";
+// 模型发出的工具入参不是合法 JSON 时，adapter 留标记、executor 据此拒绝执行
+// （docs/model-tool-call-validation.md「Malformed tool input JSON」）。
+export * from "./model/unparsed-tool-input.js";
 
 // Telemetry
 export * from "./telemetry/index.js";

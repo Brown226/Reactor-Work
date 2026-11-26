@@ -63,7 +63,12 @@ import {
 } from "./turn-control.js";
 import { mergeToolExecutionTelemetry, readToolExecutionTelemetry } from "../handlers/tool-perf.js";
 import type { ToolExecuteOptions, ToolExecutorDeps } from "./types.js";
-import { validateInitialModelToolInput, validateInput, validateOutput } from "./validation.js";
+import {
+  createUnparsedToolInputError,
+  validateInitialModelToolInput,
+  validateInput,
+  validateOutput,
+} from "./validation.js";
 import type { ExecutableToolCall } from "../types.js";
 import { resolveEmbeddedSearchBranchCapability } from "../../embedded-search/capability.js";
 import { resolveToolEntryModelContract } from "../model-contract.js";
@@ -235,11 +240,16 @@ async function executeToolCallImpl(
       logger: deps.logger,
     });
     let executionInput = preparedInitialInput.input;
-    const initialInputValidation = validateInitialModelToolInput(
-      executionInput,
-      entry,
-      preparedInitialInput.runtimeValidationIssues,
-    );
+    // 入参不是合法 JSON 时先返回这个错误，不再按 {} 做 schema 校验
+    // （docs/model-tool-call-validation.md「Malformed tool input JSON」）。必须看模型原始 input：
+    // runtime schema 解析后会得到新对象，标记就没有了。
+    const initialInputValidation =
+      createUnparsedToolInputError(canonicalToolCall.name, canonicalToolCall.input) ??
+      validateInitialModelToolInput(
+        executionInput,
+        entry,
+        preparedInitialInput.runtimeValidationIssues,
+      );
     if (initialInputValidation) {
       const result = createErrorResult(canonicalToolCall, initialInputValidation);
       const search = options?.toolSearch;
