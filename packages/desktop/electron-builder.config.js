@@ -925,6 +925,17 @@ export default {
       to: "tools/ripgrep",
       filter: ["**/*"],
     },
+    {
+      // 预装文档工具（python/qpdf/pandoc/poppler/libreoffice）的归档。
+      // 本仓库纯内网部署，安装环境访问不到上游 CDN，故改为构建期随包分发
+      // （scripts/prepare-preinstalled-tools-assets.mjs staging）。运行时由
+      // resolvePreinstalledArchiveRoot() 按 resourcesPath 找到这里，本地拷贝并校验；
+      // 未打包该资源时预装进程回退 manifest.downloadUrls。
+      // 注意：Windows x64 约 0.69 GB 压缩（解压 2.12 GB），显著增大安装包。
+      from: `bundled-tools/${targetPlatform.key}/bundled-preinstalled-tools`,
+      to: "bundled-preinstalled-tools",
+      filter: ["**/*"],
+    },
     ...(targetPlatform.os === "win32"
       ? [
           {

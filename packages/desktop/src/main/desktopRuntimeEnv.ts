@@ -38,6 +38,7 @@ import {
   type ResolveRemoteCdnOptions,
 } from "./remoteCdn.js";
 import { getElectronAppPath, isElectronAppPackaged } from "./desktopElectronApp.js";
+import { BUNDLED_PREINSTALLED_TOOLS_DIR } from "@desktop/preinstalled-tools/bundledArchive.js";
 
 declare const __ZCODE_PACKAGED_AGENT_TELEMETRY_ENV__: Readonly<Record<string, string>> | undefined;
 
@@ -594,4 +595,72 @@ export function buildHostProcessEnv(hostProcessLocalEnv: Record<string, string>)
     ...(resolvedGlmBinaryPath ? { GLM_BINARY_PATH: resolvedGlmBinaryPath } : {}),
     ...(resolvedLarkCliBinaryPath ? { ZCODE_LARK_CLI_BINARY: resolvedLarkCliBinaryPath } : {}),
   };
+}
+
+/**
+ * Windows 预装工具入口 shim 的绝对路径；非 Windows 或未构建时返回 undefined。
+ *
+ * 根因：桌面 E2E 从 .e2e-cache/<run>/app 运行 Main，只按 import.meta.dirname 推算找不到 shim，
+ * 预装进程因此写不了入口。与 Agent 二进制相同，开发态再按 cwd 查找 bundled-tools。
+ */
+export function resolvePreinstalledEntryShimPath(): string | undefined {
+  if (process.platform !== "win32") return undefined;
+  const shimName = "zcode-preinstalled-entry-shim.exe";
+  const platformKey = resolvePlatformKeyForPackagedApp();
+  const candidates = [
+    isElectronAppPackaged()
+      ? join(process.resourcesPath, "preinstalled-entry-shim", shimName)
+      : null,
+    // E2E 的运行目录携带独立副本，必须先于 cwd 共享缓存，避免后续构建改写读取源。
+    join(
+      import.meta.dirname,
+      "../../bundled-tools",
+      platformKey,
+      "preinstalled-entry-shim",
+      shimName,
+    ),
+    join(process.cwd(), "bundled-tools", platformKey, "preinstalled-entry-shim", shimName),
+    join(
+      process.cwd(),
+      "packages",
+      "desktop",
+      "bundled-tools",
+      platformKey,
+      "preinstalled-entry-shim",
+      shimName,
+    ),
+  ].filter((candidate): candidate is string => Boolean(candidate));
+  return candidates.find((candidate) => existsSync(candidate));
+}
+
+/**
+ * 随包预装工具归档的根目录（内网部署）。
+ *
+ * 本仓库不访问 `cdn-zcode.z.ai`：构建期把工具归档打进安装包（见
+ * `scripts/prepare-preinstalled-tools-assets.mjs`），运行时优先从这里拷贝。
+ * 目录不存在时返回 undefined，预装进程会回退到 manifest.downloadUrls（联网环境可用）。
+ */
+export function resolvePreinstalledArchiveRoot(): string | undefined {
+  const platformKey = resolvePlatformKeyForPackagedApp();
+  const candidates = [
+    isElectronAppPackaged()
+      ? join(process.resourcesPath, BUNDLED_PREINSTALLED_TOOLS_DIR, platformKey)
+      : null,
+    join(
+      import.meta.dirname,
+      "../../bundled-tools",
+      platformKey,
+      BUNDLED_PREINSTALLED_TOOLS_DIR,
+    ),
+    join(process.cwd(), "bundled-tools", platformKey, BUNDLED_PREINSTALLED_TOOLS_DIR),
+    join(
+      process.cwd(),
+      "packages",
+      "desktop",
+      "bundled-tools",
+      platformKey,
+      BUNDLED_PREINSTALLED_TOOLS_DIR,
+    ),
+  ].filter((candidate): candidate is string => Boolean(candidate));
+  return candidates.find((candidate) => existsSync(candidate));
 }

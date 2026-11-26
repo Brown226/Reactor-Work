@@ -31,6 +31,10 @@ const shouldPrepareMacosWindowBounds = target.os === "darwin";
 // 运行时由 app 的 Electron Node runtime 执行。Source Server 资源由独立 stage:remote-assets 入口负责。
 const localRuntimeScripts = [
   "prepare:agent-bundle",
+  // 预装文档工具的归档（内网部署：构建期随包分发，运行时不访问 CDN）。
+  // 归档需先在有网环境下载到 .tmp-preinstalled（见脚本 --fetch）；缺失时脚本报错退出，
+  // 让打包失败而不是产出缺资源的安装包。
+  "prepare:preinstalled-tools",
   ...(target.os === "win32" ? ["prepare:windows-runtime-host"] : []),
   ...(shouldPrepareWindowsCuaHelper ? ["prepare:windows-cua-helper"] : []),
   ...(nativeSearchReleasePlan.enabled ? ["prepare:native-search"] : []),

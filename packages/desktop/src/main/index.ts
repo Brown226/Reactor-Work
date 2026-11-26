@@ -12,6 +12,7 @@ import {
   getKnowledgeGatewayUrl,
   shutdownKnowledgeGateway,
 } from "./knowledgeGateway.js";
+import { installKnowledgeIntegration } from "./knowledgeIntegration.js";
 import "./desktopEarlyChromiumHardwareAccelerationBootstrap.js";
 import { powerMonitor, powerSaveBlocker } from "electron";
 import { crashCapturePaths } from "./appCrashCaptureBootstrap.js";
@@ -201,6 +202,8 @@ import {
   runtimeHomePath,
   runtimeSessionDataPath,
   runtimeUserDataPath,
+  resolvePreinstalledArchiveRoot,
+  resolvePreinstalledEntryShimPath,
   shouldUseElectronDefaultUserDataPath,
 } from "./desktopRuntimeEnv.js";
 import {
@@ -211,6 +214,12 @@ import {
   spawnHostProcess,
 } from "./desktopHostProcess.js";
 import { spawnCronScheduler, type CronSchedulerHandle } from "./desktopCronScheduler.js";
+import {
+  loadPreinstalledToolsCatalog,
+  spawnPreinstalledToolsProcess,
+  type PreinstalledToolsProcessHandle,
+} from "@desktop/preinstalled-tools/index.js";
+import { resolvePreinstalledToolsRelease } from "@zcode/shared/preinstalled-tools";
 import { createExtensionHostSupervisor } from "#src/main/extensionHostSupervisor.js";
 import {
   clearOAuthRoutesForWindow,
@@ -757,6 +766,7 @@ const windowsCuaOperationIndicator = createWindowsCuaOperationIndicator({
 
 // 常驻 cron scheduler 进程句柄；app ready 后拉起，退出前销毁。
 let cronScheduler: CronSchedulerHandle | null = null;
+let preinstalledToolsProcess: PreinstalledToolsProcessHandle | undefined;
 // 全 App 唯一的扩展进程监管器（docs/plugins/extension-host.md §12.1）。
 // 先于任何窗口创建，以便登记每个 Window Host；扩展进程在首个 Window Host 就绪时才拉起。
 // 每次启动扩展进程前读一次设置页的网络出口（§18.1 H3）；读取发生在拉起时，晚于 mainSettingService 初始化。
@@ -1399,6 +1409,8 @@ async function prepareAppQuit(reason: string, kind: AppShutdownKind = "normal"):
     { exitCode: 0, exitKind: "normal" },
   );
 
+  const preinstalledToolsToDispose = preinstalledToolsProcess;
+  preinstalledToolsProcess = undefined;
   const cronSchedulerToDispose = cronScheduler;
   cronScheduler = null;
   const extensionHostToDispose = extensionHostSupervisor;
@@ -1429,6 +1441,14 @@ async function prepareAppQuit(reason: string, kind: AppShutdownKind = "normal"):
         await cronSchedulerToDispose?.dispose();
       } catch (error) {
         logger.warn(`[app-quit] cron scheduler dispose failed (${reason}):`, error);
+      }
+    })(),
+    // 预装进程与 Cron / 扩展无关闭依赖，同样并行；失败只记日志，不阻断退出。
+    (async () => {
+      try {
+        await preinstalledToolsToDispose?.dispose();
+      } catch (error) {
+        logger.warn(`[app-quit] preinstalled tools dispose failed (${reason}):`, error);
       }
     })(),
     // 扩展进程与 Host、Cron 无关闭依赖，并行进入同一屏障；自身 1.5 秒内强杀，不放大退出预算。
@@ -2341,6 +2361,18 @@ app.whenReady().then(async () => {
   // 知识库网关：桌面端没有 Web 那样的常驻 Hono server，为知识库单独起一个
   // 只监听 127.0.0.1 的轻量 server，异步进行、失败不影响主流程（见该模块说明）。
   knowledgeGatewayReady = ensureKnowledgeGateway(logger);
+  // WeKnora 远端接入：引擎在服务器，桌面端只做展示与 Agent 检索。
+  // 与上面的本地网关并存（旧链路退役见 spec 的 P1 阶段），失败不影响主流程。
+  installKnowledgeIntegration({
+    readSettings: async () => {
+      const settings = await mainSettingService.get();
+      return {
+        knowledgeBaseUrl: settings.knowledgeBaseUrl,
+        knowledgeWebUrl: settings.knowledgeWebUrl,
+      };
+    },
+    logger,
+  });
   installRequestSecurityDiagnostics(session.defaultSession.webRequest, logger);
   installLocalMediaPreviewProtocol(session.defaultSession.protocol, {
     isPathAuthorized: localMediaPreviewPathRegistry.isAuthorized,
@@ -2420,6 +2452,25 @@ app.whenReady().then(async () => {
   } catch {
     // 读取失败不影响启动，使用默认 homedir
   }
+
+  // 清单只属于预装进程；异步读取不能成为 Host 或聊天的启动屏障。
+  const preinstalledToolsConfiguration = loadPreinstalledToolsCatalog(logger).then((tools) => ({
+    dataRoot: getZCodeDataRootDir(),
+    release: resolvePreinstalledToolsRelease({
+      runtimeEnv: desktopRuntimeEnv,
+      productFlavor: ZCODE_PRODUCT_FLAVOR,
+    }),
+    tools,
+    windowsEntryShim: resolvePreinstalledEntryShimPath(),
+    // 内网部署：随包归档优先于 CDN；目录不存在时预装进程回退 downloadUrls。
+    bundledArchiveRoot: resolvePreinstalledArchiveRoot(),
+  }));
+  preinstalledToolsProcess = spawnPreinstalledToolsProcess({
+    configuration: preinstalledToolsConfiguration,
+    hostProcessLocalEnv,
+    logger,
+    windows: getMainApplicationWindows,
+  });
 
   // scheduler 也会打开 tasks-index；等 Host 完成统一准备，避免在启动页出现前抢先迁移。
   configureDatabaseStartupQuit(() => {

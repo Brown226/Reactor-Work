@@ -51,6 +51,10 @@ import type {
 } from "./cuaAccessibilitySettings.js";
 import type { BrowserViewportSize } from "./browser-use/command-metadata.js";
 import type {
+  PreinstalledToolsCommand,
+  PreinstalledToolsState,
+} from "./preinstalled-tools/contract.js";
+import type {
   PostUpdateReleaseNotesPayload,
   UpdateCheckResultPayload,
   UpdateStatePayload,
@@ -856,6 +860,13 @@ export interface EngineeringPlatformPort {
 }
 
 export interface IPlatformService {
+  /**
+   * 预装文档工具（python / qpdf / pandoc / poppler / libreoffice）的状态与操作。
+   * 只有桌面端实现；Web 与纯 CLI 缺席，设置页据此不显示该卡片。
+   */
+  getPreinstalledToolsState?(): Promise<PreinstalledToolsState>;
+  executePreinstalledToolsCommand?(command: PreinstalledToolsCommand): Promise<void>;
+  onPreinstalledToolsState?(callback: (state: PreinstalledToolsState) => void): () => void;
   /** 是否支持当前客户端本机文件的默认应用与目录操作；Web 不具备此能力。 */
   canOpenLocalFiles?: boolean;
 
@@ -1199,6 +1210,23 @@ export interface IPlatformService {
   ): Promise<EmbeddedBrowserSitePermissionsSnapshot>;
   /** 清空全部站点权限记录 */
   clearEmbeddedBrowserSitePermissions?(): Promise<EmbeddedBrowserSitePermissionsSnapshot>;
+  /**
+   * 为知识库 guest 准备登录态（main 建号 + 登录 + 注入 localStorage）。
+   *
+   * 知识库引擎在服务器（WeKnora），其前端只认自己的 localStorage token；
+   * 建号需要 SystemAdmin 权限，所以只能由 main 代办。返回结果**不含凭据**。
+   */
+  prepareKnowledgeGuest?(payload: {
+    uid: string;
+    webContentsId: number;
+  }): Promise<{ ok: boolean; webUrl?: string; code?: string; message?: string }>;
+  /** 丢弃缓存凭据后重新注入（用户点「重新登录」）。 */
+  reauthKnowledgeGuest?(payload: {
+    uid: string;
+    webContentsId: number;
+  }): Promise<{ ok: boolean; webUrl?: string; code?: string; message?: string }>;
+  /** 读取知识库是否已配置；未配置时入口显示「去配置」。 */
+  getKnowledgeConfigStatus?(): Promise<{ configured: boolean; webUrl?: string }>;
   /** 重置单个站点的全部权限记录（删除该 origin 下所有持久决定）；返回更新后的快照 */
   resetEmbeddedBrowserSitePermission?(
     request: EmbeddedBrowserSitePermissionResetRequest,
