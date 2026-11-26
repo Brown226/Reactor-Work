@@ -31,10 +31,16 @@ export type ExecutionShellDialect = "cmd" | "posix" | "git-bash";
 
 export type ExecutionShellSource = "auto-detected" | "user-config" | "legacy-fallback";
 
+/**
+ * 所有 `dialect: "cmd"` selection 的 display.name（手选 CMD 与 Windows 找不到 Git Bash 时的回落）。
+ * 环境公告见到这个 Shell 名时，在 Shell 行括号里加 CMD 命令规则。
+ */
+export const WINDOWS_CMD_SHELL_DISPLAY_NAME = "cmd.exe";
+
 export interface ExecutionShellDisplay {
   /**
    * Stable provider-visible shell name. Never include absolute paths here.
-   * Examples: "bash", "zsh", "Git Bash", "CMD", "system shell".
+   * Examples: "bash", "zsh", "Git Bash", "cmd.exe", "system shell".
    */
   name: string;
 }

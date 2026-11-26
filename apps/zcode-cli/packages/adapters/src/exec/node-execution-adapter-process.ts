@@ -59,17 +59,25 @@ export class NodeExecutionAdapterProcess extends NodeExecutionAdapterResults {
     };
   }
 
-  protected async prepareChildSpawn(request: ExecutionRequest): Promise<PreparedChildSpawn> {
+  protected async prepareChildSpawn(
+    request: ExecutionRequest,
+    signal?: AbortSignal,
+  ): Promise<PreparedChildSpawn> {
     const env = buildExecutionEnv(request.env, {
       network: this.options.network,
       platform: this.platform,
       processEnv: this.processEnv,
     });
-    const resolvedCommand = resolveExecutionCommand(request.command, {
+    const resolvedCommand = await resolveExecutionCommand(request.command, {
       cwd: request.cwd,
       env,
       platform: this.platform,
     });
+    // 异步发现期间可能已取消或关闭；原 spawn 前检查太晚，不能再启动 shell init snapshot 辅助进程。
+    signal?.throwIfAborted();
+    if (this.closePromise) {
+      throw new Error("Execution adapter is shutting down");
+    }
     const rootDir =
       this.options.outputRootDir ?? resolveDefaultOutputRootDir(this.options.processEnv);
     const sessionId = sanitizePathSegment(String(request.trace?.sessionId ?? "unknown-session"));
@@ -115,7 +123,7 @@ export class NodeExecutionAdapterProcess extends NodeExecutionAdapterResults {
         ? requestWithSources.command.mode === "shell"
           ? applyResolvedShellCommand(resolvedShell, requestWithSources.command.command)
           : resolvedShell
-        : resolveExecutionCommand(capturePlan.command, {
+        : await resolveExecutionCommand(capturePlan.command, {
             cwd: request.cwd,
             env,
             platform: this.platform,
