@@ -2095,6 +2095,10 @@ exceptions:
     rule: unmanaged-new-file
     paths: [ packages/ui/src/lib/remoteConnectionPresentationErrors.ts ]
     reason: 已存在的远程连接错误展示映射为新增公开码 remote-authentication-unsupported 补一项标题与“查看详情”操作，修复 SSH 二次验证失败被提示为检查密码；签名与模块边界不变，接管 ui 目录不在本次修复范围内。
+  - id: ui-markdown-cjk-bare-url-unmanaged-file
+    rule: unmanaged-new-file
+    paths: [ packages/ui/src/lib/markdownCjkBareUrl.ts ]
+    reason: 按上游 v4 对齐的纯函数模块（无 import、无 IO、无状态）：把 Markdown 里的裸 URL 按 GFM 边界规则补齐，避免中文正文里「见 https://…，然后」被整段吞进链接。唯一消费方是既有的 message.tsx 渲染链，与同目录其它 markdown 辅助文件同属未受管的 ui；接管 packages/ui/src/lib 需要单独的模块边界整理。
   - id: source-server-operation-log-level-unmanaged-edit
     rule: unmanaged-new-file
     paths: [ packages/desktop/src/host/sourceServerOperationLogs.ts ]

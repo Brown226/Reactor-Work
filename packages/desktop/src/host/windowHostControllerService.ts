@@ -13,6 +13,7 @@ import {
 } from "@zcode/shared/zcode-protocol-v4";
 import type {
   IWindowControllerService,
+  ProjectDisplayOrderKey,
   IZCodeAgentService,
   IZCodeTaskService,
   WindowHostControllerFrame,
@@ -805,6 +806,10 @@ export function createWindowHostControllerRuntime(options: {
 
   function createAttachmentService(
     ownsUnreadSignals = true,
+    attachmentOptions: {
+      /** 只给桌面 attachment 传入；手机 attachment 不能改写桌面侧栏顺序。 */
+      onProjectDisplayOrder?: (order: ProjectDisplayOrderKey[]) => void;
+    } = {},
   ): IWindowControllerService & { dispose(): void } {
     const frameEmitter = new Emitter<WindowHostControllerFrame>();
     const unreadEmitter = new Emitter<WindowHostTaskUnreadSignal>();
@@ -1068,6 +1073,10 @@ export function createWindowHostControllerRuntime(options: {
             },
           };
         };
+      },
+      async setProjectDisplayOrder({ order }) {
+        if (attachmentDisposed) return;
+        attachmentOptions.onProjectDisplayOrder?.(order);
       },
       dispose() {
         attachmentDisposed = true;

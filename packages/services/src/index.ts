@@ -140,6 +140,7 @@ export {
   type WebRemoteProjectTask,
 } from "#src/window-project-directory/index.js";
 export type {
+  ProjectDisplayOrderKey,
   WindowHostControllerFrame,
   WindowHostControllerMutation,
   WindowHostControllerTaskListItem,
