@@ -89,7 +89,9 @@ import type {
   PdfDocumentPort,
   HooksRuntimeConfig,
   SkillPort,
+  McpConfigurationSource,
   McpPort,
+  McpToolCatalogPort,
   McpServerConfig,
   SubagentPort,
   ToolArtifactStorePort,
@@ -395,6 +397,10 @@ export interface AgentRuntimeDeps {
   pdfDocumentPort?: PdfDocumentPort;
   skillPort?: SkillPort;
   mcpPort?: McpPort;
+  /** MCP 配置变更源：接上后改 MCP 配置不需要重启会话。缺席时只读启动时的 config.mcp。 */
+  mcpConfigurationSource?: McpConfigurationSource;
+  /** 进程级工具目录缓存：命中时首轮请求不必等 live MCP 初始化完成。 */
+  mcpToolCatalogPort?: McpToolCatalogPort;
   subagentPort?: SubagentPort;
   coordinatorResponsePort?: CoordinatorResponsePort;
   /** 工作流 actor 提交终态结果的端口；存在即作为 submit_result 工具的注册门。 */

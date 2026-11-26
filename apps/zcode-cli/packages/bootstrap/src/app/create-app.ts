@@ -29,6 +29,7 @@ import { createPopplerPdfDocumentAdapter } from "@zcode/adapters/pdf";
 import { createNodeSessionMailboxAdapter } from "@zcode/adapters/mailbox";
 import { createNodeContextSourceAdapter } from "@zcode/adapters/context";
 import { createAppSkillPort } from "./dynamic-skill-catalog.js";
+import { createAppMcpConfigurationSource } from "./dynamic-mcp-config.js";
 import { createMcpAdapter } from "@zcode/adapters/mcp";
 // 组织策略只读源（desktop-policy.json，Host 写 / CLI 读）：托管 MCP 三档与命令黑名单类
 // 组织边界从这里取（P4 §4.3；治理平面 P0 的托管 MCP 闸同源）。
@@ -310,6 +311,26 @@ export async function createZCodeApp(options: ZCodeAppOptions): Promise<ZCodeApp
         : {}),
     };
     const engineeringSkillRoots = engineeringRuntime ? [engineeringRuntime.skillRoot] : [];
+    // MCP 配置变更源：接上后改 MCP 配置不需要重启会话（文件 watcher 订阅 .zcode/mcp.json 等）。
+    // 创建失败只降级为「本会话读启动时的配置」，不能拖住会话创建。
+    const mcpConfigurationSourcePending =
+      options.mcpPort === undefined
+        ? undefined
+        : createAppMcpConfigurationSource({
+            options,
+            configResult,
+            runtimeFeatures: pluginRuntimeFeatures,
+            pluginOutcome,
+            builtInMcpServers,
+            cliStorageRoot,
+            workingDirectory,
+            logger,
+          }).catch((error: unknown) => {
+            logger.warn("MCP configuration source unavailable", {
+              error: error instanceof Error ? error.message : String(error),
+            });
+            return undefined;
+          });
     // 惰性启动实时目录：端口在装配 runtime 时才需要；启动失败只降级为「本会话没有 skill」，
     // 不能拖住会话创建（监听绑定有 1 秒断路器，配置内容仍由全量读盘决定）。
     // 宿主注入端口时不再另建目录源，否则会留下没人释放的 watcher。
@@ -1091,6 +1112,8 @@ export async function createZCodeApp(options: ZCodeAppOptions): Promise<ZCodeApp
           ? (options.skillPort ?? (await skillCatalogPending))
           : undefined,
       mcpPort,
+      mcpConfigurationSource: await mcpConfigurationSourcePending,
+      mcpToolCatalogPort: options.mcpToolCatalogPort,
       eventSink: options.eventSink,
       onOffPeakLifecycleEvent: options.onOffPeakLifecycleEvent
         ? (event) => options.onOffPeakLifecycleEvent!({ ...event, sessionId })

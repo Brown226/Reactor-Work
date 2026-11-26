@@ -1,4 +1,5 @@
 import type {
+  McpConfigurationSnapshot,
   McpPort,
   McpServerConfig,
   McpServerStatus,
@@ -200,4 +201,36 @@ function getConfiguredServerStatus(
 ): McpServerStatus["status"] {
   if (config.enabled === false) return "disabled";
   return untrustedServerNames.has(name) ? "untrusted" : "disconnected";
+}
+
+/**
+ * 会话最终生效的 MCP 配置：插件 server → 显式/基础 server → 内置 server 依次覆盖，
+ * 再剔除官方 CUA 桥接名（它们的工具由 broker 直连，不作为一个普通 server 暴露给模型）。
+ *
+ * 返回值里 `configuredServers` 是全部已配置 server（含桥接），`mcp` 是模型可见的那份快照。
+ */
+export function resolveEffectiveMcpConfiguration(input: {
+  enabled: boolean;
+  servers: Record<string, McpServerConfig>;
+  pluginServers?: Record<string, McpServerConfig>;
+  explicit?: Partial<McpConfigurationSnapshot>;
+  builtInServers?: Record<string, McpServerConfig>;
+  computerUse?: boolean;
+}): { configuredServers: Record<string, McpServerConfig>; mcp: McpConfigurationSnapshot } {
+  const configured = {
+    ...input.pluginServers,
+    ...(input.explicit?.servers ?? input.servers),
+    ...input.builtInServers,
+  };
+  const trusted = resolveTrustedOfficialCuaServerNames(configured, input.pluginServers ?? {});
+  const bridgeNames = new Set(trusted);
+  if (input.computerUse && configured.node_repl) bridgeNames.add("node_repl");
+  return {
+    configuredServers: configured,
+    mcp: {
+      enabled: input.explicit?.enabled ?? input.enabled,
+      servers: omitMcpServers(configured, new Set(), bridgeNames),
+      trustedOfficialCuaServerNames: [...trusted],
+    },
+  };
 }

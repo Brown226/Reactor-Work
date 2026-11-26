@@ -749,7 +749,7 @@ async function resolveSubagentMcpAccess(
   }
 
   // child 不拥有连接生命周期，只能复用 parent constructor 已创建的启动快照。
-  const parentStartupSnapshot = await this.mcpStartupPromise;
+  const parentStartupSnapshot = await this.mcpSession?.startup;
   if (!parentStartupSnapshot) {
     if (scopedServerNames) {
       throw createSubagentMcpUnavailableError(request);

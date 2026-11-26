@@ -2,6 +2,7 @@ import type { OfficialPluginPreparation } from "./bundled-plugins.js";
 import type { OfficialCommandSessionObserver } from "../official-command-endpoint/index.js";
 import type { AiSdkModelAdapter } from "@zcode/adapters/model";
 import type { SkillCatalogSourceRegistry } from "@zcode/adapters/skills/live";
+import type { McpConfigSourceRegistry } from "@zcode/adapters/mcp";
 import type { SessionControlBinding } from "@zcode/core/session-control";
 import type {
   AgentTelemetryRuntimeOwner,
@@ -34,6 +35,7 @@ import type {
   McpListResourceTemplatesResult,
   McpListResourcesResult,
   McpPort,
+  McpToolCatalogPort,
   McpReadResourceResult,
   McpServerStatus,
   McpToolCallResult,
@@ -231,6 +233,13 @@ export interface ZCodeAppOptions {
    * 由协议入口创建并负责 close；测试可注入自己的实例。纯进程内，不持久化。
    */
   skillCatalogSourceRegistry?: SkillCatalogSourceRegistry;
+  /**
+   * 进程级 MCP 配置源注册表：同一 key 的会话共用 watcher，最后一个释放时关闭。
+   * 改 MCP 配置不再需要重启会话。由协议入口创建并负责 close；测试可注入自己的实例。
+   */
+  mcpConfigSourceRegistry?: McpConfigSourceRegistry;
+  /** 进程级 MCP 工具目录缓存：命中时首轮请求不必等 live 初始化完成。 */
+  mcpToolCatalogPort?: McpToolCatalogPort;
   mcpPort?: McpPort;
   /** 由宿主提供 per-app lease；产出的端口归 app 所有。 */
   mcpPortFactory?: (input: { workingDirectory?: string }) => McpPort;

@@ -3007,6 +3007,13 @@ function isPeerAnsweredError(error: unknown): boolean {
   return isRecord(error) && typeof error.code === "number";
 }
 
+export {
+  createDynamicMcpConfigSource,
+  createMcpConfigSourceRegistry,
+  type McpConfigSourceRegistry,
+  type McpConfigurationSourceOptions,
+} from "./config-source.js";
+
 /** 重连与目录刷新共用可取消退避；只控制重试频率，不承担状态同步。 */
 function waitForMcpRetry(ms: number, signal?: AbortSignal): Promise<void> {
   signal?.throwIfAborted();

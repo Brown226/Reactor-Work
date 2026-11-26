@@ -16,7 +16,8 @@ import { toModelVisibleMcpNamePart } from "../../mcp/name.js";
 import { classifyServer, type McpServerClass } from "../../mcp/runtime/session.js";
 import type { McpServerWaitPort } from "../../tool/types.js";
 
-const MCP_SESSION_OAUTH_AUTHORIZATION_TIMEOUT_MS = 15_000;
+/** session 启动等待 OAuth 授权的上限；授权事务本身继续存活。agent-runtime 构造 McpSession 也用它。 */
+export const MCP_SESSION_OAUTH_AUTHORIZATION_TIMEOUT_MS = 15_000;
 
 export async function refreshWorkspaceTrustAdmission(
   runtime: AgentRuntimeInternal,
@@ -65,13 +66,17 @@ export function startMcpStartup(
   this: AgentRuntimeInternal,
   traceContext: TraceContext,
 ): Promise<McpConnectionSnapshot> | undefined {
-  if (this.mcpInitialized) return this.mcpStartupPromise;
+  if (this.mcpInitialized) return this.mcpSession?.startup;
   this.mcpInitialized = true;
 
   if (!this.mcpPort || this.config.mcp?.enabled === false) {
     this.mcpToolsRegistered = true;
     return undefined;
   }
+
+  // 会话视图是唯一所有者：启动、状态读取与工具目录发布都经它。
+  // 本地仍保留下方无 server 时的既有发现分支与全部日志。
+  const session = this.mcpSession;
 
   const servers = this.config.mcp?.servers ?? {};
   if (Object.keys(servers).length === 0) {
@@ -87,22 +92,31 @@ export function startMcpStartup(
         });
         return { statuses: {}, tools: [] };
       });
-    this.mcpStartupPromise = this.trackResidencyBlockingWork(startup);
-    return this.mcpStartupPromise;
+    // 无 server 时 session 的 reconcile 只读现有快照，语义与本分支一致；这里仍做一次
+    // status()+listTools() 的既有发现，并让 session 记录同一个启动 promise。
+    return session ? session.start() : this.trackResidencyBlockingWork(startup);
   }
 
   const startedAt = Date.now();
-  const startup = this.mcpPort
-    .connectConfiguredServers(servers, {
-      // authorization_code MCP 无人完成浏览器授权时，session 启动过去会等默认 5 分钟，
-      // 导致模型请求迟迟不发出；session 只等 15s，授权入口由设置页 mcp/list 展示。
-      signal: this.shutdownSignal,
-      oauthAuthorizationTimeoutMs: MCP_SESSION_OAUTH_AUTHORIZATION_TIMEOUT_MS,
-      trace: traceContext,
-      workingDirectory: this.workingDirectory,
-      workspaceIdentity: this.config.workspaceIdentity?.toString(),
-      ...(this.config.workspaceKey ? { workspaceKey: this.config.workspaceKey } : {}),
-    })
+  if (!session) {
+    // 没有会话视图（理论上不会发生：构造时已按 deps.mcpPort 创建）时退回直接连接，
+    // 保持与旧实现一致的行为，不让 MCP 启动因缺少视图而静默跳过。
+    const fallback = this.mcpPort
+      .connectConfiguredServers(servers, {
+        signal: this.shutdownSignal,
+        oauthAuthorizationTimeoutMs: MCP_SESSION_OAUTH_AUTHORIZATION_TIMEOUT_MS,
+        trace: traceContext,
+        workingDirectory: this.workingDirectory,
+        workspaceIdentity: this.config.workspaceIdentity?.toString(),
+        ...(this.config.workspaceKey ? { workspaceKey: this.config.workspaceKey } : {}),
+      })
+      .catch(() => ({ statuses: {}, tools: [] }) as McpConnectionSnapshot);
+    return this.trackResidencyBlockingWork(fallback);
+  }
+  // 连接参数（signal / OAuth 等待上限 / workspace 隔离）在构造 McpSession 时已固定，
+  // 这里只触发启动；本地的完成与失败日志挂在同一个 promise 上。
+  const startup = session
+    .start()
     .then((snapshot) => {
       const statusCounts = Object.values(snapshot.statuses).reduce<Record<string, number>>(
         (counts, status) => {
@@ -132,9 +146,8 @@ export function startMcpStartup(
         module: "core.runtime",
         status: "failed",
       });
-      return { statuses: {}, tools: [] };
+      return { statuses: {}, tools: [] } as McpConnectionSnapshot;
     });
-  this.mcpStartupPromise = this.trackResidencyBlockingWork(startup);
   this.logger?.debug("MCP startup scheduled", {
     ...traceContextToLogContext(traceContext),
     event: "mcp.startup.scheduled",
@@ -142,7 +155,7 @@ export function startMcpStartup(
     serverCount: Object.keys(servers).length,
     status: "started",
   });
-  return this.mcpStartupPromise;
+  return startup;
 }
 
 export async function initializeMcp(
@@ -285,14 +298,18 @@ export function createMcpServerWaitPort(runtime: AgentRuntimeInternal): McpServe
   return {
     async waitForServers(servers, signal): Promise<WaitForMcpServersOutput> {
       const mcpPort = runtime.mcpPort;
-      const configuration = {
+      // 会话视图是配置与状态的唯一来源；没有视图时退回 config.mcp（语义相同）。
+      const view = runtime.mcpSession?.read();
+      const configuration = view?.configuration ?? {
         enabled: runtime.config.mcp?.enabled !== false,
         servers: runtime.config.mcp?.servers ?? {},
       };
-      const snapshot = mcpPort?.getToolSnapshot?.() ?? {};
+      const snapshot = view?.servers ?? mcpPort?.getToolSnapshot?.() ?? {};
       const classOf = (name: string): McpServerClass =>
         classifyServer(configuration, name, snapshot[name]?.status);
-      const names = [...new Set([...Object.keys(configuration.servers), ...Object.keys(snapshot)])];
+      const names = [
+        ...new Set([...Object.keys(configuration.servers ?? {}), ...Object.keys(snapshot)]),
+      ];
       const requested = servers?.length ? servers : undefined;
       const pending = names.filter((name) => classOf(name) === "pending");
       const targets = requested
@@ -311,7 +328,7 @@ export function createMcpServerWaitPort(runtime: AgentRuntimeInternal): McpServe
       );
 
       // 等待结束后重新读一次快照：这是「现在」的事实，不是等待前的。
-      const settled = mcpPort?.getToolSnapshot?.() ?? {};
+      const settled = runtime.mcpSession?.read().servers ?? mcpPort?.getToolSnapshot?.() ?? {};
       const result: Omit<WaitForMcpServersOutput, "ready" | "isError"> = {
         connected: [],
         failed: [],

@@ -279,7 +279,14 @@ export async function readWorkspaceHookProjectSources(input: {
   return { sources, errors };
 }
 
-async function discoverWorkspaceHookConfigPathsAsync(input: {
+/**
+ * 异步版目录发现：读注册表/文件，供 bootstrap 的 MCP 配置源与 hooks 读取共用。
+ *
+ * `includeMissing`：配置文件不存在也返回候选路径。MCP 配置源用它监听「将来才会创建」的文件——
+ * 不返回就没有 watcher，用户新建 `.zcode/mcp.json` 后热更新收不到通知。
+ */
+export async function discoverWorkspaceHookConfigPathsAsync(input: {
+  includeMissing?: boolean;
   workingDirectory: string;
   explicitProjectConfigPath?: string;
 }): Promise<WorkspaceHookConfigPathRef[]> {
@@ -289,11 +296,12 @@ async function discoverWorkspaceHookConfigPathsAsync(input: {
   );
   const refs: WorkspaceHookConfigPathRef[] = [];
   for (const path of candidates) {
-    if (await pathExists(path)) refs.push({ path, explicitProjectConfig: false });
+    if (input.includeMissing || (await pathExists(path)))
+      refs.push({ path, explicitProjectConfig: false });
   }
   if (input.explicitProjectConfigPath) {
     const explicitPath = resolve(input.explicitProjectConfigPath);
-    if (await pathExists(explicitPath)) {
+    if (input.includeMissing || (await pathExists(explicitPath))) {
       refs.push({ path: explicitPath, explicitProjectConfig: true });
     }
   }

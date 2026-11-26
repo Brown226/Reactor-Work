@@ -1,5 +1,6 @@
 import { PermissionService, ToolScheduler } from "./deps.js";
 import type { ModelRequestSessionFeature } from "@zcode/contracts";
+import type { McpSession } from "../mcp/runtime/session.js";
 import type { PromptSnapshot } from "./helpers/prompt-snapshot.js";
 import type { TotalTokensBudgetState } from "./helpers/total-tokens-budget.js";
 import type { InstructionRefreshReason } from "../context/types.js";
@@ -23,7 +24,6 @@ import type {
   HookRunner,
   ImageProcessorPort,
   PdfDocumentPort,
-  McpConnectionSnapshot,
   SkillLoadOutcome,
   SkillPort,
   McpPort,
@@ -133,7 +133,11 @@ export interface AgentRuntimeInternal
   contextSourcePort?: ContextSourcePort;
   skillPort?: SkillPort;
   mcpPort?: McpPort;
-  mcpStartupPromise?: Promise<McpConnectionSnapshot>;
+  /**
+   * 会话级 MCP 视图（配置快照 + server 状态 + 工具目录发布）。
+   * 启动流程在 methods/mcp.ts，但状态与目录只从它读。
+   */
+  mcpSession?: McpSession;
   residencyBlockingWorkCount: number;
   residencyBlockingWork: Set<Promise<unknown>>;
   mcpInitialized: boolean;

@@ -1,3 +1,9 @@
+import {
+  createBorrowedSubagentMcpAccess,
+  isBorrowedMcpPort,
+} from "../subagent/borrowed-mcp-port.js";
+import { createMcpSession, type McpSession } from "../mcp/runtime/session.js";
+import { MCP_SESSION_OAUTH_AUTHORIZATION_TIMEOUT_MS } from "./methods/mcp.js";
 import { configureOffPeakRuntime, controlOffPeakRuntime } from "./off-peak/runtime.js";
 import {
   createTurnAgentDefinitions,
@@ -215,7 +221,12 @@ export class AgentRuntime {
   private contextSourcePort?: ContextSourcePort;
   private skillPort?: SkillPort;
   private mcpPort?: McpPort;
-  private mcpStartupPromise?: Promise<McpConnectionSnapshot>;
+  /**
+   * 会话级 MCP 视图：配置快照 + server 状态 + 工具目录发布的唯一所有者。
+   * 取代旧的 `mcpStartupPromise`——启动流程仍在 methods/mcp.ts，但结果发布进这里，
+   * 后续状态读取（classifyServer、WaitForMcpServers、工具目录）只读它。
+   */
+  private mcpSession?: McpSession;
   private residencyBlockingWorkCount = 0;
   private readonly residencyBlockingWork = new Set<Promise<unknown>>();
   private ownedWorkClose?: Promise<void>;
@@ -366,6 +377,28 @@ export class AgentRuntime {
     this.contextSourcePort = deps.contextSourcePort;
     this.skillPort = deps.skillPort;
     this.mcpPort = deps.mcpPort;
+    // 会话级 MCP 视图。启动流程仍走 methods/mcp.ts 的 startMcpStartup（含本地日志与
+    // workspace 隔离），但启动结果与后续状态都经这里读；configuration 每轮从 config.mcp 取，
+    // 未接 McpConfigurationSource 时不订阅外部变更（见 docs/mcp/mcp-session-and-wait-tool.md）。
+    if (deps.mcpPort) {
+      this.mcpSession = createMcpSession({
+        port: deps.mcpPort,
+        borrowed: isBorrowedMcpPort(deps.mcpPort),
+        configuration: config.mcp,
+        source: deps.mcpConfigurationSource,
+        catalog: deps.mcpToolCatalogPort,
+        connectOptions: {
+          signal: this.shutdownSignal,
+          oauthAuthorizationTimeoutMs: MCP_SESSION_OAUTH_AUTHORIZATION_TIMEOUT_MS,
+          trace: this.rootTraceContext,
+          workingDirectory: this.workingDirectory,
+          workspaceIdentity: config.workspaceIdentity?.toString(),
+          ...(config.workspaceKey ? { workspaceKey: config.workspaceKey } : {}),
+        },
+        logger: this.logger,
+        trackStartup: (promise) => runtime.trackResidencyBlockingWork(promise),
+      });
+    }
     this.runtimeTaskRegistry = deps.runtimeTaskRegistry ?? new InMemoryRuntimeTaskRegistry();
     this.runtimeTaskRegistry.setActiveBranchGeneration?.(this.branchGeneration);
     this.workflowBlockedReminder = createWorkflowBlockedReminder(runtime);
