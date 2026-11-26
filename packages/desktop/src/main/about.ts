@@ -4,6 +4,7 @@ import { arch, hostname, platform, release, type, version as osVersion } from "n
 import { join } from "node:path";
 import {
   DEFAULT_LOCALE,
+  DEV_TAP_HINT_MS,
   toZhOrEnLocale,
   type Locale,
   ZCODE_BUILD_TIME,
@@ -66,6 +67,9 @@ const ABOUT_MESSAGES: Record<
     versionLabel: string;
     okButtonLabel: string;
     optimizedForAppleSilicon: string;
+    /** 版本号连点解锁/反锁的结果提示文案（About 窗口按 main 推送的结果展示）。 */
+    devModeUnlockedHint: string;
+    devModeLockedHint: string;
     copyright: (year: number) => string;
   }
 > = {
@@ -74,6 +78,8 @@ const ABOUT_MESSAGES: Record<
     versionLabel: "版本",
     okButtonLabel: "确定",
     optimizedForAppleSilicon: "已针对 Apple Silicon 优化。",
+    devModeUnlockedHint: "已进入开发者模式",
+    devModeLockedHint: "已退出开发者模式",
     copyright: (year) => `版权所有 © ${year} ZCode。`,
   },
   "en-US": {
@@ -81,6 +87,8 @@ const ABOUT_MESSAGES: Record<
     versionLabel: "version",
     okButtonLabel: "OK",
     optimizedForAppleSilicon: "Optimized for Apple Silicon.",
+    devModeUnlockedHint: "Developer mode on",
+    devModeLockedHint: "Developer mode off",
     copyright: (year) => `Copyright © ${year} ZCode.`,
   },
 };
@@ -280,6 +288,9 @@ export async function showAboutDialog(
         optimizationLine: formatAboutOptimizationLine(snapshot, locale),
         versionLabel: aboutMessages.versionLabel,
         okButtonLabel: aboutMessages.okButtonLabel,
+        devModeUnlockedHint: aboutMessages.devModeUnlockedHint,
+        devModeLockedHint: aboutMessages.devModeLockedHint,
+        devModeHintMs: DEV_TAP_HINT_MS,
       }),
     )}`,
   );

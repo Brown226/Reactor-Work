@@ -826,6 +826,21 @@ export interface ComposerAttachmentInjectionPayload {
   imagePath: string;
 }
 
+/** 快捷输入浮窗提交的内容（浮窗 → Main）；`hide` 为 true 时只收起、不提交。 */
+export interface QuickInputSubmitPayload {
+  /** 浮窗输入的文本；无文本时为空串。 */
+  text: string;
+  /** 浮窗内加入的本地图片路径（截图/选择）；无则省略。 */
+  imagePath?: string;
+  /** true 表示仅请求收起浮窗、不提交内容。 */
+  hide?: boolean;
+}
+
+/** 快捷输入浮窗的语言同步载荷（Main → 浮窗）。 */
+export interface QuickInputStatePayload {
+  locale: Locale;
+}
+
 /**
  * 工程软件环境诊断平台端口（仅桌面端）。
  *

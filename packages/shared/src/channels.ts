@@ -93,6 +93,9 @@ import type {
   DevModeUnlockState,
   MarkdownExportRequest,
   MarkdownExportResult,
+  ComposerAttachmentInjectionPayload,
+  QuickInputStatePayload,
+  QuickInputSubmitPayload,
   WindowControlsOverlayMetrics,
   WindowControlsOverlayReadyPayload,
 } from "./platform.js";
@@ -384,6 +387,14 @@ export const PlatformChannels = {
   OpenWorkspace: "zcode:open-workspace",
   /** Main → Renderer：deep link 直接打开指定本地工作区目录 */
   OpenWorkspacePath: "zcode:open-workspace-path",
+  /** Main → Renderer：把系统侧内容（截图/外部图片）注入当前焦点 composer */
+  InjectComposerAttachment: "zcode:inject-composer-attachment",
+  /** Main → Renderer：把快捷输入浮窗的文本预填进当前焦点 composer */
+  InjectComposerText: "zcode:inject-composer-text",
+  /** 快捷输入浮窗 → Main：提交浮窗内容（文本/图片），转交主窗口 composer */
+  QuickInputSubmit: "zcode:quick-input-submit",
+  /** Main → 快捷输入浮窗：同步当前语言 */
+  QuickInputState: "zcode:quick-input-state",
   /** Main → Renderer：打开内置反馈对话框 */
   OpenFeedbackDialog: "zcode:open-feedback-dialog",
   /** Main → Renderer：打开我的工单面板 */
@@ -753,6 +764,8 @@ export const HostMessageTypes = {
   BrowserExecuteResult: "browser-execute-result",
   /** main → host：本地视频 canonical path 授权结果 */
   LocalMediaPreviewPathAuthorizeResult: "local-media-preview-path-authorize-result",
+  /** main → host：safeStorage（OS 钥匙串）代理操作结果（按 requestId 关联） */
+  SafeStorageOperationResult: "safe-storage-operation-result",
   /** main → host：插件 UI 沙箱登记结果（PluginSandboxRegisterResultPayload） */
   PluginSandboxRegisterResult: "plugin-sandbox-register-result",
   /** Main → Host：全局前台 ZCode 窗口派生的 producer focus fact。 */
@@ -873,6 +886,8 @@ export const HostResponseTypes = {
   BrowserExecuteRequest: "browser-execute-request",
   /** host → main：请求授权 Agent 已精确校验的本地视频路径 */
   LocalMediaPreviewPathAuthorizeRequest: "local-media-preview-path-authorize-request",
+  /** host → main：safeStorage（OS 钥匙串）代理操作请求（按 requestId 关联）。utility process 无 safeStorage 模块，加解密由 main 代持。 */
+  SafeStorageOperationRequest: "safe-storage-operation-request",
   /** host → main：登记已校验的插件 UI HTML 与 CSP，换取 sandbox 句柄（PluginSandboxRegisterRequestPayload） */
   PluginSandboxRegisterRequest: "plugin-sandbox-register-request",
   /** host → main：RPC 网络遥测批次（channel.command 成功率/耗时） */
@@ -969,6 +984,22 @@ export interface PlatformChannelMap {
   };
   [PlatformChannels.OpenWorkspacePath]: {
     request: string;
+    response: void;
+  };
+  [PlatformChannels.InjectComposerAttachment]: {
+    request: ComposerAttachmentInjectionPayload;
+    response: void;
+  };
+  [PlatformChannels.InjectComposerText]: {
+    request: string;
+    response: void;
+  };
+  [PlatformChannels.QuickInputSubmit]: {
+    request: QuickInputSubmitPayload;
+    response: void;
+  };
+  [PlatformChannels.QuickInputState]: {
+    request: QuickInputStatePayload;
     response: void;
   };
   [PlatformChannels.ConnectRemote]: {

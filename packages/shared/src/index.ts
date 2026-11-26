@@ -294,6 +294,9 @@ export type {
   ZCodeStdioTapDevState,
   MarkdownExportRequest,
   MarkdownExportResult,
+  MicrophoneAccessResetResult,
+  QuickInputStatePayload,
+  QuickInputSubmitPayload,
 } from "./platform.js";
 export type {
   CuaAccessibilitySettingsResult,
