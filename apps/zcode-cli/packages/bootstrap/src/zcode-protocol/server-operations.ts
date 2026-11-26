@@ -3601,16 +3601,19 @@ function integratedTerminalShellToExecutionSelection(
   };
 }
 
-function resolveProtocolBashShellSelection(
+// 探测改异步（要读注册表与文件），调用方需 await。
+async function resolveProtocolBashShellSelection(
   context: ZCodeProtocolAgentServerContext,
   selection: IntegratedTerminalShellSelection | undefined,
-): ExecutionShellSelection {
+): Promise<ExecutionShellSelection> {
   const configuredSelection = integratedTerminalShellToExecutionSelection(selection);
-  return resolveEffectiveBashShellSelection({
-    env: context.deps.env ?? process.env,
-    override: configuredSelection,
-    platform: context.deps.platform ?? process.platform,
-  }).selection;
+  return (
+    await resolveEffectiveBashShellSelection({
+      env: context.deps.env ?? process.env,
+      override: configuredSelection,
+      platform: context.deps.platform ?? process.platform,
+    })
+  ).selection;
 }
 
 async function requestSessionRuntimePreferences(
