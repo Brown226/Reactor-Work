@@ -1,8 +1,5 @@
 import { z } from "zod";
-import {
-  validatePreinstalledEntries,
-  validatePreinstalledCatalog,
-} from "#src/preinstalled-tools/validation.js";
+import { validatePreinstalledEntries, validatePreinstalledCatalog } from "#src/preinstalled-tools/validation.js";
 
 export const ZCODE_PREINSTALLED_TOOLS_AVAILABLE_ENV = "ZCODE_PREINSTALLED_TOOLS_AVAILABLE";
 export const preinstalledToolsReleaseSchema = z.enum(["production", "preview", "development"]);
@@ -272,10 +269,7 @@ export const mainToPreinstalledToolsSchema = z.discriminatedUnion("type", [
     tools: z.array(preinstalledToolConfigurationSchema).nullable(),
     /** Windows 入口 shim 的绝对路径；见 docs/preinstalled-tools/windows-entry-shim.md。 */
     windowsEntryShim: absolutePathSchema.optional(),
-    /**
-     * 随包归档根目录（内网部署）：构建期把工具归档打进安装包，运行时从这里拷贝而不是
-     * 走 CDN。未打包资源的安装包不传，预装进程回退到 manifest.downloadUrls。
-     */
+    /** 随包归档根目录（内网部署）：运行时从这里拷贝，未传则回退 downloadUrls。 */
     bundledArchiveRoot: absolutePathSchema.optional(),
   }),
   z.strictObject({ type: z.literal("get-state"), requestId: z.uuid() }),

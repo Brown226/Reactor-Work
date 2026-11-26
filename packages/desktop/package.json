@@ -18,6 +18,7 @@
     "prepare:build-meta": "node scripts/build-metadata.mjs",
     "prepare:runtime-assets": "node scripts/prepare-runtime-assets.mjs",
     "prepare:preinstalled-tools": "node ../../scripts/prepare-preinstalled-tools-assets.mjs",
+    "prepare:preinstalled-entry-shim": "node scripts/build-windows-preinstalled-entry-shim.mjs",
     "prepare:glm": "node ../../scripts/download-glm.mjs",
     "prepare:agent-bundle": "node scripts/prepare-agent-node-bundle.mjs",
     "prepare:windows-cua-helper": "node scripts/prepare-windows-cua-helper.mjs",

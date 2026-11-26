@@ -35,6 +35,9 @@ const localRuntimeScripts = [
   // 归档需先在有网环境下载到 .tmp-preinstalled（见脚本 --fetch）；缺失时脚本报错退出，
   // 让打包失败而不是产出缺资源的安装包。
   "prepare:preinstalled-tools",
+  // 预装工具的 Windows 入口都由这个 shim 提供；缺失时入口无法写入
+  // （entries.ts 会抛「缺少 Windows 入口 shim」）。
+  ...(target.os === "win32" ? ["prepare:preinstalled-entry-shim"] : []),
   ...(target.os === "win32" ? ["prepare:windows-runtime-host"] : []),
   ...(shouldPrepareWindowsCuaHelper ? ["prepare:windows-cua-helper"] : []),
   ...(nativeSearchReleasePlan.enabled ? ["prepare:native-search"] : []),

@@ -377,6 +377,23 @@ export const PlatformChannels = {
   BrowserViewScreenshotSurfaceRelease: "zcode:browser-view-screenshot-surface-release",
   /** Main → Renderer：agent close 命令 detach 受控 guest 后，通知 renderer 卸载对应 tab */
   BrowserViewCloseTab: "zcode:browser-view-close-tab",
+  /** Renderer → Main：读取预装文档工具状态（python/qpdf/pandoc/poppler/libreoffice）。 */
+  GetPreinstalledToolsState: "zcode:preinstalled-tools:get-state",
+  /** Renderer → Main：准备/取消/开关某个预装工具。 */
+  ExecutePreinstalledToolsCommand: "zcode:preinstalled-tools:command",
+  /** Main → Renderer：预装工具状态变化（进度、完成、失败）。 */
+  PreinstalledToolsState: "zcode:preinstalled-tools:state",
+  /**
+   * Renderer → Main：为知识库 guest 准备登录态（建号 + 登录 + 注入 localStorage）。
+   *
+   * 知识库是服务器上的 WeKnora，其前端只认自己的 `localStorage.weknora_token`；
+   * 建号又需要 SystemAdmin 权限，所以只能由 main 代办，凭据绝不下发 renderer。
+   */
+  PrepareKnowledgeGuest: "zcode:knowledge-guest-prepare",
+  /** Renderer → Main：用户点「重新登录」，丢弃缓存的 WeKnora 凭据后重新注入。 */
+  ReauthKnowledgeGuest: "zcode:knowledge-guest-reauth",
+  /** Renderer → Main：读取知识库是否已配置（用于入口显示「去配置」）。 */
+  GetKnowledgeConfigStatus: "zcode:knowledge-config-status",
   /** Main → Renderer：预算淘汰时卸载 guest，但保留 logical tab shell。 */
   BrowserViewSuspend: "zcode:browser-view-suspend",
   /** Main → Renderer：为 suspended shell 重新挂载 guest。 */
@@ -1174,6 +1191,43 @@ export interface PlatformChannelMap {
       browserGeneration: number;
     };
     response: void;
+  };
+  [PlatformChannels.PrepareKnowledgeGuest]: {
+    request: {
+      /** 当前登录用户的 uid（identity 服务返回的稳定标识）。 */
+      uid: string;
+      /** 目标 guest 的 webContentsId，用于 main 定位要注入的页面。 */
+      webContentsId: number;
+    };
+    response: {
+      ok: boolean;
+      /** 成功时给出要加载的 WeKnora 前端地址。 */
+      webUrl?: string;
+      /** 失败时的机器可读错误码（CONFIG_MISSING / USER_LOGIN_FAILED …）。 */
+      code?: string;
+      message?: string;
+    };
+  };
+  [PlatformChannels.ReauthKnowledgeGuest]: {
+    request: {
+      uid: string;
+      webContentsId: number;
+    };
+    response: {
+      ok: boolean;
+      webUrl?: string;
+      code?: string;
+      message?: string;
+    };
+  };
+  [PlatformChannels.GetKnowledgeConfigStatus]: {
+    request: void;
+    response: {
+      /** 服务地址与管理员凭据是否都已配置。 */
+      configured: boolean;
+      /** 已配置时的前端地址，便于入口直接跳转。 */
+      webUrl?: string;
+    };
   };
   [PlatformChannels.BrowserViewVisibility]: {
     request: {
