@@ -26,7 +26,10 @@ import {
   type WindowControlsOverlayReadyPayload,
 } from "@zcode/shared";
 import { getAppIconDataUrl, getInstalledEditors } from "./editors.js";
-import { createFileApplicationService } from "@desktop/main/file-open-apps/index.js";
+import {
+  createFileApplicationService,
+  type ConfirmExecutableFileOpen,
+} from "@desktop/main/file-open-apps/index.js";
 import type { FileApplicationTarget } from "@zcode/shared";
 import { getApplicationIcon } from "./applicationIcons.js";
 import { exportLogs } from "./exportLogs.js";
@@ -74,6 +77,8 @@ export function registerPlatformIpcHandlers(options: {
     warn: (...args: unknown[]) => void;
   };
   applyApplicationLocale: (locale: Locale) => Promise<void>;
+  /** 系统关联应用打开可执行类文件前的用户确认（见 file-open-apps/executableOpenGuard）。 */
+  confirmExecutableFileOpen: ConfirmExecutableFileOpen;
   /** 保存 Agent 回复语言并推送给各窗口 Host；写盘失败时抛出。 */
   applyReplyLanguage: (language: string) => Promise<void>;
   resolveSystemLocale: () => Locale;
@@ -463,6 +468,7 @@ export function registerPlatformIpcHandlers(options: {
     getInstalledEditors(typeof filePath === "string" ? filePath : undefined),
   );
   const fileApplications = createFileApplicationService({
+    confirmExecutableOpen: options.confirmExecutableFileOpen,
     getIcon: (id, path) => getAppIconDataUrl(id, path),
     logger: options.logger,
   });
