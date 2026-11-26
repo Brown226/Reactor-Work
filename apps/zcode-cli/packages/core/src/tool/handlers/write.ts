@@ -18,6 +18,7 @@ import {
 } from "@zcode/contracts";
 import { createStructuredPatch } from "../diff.js";
 import { stampMemoryOriginSessionId } from "../../memory/origin-session.js";
+import { isWorkflowDraftPath } from "../../permission/workflow-draft-path.js";
 import { resolveWorkspacePath } from "../path-policy.js";
 import {
   findLatestReadFileState,
@@ -123,6 +124,14 @@ export const writeHandler: ToolHandler = async (input, context) => {
     sessionId: context.sessionId,
   });
   const writeStartedAt = Date.now();
+  // 草稿免确认只看字符串（permission/workflow-draft-path.ts）；字符串在草稿目录内时，真实落点
+  // 由适配器在写入执行点逐级核验，防止 `.zcode/workflow-drafts` 被链接到项目外（ZP-20261110-04）。
+  const symlinkFreeBase = isWorkflowDraftPath({
+    filePath,
+    workingDirectory: context.workingDirectory,
+  })
+    ? context.workingDirectory
+    : undefined;
   const writeResult = await fileSystemPort.writeTextFile(
     {
       path: filePath,
@@ -132,6 +141,7 @@ export const writeHandler: ToolHandler = async (input, context) => {
       createParents: true,
       atomic: true,
       expectedRevision: originalRevision,
+      ...(symlinkFreeBase === undefined ? {} : { symlinkFreeBase }),
       trace: createWriteTrace(context),
     },
     { signal: context.abortSignal },
