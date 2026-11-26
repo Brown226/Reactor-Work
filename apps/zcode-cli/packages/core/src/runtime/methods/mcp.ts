@@ -7,7 +7,14 @@ import {
 import { registerMcpTools, traceContextToLogContext } from "../deps.js";
 import type { McpConnectionSnapshot, McpServerConfig, TraceContext } from "../deps.js";
 import type { AgentRuntimeInternal } from "../internal.js";
-import type { McpToolDescriptor, PluginReferenceCatalog } from "@zcode/contracts";
+import type {
+  McpToolDescriptor,
+  PluginReferenceCatalog,
+  WaitForMcpServersOutput,
+} from "@zcode/contracts";
+import { toModelVisibleMcpNamePart } from "../../mcp/name.js";
+import { classifyServer, type McpServerClass } from "../../mcp/runtime/session.js";
+import type { McpServerWaitPort } from "../../tool/types.js";
 
 const MCP_SESSION_OAUTH_AUTHORIZATION_TIMEOUT_MS = 15_000;
 
@@ -259,4 +266,99 @@ export async function refreshMcpToolsIfChanged(
     registeredToolCount: registered.length,
     status: "completed",
   });
+}
+
+/** WaitForMcpServers 的等待上限；与 MCP 工具调用超时无关，只约束本轮等待。 */
+const MCP_SERVER_WAIT_MS = 5_000;
+
+/**
+ * WaitForMcpServers 的端口。
+ *
+ * 与上游 v4 的差异：v4 读 `runtime.mcpSession`（会话级配置快照 + server 状态），本仓库尚未把
+ * AgentRuntime 的 MCP 所有权迁到 McpSession，因此这里直接读 `mcpPort` 的内存快照
+ * （`getToolSnapshot()`，同步、不发起 IO）与 `config.mcp` 配置。
+ *
+ * 目标选择：传了名称就按名称匹配；否则取全部 pending，没有 pending 时取全部失败的 server。
+ * 只等仍在连接的目标（≤5s），**不发起连接、不发起授权**——那是用户操作或 runtime 启动的事。
+ */
+export function createMcpServerWaitPort(runtime: AgentRuntimeInternal): McpServerWaitPort {
+  return {
+    async waitForServers(servers, signal): Promise<WaitForMcpServersOutput> {
+      const mcpPort = runtime.mcpPort;
+      const configuration = {
+        enabled: runtime.config.mcp?.enabled !== false,
+        servers: runtime.config.mcp?.servers ?? {},
+      };
+      const snapshot = mcpPort?.getToolSnapshot?.() ?? {};
+      const classOf = (name: string): McpServerClass =>
+        classifyServer(configuration, name, snapshot[name]?.status);
+      const names = [...new Set([...Object.keys(configuration.servers), ...Object.keys(snapshot)])];
+      const requested = servers?.length ? servers : undefined;
+      const pending = names.filter((name) => classOf(name) === "pending");
+      const targets = requested
+        ? names.filter((name) => requested.some((value) => matchesMcpServerName(name, value)))
+        : pending.length > 0
+          ? pending
+          : names.filter((name) => classOf(name) === "failed");
+
+      const startedAt = Date.now();
+      await Promise.all(
+        targets
+          .filter((name) => pending.includes(name))
+          .map((name) =>
+            mcpPort?.waitForServer?.(name, { timeoutMs: MCP_SERVER_WAIT_MS, signal }),
+          ),
+      );
+
+      // 等待结束后重新读一次快照：这是「现在」的事实，不是等待前的。
+      const settled = mcpPort?.getToolSnapshot?.() ?? {};
+      const result: Omit<WaitForMcpServersOutput, "ready" | "isError"> = {
+        connected: [],
+        failed: [],
+        stillPending: [],
+        needsAuth: [],
+        disabled: [],
+        unknown: [],
+      };
+      const groupOf: Record<McpServerClass, string[]> = {
+        connected: result.connected,
+        pending: result.stillPending,
+        needs_auth: result.needsAuth,
+        disabled: result.disabled,
+        not_configured: result.unknown,
+        // 没有连接记录的已配置 server 归入失败。
+        absent: result.failed,
+        failed: result.failed,
+      };
+      for (const name of targets) {
+        groupOf[classifyServer(configuration, name, settled[name]?.status)].push(name);
+      }
+      // 请求了但不存在于本会话的名称：原样回报，不静默丢弃。
+      for (const value of requested ?? []) {
+        if (!targets.some((name) => matchesMcpServerName(name, value))) result.unknown.push(value);
+      }
+      const ready =
+        result.stillPending.length +
+          result.failed.length +
+          result.needsAuth.length +
+          result.disabled.length +
+          result.unknown.length ===
+        0;
+      runtime.logger?.debug("WaitForMcpServers finished", {
+        event: "mcp.server_wait.completed",
+        module: "core.runtime",
+        waitedMs: Date.now() - startedAt,
+        ready,
+        targetCount: targets.length,
+      });
+      return { ...result, ready, isError: false };
+    },
+  };
+}
+
+/** 按配置名或模型可见名匹配；与上游一致，允许 mcp__<server>__ 前缀里的 server 段。 */
+function matchesMcpServerName(serverName: string, requested: string): boolean {
+  if (serverName === requested) return true;
+  const part = toModelVisibleMcpNamePart(requested);
+  return toModelVisibleMcpNamePart(serverName) === part;
 }

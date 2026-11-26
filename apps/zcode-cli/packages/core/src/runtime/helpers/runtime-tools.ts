@@ -20,6 +20,7 @@ import {
   resolveRuntimeDynamicWorkflowToolsIncluded,
 } from "./tool-allowlist.js";
 import { isStaleBranchRuntimeTaskEvent } from "../methods/runtime-command-generation.js";
+import { createMcpServerWaitPort } from "../methods/mcp.js";
 import { resolveEnabledProjectMemoryRoot } from "./project-memory.js";
 import { sessionHasLoadedSkill } from "../../agent/loaded-skills.js";
 import { sessionControlForRuntime } from "../../tool/session-control/contract.js";
@@ -214,6 +215,8 @@ function createRuntimeToolExecutor(
     dynamicWorkflowRunPort: deps.dynamicWorkflowRunPort,
     dynamicWorkflowSnippetPort: deps.dynamicWorkflowSnippetPort,
     modelCatalogPort: deps.modelCatalogPort,
+    // WaitForMcpServers 只在会话持有 MCP 连接时才有意义；端口自身会按当前快照回答。
+    mcpServerWaitPort: runtime.mcpPort ? createMcpServerWaitPort(runtime) : undefined,
     runtimeTaskRegistry: runtime.runtimeTaskRegistry,
     registerResidencyBlockingWork: (work) => {
       void runtime.trackResidencyBlockingWork(work).catch(() => undefined);

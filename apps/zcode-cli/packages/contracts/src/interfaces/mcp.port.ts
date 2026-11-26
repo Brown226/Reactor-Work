@@ -334,6 +334,26 @@ export interface McpNotificationPort {
   onNotification(notification: McpServerNotification): void;
 }
 
+/**
+ * 会话生效的 MCP 配置快照。配置源每次变更发布一份新快照，session 读它决定连哪些 server。
+ * 与 `RuntimeConfigPatch.mcp` 的区别：这是「已合并、已按 workspace 解析」的最终结果。
+ */
+export interface McpConfigurationSnapshot {
+  enabled: boolean;
+  servers: Record<string, McpServerConfig>;
+  trustedOfficialCuaServerNames?: readonly string[];
+}
+
+/**
+ * MCP 配置的变更源（文件监听 / 协议下发 / 设置页保存）。
+ * session 只读 `getSnapshot()` 并订阅变更，不自己读文件、不判断配置来源。
+ */
+export interface McpConfigurationSource {
+  getSnapshot(): McpConfigurationSnapshot;
+  subscribe(listener: () => void): () => void;
+  close(): void;
+}
+
 export interface McpConnectionSnapshot {
   statuses: Record<string, McpServerStatus>;
   tools: McpToolDescriptor[];

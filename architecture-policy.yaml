@@ -1904,6 +1904,24 @@ modules:
       contract: contract.ts
       adapters: .
     owner: agent
+  # mcp-runtime：会话级 MCP 视图（配置快照 + server 状态 + 工具目录发布），
+  # 取代 AgentRuntime 直接持有 mcpStartupPromise 的旧形态（上游 v4）。
+  - id: mcp-runtime
+    roots:
+      - apps/zcode-cli/packages/core/src/mcp/runtime
+    managed: true
+    requires:
+      - zcode-cli
+      - shared
+      - live-config-watch
+      - plugin-host-queries
+    publicEntrypoints:
+      - apps/zcode-cli/packages/core/src/mcp/runtime/contract.ts
+      - apps/zcode-cli/packages/core/src/mcp/runtime/session.ts
+    layers:
+      contract: contract.ts
+      adapters: .
+    owner: agent
   # skill-live-catalog：进程级 skill 目录快照与读快照的 SkillPort。
   - id: skill-live-catalog
     roots:

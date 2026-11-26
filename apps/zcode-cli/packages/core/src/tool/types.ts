@@ -1,4 +1,8 @@
-import type { ToolSearchExecutionContext, ModelCallWrapper } from "@zcode/contracts";
+import type {
+  ToolSearchExecutionContext,
+  ModelCallWrapper,
+  WaitForMcpServersOutput,
+} from "@zcode/contracts";
 import type { SessionControlBinding } from "./session-control/contract.js";
 import type { McpToolUiDescriptor } from "@zcode/shared/mcp-apps";
 // ============================================================
@@ -204,6 +208,8 @@ export interface ToolExecutionContext {
   dynamicWorkflowSnippetPort?: DynamicWorkflowSnippetPort;
   /** 模型目录端口；缺席则 ListModels 报能力缺席，CreateWorkflow 的 subagent_model 被拒。 */
   modelCatalogPort?: ModelCatalogPort;
+  /** WaitForMcpServers 的端口；缺席则该工具报能力缺席。 */
+  mcpServerWaitPort?: McpServerWaitPort;
   runtimeTaskRegistry?: RuntimeTaskRegistry;
   readFileState?: ReadFileStateMap;
   recordReadFileStateMetadata?: (metadata: PersistedReadFileStateMetadata) => void;
@@ -266,6 +272,17 @@ export type ReadFileStateMap = Map<string, ReadFileStateEntry>;
 // -----------------------------------------------
 // Tool Handler
 // -----------------------------------------------
+
+/**
+ * WaitForMcpServers 的运行时端口。会话视图是唯一状态来源：端口只按名称选目标、等待离开连接状态
+ * 并分类，不发起连接或授权。servers 缺省时等全部 pending；没有 pending 时报告失败的 server。
+ */
+export interface McpServerWaitPort {
+  waitForServers(
+    servers: readonly string[] | undefined,
+    signal?: AbortSignal,
+  ): Promise<WaitForMcpServersOutput>;
+}
 
 // tool handler 用该返回值表达可预期业务失败；成功 output 不使用此保留形状。
 export interface ToolHandlerFailure {
@@ -353,6 +370,13 @@ export interface ToolEntry extends ToolContractDeclaration {
    * 只由宿主验证后的可信来源写入；不能从模型可见的 MCP 名称或 descriptor 推导。
    */
   permissionCapabilityGroup?: PermissionCapabilityGroup;
+  /**
+   * provider contract 已冻结后，把 advertisement entry 原子切换为当前 live execution entry。
+   * 该步骤发生在输入校验、Hook 和权限判断之前，不能改变 provider-visible contracts。
+   */
+  resolveForExecution?: (input: {
+    signal?: AbortSignal;
+  }) => Promise<{ status: "ready"; entry: ToolEntry } | { status: "unavailable"; message: string }>;
   executionMode?: ToolExecutionMode;
   providerNative?: ProviderNativeToolSpec;
   handler: ToolHandler;

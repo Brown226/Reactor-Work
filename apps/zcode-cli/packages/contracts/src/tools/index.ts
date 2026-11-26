@@ -70,4 +70,7 @@ export * from "./performance.js";
 // Shared types (only once to avoid duplicates)
 export type { DiffHunk, GitDiff } from "./write.js";
 export * from "./tool-search.js";
+// WaitForMcpServers：名字常量被 core 的工具注册、权限 owner 规则与
+// bootstrap 的 actor 禁用名单读走，漏掉这行那几处会静默失效。
+export * from "./wait-for-mcp-servers.js";
 export * from "./deferred-tool-call.js";
