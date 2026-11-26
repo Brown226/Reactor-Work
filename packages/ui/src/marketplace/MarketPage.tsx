@@ -9,16 +9,19 @@
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type {
+  EngineeringCapability,
   ServerAgentDefinition,
   ServerSkillBundleSummary,
   ServerSkillCatalogItem,
 } from "@zcode/shared";
 import type { CreateTaskRequest, MarketIntent } from "@/app-shell/types.js";
 import { cn } from "@/components/lib/utils.js";
+import { EngineeringCapabilityCard } from "@/components/EngineeringCapabilityCard.js";
 import { Button } from "@/components/ui/button.js";
 import { Input } from "@/components/ui/input.js";
 import { buildSubagentMentionMarkdown } from "@/mentions/mentionMarkdown.js";
 import type { ComposerMentionPrefill } from "@/store/zcodeSessionStoreTypes.js";
+import { usePlatform } from "@/hooks/usePlatform.js";
 import { useReactorServer } from "@/hooks/useReactorServer.js";
 import { useServerAgentSync } from "@/hooks/useServerAgentSync.js";
 import { useServerSkillMarket } from "@/hooks/useServerSkillMarket.js";
@@ -29,7 +32,7 @@ import { SkillBundleDialog } from "@/marketplace/SkillBundleDialog.js";
 import { SkillDetailDialog } from "@/marketplace/SkillDetailDialog.js";
 import { PluginsSection } from "@/settings/PluginsSection.js";
 import { SubagentsSection } from "@/settings/SubagentsSection.js";
-import { Bot, PackageOpen, Sparkles } from "lucide-react";
+import { Bot, PackageOpen, Plug, Sparkles } from "lucide-react";
 
 export interface MarketPageProps {
   workspacePath?: string | null;
@@ -44,11 +47,17 @@ export interface MarketPageProps {
   onOpenModelProviderSettings?: () => void;
 }
 
-type MarketView = "expert" | "skill";
+type MarketView = "expert" | "skill" | "connector";
 type MarketMode = "market" | "mine";
 type ExpertSort = "default" | "hot" | "new";
 /** 技能视图的子分段：普通技能目录 vs 套件（M2/M3 #13 最小形态，不做完整 SkillHub）。 */
 type SkillSegment = "skills" | "bundles";
+/** 连接器视图的加载态：三档（未接线 / 加载中 / 就绪 / 失败）在渲染时区分。 */
+type ConnectorState =
+  | { status: "idle" }
+  | { status: "loading" }
+  | { status: "ready"; capabilities: readonly EngineeringCapability[] }
+  | { status: "error"; message: string };
 
 function toMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -242,6 +251,63 @@ function LoginGate({ titleId, bodyId }: { titleId: string; bodyId: string }) {
   );
 }
 
+/**
+ * 连接器视图：本机工程软件能力卡片墙。
+ *
+ * 三档状态必须区分，不能把「端口不存在」和「没有软件」混成同一个空态：
+ * - 无端口（Web / 手机远控）→ 说明仅桌面端可用
+ * - 有端口但还在探测 → 加载提示
+ * - 就绪 → 卡片墙；空数组才是真的没检测到软件
+ */
+function ConnectorView({
+  hasPort,
+  state,
+  t,
+}: {
+  hasPort: boolean;
+  state: ConnectorState;
+  t: (id: string, values?: Record<string, string | number>) => string;
+}) {
+  if (!hasPort) {
+    return (
+      <div className="rounded-xl border border-border bg-surface px-6 py-5">
+        <p className="text-ui-sm text-foreground-subtle">{t("settings.engineering.desktopOnly")}</p>
+      </div>
+    );
+  }
+  if (state.status === "idle" || state.status === "loading") {
+    return (
+      <p className="py-8 text-center text-ui-base text-foreground-subtle">
+        {t("common.loading")}
+      </p>
+    );
+  }
+  if (state.status === "error") {
+    return (
+      <div className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-ui-base text-destructive">
+        {state.message}
+      </div>
+    );
+  }
+  if (state.capabilities.length === 0) {
+    return (
+      <p className="py-8 text-center text-ui-base text-foreground-subtle">
+        {t("marketplace.connector.empty")}
+      </p>
+    );
+  }
+  return (
+    <div
+      data-testid="marketplace-connector-grid"
+      className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4"
+    >
+      {state.capabilities.map((capability) => (
+        <EngineeringCapabilityCard key={capability.server} capability={capability} t={t} />
+      ))}
+    </div>
+  );
+}
+
 export function MarketPage({
   workspacePath,
   workspaceIdentity,
@@ -271,6 +337,11 @@ export function MarketPage({
   const [bundlesLoading, setBundlesLoading] = useState(false);
   const [bundlesError, setBundlesError] = useState<string | null>(null);
   const [bundleOpenId, setBundleOpenId] = useState<number | null>(null);
+  // 连接器视图：工程软件能力清单。只读，数据源是桌面端 preload 的 diagnose 端口，
+  // Web / 手机远控没有这个端口（platform.engineering 为 undefined）。
+  const platform = usePlatform();
+  const engineeringDiagnose = platform.engineering?.diagnose;
+  const [connectorState, setConnectorState] = useState<ConnectorState>({ status: "idle" });
 
   const statusLoaded = reactor.status !== null;
   const loggedIn = reactor.status?.loggedIn ?? false;
@@ -354,6 +425,26 @@ export function MarketPage({
       active = false;
     };
   }, [loggedIn, mode, skillSegment, skillsListBundles, statusLoaded, view]);
+
+  // 进入「连接器」视图才拉一次只读诊断；端口缺失时保持 idle，由渲染层说明「仅桌面端可用」。
+  // 依赖里只放 diagnose 引用与视图：端口对象在宿主侧只创建一次，引用稳定，
+  // 不会因为每次渲染新建闭包而反复触发诊断。
+  useEffect(() => {
+    if (view !== "connector") return;
+    if (!engineeringDiagnose) return;
+    let active = true;
+    setConnectorState({ status: "loading" });
+    void engineeringDiagnose()
+      .then((report) => {
+        if (active) setConnectorState({ status: "ready", capabilities: report.capabilities ?? [] });
+      })
+      .catch((cause) => {
+        if (active) setConnectorState({ status: "error", message: toMessage(cause) });
+      });
+    return () => {
+      active = false;
+    };
+  }, [engineeringDiagnose, view]);
 
   const bundleItems = useMemo(() => {
     const normalizedQuery = query.trim().toLowerCase();
@@ -611,6 +702,25 @@ export function MarketPage({
             <Sparkles className="size-4" aria-hidden="true" />
             {intl.formatMessage({ id: "marketplace.tab.skill" })}
           </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={view === "connector"}
+            data-testid="marketplace-tab-connector"
+            onClick={() => {
+              setView("connector");
+              setCategory("all");
+            }}
+            className={cn(
+              "flex h-7 items-center gap-1.5 rounded-md px-3 text-ui-base font-medium transition-colors",
+              view === "connector"
+                ? "bg-card text-foreground ring-1 ring-border"
+                : "text-foreground-subtle hover:text-foreground",
+            )}
+          >
+            <Plug className="size-4" aria-hidden="true" />
+            {intl.formatMessage({ id: "marketplace.tab.connector" })}
+          </button>
         </div>
 
         {/* 技能视图子分段：技能目录 / 套件（M2/M3 #13 最小形态，与主 tab 同视觉语言）。 */}
@@ -668,17 +778,20 @@ export function MarketPage({
               ))}
             </div>
           ) : null}
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            data-testid="marketplace-mine-toggle"
-            onClick={() => setMode((current) => (current === "market" ? "mine" : "market"))}
-          >
-            {mineLabel}
-          </Button>
-          {/* 迁入的技能/子智能体面板各自带搜索框；「我的」下隐藏市场搜索，避免双输入框。 */}
-          {mode === "mine" ? null : (
+          {/* 连接器是只读能力总览：没有「我的」概念，也没有可搜索的目录。 */}
+          {view === "connector" ? null : (
+            <>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                data-testid="marketplace-mine-toggle"
+                onClick={() => setMode((current) => (current === "market" ? "mine" : "market"))}
+              >
+                {mineLabel}
+              </Button>
+              {/* 迁入的技能/子智能体面板各自带搜索框；「我的」下隐藏市场搜索，避免双输入框。 */}
+              {mode === "mine" ? null : (
             <Input
               value={query}
               onChange={(event) => setQuery(event.target.value)}
@@ -686,6 +799,8 @@ export function MarketPage({
               aria-label={intl.formatMessage({ id: "marketplace.search.placeholder" })}
               className="h-8 w-full sm:w-56"
             />
+          )}
+            </>
           )}
         </div>
       </div>
@@ -701,7 +816,13 @@ export function MarketPage({
         </div>
       ) : null}
 
-      {mode === "market" ? (
+      {view === "connector" ? (
+        <ConnectorView
+          hasPort={Boolean(engineeringDiagnose)}
+          state={connectorState}
+          t={(id, values) => intl.formatMessage({ id }, values as never)}
+        />
+      ) : mode === "market" ? (
         <>
           <div className="flex min-w-0 gap-1.5 overflow-x-auto pb-1 [scrollbar-gutter:stable]">
             {categories.map((code) => (

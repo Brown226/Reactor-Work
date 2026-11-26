@@ -88,7 +88,7 @@ export function renderInjectionPreamble(functions: GeneratedFunction[]): string 
 
 /**
  * 生成工程环境的辅助函数块：`connect_to_server` / `is_server_connected` /
- * `function_search`。
+ * `function_search`，以及会话工作目录常量 `WORKSPACE_DIR`。
  *
  * 这三个是技能正文里直接调用的入口，但它们是**普通函数**，不是 MCP 工具，
  * 所以不会出现在 tools/list 里，必须由宿主注入。此前只有 MCP 工具桩被注入，
@@ -98,12 +98,24 @@ export function renderInjectionPreamble(functions: GeneratedFunction[]): string 
  * 实现走宿主桥：`__zcode_bridge_call__(op, payload)` 由宿主按 op 分发到
  * registry / function-search，Python 侧只做参数整形与结果美化。
  *
+ * `WORKSPACE_DIR` 为什么必须注入：技能正文（Rhino / STAAD.Pro / SketchUp 等）
+ * 一律要求把导出文件写成 `os.path.join(WORKSPACE_DIR, "文件名")` 的绝对路径，
+ * 因为目标软件是独立进程，相对路径不会解析到会话目录。此前正文引用了这个
+ * 变量但执行器从未定义，脚本第一步就是 `NameError`。
+ *
+ * 用字符串常量而不是 `os.getcwd()`：cwd 可能被脚本自己 `chdir` 改掉，而正文
+ * 语义是「会话工作目录」这个固定锚点；同时避免脚本在 `chdir` 之后拼出错误路径。
+ *
  * @param serverName 当前连接的 server，作为 connect_to_server 的缺省目标
+ * @param workDir 会话工作目录的绝对路径；缺省取进程 cwd
  */
-export function renderEngineeringHelpers(serverName: string): string {
+export function renderEngineeringHelpers(serverName: string, workDir?: string): string {
+  const workspaceDir = workDir ?? process.cwd();
   return `
 # ── 工程环境辅助函数（直接调用，不要 import）─────────────────────
 _DEFAULT_SERVER = ${JSON.stringify(serverName)}
+# 会话工作目录（绝对路径）。落盘输出一律拼在这里，软件是独立进程，相对路径无效。
+WORKSPACE_DIR = ${JSON.stringify(workspaceDir)}
 
 def connect_to_server(name=None, work_dir=None, cmd_args=None):
     """连接工程软件。返回 True 表示成功，返回字符串表示错误原因。"""

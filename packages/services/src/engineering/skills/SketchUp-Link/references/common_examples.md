@@ -1,6 +1,6 @@
 # SketchUp 建筑建模示例
 
-```python``` 代码块在 python_executor 里运行（`su` 已连接）；```ruby``` 代码块是一次完整的 `su.run(code)`。每个示例都能单独运行。尺寸单位 mm，从 Python 传进来的数字在 Ruby 里再加 `.mm`。
+```python``` 代码块在 mcp__engineering__run_engineering_script 里运行（`su` 已连接）；```ruby``` 代码块是一次完整的 `su.run(code)`。每个示例都能单独运行。尺寸单位 mm，从 Python 传进来的数字在 Ruby 里再加 `.mm`。
 
 示例只演示写法。示例里没出现的类、方法、设置键，先按 SKILL.md 第 2 节查文档再用。不报错却会建错、拍错的规则在 SKILL.md 第 4、7 节（单位、拉伸方向、剖切面、场景与显示设置、截图），没读过先读。
 

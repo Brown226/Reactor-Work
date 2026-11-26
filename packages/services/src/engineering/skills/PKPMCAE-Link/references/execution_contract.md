@@ -107,7 +107,7 @@
 | 5 | 模型检查通过 | `ModelCheckResult.json` / `FemodelCheckLog.txt` 无 error 级条目（注意核对时间戳与 `nElem`，可能命中历史旧日志） | `read_check_log(项目目录)` |
 | 6 | 求解器正常结束，无 fatal error | `log.out` 出现"任务执行成功"，无 fatal / 中断 / 异常终止 / 未收敛提前退出 | `genfea-compute-*/log.out` |
 | 7 | **结果存在性核对**（★ 必做；⛔ 不是结果分析，见 §4b.4） | ① `61_LoadStep.inp` 的 `*loadStep` 步名是自建 `Step_*`（**不是 `step-1`**，否则算的是默认空分析「分析-1」）；② 有荷载的静力分析位移不全为 0；③ 含 `Coupling` 时反力不全为 0；④ 模态分析无零频；⑤ `Job`+`JobManager` 已指派自建分析。**只做"有没有算出来"的判断**——⛔ 不做 ΣRz 与总荷载的定量比对、不做单元体积与理论值比对、不做任何公式推导（这些仅在用户明确要求时执行） | `genfea-compute*/61_LoadStep.inp`、`o11`、`o62`、`o71`、脚本 |
-| 8 | 结果文件存在、非空、含所需变量 | 按 §2 核对表"交付结果"行逐个检查：文件存在、大小 > 0、字段头正确、`nStep ≥ 1` | `python_executor` 读 `.out` 头部（大文件只读所需行段） |
+| 8 | 结果文件存在、非空、含所需变量 | 按 §2 核对表"交付结果"行逐个检查：文件存在、大小 > 0、字段头正确、`nStep ≥ 1` | `mcp__engineering__run_engineering_script` 读 `.out` 头部（大文件只读所需行段） |
 | 9 | 全部非致命 warning 已列出 | modelcheck、网格、求解日志中的 warning 逐条抄录（哪怕判断"无影响"） | 同 4 / 5 / 6 |
 
 > **结构（几何）路线**（脚本内不求解）验收 1–5 + 9 项：交几何模型与网格产物，并明确告知

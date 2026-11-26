@@ -5,7 +5,7 @@ import {
   parseModelSelectionValue,
 } from "@zcode/contracts";
 import type { CollaborationMode, SubagentRunOptions, WorkspaceId } from "@zcode/contracts";
-import { inheritPermissionMode, restrictPermissionMode } from "@zcode/contracts";
+import { inheritPermissionMode, restrictPermissionMode, SkillNotFoundError } from "@zcode/contracts";
 import {
   defaultScheduler,
   buildExploreAllowedTools,
@@ -876,7 +876,7 @@ function createSubagentMcpUnavailableError(
   );
 }
 
-function resolveSubagentSkillPort(
+export function resolveSubagentSkillPort(
   parentSkillPort: SkillPort | undefined,
   skillNames: readonly string[] | undefined,
   cuaPolicy: OfficialCuaPolicy,
@@ -884,11 +884,16 @@ function resolveSubagentSkillPort(
   if (!parentSkillPort) {
     return parentSkillPort;
   }
-  return new FilteredSkillPort(
+  const filtered = new FilteredSkillPort(
     parentSkillPort,
     skillNames && skillNames.length > 0 ? new Set(skillNames) : undefined,
     cuaPolicy,
   );
+  // 父端没有实时快照时整体不挂 currentCatalog：runtime 据此回退到启动发现结果。
+  if (!parentSkillPort.currentCatalog) {
+    Object.defineProperty(filtered, "currentCatalog", { value: undefined });
+  }
+  return filtered;
 }
 
 class FilteredSkillPort implements SkillPort {
@@ -922,21 +927,20 @@ class FilteredSkillPort implements SkillPort {
       throw createSubagentComputerUseUnavailableError(request.name);
     }
     const resolvedName = await this.resolveAllowedSkillRequestName(request, options);
-    if (!resolvedName) {
-      throw createCoreError(
-        CoreErrorType.ToolExecutionFailed,
-        "Skill is not allowed for subagent",
-        {
-          context: {
-            allowedSkills: this.allowedSkills ? [...this.allowedSkills] : [],
-            skill: request.name,
-            toolName: "Skill",
-          },
-          recoverable: true,
-        },
-      );
-    }
+    // 子代理看到的就是过滤后的目录，白名单之外与不存在是一回事，统一报 Unknown skill。
+    if (!resolvedName) throw new SkillNotFoundError(request.name);
     return this.parent.loadSkill({ ...request, name: resolvedName }, options);
+  }
+
+  /**
+   * 过滤父端实时目录。只在父端确实提供 `currentCatalog` 时挂载（见 resolveSubagentSkillPort），
+   * 「没有实时快照」与「实时快照为空」是两件事，不能混成空列表。
+   */
+  currentCatalog(): SkillLoadOutcome {
+    const parentCatalog = this.parent.currentCatalog?.();
+    if (!parentCatalog) return { skills: [], diagnostics: [], totalDiscovered: 0 };
+    const skills = parentCatalog.skills.filter((skill) => this.isAllowedSkill(skill));
+    return { ...parentCatalog, skills, totalDiscovered: skills.length };
   }
 
   private async hasUniqueOfficialSkillMatch(

@@ -8523,6 +8523,8 @@ const zhCN: Record<string, string> = {
   "marketplace.title": "专家·技能",
   "marketplace.tab.expert": "专家",
   "marketplace.tab.skill": "技能",
+  "marketplace.tab.connector": "连接器",
+  "marketplace.connector.empty": "本机未检测到工程软件。安装后重新打开此页即可看到。",
   "marketplace.search.placeholder": "搜索专家或技能…",
   "marketplace.sort.default": "综合",
   "marketplace.sort.hot": "最热",

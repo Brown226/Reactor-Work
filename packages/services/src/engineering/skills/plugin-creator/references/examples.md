@@ -113,7 +113,7 @@ print(f"{_a.section_type}截面面积：{area:.2f} mm²")
 
 ## 验证方式
 
-生成文件后运行本技能的 `validate_plugin.py`，再用 `python_executor` 分别传入：
+生成文件后运行本技能的 `validate_plugin.py`，再用 `mcp__engineering__run_engineering_script` 分别传入：
 
 | args | 预期输出 |
 | --- | --- |

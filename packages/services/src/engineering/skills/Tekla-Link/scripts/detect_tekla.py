@@ -5,7 +5,7 @@ The running process is authoritative.  A valid cache is used only when no
 Tekla process is running, which prevents a 2025 cache from selecting the wrong
 assemblies after the user has opened Tekla 2026.
 
-The cache lives in the current task workspace.  Both ``python_executor`` and
+The cache lives in the current task workspace.  Both ``mcp__engineering__run_engineering_script`` and
 skill query commands use that workspace as their current working directory, so
 each conversation keeps an independent Tekla version context.
 """

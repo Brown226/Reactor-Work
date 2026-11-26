@@ -1,4 +1,3 @@
-import { readFile } from "node:fs/promises";
 import { join, relative, resolve, sep } from "node:path";
 import type { Logger, PluginMetadata, RuntimeConfigPatch } from "@zcode/contracts";
 import {

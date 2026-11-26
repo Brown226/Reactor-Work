@@ -4,11 +4,7 @@
 字段。检查器不会写模型、等待作业、删除 `.lck` 或覆盖文件。
 
 ```text
-use_skill(
-  "abaqus-link",
-  run="scripts/inspect_abaqus.py",
-  run_args='--workspace-dir "D:/work" --model "Model-1" --job "Job-1" --odb "Job-1.odb"'
-)
+python "<abaqus-link 技能目录>/scripts/inspect_abaqus.py" --workspace-dir "D:/work" --model "Model-1" --job "Job-1" --odb "Job-1.odb"
 ```
 
 三个参数都可选：省略 `--model` 或 `--job` 时只列出可用名称；省略 `--odb` 时不打开

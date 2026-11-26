@@ -1,7 +1,7 @@
 ---
 name: staadpro-link
 description: |
-  操控 STAAD.Pro 完成结构建模、加载、分析与结果提取。本技能配套完整的 OpenSTAAD API 检索机制,按"模块 → 函数"渐进查询;通过官方 openstaadpy 库连接正在运行的 STAAD.Pro,所有操作代码直接在 python_executor 中运行。
+  操控 STAAD.Pro 完成结构建模、加载、分析与结果提取。本技能配套完整的 OpenSTAAD API 检索机制,按"模块 → 函数"渐进查询;通过官方 openstaadpy 库连接正在运行的 STAAD.Pro,所有操作代码直接在 mcp__engineering__run_engineering_script 中运行。
   触发条件:
   1. 用户提到 STAAD、STAAD.Pro、OpenSTAAD 等关键词时触发
   2. 用户需要用 STAAD 创建/查询/修改结构模型的节点、杆件(梁柱)、板、实体,或赋截面、材料、支座、荷载工况时触发
@@ -29,7 +29,7 @@ print(s.GetSTAADFile())       # 当前 .std 完整路径,确认连上的是哪�
 - **前提:STAAD.Pro 必须已经在运行且打开了模型。** `connect()` 只挂接已运行的实例,**不会启动软件、不会打开文件**;连不上会抛 `OsErrorBase("StaadPro Application not found!! ERROR with COM")`——此时结束执行,在回复中请用户先打开 STAAD.Pro 和目标模型。
 - **存盘只能就地,严禁另存到别处。** 工程文件夹通常已由前置流程建好并在此打开,`connect()` 才挂得上;此后一律用 `s.SaveModel(True)` 就地写回,绝不要另存或改路径把 .std 挪走——一旦脱离既定目录,后续链接与产物路径都会断。
 - 打开了多个模型、要连接特定的一个:传入其文件路径 `s = os_analytical.connect(r"C:\path\to\model.std")`(该文件必须已在某实例中打开)。要同时控制多个打开的模型,为每个模型各建一个会话。
-- `connect()` 有一定开销,请利用 python_executor 的环境持久化特性**复用会话变量 `s`**,不要每段代码都重连。
+- `connect()` 有一定开销,请利用 mcp__engineering__run_engineering_script 的环境持久化特性**复用会话变量 `s`**,不要每段代码都重连。
 - **API 按对象分组,不是平面的**:会话级函数直接挂在 `s` 上(单位/文件/分析/任务信息,对应模块 `Session/File (Root)`),其余都通过 9 个子对象调用:`s.Geometry`、`s.Property`、`s.Load`、`s.Support`、`s.Output`、`s.Command`、`s.Design`、`s.Table`、`s.View`。**模块名冒号前就是入口对象**(如模块 `Property: Materials` 的函数经 `s.Property.X()` 调用);无冒号的模块(Command/Design/Support/Table/View)模块名即入口。db 的 syntax 列一律给出完整调用路径,照抄即可。
 
 ## 2. OpenSTAAD API 渐进式检索
@@ -40,7 +40,7 @@ print(s.GetSTAADFile())       # 当前 .std 完整路径,确认连上的是哪�
 ### Step 1:确定模块
 
 ```bash
-python scripts/list_top_modules.py    # 列出所有模块(全名 + 短名 + 函数数)
+python "<技能目录>/scripts/list_top_modules.py"   # 列出所有模块(全名 + 短名 + 函数数)
 ```
 
 39 个模块概览(检索时全名、短名均可用):
@@ -90,8 +90,8 @@ python scripts/list_top_modules.py    # 列出所有模块(全名 + 短名 + 函
 ### Step 2:列出模块的函数
 
 ```bash
-python scripts/list_module_functions.py geometry_node
-python scripts/list_module_functions.py "Load: Member Loads" --limit 20
+python "<技能目录>/scripts/list_module_functions.py geometry_node"
+python "<技能目录>/scripts/list_module_functions.py "Load: Member Loads" --limit 20
 ```
 
 输出按 Create/Get/Set 等动词分类给出函数名 + 一行 purpose,据此判断该用哪个。
@@ -99,9 +99,9 @@ python scripts/list_module_functions.py "Load: Member Loads" --limit 20
 ### Step 3:获取函数详情
 
 ```bash
-python scripts/get_function_detail.py CreatePlateThicknessProperty        # 直接按函数名查(推荐)
-python scripts/get_function_detail.py geometry_node GetNodeCount          # 同名多处时用模块限定
-python scripts/get_function_detail.py --search reaction                   # 只知道大概时全文搜索
+python "<技能目录>/scripts/get_function_detail.py CreatePlateThicknessProperty"        # 直接按函数名查(推荐)
+python "<技能目录>/scripts/get_function_detail.py geometry_node GetNodeCount"          # 同名多处时用模块限定
+python "<技能目录>/scripts/get_function_detail.py --search reaction"                   # 只知道大概时全文搜索
 ```
 
 返回 syntax、purpose、parameters、returns、example(Python)。**写代码前必须确认 syntax 和 parameters**;国家代码、方向码等枚举表就在 parameters 里。注意模块限定必须用 Step 1 列表里的全名或短名(没有叫 "Property" 的模块)。
@@ -163,6 +163,6 @@ s.Geometry.IsZUp()            # True=Z轴向上, False=Y轴向上
 2. **用户预选必须支持,方式是"读"而不是"等"**:用 `s.Geometry.GetSelectedBeams()` / `s.Geometry.GetSelectedNodes()`(非阻塞,未选中返回空 list)读取用户在 STAAD.Pro 里已选好的对象;为空则结束本次执行并请用户先选好,不要原地等待。
 3. **批量操作注意跨进程开销**:每次函数调用都是一次 COM 往返。取清单用 `s.Geometry.GetNodeList()` / `s.Geometry.GetBeamList()` 一次拿全,不要 `for i in range(...)` 里逐个试探;能传 list 的函数(`s.Property.AssignBeamProperty`、`s.Load.AddNodalLoad` 等)一次传一批。
 4. **修改类操作完成后 `s.SaveModel(True)`**,否则改动只在内存里;分析前 STAAD 也要求模型已保存。
-5. **所有输出文件一律落到会话工作目录**:python_executor 已注入 `WORKSPACE_DIR`,导出 CSV/报告用 `os.path.join(WORKSPACE_DIR, "文件名")` 拼绝对路径——STAAD.Pro 是独立进程,相对路径不会解析到工作目录。
+5. **所有输出文件一律落到会话工作目录**:mcp__engineering__run_engineering_script 已注入 `WORKSPACE_DIR`,导出 CSV/报告用 `os.path.join(WORKSPACE_DIR, "文件名")` 拼绝对路径——STAAD.Pro 是独立进程,相对路径不会解析到工作目录。
 6. **结果为空/为零先查三件事**:分析是否成功(`s.GetAnalysisStatus()`)、工况号是否存在(`s.Load.GetPrimaryLoadCaseNumbers()`)、单位制是否与预期一致(第 4 节)。
 7. **严禁直接`.std` 文本文件**:除非用户明确要求可以编辑`.std`，并且明确告诉了你应该如何编辑，否则严禁通过编辑`.std`来达成目标。你不可能清楚知道这个文件的格式，错误编辑将会带来无法挽回的大崩溃，导致任务彻底失败。如确实被授权可以编辑并清楚的知道如何编辑，务必按 `SaveModel(True)` → `CloseSTAADFile()`(释放文件锁,之后 COM 会话失效)→ `time.sleep(2)` → 读写文件 → 重新 `connect()` + `OpenSTAADFile()` → 读关键数据验证 的顺序。

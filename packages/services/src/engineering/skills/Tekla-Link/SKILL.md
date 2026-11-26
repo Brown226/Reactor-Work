@@ -6,15 +6,15 @@ license: Proprietary. 未经许可，严禁披露、复制、逆向还原或复�
 
 ## 工作流
 
-在 `python_executor` 的当前 work 线程内连接已运行 Tekla → 取得程序实际年度版本 → 按该版本渐进检索 API → 按用户要求完成模型创建、读取、修改和工程自动化等任务。
+在 `mcp__engineering__run_engineering_script` 的当前 work 线程内连接已运行 Tekla → 取得程序实际年度版本 → 按该版本渐进检索 API → 按用户要求完成模型创建、读取、修改和工程自动化等任务。
 
-需要创建或修改模型时，读取 `use_skill('tekla-link', file='references/common_examples.md')`。
+需要创建或修改模型时，读取 `references/common_examples.md`。
 
-需要创建、修改或排查 Tekla 节点及组件（包括连接、细部、宏和自定义组件）的代码示例，读取 `use_skill('tekla-link', file='references/component_workflow.md')`。
+需要创建、修改或排查 Tekla 节点及组件（包括连接、细部、宏和自定义组件）的代码示例，读取 `references/component_workflow.md`。
 
 ## 1. 连接Tekla
 
-连接必须发生在 `python_executor` 内。它按会话保留一个常驻子进程，CLR、导入的 Tekla 类型、`tekla` 和 `model` 会在后续调用中继续存在。
+连接必须发生在 `mcp__engineering__run_engineering_script` 内。它按会话保留一个常驻子进程，CLR、导入的 Tekla 类型、`tekla` 和 `model` 会在后续调用中继续存在。
 
 ```python
 from PKPMAgent.software_link_kit.tekla import connect_tekla
@@ -53,7 +53,7 @@ print({"connected": model.GetConnectionStatus(),
 一次列出当前版本的全部命名空间：
 
 ```text
-use_skill('tekla-link', run='scripts/list_namespaces.py')
+python "<tekla-link 技能目录>/scripts/list_namespaces.py"
 ```
 
 `list_namespaces.py` 不接受名称筛选或分页参数。根据任务确定目标命名空间，并保留输出中的精确 `N:` 键供下一步使用。
@@ -63,13 +63,13 @@ use_skill('tekla-link', run='scripts/list_namespaces.py')
 用 `list_types.py` 查询某个命名空间或类型下面直属的 `class`、`interface`、`structure`、`enumeration` 或 `delegate`：
 
 ```text
-use_skill('tekla-link', run='scripts/list_types.py', run_args='"N:Tekla.Structures.Model" --kind class')
+python "<tekla-link 技能目录>/scripts/list_types.py" "N:Tekla.Structures.Model" --kind class
 ```
 
 类型可以包含嵌套类型。需要继续深入时，把当前类型的 `T:` 键作为新的父节点再次查询；每次只进入一层：
 
 ```text
-use_skill('tekla-link', run='scripts/list_types.py', run_args='"T:Tekla.Structures.Model.ModelObject" --kind enumeration')
+python "<tekla-link 技能目录>/scripts/list_types.py" "T:Tekla.Structures.Model.ModelObject" --kind enumeration
 ```
 
 必须区分两种关系：
@@ -80,8 +80,8 @@ use_skill('tekla-link', run='scripts/list_types.py', run_args='"T:Tekla.Structur
 需要观察继承结构时，每次只查看一层：
 
 ```text
-use_skill('tekla-link', run='scripts/list_type_relations.py', run_args='"T:Tekla.Structures.Model.Beam" --kind base')
-use_skill('tekla-link', run='scripts/list_type_relations.py', run_args='"T:Tekla.Structures.Model.Part" --kind interface')
+python "<tekla-link 技能目录>/scripts/list_type_relations.py" "T:Tekla.Structures.Model.Beam" --kind base
+python "<tekla-link 技能目录>/scripts/list_type_relations.py" "T:Tekla.Structures.Model.Part" --kind interface
 ```
 
 ### Step 3: 确定目标成员及其声明位置
@@ -89,14 +89,14 @@ use_skill('tekla-link', run='scripts/list_type_relations.py', run_args='"T:Tekla
 先用 `list_type_members.py` 查询目标类型自身直接声明的 `method`、`property`、`field`、`event`、`constructor` 或 `operator`：
 
 ```text
-use_skill('tekla-link', run='scripts/list_type_members.py', run_args='"T:Tekla.Structures.Model.Beam" --kind method')
-use_skill('tekla-link', run='scripts/list_type_members.py', run_args='"T:Tekla.Structures.Model.Beam" --kind property')
+python "<tekla-link 技能目录>/scripts/list_type_members.py" "T:Tekla.Structures.Model.Beam" --kind method
+python "<tekla-link 技能目录>/scripts/list_type_members.py" "T:Tekla.Structures.Model.Beam" --kind property
 ```
 
 成员目录不自动混入基类和接口成员。已经知道准确成员名，但当前类型的直属目录未命中，或需要确认成员真正声明在哪个基类/接口上时，才使用 `resolve_member.py`：
 
 ```text
-use_skill('tekla-link', run='scripts/resolve_member.py', run_args='"T:Tekla.Structures.Model.Beam" "Profile" --kind property')
+python "<tekla-link 技能目录>/scripts/resolve_member.py" "T:Tekla.Structures.Model.Beam" "Profile" --kind property
 ```
 
 `type` 参数填写代码中实际使用成员的对象类型，不要预先猜声明类型。结果中的 `declared_on` 是真实声明类型，`via` 是从实际类型到声明类型的继承路径，唯一 `symbol_key` 是后续详情查询的准确入口。`resolve_member.py` 是继承成员的定点解析工具，不用于模糊搜索，也不需要对每个直属成员重复调用。
@@ -108,13 +108,13 @@ use_skill('tekla-link', run='scripts/resolve_member.py', run_args='"T:Tekla.Stru
 目录结果若直接给出唯一 `symbol_key`，可进入单项详情。若返回 `overloads=N`，必须先用真实声明类型调用 `list_member_overloads.py`，取得紧凑的完整签名：
 
 ```text
-use_skill('tekla-link', run='scripts/list_member_overloads.py', run_args='"T:Tekla.Structures.Model.ModelObject" "GetReportProperty" --kind method')
+python "<tekla-link 技能目录>/scripts/list_member_overloads.py" "T:Tekla.Structures.Model.ModelObject" "GetReportProperty" --kind method
 ```
 
 不得猜测参数，不得一次读取全部重载正文。选定完成任务所需的唯一签名后，再查询该项详情：
 
 ```text
-use_skill('tekla-link', run='scripts/get_api_detail.py', run_args='"M:Tekla.Structures.Model.ModelObject.GetReportProperty(System.String,System.String@)"')
+python "<tekla-link 技能目录>/scripts/get_api_detail.py" "M:Tekla.Structures.Model.ModelObject.GetReportProperty(System.String,System.String@)"
 ```
 
 `get_api_detail.py` 适用于类型、方法、属性、字段、事件、构造函数和运算符。枚举成员名称和值由 Step 5 一次取得，不要为此逐项查询详情。以返回的 C# 声明、参数、返回值、异常和版本范围为准；示例仅在 Tekla 原始文档包含时才会出现。
@@ -124,7 +124,7 @@ use_skill('tekla-link', run='scripts/get_api_detail.py', run_args='"M:Tekla.Stru
 确定一个 `enumeration` 类型后，用 `list_enum_members_details.py` 一次列出枚举成员名称及其整数值：
 
 ```text
-use_skill('tekla-link', run='scripts/list_enum_members_details.py', run_args='"T:Tekla.Structures.Model.ModelObject.ModelObjectEnum"')
+python "<tekla-link 技能目录>/scripts/list_enum_members_details.py" "T:Tekla.Structures.Model.ModelObject.ModelObjectEnum"
 ```
 
 输出为 `- MEMBER_NAME = VALUE`。脚本默认最多返回 100 项，若输出仍有 `next_offset`，再按该偏移量继续查询。
@@ -134,8 +134,8 @@ use_skill('tekla-link', run='scripts/list_enum_members_details.py', run_args='"T
 只有命名空间、类型位置或准确成员名不明确时，才使用 `search_api.py` 按 API 名称或英文文档关键词定位候选：
 
 ```text
-use_skill('tekla-link', run='scripts/search_api.py', run_args='"current program version"')
-use_skill('tekla-link', run='scripts/search_api.py', run_args='"GetUserProperty"')
+python "<tekla-link 技能目录>/scripts/search_api.py" "current program version"
+python "<tekla-link 技能目录>/scripts/search_api.py" "GetUserProperty"
 ```
 
 搜索结果只是旁路候选，不是最终 API 证据。命中类型后回到 Step 2，命中成员后回到 Step 3；只有取得唯一完整 `symbol_key` 后，才进入 Step 4 查询详情。
@@ -146,16 +146,16 @@ use_skill('tekla-link', run='scripts/search_api.py', run_args='"GetUserProperty"
 
 | 检索层级 | 脚本 | 查询范围与返回内容 | 参数（全部） | 示例 |
 |---|---|---|---|---|
-| 版本入口 | `list_versions.py` | 列出数据库支持的 Tekla 年度版本及各版本 API 条目数；不查询 API 符号详情。 | 无参数。 | `use_skill('tekla-link', run='scripts/list_versions.py')` |
-| 一级：命名空间目录 | `list_namespaces.py` | 一次列出指定版本中的全部命名空间名称和 `N:` 符号键；不筛选、不分页，也不列类型、成员或详情。 | `--version VERSION`：可选，Tekla 版本；省略时读取当前任务 workspace 中的 `tekla_env.json`。<br>`-h, --help`：显示帮助。 | `use_skill('tekla-link', run='scripts/list_namespaces.py')` |
-| 二级：直属类型目录 | `list_types.py` | 只列出某个命名空间或类型下面指定种类的直属类型；不递归列后代类型，不查询属性、方法或详情。 | `parent`：必填位置参数；父命名空间或父类型，可传精确 `N:` / `T:` 键、完整命名空间名或完整类型名。<br>`--kind KIND`：必填；`class`、`interface`、`structure`、`enumeration`、`delegate`，另接受 `struct`、`enum` 别名。<br>`--version VERSION`：可选，省略时读取环境缓存。<br>`--contains TEXT`：可选；需要按名称缩小目录时使用，省略则返回该种类的完整直属目录。<br>`--limit N`：可选，`1–100`，默认 `50`。<br>`--offset N`：可选，默认 `0`。<br>`-h, --help`：显示帮助。 | `use_skill('tekla-link', run='scripts/list_types.py', run_args='"N:Tekla.Structures.Model" --kind class')` |
-| 三级：直属成员名目录 | `list_type_members.py` | 只列出某个类型自身声明的指定种类成员名称；同名重载只显示成员名和重载数量，不加载签名详情或正文，也不自动列继承成员。 | `type`：必填位置参数；完整类型名或无歧义的短类型名。<br>`--kind KIND`：必填；`method`、`property`、`field`、`event`、`constructor`、`operator`。<br>`--version VERSION`：可选，省略时读取环境缓存。<br>`--contains TEXT`：可选；需要按成员名缩小目录时使用，省略则返回该种类的完整直属成员目录。<br>`--limit N`：可选，`1–100`，默认 `50`。<br>`--offset N`：可选，默认 `0`。<br>`-h, --help`：显示帮助。 | `use_skill('tekla-link', run='scripts/list_type_members.py', run_args='"T:Tekla.Structures.Model.Beam" --kind property')` |
-| 三级：枚举成员和值 | `list_enum_members_details.py` | 一次列出一个已确定枚举的成员名称和整数值，格式为 `MEMBER_NAME = VALUE`；不返回冗长的 `F:` 键。 | `enum`：必填位置参数；枚举完整类型名或精确 `T:` 键。<br>`--version VERSION`：可选，省略时读取环境缓存。<br>`--contains TEXT`：可选；需要按枚举成员名缩小结果时使用，省略则返回完整枚举。<br>`--limit N`：可选，`1–100`，默认 `100`。<br>`--offset N`：可选，默认 `0`。<br>`-h, --help`：显示帮助。 | `use_skill('tekla-link', run='scripts/list_enum_members_details.py', run_args='"T:Tekla.Structures.Model.ModelObject.ModelObjectEnum"')` |
-| 关系辅助：直属继承关系 | `list_type_relations.py` | 只列出某个类型的直属基类或直属接口；不递归展开完整继承图，不查询成员详情。 | `type`：必填位置参数；完整类型名或精确 `T:` 键。<br>`--kind {base,interface}`：必填；`base` 查询直属基类，`interface` 查询直属接口。<br>`--version VERSION`：可选，省略时读取环境缓存。<br>`--contains TEXT`：可选；目标关系较多时可按目标类型名缩小目录，省略则返回完整直属关系目录。<br>`--limit N`：可选，`1–100`，默认 `50`。<br>`--offset N`：可选，默认 `0`。<br>`-h, --help`：显示帮助。 | `use_skill('tekla-link', run='scripts/list_type_relations.py', run_args='"T:Tekla.Structures.Model.Beam" --kind base')` |
-| 关系辅助：继承成员定位 | `resolve_member.py` | 从实际使用该成员的类型出发，按当前版本沿基类和接口关系查找一个精确成员名，返回声明类型、到达路径、重载数量或唯一符号键；不加载成员正文。 | `type`：必填位置参数；实际使用成员的类型。<br>`member`：必填位置参数；精确成员名。<br>`--kind KIND`：必填；`method`、`property`、`field`、`event`、`constructor`、`operator`。<br>`--version VERSION`：可选，省略时读取环境缓存。<br>`--limit N`：可选，`1–100`，默认 `50`。<br>`--offset N`：可选，默认 `0`。<br>`-h, --help`：显示帮助。 | `use_skill('tekla-link', run='scripts/resolve_member.py', run_args='"T:Tekla.Structures.Model.Beam" "Profile" --kind property')` |
-| 三级扩展：重载签名目录 | `list_member_overloads.py` | 对已确定的声明类型和成员名列出所有精确重载签名及符号键；只返回签名目录，不加载每个重载的文档正文。 | `type`：必填位置参数；成员的完整声明类型名或精确 `T:` 键。<br>`member`：必填位置参数；由成员目录或继承解析得到的精确成员名。<br>`--kind KIND`：可选；`method`、`property`、`constructor`、`operator`，默认 `method`。<br>`--version VERSION`：可选，省略时读取环境缓存。<br>`--limit N`：可选，`1–100`，默认 `50`。<br>`--offset N`：可选，默认 `0`。<br>`-h, --help`：显示帮助。 | `use_skill('tekla-link', run='scripts/list_member_overloads.py', run_args='"T:Tekla.Structures.Model.ModelObjectSelector" "GetAllObjects" --kind method')` |
-| 四级：单个 API 详情 | `get_api_detail.py` | 只加载一个已确定 API 符号的完整文档，包括类型、可用版本、摘要、语法、参数、返回值等；不会批量加载一个类下所有成员的详情，枚举名称和值改用 `list_enum_members_details.py`。 | `symbol_key`：必填位置参数；精确 Microsoft Help ID，例如 `T:`、`M:`、`P:`；方法重载必须包含完整参数签名。<br>`--version VERSION`：可选，省略时读取环境缓存。<br>`-h, --help`：显示帮助。 | `use_skill('tekla-link', run='scripts/get_api_detail.py', run_args='"P:Tekla.Structures.Model.Part.Name"')` |
-| 兜底入口：关键词搜索 | `search_api.py` | 当命名空间、类型或成员位置未知时，按 API 名称或英文文档关键词搜索，只返回紧凑候选目录；不直接加载候选项详情。 | `query`：必填位置参数；API 名称或英文文档关键词。<br>`--version VERSION`：可选，省略时读取环境缓存。<br>`--limit N`：可选，`1–100`，默认 `10`。<br>`--offset N`：可选，默认 `0`。<br>`-h, --help`：显示帮助。 | `use_skill('tekla-link', run='scripts/search_api.py', run_args='"GetAllObjects"')` |
+| 版本入口 | `list_versions.py` | 列出数据库支持的 Tekla 年度版本及各版本 API 条目数；不查询 API 符号详情。 | 无参数。 | `python "<tekla-link 技能目录>/scripts/list_versions.py"` |
+| 一级：命名空间目录 | `list_namespaces.py` | 一次列出指定版本中的全部命名空间名称和 `N:` 符号键；不筛选、不分页，也不列类型、成员或详情。 | `--version VERSION`：可选，Tekla 版本；省略时读取当前任务 workspace 中的 `tekla_env.json`。<br>`-h, --help`：显示帮助。 | `python "<tekla-link 技能目录>/scripts/list_namespaces.py"` |
+| 二级：直属类型目录 | `list_types.py` | 只列出某个命名空间或类型下面指定种类的直属类型；不递归列后代类型，不查询属性、方法或详情。 | `parent`：必填位置参数；父命名空间或父类型，可传精确 `N:` / `T:` 键、完整命名空间名或完整类型名。<br>`--kind KIND`：必填；`class`、`interface`、`structure`、`enumeration`、`delegate`，另接受 `struct`、`enum` 别名。<br>`--version VERSION`：可选，省略时读取环境缓存。<br>`--contains TEXT`：可选；需要按名称缩小目录时使用，省略则返回该种类的完整直属目录。<br>`--limit N`：可选，`1–100`，默认 `50`。<br>`--offset N`：可选，默认 `0`。<br>`-h, --help`：显示帮助。 | `python "<tekla-link 技能目录>/scripts/list_types.py" "N:Tekla.Structures.Model" --kind class` |
+| 三级：直属成员名目录 | `list_type_members.py` | 只列出某个类型自身声明的指定种类成员名称；同名重载只显示成员名和重载数量，不加载签名详情或正文，也不自动列继承成员。 | `type`：必填位置参数；完整类型名或无歧义的短类型名。<br>`--kind KIND`：必填；`method`、`property`、`field`、`event`、`constructor`、`operator`。<br>`--version VERSION`：可选，省略时读取环境缓存。<br>`--contains TEXT`：可选；需要按成员名缩小目录时使用，省略则返回该种类的完整直属成员目录。<br>`--limit N`：可选，`1–100`，默认 `50`。<br>`--offset N`：可选，默认 `0`。<br>`-h, --help`：显示帮助。 | `python "<tekla-link 技能目录>/scripts/list_type_members.py" "T:Tekla.Structures.Model.Beam" --kind property` |
+| 三级：枚举成员和值 | `list_enum_members_details.py` | 一次列出一个已确定枚举的成员名称和整数值，格式为 `MEMBER_NAME = VALUE`；不返回冗长的 `F:` 键。 | `enum`：必填位置参数；枚举完整类型名或精确 `T:` 键。<br>`--version VERSION`：可选，省略时读取环境缓存。<br>`--contains TEXT`：可选；需要按枚举成员名缩小结果时使用，省略则返回完整枚举。<br>`--limit N`：可选，`1–100`，默认 `100`。<br>`--offset N`：可选，默认 `0`。<br>`-h, --help`：显示帮助。 | `python "<tekla-link 技能目录>/scripts/list_enum_members_details.py" "T:Tekla.Structures.Model.ModelObject.ModelObjectEnum"` |
+| 关系辅助：直属继承关系 | `list_type_relations.py` | 只列出某个类型的直属基类或直属接口；不递归展开完整继承图，不查询成员详情。 | `type`：必填位置参数；完整类型名或精确 `T:` 键。<br>`--kind {base,interface}`：必填；`base` 查询直属基类，`interface` 查询直属接口。<br>`--version VERSION`：可选，省略时读取环境缓存。<br>`--contains TEXT`：可选；目标关系较多时可按目标类型名缩小目录，省略则返回完整直属关系目录。<br>`--limit N`：可选，`1–100`，默认 `50`。<br>`--offset N`：可选，默认 `0`。<br>`-h, --help`：显示帮助。 | `python "<tekla-link 技能目录>/scripts/list_type_relations.py" "T:Tekla.Structures.Model.Beam" --kind base` |
+| 关系辅助：继承成员定位 | `resolve_member.py` | 从实际使用该成员的类型出发，按当前版本沿基类和接口关系查找一个精确成员名，返回声明类型、到达路径、重载数量或唯一符号键；不加载成员正文。 | `type`：必填位置参数；实际使用成员的类型。<br>`member`：必填位置参数；精确成员名。<br>`--kind KIND`：必填；`method`、`property`、`field`、`event`、`constructor`、`operator`。<br>`--version VERSION`：可选，省略时读取环境缓存。<br>`--limit N`：可选，`1–100`，默认 `50`。<br>`--offset N`：可选，默认 `0`。<br>`-h, --help`：显示帮助。 | `python "<tekla-link 技能目录>/scripts/resolve_member.py" "T:Tekla.Structures.Model.Beam" "Profile" --kind property` |
+| 三级扩展：重载签名目录 | `list_member_overloads.py` | 对已确定的声明类型和成员名列出所有精确重载签名及符号键；只返回签名目录，不加载每个重载的文档正文。 | `type`：必填位置参数；成员的完整声明类型名或精确 `T:` 键。<br>`member`：必填位置参数；由成员目录或继承解析得到的精确成员名。<br>`--kind KIND`：可选；`method`、`property`、`constructor`、`operator`，默认 `method`。<br>`--version VERSION`：可选，省略时读取环境缓存。<br>`--limit N`：可选，`1–100`，默认 `50`。<br>`--offset N`：可选，默认 `0`。<br>`-h, --help`：显示帮助。 | `python "<tekla-link 技能目录>/scripts/list_member_overloads.py" "T:Tekla.Structures.Model.ModelObjectSelector" "GetAllObjects" --kind method` |
+| 四级：单个 API 详情 | `get_api_detail.py` | 只加载一个已确定 API 符号的完整文档，包括类型、可用版本、摘要、语法、参数、返回值等；不会批量加载一个类下所有成员的详情，枚举名称和值改用 `list_enum_members_details.py`。 | `symbol_key`：必填位置参数；精确 Microsoft Help ID，例如 `T:`、`M:`、`P:`；方法重载必须包含完整参数签名。<br>`--version VERSION`：可选，省略时读取环境缓存。<br>`-h, --help`：显示帮助。 | `python "<tekla-link 技能目录>/scripts/get_api_detail.py" "P:Tekla.Structures.Model.Part.Name"` |
+| 兜底入口：关键词搜索 | `search_api.py` | 当命名空间、类型或成员位置未知时，按 API 名称或英文文档关键词搜索，只返回紧凑候选目录；不直接加载候选项详情。 | `query`：必填位置参数；API 名称或英文文档关键词。<br>`--version VERSION`：可选，省略时读取环境缓存。<br>`--limit N`：可选，`1–100`，默认 `10`。<br>`--offset N`：可选，默认 `0`。<br>`-h, --help`：显示帮助。 | `python "<tekla-link 技能目录>/scripts/search_api.py" "GetAllObjects"` |
 
 ## 4. 可靠执行闭环
 

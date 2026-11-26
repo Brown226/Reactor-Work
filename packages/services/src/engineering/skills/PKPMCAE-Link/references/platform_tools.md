@@ -52,8 +52,8 @@ print(function_search(action="GetDescription", func_type="cae-mcp",
 1. **禁止凭本文或记忆直接调用平台函数**——函数是否存在、签名如何，一律以当前环境
    实时确认为准；本文函数名仅用于告诉你"哪类事通常有对应函数"。
 2. 环境中**没有**某能力对应函数时，禁止猜函数名反复试探——文件读写类需求
-   （读日志/列目录/读任意文本）改用 `python_executor`（`open`/`os.listdir`/`glob`）或
-   `shell_executor`（`dir`/`findstr`/`type`）直接实现；其余缺失能力如实告知用户。
+   （读日志/列目录/读任意文本）改用 `mcp__engineering__run_engineering_script`（`open`/`os.listdir`/`glob`）或
+   `Bash`（`dir`/`findstr`/`type`）直接实现；其余缺失能力如实告知用户。
 3. 平台函数失败时，返回的 `msg` 通常是**管线失败阶段名**（如 `:sep-processor`），
    不是根因——按 §3 诊断链读日志定位真实错误。
 
@@ -99,7 +99,7 @@ print(function_search(action="GetDescription", func_type="cae-mcp",
 ```text
 用户报告报错 / run_script 返回失败
   │
-  ├─ ① python_executor 读 pserver.log 尾部（PkpmCAE 安装目录 resources/ 下；
+  ├─ ① mcp__engineering__run_engineering_script 读 pserver.log 尾部（PkpmCAE 安装目录 resources/ 下；
   │     空则取 pserver.YYYY-MM-DD.001.log 最近一份；文件大只读尾部百行）
   │     —— 地面真相：sep-modelcheck / sep-processor / genfea 各阶段的**真实错误行**在此
   │
@@ -107,7 +107,7 @@ print(function_search(action="GetDescription", func_type="cae-mcp",
   │     ModelCheckResult.json + 最新 genfea-compute*/log.out 尾部
   │     ⚠️ 核对时间戳/nElem，旧日志不代表本次运行
   │
-  ├─ ③ python_executor 列目录定位（os.listdir/glob）：
+  ├─ ③ mcp__engineering__run_engineering_script 列目录定位（os.listdir/glob）：
   │     项目 dir 下 modelCheckFile/、genfea-compute-*/log.out，读尾部精读
   │
   └─ ④ read_script(脚本路径)           # 对照日志中的单元/节点号定位并修复
@@ -115,7 +115,7 @@ print(function_search(action="GetDescription", func_type="cae-mcp",
 
 硬性要求：**禁止只让用户贴日志；禁止在没读任何日志的情况下凭猜测修模型。**
 
-> ⚠️ **日志编码**：`genfea-compute*/log.out` 为 **GBK**——用 python_executor 读尾部时须
+> ⚠️ **日志编码**：`genfea-compute*/log.out` 为 **GBK**——用 mcp__engineering__run_engineering_script 读尾部时须
 > `open(..., encoding="gbk", errors="ignore")`；按 UTF-8 读会中文关键词乱码、计数为 0，
 > 造成"算没算"误判（见 ERRATA #40）。
 
@@ -170,7 +170,7 @@ CP = dirs[0]                       # ← 本次目录；再读 CP/log.out 核对
 
 | 内容 | 位置 | 编码（★ 2026-10-14 实测更正，两个主日志**相反**） |
 |------|------|------|
-| 运行日志 | `<PkpmCAE安装目录>/resources/pserver.log`（或带日期后缀；用 python_executor 读尾部） | ★ **UTF-8**（原标 GBK 有误，#40） |
+| 运行日志 | `<PkpmCAE安装目录>/resources/pserver.log`（或带日期后缀；用 mcp__engineering__run_engineering_script 读尾部） | ★ **UTF-8**（原标 GBK 有误，#40） |
 | 模型检查日志 | `generated/<模型名>/FemodelCheckLog.txt`、`ModelCheckResult.json` | UTF-8（⚠️ 可能是 **0 字节空文件**，见 §4c） |
 | 求解日志 | 项目目录下 `genfea-compute*/log.out`（★ 每次运行新建随机后缀目录、失败目录不清理，须按 §4b 锁定本次） | **GBK** |
 | 求解输入 | `genfea-compute*/*.inp`（`12_Elem.inp`、`31_DofFixed.inp`、`51_NodeLoad.inp`、`61_LoadStep.inp`…） | UTF-8 |

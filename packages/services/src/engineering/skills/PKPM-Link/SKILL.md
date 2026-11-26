@@ -2,7 +2,7 @@
 name: pkpm-link
 description: |
   通过 MCP 连接 PKPM 结构设计软件，完成模型增删查改、荷载布置、楼层组装、启动计算、读取计算分析结果等任务。
-  所有 PKPM 操作代码在 python_executor 中运行，无需单独的 PKPM 工具。
+  所有 PKPM 操作代码在 mcp__engineering__run_engineering_script 中运行，无需单独的 PKPM 工具。
   触发条件：
   1. 用户提到 PKPM、建模、结构模型、梁柱墙板、构件、楼层、荷载、计算、启动计算、运行计算、计算结果等关键词时触发
   2. 用户需要对 PKPM 模型进行查看、创建、修改、删除、查询等操作时触发
@@ -21,7 +21,7 @@ license: Proprietary. 未经许可，严禁披露、复制、逆向还原或复�
 
 ### 第一步：连接 PKPM
 
-在执行任何 PKPM 操作之前，**必须先连接到 PKPM**。使用 `python_executor` 执行：
+在执行任何 PKPM 操作之前，**必须先连接到 PKPM**。使用 `mcp__engineering__run_engineering_script` 执行：
 
 ```python
 result = connect_to_server("pkpmmcp")
@@ -39,14 +39,14 @@ print(result)
 ```
 
 **重要**：连接成功后，系统会自动完成两件事：
-1. MCP 将 PKPM 提供的所有工具函数映射为原生 Python 函数，注入到 `python_executor` 的脚本执行环境中
-2. `python_executor` 的返回结果中会附带一份 `MCP_Connected` 连接简报，列出**可用函数类别**与**预定义数据结构**（pydantic BaseModel 类，同样已在脚本环境中可直接使用）
+1. MCP 将 PKPM 提供的所有工具函数映射为原生 Python 函数，注入到 `mcp__engineering__run_engineering_script` 的脚本执行环境中
+2. `connect_engineering_software` 工具返回的正文就是连接简报，列出**可用函数类别**与**预定义数据结构**（pydantic BaseModel 类，同样已在脚本环境中可直接使用）
 
-简报由系统附加，与你是否 `print` 无关；但连接结果本身（`True` / 错误信息）仍需 `print` 才能看到。
+简报由 `connect_engineering_software` 工具返回，与脚本是否 `print` 无关；脚本里的连接结果（`True` / 错误信息）仍需 `print` 才能看到。
 
 ### 第二步：函数检索（function_search）
 
-连接成功后，用 `function_search` 查清有哪些函数可用。**它是注入脚本环境的普通函数，不是工具**，在 `python_executor` 里直接调用并 `print` 结果：
+连接成功后，用 `function_search` 查清有哪些函数可用。**它是注入脚本环境的普通函数，不是工具**，在 `mcp__engineering__run_engineering_script` 里直接调用并 `print` 结果：
 
 ```python
 print(function_search(action="GetName", func_type="pkpmmcp建模"))
@@ -77,7 +77,7 @@ print(function_search(action="GetName", func_type="pkpmmcp建模"))
 
 ### 第三步：脚本编写与执行
 
-确认 API 函数后，编写 Python 脚本提交给 `python_executor` 运行。
+确认 API 函数后，编写 Python 脚本提交给 `mcp__engineering__run_engineering_script` 运行。
 
 **关键规则**：
 - 所有通过 `function_search` 检索到的函数均已预埋入脚本执行环境，**严禁**在脚本中 `import` 这些函数
@@ -236,10 +236,10 @@ print(result)
 
 ## 判断是否需要连接
 
-如果本次对话中已经出现过 `MCP_Connected` 简报，说明之前已经建立过连接，无需重复连接。但如果你尝试调用函数时出错，应先检查连接状态：
+如果本次对话中已经出现过连接简报，说明之前已经建立过连接，无需重复连接。但如果你尝试调用函数时出错，应先检查连接状态：
 
 ```python
 print(is_server_connected("pkpmmcp"))
 ```
 
-如果返回 `False`，需要重新执行连接步骤。（重连不会再发一次简报——函数与数据结构定义与首次连接时相同，沿用之前那份即可。）
+如果返回 `False`，需要重新执行连接步骤。（函数与数据结构定义与首次连接时相同，沿用之前那份简报即可。）

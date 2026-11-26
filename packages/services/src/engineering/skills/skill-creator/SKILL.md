@@ -64,21 +64,21 @@ skill-name/
 
 - **frontmatter**：`name` 与 `description`，是判断「何时使用该技能」的**唯一依据**（常驻系统提示）。description 须同时写清技能做什么、什么情况下触发；所有「何时使用」的信息都放这里，不要放正文——正文触发后才会被读到。
 - **可选元数据**：预览版使用 `metadata: { beta: true }`（YAML 布尔值），在 Skills 页面显示 Beta、默认关闭，用户确认后开启；未标记时按稳定版处理。`license` 写适用的许可声明，已有声明应保留，它不参与运行时解析或授权档位判断。
-- **正文**：触发后经 `use_skill` 加载，写具体工作流、规则与示例。
+- **正文**：触发后经 `Skill` 工具加载，写具体工作流、规则与示例。
 
 ### scripts/ —— 可执行脚本
 
 同一段代码会被反复重写、或需要确定性可靠性时，沉淀为脚本。
 
-- 运行方式：`use_skill('<技能名>', run='scripts/xxx.py', run_args='<参数>')`。脚本以**独立子进程**运行：工作目录为当前会话 workspace，虚拟环境与 PKPMAgent 包可用。
-- **子进程没有持久命名空间**：需要分步交互、保留变量或占用 COM 连接（PKPM/Excel 等）的逻辑不要做成脚本，应在 SKILL.md 里写成代码段，指导用 `python_executor` 执行（其命名空间在会话内持久）。
+- 运行方式：`python "<<技能名> 技能目录>/scripts/xxx.py" <参数>`。脚本以**独立子进程**运行：工作目录为当前会话 workspace，虚拟环境与 PKPMAgent 包可用。
+- **子进程没有持久命名空间**：需要分步交互、保留变量或占用 COM 连接（PKPM/Excel 等）的逻辑不要做成脚本，应在 SKILL.md 里写成代码段，指导用 `mcp__engineering__run_engineering_script` 执行（其命名空间在会话内持久）。
 - 好处：省 token、行为确定、不读入上下文即可执行；必要时模型仍可读脚本内容做修补。
 
 ### references/ —— 参考文档
 
 工作时需要查阅的材料：API 速查、数据结构、规范细节、详细工作流。
 
-- 读取方式：`use_skill('<技能名>', file='references/xxx.md')`；技能内引用参考文档时按此写法给出。
+- 读取方式：`references/xxx.md`；技能内引用参考文档时按此写法给出。
 - 好处：SKILL.md 保持精炼，细节仅在需要时加载。
 - 超过 100 行的参考文件顶部放目录；万词级的大文件在 SKILL.md 里给出检索关键词。
 - **避免重复**：一项信息只存在于 SKILL.md 或某个参考文件之一。除非内容是技能的核心流程，详细材料一律放 references/。
@@ -95,10 +95,10 @@ skill-name/
 
 - **存放位置**：新技能一律创建到用户技能目录 `%LOCALAPPDATA%\PKPM\LLMEnv\skills`（init_skill.py 的默认输出位置）。技能根目录共三类，优先级为 内置技能 > SKILLS_EXTRA_PATHS（.env 配置的第三方路径）> 用户技能目录；不在这三类之下的目录不会被系统发现。
 - **重名会被遮蔽**：同名技能按上述优先级取高者。创建前先对照系统提示中的「可用技能清单」确认名字不冲突；想定制某个内置技能的行为，做法是**换名**新建用户技能，而不是建同名技能。
-- **内置技能勿改**：内置技能随产品发布（正文可能加密），改动会在升级时丢失；可用 `use_skill` 读取它们参考写法。
-- **编码铁律**：技能内所有文本文件必须 UTF-8 且**无 BOM**。BOM 会让 frontmatter 解析失败、技能从清单中消失；GBK 写盘会乱码。用 python_executor 写文件时显式 `encoding="utf-8"`。
-- **面向 PKPM Agent 编写**：技能是写给另一个 PKPM Agent 实例的，内容围绕它的工具集组织——`python_executor`（核心抓手）、`shell_executor`、`ask_user_question`、`use_skill`。涉及工程量的技能遵守单位约定：长度 mm、力 kN、质量 t。
-- **生效时机**：文件落盘即生效——技能清单每次模型调用前刷新，`use_skill` 按名即时可用，无需重启。
+- **内置技能勿改**：内置技能随产品发布（正文可能加密），改动会在升级时丢失；可用 `Skill` 工具加载它们参考写法。
+- **编码铁律**：技能内所有文本文件必须 UTF-8 且**无 BOM**。BOM 会让 frontmatter 解析失败、技能从清单中消失；GBK 写盘会乱码。用 mcp__engineering__run_engineering_script 写文件时显式 `encoding="utf-8"`。
+- **面向本 Agent 编写**：技能内容围绕当前工具集组织——`mcp__engineering__run_engineering_script`（核心抓手）、`Bash`、`AskUserQuestion`、`Skill`。涉及工程量的技能遵守单位约定：长度 mm、力 kN、质量 t。
+- **生效时机**：文件落盘即生效——技能清单每次模型调用前刷新，`Skill` 按名即时可用，无需重启。
 
 ## 渐进式披露
 
@@ -137,7 +137,7 @@ structure-review/
 
 ### 第 1 步：通过具体示例理解需求
 
-有效的技能来自对具体使用示例的理解。用 `ask_user_question` 向用户澄清（每次 1-4 个问题，先问最重要的）：
+有效的技能来自对具体使用示例的理解。用 `AskUserQuestion` 向用户澄清（每次 1-4 个问题，先问最重要的）：
 
 - 「这个技能应支持哪些操作？」
 - 「请举几个会用到它的具体任务或说法？」
@@ -161,7 +161,7 @@ structure-review/
 运行骨架生成脚本（默认创建到用户技能目录）：
 
 ```text
-use_skill('skill-creator', run='scripts/init_skill.py', run_args='<技能名> --resources scripts,references')
+python "<skill-creator 技能目录>/scripts/init_skill.py" <技能名> --resources scripts,references
 ```
 
 - `--resources` 按第 2 步清单取 scripts,references,assets 的子集；不需要资源目录就不传。
@@ -173,7 +173,7 @@ use_skill('skill-creator', run='scripts/init_skill.py', run_args='<技能名> --
 先实现资源，再写正文：
 
 1. 制作第 2 步识别的 scripts / references / assets（可能需要向用户索要材料）。**新脚本必须实际运行验证**；相似脚本多时至少验证有代表性的样本。
-2. 写 SKILL.md 正文。始终用祈使式；写「对另一个 PKPM Agent 实例有益且不显而易见」的内容：程序化知识、领域细节、踩坑规避。风格与密度可对照现有技能（如 `use_skill('excel-link')`）。
+2. 写 SKILL.md 正文。始终用祈使式；写「对另一个 PKPM Agent 实例有益且不显而易见」的内容：程序化知识、领域细节、踩坑规避。风格与密度可对照现有技能（如 `Skill 工具加载 `excel-link``）。
 3. description 是主要触发机制：同时写清功能与触发情境，用「触发条件：1./2./3.」列表列举用户可能的说法与场景（参照本技能自身的 description）。frontmatter 必须包含 name 与 description；可按需补充 allowed-tools、license 与 metadata（预览版用 metadata.beta）。
 
 写盘一律 UTF-8 无 BOM。
@@ -181,7 +181,7 @@ use_skill('skill-creator', run='scripts/init_skill.py', run_args='<技能名> --
 ### 第 5 步：校验
 
 ```text
-use_skill('skill-creator', run='scripts/quick_validate.py', run_args='"<技能目录绝对路径>"')
+python "<skill-creator 技能目录>/scripts/quick_validate.py" "<技能目录绝对路径>"
 ```
 
 校验编码（含 BOM 检测）、frontmatter 格式、必填字段与命名规则；任何会导致技能无法被系统识别的问题都会在此报错。未通过则修复后重跑。
@@ -194,7 +194,7 @@ use_skill('skill-creator', run='scripts/quick_validate.py', run_args='"<技能�
 
 PKPM Agent 无子智能体，独立测试由「新会话」承担，分两层：
 
-- **脚本层**：技能内每个脚本用 `use_skill(..., run=...)` 真实运行，确认输出符合预期。
+- **脚本层**：技能内每个脚本用 `python <技能目录>/<脚本> <参数>`（经 `Bash`）真实运行，确认输出符合预期。
 - **整体层**：请用户**新开一个会话**实测，并给出 1-2 条拟用的测试说法——要像真实用户的自然请求（如「帮我把这份 Excel 整理成台账」），而不是指名技能的指令（如「用 xx 技能的第几节处理」）。观察：是否正确触发、流程是否顺畅、产出是否合格。测试请求里不铺垫答案与预期修复；若技能只有被喂了这些上下文才能成功，说明技能本身需要收紧。
 
 测试产生的临时文件及时清理，避免污染下一轮测试。按结果回到第 6 步迭代。
@@ -203,6 +203,6 @@ PKPM Agent 无子智能体，独立测试由「新会话」承担，分两层：
 
 只修改用户技能目录下的技能（内置技能勿动，见「PKPM Agent 环境要点」）。流程：
 
-1. `use_skill('<技能名>')` 读当前正文，参考文档用 `file=` 参数读。
-2. 按本指南规范修改，用 python_executor 写回（显式 `encoding="utf-8"`）。
+1. `Skill 工具加载 `<技能名>`` 读当前正文，参考文档用 `file=` 参数读。
+2. 按本指南规范修改，用 mcp__engineering__run_engineering_script 写回（显式 `encoding="utf-8"`）。
 3. 重跑 quick_validate.py；改过 description 时提醒用户观察触发是否符合预期。

@@ -298,7 +298,7 @@ async function collectInputAttachments(
   // ToolSearch 公告（deferred tools 增量）在模型之后、agent listing 之前。
   await appendToolSearchAnnouncement(runtime, state, tools);
   await appendRuntimeAgentListing(runtime, state.turnRequestState, tools, state.turnTraceContext);
-  await appendRuntimeSkillsAnnouncement(runtime, state.turnRequestState, state.turnTraceContext);
+  await appendRuntimeSkillsAnnouncement(runtime, state.turnRequestState, tools, state.turnTraceContext);
   // 上一代 runtime 退出时中断的后台 Agent：恢复时只记下，随下一轮落盘送达（不为它单独开轮）。
   const previousRuntimeAgentNotice = runtime.pendingPreviousRuntimeAgentNotice;
   if (previousRuntimeAgentNotice) {

@@ -145,7 +145,7 @@ def main() -> int:
     print("   有独立职责或重复逻辑时拆到 scripts/ 下的模块，入口保留参数与调用")
     print("2. 填完 SKILL.md 的全部 TODO（UTF-8 无 BOM），params 与 main.py 头部逐条对应")
     print("3. 运行 validate_plugin.py 校验")
-    print("4. 用 python_executor 试跑一次 scripts/main.py（见 SKILL.md「执行与调试」）")
+    print("4. 用 mcp__engineering__run_engineering_script 试跑一次 scripts/main.py（见 SKILL.md「执行与调试」）")
     print(f"5. 请用户到「插件」页打开「{name}」核对表单，不对就说一句让 Agent 改")
     return 0
 

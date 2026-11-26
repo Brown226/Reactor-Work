@@ -13,13 +13,13 @@
 
 ```text
 ① pserver.log（PkpmCAE 安装目录 resources/ 下；空则取 pserver.YYYY-MM-DD.001.log 最近一份；
-   文件大时用 python_executor 只读尾部百行，★ 编码 UTF-8——与 log.out/*.out 的 GBK 相反，见下 §0b）
+   文件大时用 mcp__engineering__run_engineering_script 只读尾部百行，★ 编码 UTF-8——与 log.out/*.out 的 GBK 相反，见下 §0b）
    ——sep-modelcheck/sep-processor/genfea 各阶段的**真实错误行**在此，是地面真相
    ★ 从后往前找第一个 @failure / **Error: / exit status 0xffffff9c，以它所属的 [ xxx ] 前缀为准
      （⛔ 不要以 run_script 的 msg 为准，msg 可能指向已 @complete 的阶段，见下 §0a）
 ② read_check_log(项目目录)：ModelCheckResult.json + 最新 genfea-compute*/log.out 尾部；
    ⚠️ 可能返回历史旧日志——按时间戳与 nElem 核对是否本次运行，不符以 ① 为准
-③ live_task() 取项目 dir → python_executor（os.listdir/glob/open）定位
+③ live_task() 取项目 dir → mcp__engineering__run_engineering_script（os.listdir/glob/open）定位
    modelCheckFile/、genfea-compute-*/log.out 并读尾部
 ④ read_script(脚本路径)：按日志中的单元/节点号回读定位
 ```
@@ -27,7 +27,7 @@
 > 平台工具清单随版本/环境变化，`read_check_log`/`read_script` 等的存在性与签名以当前环境
 > 实时确认为准（优先级：cae-mcp 模式 `function_search` → 内置模式系统工具清单 → 皆无则
 > 告知用户需额外连接 cae-mcp；见 `references/platform_tools.md` §0）；
-> 清单中没有的文件读写需求一律用 python_executor/shell_executor 完成。
+> 清单中没有的文件读写需求一律用 mcp__engineering__run_engineering_script/Bash 完成。
 
 日志位置速查见 `references/platform_tools.md` §5。
 

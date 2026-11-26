@@ -226,7 +226,7 @@ s.Geometry.SelectMultipleBeams([1, 2, 3])    # 或程序直接指定
 ```python
 s.SaveModel(True)                            # 修改类操作完成后必须保存,否则改动只在内存里
 
-# 结果/导出文件一律落到会话工作目录(python_executor 已注入 WORKSPACE_DIR)
+# 结果/导出文件一律落到会话工作目录(mcp__engineering__run_engineering_script 已注入 WORKSPACE_DIR)
 import os
 csv_path = os.path.join(WORKSPACE_DIR, "reactions.csv")
 ```

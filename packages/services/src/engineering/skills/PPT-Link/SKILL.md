@@ -6,7 +6,7 @@ license: Proprietary. 未经许可，严禁披露、复制、逆向还原或复�
 
 # PowerPoint / WPS 演示文稿操作
 
-代码在 python_executor 中执行。演示文稿的内容和格式直接改 pptx 文件（python-pptx + lxml），PowerPoint 与 WPS 打开的结果一致；接管用户打开着的文件、检查文字溢出、导出页面图，由 WPS/PowerPoint 在后台完成。版面设计依据 references 中的场景指南和设计系统，它们用英文写成，其中的尺寸、字体和做法都已按本技能写好，照做即可。
+代码在 mcp__engineering__run_engineering_script 中执行。演示文稿的内容和格式直接改 pptx 文件（python-pptx + lxml），PowerPoint 与 WPS 打开的结果一致；接管用户打开着的文件、检查文字溢出、导出页面图，由 WPS/PowerPoint 在后台完成。版面设计依据 references 中的场景指南和设计系统，它们用英文写成，其中的尺寸、字体和做法都已按本技能写好，照做即可。
 
 ## 任务路由
 
@@ -22,7 +22,7 @@ license: Proprietary. 未经许可，严禁披露、复制、逆向还原或复�
 | 整篇翻译 | 编辑，另存为新文件 | text.md 的“翻译” |
 | 阅读、总结、提取内容 | 只读 | 不用读参考 |
 
-- 参考文件用 `use_skill(skill="ppt-link", file="references/文件名")` 读取，如 `file="references/design_system/work/moon-white-imagery/design.md"`；写代码前读完相关的几篇。字体另见 fonts.md，形状名见 shapes.md。
+- 参考文件用 `references/文件名` 读取，如 `file="references/design_system/work/moon-white-imagery/design.md"`；写代码前读完相关的几篇。字体另见 fonts.md，形状名见 shapes.md。
 - 用户给了模板或原文件时，在原文件或它的副本上改，不要读出内容再新建：新建的文件会丢掉原来的母版、版式、主题和配色。
 
 ## 核心概念

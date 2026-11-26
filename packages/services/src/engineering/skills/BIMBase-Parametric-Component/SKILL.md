@@ -92,7 +92,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "<SKILL_DIR>\scripts\run_pyp
 - `import pyp3d` 需要 **BIMBase.exe 正在运行**（它靠 IPC 桥连活动进程）。软件没开时报
   `RuntimeError: BIMBASE.exe not found`，这是环境问题、不是解释器找错了——提示用户先打开
   BIMBase 即可，不要因此换解释器。
-  涉及含反斜杠+数字的 Windows 路径时，优先用 shell_executor 并加双引号包裹路径，避免 run_args 对路径做转义处理。
+  涉及含反斜杠+数字的 Windows 路径时，优先用 Bash 并加双引号包裹路径，避免额外一层参数转义。
   不需要告诉用户你用的内嵌解释器
   
 ## 实现要点

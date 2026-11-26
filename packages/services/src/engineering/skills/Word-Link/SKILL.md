@@ -6,7 +6,7 @@ license: Proprietary. 未经许可，严禁披露、复制、逆向还原或复�
 
 # Word / WPS 文档操作
 
-代码在 python_executor 中执行。文档的内容和格式直接改 docx 文件（python-docx + lxml），Word 与 WPS 打开的结果一致；接管用户打开着的文档、更新目录和页码、导出页面图、修订这几件事，由 WPS/Word 在后台完成。
+代码在 mcp__engineering__run_engineering_script 中执行。文档的内容和格式直接改 docx 文件（python-docx + lxml），Word 与 WPS 打开的结果一致；接管用户打开着的文档、更新目录和页码、导出页面图、修订这几件事，由 WPS/Word 在后台完成。
 
 ## 任务路由
 
@@ -24,7 +24,7 @@ license: Proprietary. 未经许可，严禁披露、复制、逆向还原或复�
 | 整篇翻译 | 编辑，另存为新文件 | text.md 的“翻译” |
 | 阅读、总结、提取内容、检查格式 | 只读 | 不用读参考 |
 
-- 参考文件用 `use_skill(skill="word-link", file="references/文件名")` 读取，写代码前读完相关的几篇；create.md 只在新建时读。
+- 参考文件用 `references/文件名` 读取，写代码前读完相关的几篇；create.md 只在新建时读。
 - 用户给了模板或原文件时，在原文件或它的另存副本上改，不要读出内容再新建一份：新建的文件会丢掉原来的样式、编号、页眉页脚和页面设置。
 
 ## 核心概念

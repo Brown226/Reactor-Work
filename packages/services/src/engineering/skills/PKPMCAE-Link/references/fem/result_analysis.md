@@ -49,7 +49,7 @@
 | 只读文本结果 | **只允许读取文本 `.out` 结果文件**（完整字段字典见 §4-§6，无需其他资料） |
 | 禁止二进制 | **绝对禁止强行解析二进制结果文件**（`*.dat`、`history_*.dat`、`o111_InfluenceLine.out`（强制二进制）、`o101_History.out` 的二进制部分）——需要这些量时改用文本 .out 中的对应项，没有就告知用户在后处理界面查看 |
 | 禁止翻源码 | **绝对禁止到软件安装目录翻查内部文件/源码**（pypcae 包、resources 等）寻找结果信息；结果问题一律从 .out 文本与日志（log.out / pserver.log）获取 |
-| 读取方式 | `live_task` 取项目目录 → 定位 `genfea-compute-*/Out<类型>/` → 文本 `.out` 用 python_executor 读取（大文件只读所需行段）；结果提取平台函数的存在性以当前环境实时清单为准（cae-mcp 模式用 `function_search`，内置模式查系统工具清单，见 `references/platform_tools.md` §0） |
+| 读取方式 | `live_task` 取项目目录 → 定位 `genfea-compute-*/Out<类型>/` → 文本 `.out` 用 mcp__engineering__run_engineering_script 读取（大文件只读所需行段）；结果提取平台函数的存在性以当前环境实时清单为准（cae-mcp 模式用 `function_search`，内置模式查系统工具清单，见 `references/platform_tools.md` §0） |
 | 报告纪律 | **每生成一次结果报告就停止并询问用户一次**；禁止 Agent 自行无限进入"生成报告→再验证→再报告"的循环；结果正确性由用户判断，Agent 提供依据不替用户下最终结论 |
 
 ## 3. 结果文件位置与总则

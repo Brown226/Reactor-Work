@@ -6,10 +6,12 @@ import {
   CoreErrorType,
   SkillInputJsonSchema,
   SkillInputSchema,
+  SkillNotFoundError,
   SkillOutputJsonSchema,
   SkillOutputSchema,
   createCoreError,
   DYNAMIC_WORKFLOW_SKILL_NAME,
+  type SkillContent,
   type SkillRuntimeInput,
 } from "@zcode/contracts";
 import type { ToolEntry, ToolHandler } from "../types.js";
@@ -52,21 +54,29 @@ export const skillHandler: ToolHandler = async (input, context) => {
     );
   }
 
-  const loaded = await skillPort.loadSkill(
-    {
-      name: skill,
-      workingDirectory: context.workingDirectory,
-      maxBytes: skillMaxBytes(skill),
-      trace: {
-        traceId: context.traceId,
-        spanId: context.spanId,
-        parentSpanId: context.parentSpanId,
-        sessionId: context.sessionId,
-        turnId: context.turnId,
+  let loaded: SkillContent;
+  try {
+    loaded = await skillPort.loadSkill(
+      {
+        name: skill,
+        workingDirectory: context.workingDirectory,
+        maxBytes: skillMaxBytes(skill),
+        trace: {
+          traceId: context.traceId,
+          spanId: context.spanId,
+          parentSpanId: context.parentSpanId,
+          sessionId: context.sessionId,
+          turnId: context.turnId,
+        },
       },
-    },
-    { signal: context.abortSignal },
-  );
+      { signal: context.abortSignal },
+    );
+  } catch (error) {
+    // 实时目录的端口在未命中时会先 flush 再判定，仍找不到就是可预期失败：
+    // 按业务失败返回，不能抛成系统故障（模型据此改走别的路径或让用户重选）。
+    if (!(error instanceof SkillNotFoundError)) throw error;
+    return { result: false, errorCode: 2, message: `Unknown skill: ${skill}` };
+  }
 
   context.recordSkillTelemetryMetadata?.({
     name: loaded.metadata.name,

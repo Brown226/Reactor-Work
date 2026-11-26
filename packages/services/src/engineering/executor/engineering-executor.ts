@@ -65,8 +65,11 @@ export interface EngineeringRunResult {
  */
 export class EngineeringExecutor {
   private readonly pool: PythonWorkerPool;
+  /** 会话工作目录：既是 worker 的 cwd，也是注入给脚本的 WORKSPACE_DIR。 */
+  private readonly workDir?: string;
 
   constructor(options: { interpreter?: string; workDir?: string; env?: Record<string, string> } = {}) {
+    this.workDir = options.workDir;
     this.pool = new PythonWorkerPool({
       interpreter: options.interpreter,
       workDir: options.workDir,
@@ -131,7 +134,8 @@ export class EngineeringExecutor {
     const stubs = renderInjectionStubs(functions);
     // 辅助函数（connect_to_server / function_search / is_server_connected）是
     // 技能正文直接调用的入口，但它们是普通函数、不在 tools/list 里，必须单独注入。
-    const helpers = renderEngineeringHelpers(request.server);
+    // WORKSPACE_DIR 必须与 worker 的 cwd 同源：技能正文用它拼导出文件的绝对路径。
+    const helpers = renderEngineeringHelpers(request.server, this.workDir);
 
     // MCP 系（BIMBase/PKPM）有会话，COM 系（AutoCAD/SAP2000…）没有。
     const link = getActiveLink(request.server) as

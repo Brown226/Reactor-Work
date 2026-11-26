@@ -1,7 +1,7 @@
 ---
 name: sketchup-link
 description: |
-  在 SketchUp（草图大师）里建模、改模、查询和出图：轴网柱网、墙体门窗、楼板屋顶、幕墙立面、方案体块、高层框架、室内布置，照 CAD/平面图建模，统计面积和门窗，设置场景、剖切、日照阴影并截图。PKPM Agent 会自动给 SketchUp 装好桥接插件，用 Python 把 SketchUp Ruby 代码发到 SketchUp 里执行，所有操作在 python_executor 中运行；附带 SketchUp Ruby API 官方文档的渐进式检索。
+  在 SketchUp（草图大师）里建模、改模、查询和出图：轴网柱网、墙体门窗、楼板屋顶、幕墙立面、方案体块、高层框架、室内布置，照 CAD/平面图建模，统计面积和门窗，设置场景、剖切、日照阴影并截图。PKPM Agent 会自动给 SketchUp 装好桥接插件，用 Python 把 SketchUp Ruby 代码发到 SketchUp 里执行，所有操作在 mcp__engineering__run_engineering_script 中运行；附带 SketchUp Ruby API 官方文档的渐进式检索。
   触发条件：
   1. 用户提到 SketchUp、草图大师、SU、.skp 文件
   2. 用户要读取或修改正在 SketchUp 里打开的模型
@@ -37,7 +37,7 @@ print(su)   # <SketchUp 26.0.429 pid=… 文件=…>，26 即 SketchUp 2026
 | 新建模型 | `get_sketchup(os.path.join(WORKSPACE_DIR, "名称.skp"))`，名称按内容起 | 按用户的默认模板新建这个文件，新开一个 SketchUp 打开它 |
 | 处理“当前模型”“开着的 SketchUp”，没说是哪个文件 | `get_sketchup()` | 只开着一个 SketchUp 时连它；开着多个时报错，问用户；一个都没开时在工作目录新建 `sketchup_model.skp` |
 
-- 只在第一段代码里连接一次。`su` 在 python_executor 里跨调用保留，后面直接用；连接断了会自动重连。SketchUp 被关掉后再用 `su` 会报错，这时重新连接。
+- 只在第一段代码里连接一次。`su` 在 mcp__engineering__run_engineering_script 里跨调用保留，后面直接用；连接断了会自动重连。SketchUp 被关掉后再用 `su` 会报错，这时重新连接。
 - 新开 SketchUp 要十几秒到两三分钟，`get_sketchup` 会一直等到能连上，期间不要另想办法。
 - 新建的文件是默认模板的副本，通常带一个人物组件（如 `Sree`）。建模前删掉，除非用户要保留：`model.entities.erase_entities(model.entities.to_a)`，再依次 `model.definitions.purge_unused`、`model.materials.purge_unused`。要先清定义：人物的组件定义还在，它的材质就清不掉。
 - `get_sketchup()` 连上的模型如果还没保存过（`print(su)` 显示“未保存”），交付前问用户存到哪里。
@@ -55,7 +55,7 @@ print(su)   # <SketchUp 26.0.429 pid=… 文件=…>，26 即 SketchUp 2026
 
 原因：API 用错多半不报错，只会悄悄把用户的模型改坏；凭猜测反复试错，错误的修改会叠加在用户的模型上，后果可能无法挽回。
 
-库里是 SketchUp Ruby API 官方文档的全部内容，另有标【补充】的本地实测说明：官方没讲清的设置键含义和取值、容易用错的方法。以下命令都作为 `use_skill('SketchUp-Link', run='scripts/ruby_api.py', run_args='...')` 的 `run_args`，例如 `run_args='catalog geom'`。
+库里是 SketchUp Ruby API 官方文档的全部内容，另有标【补充】的本地实测说明：官方没讲清的设置键含义和取值、容易用错的方法。以下命令都作为 `python "<SketchUp-Link 技能目录>/scripts/ruby_api.py" catalog geom`。
 
 ### Step 1：确定分类
 
@@ -189,7 +189,7 @@ xs.product(ys).each { |x, y| ... }
    - 先用简单体块按图对好位置（对照返回的坐标和尺寸），再加细节；细节只加在已经对好的轮廓以内。
 3. **按构件分批**：轴网柱网 → 墙体门窗 → 楼板楼梯 → 屋顶 → 立面 → 材质标签。每批一次 `run`，返回的数字对了（第 6 节）再建下一批。高层按楼层段分批（示例 8）。
 4. **整理成建筑师能接着改的模型**：每个构件一个组或组件，名字有意义（`KZ1`、`1F-南墙`、`C1518`）；标签按专业和类别分（`结构-柱`、`建筑-墙`、`门窗`、`家具`）。
-5. **整栋楼、多批次的建模写成脚本**：把参数（轴网、层高、墙厚、门窗表）集中写在工作目录 `build_xxx.py` 的开头，各批次代码放在同一个文件里，用 python_executor 的 `file_path` 执行。改参数后重跑，配合第 13 条不会重复。相互推导的尺寸只写一处，例如楼梯高度写成踏步数 × 踏步高，不要另填一个数。
+5. **整栋楼、多批次的建模写成脚本**：把参数（轴网、层高、墙厚、门窗表）集中写在工作目录 `build_xxx.py` 的开头，各批次代码放在同一个文件里，用 mcp__engineering__run_engineering_script 的 `file_path` 执行。改参数后重跑，配合第 13 条不会重复。相互推导的尺寸只写一处，例如楼梯高度写成踏步数 × 踏步高，不要另填一个数。
 
 ## 6. 交付
 

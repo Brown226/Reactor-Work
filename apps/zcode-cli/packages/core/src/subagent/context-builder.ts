@@ -10,7 +10,6 @@ import { buildCliPrefixSection } from "../context/sections/cli-prefix.js";
 import { buildCurrentDateSection } from "../context/sections/current-date.js";
 import { buildEnvironmentSections } from "../context/sections/env-info.js";
 import { buildRequestUserContextSection } from "../context/sections/request-user-context.js";
-import { buildSkillsSection } from "../context/sections/skills.js";
 import { TOTAL_TOKENS_SYSTEM_LINE } from "../context/total-tokens.js";
 import { estimateTokens } from "../context/utils.js";
 import { SUBAGENT_LAUNCHER_MESSAGES_NOTE, buildSubagentCommonNotes } from "./system-prompt.js";
@@ -20,7 +19,6 @@ export interface SubagentContextBuilderConfig {
   currentDate?: string;
   envInfo: EnvInfo;
   model?: Model;
-  skillMetadataBudget?: number;
   skills?: ContextBuilderConfig["skills"];
   userInstructions?: ContextBuilderConfig["userInstructions"];
 }
@@ -127,16 +125,6 @@ function buildSubagentContextSections(config: SubagentContextBuilderConfig): Con
   if (currentDateSection) {
     sections.push(currentDateSection);
   }
-  if (config.skills) {
-    const skillsSection = buildSkillsSection({
-      outcome: config.skills,
-      metadataBudget: config.skillMetadataBudget,
-    });
-    if (skillsSection) {
-      sections.push(skillsSection);
-    }
-  }
-
   return sections;
 }
 
@@ -168,7 +156,6 @@ function toBaseContextBuilderConfig(config: SubagentContextBuilderConfig): Conte
     envInfo: config.envInfo,
     model: config.model,
     currentDate: config.currentDate,
-    skillMetadataBudget: config.skillMetadataBudget,
     skills: config.skills,
   };
 }

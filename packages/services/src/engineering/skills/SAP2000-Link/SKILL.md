@@ -12,7 +12,7 @@ license: Proprietary. 未经许可，严禁披露、复制、逆向还原或复�
 
 渐进式检索拿到必需的 API 函数 → 连接/启动 SAP2000 → 按用户需求建模、施加荷载、运行分析、提取结果、设计校核。全部通过 Python + comtypes 写脚本完成。
 
-需要可运行代码时读 `use_skill('SAP2000-Link', file='references/common_examples.md')`：最小完整脚本、截面（含 SD 组合截面）、荷载模式与工况、常见坑。
+需要可运行代码时读 `references/common_examples.md`：最小完整脚本、截面（含 SD 组合截面）、荷载模式与工况、常见坑。
 
 ## 查询 API 函数 —— 渐进式检索
 
@@ -60,47 +60,47 @@ license: Proprietary. 未经许可，严禁披露、复制、逆向还原或复�
 
 查看所有一级模块：
 ```bash
-python scripts/list_top_modules.py
-```
+python "<技能目录>/scripts/list_top_modules.py"
+```"
 
 ### Step 2: 查看模块的子模块
 
 列出指定模块下的**所有子模块（任意层级）**：
 ```bash
-python scripts/list_submodules.py <module_path>
+python "<技能目录>/scripts/list_submodules.py <module_path>"
 
 # 示例
-python scripts/list_submodules.py Definitions
-python scripts/list_submodules.py Definitions/Load_Case
-```
+python "<技能目录>/scripts/list_submodules.py Definitions"
+python "<技能目录>/scripts/list_submodules.py Definitions/Load_Case"
+```"
 
 ### Step 3: 查看模块直接包含的函数
 
 ```bash
-python scripts/list_module_functions.py <module_path> [--limit N]
+python "<技能目录>/scripts/list_module_functions.py <module_path> [--limit N]"
 
 # 示例
-python scripts/list_module_functions.py Object_Model/Frame_Object
-python scripts/list_module_functions.py Select --limit 30
+python "<技能目录>/scripts/list_module_functions.py Object_Model/Frame_Object"
+python "<技能目录>/scripts/list_module_functions.py Select --limit 30"
 ```
 
-子模块名称更贴合任务就继续深入；函数列表里已有所需函数就直接取详情。
+子模块名称更贴合任务就继续深入；函数列表里已有所需函数就直接取详情。"
 
 ### Step 4: 获取函数详细信息
 
 SAP2000 不同类中可能有多个同名函数（如 `GetSelected` 在 8 个模块中都有），必须用**模块路径 + 函数名**精确定位。
 
 ```bash
-python scripts/get_function_detail.py <module_path> <function_name>
+python "<技能目录>/scripts/get_function_detail.py <module_path> <function_name>"
 # 示例
-python scripts/get_function_detail.py Object_Model/Frame_Object SetLoadDistributed
+python "<技能目录>/scripts/get_function_detail.py Object_Model/Frame_Object SetLoadDistributed"
 ```
 
 只知函数名时可全文搜索，但这是辅助手段，定位仍应走渐进式检索：
 ```bash
-python scripts/get_function_detail.py --search GetSelected
-python scripts/get_function_detail.py --search distributed
-```
+python "<技能目录>/scripts/get_function_detail.py --search GetSelected"
+python "<技能目录>/scripts/get_function_detail.py --search distributed"
+```"
 
 ## 执行铁律
 

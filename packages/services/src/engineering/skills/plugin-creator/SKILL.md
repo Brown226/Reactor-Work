@@ -7,7 +7,7 @@ license: Proprietary. 未经许可，严禁披露、复制、逆向还原或复�
 # 插件创建与修改
 
 插件是用户在「插件」页填写参数后直接运行的 Python 工具，执行过程不经过模型。
-它借用 skill 的目录格式，但不是 skill；`use_skill` 不能定位插件。
+它借用 skill 的目录格式，但不是 skill；`Skill` 工具不能定位插件。
 插件的 `SKILL.md` 正文写用途、参数含义、前置条件和限制，供今后修改时独立理解；
 实现放在 `scripts/`，不依赖原始对话。
 
@@ -62,7 +62,7 @@ plugin:
 存在截面类型、计算模式等分支时，提供显示条件，只展示当前分支所需参数。
 新界面优先保证标签、选项和输入值可读，不以最小宽度或最多并排数量为目标。
 需要生成或修改界面时，先读
-`use_skill('plugin-creator', file='references/ui-schema.md')`；
+`references/ui-schema.md`；
 界面协议只在该参考文档维护。
 
 ## 从素材生成插件
@@ -72,7 +72,7 @@ plugin:
 - 从对话制作：提取最终生效的调用，移除被覆盖的早期版本、报错调用和探索代码，
   补齐独立运行需要的连接、初始化与保存。
 - 从已有脚本制作：先读原文件，保留业务行为；初始化器只提供初稿，不会自动完成参数化。
-- 空白新建：缺少业务目标、输入输出或目标软件时，用 `ask_user_question` 补齐关键信息。
+- 空白新建：缺少业务目标、输入输出或目标软件时，用 `AskUserQuestion` 补齐关键信息。
 
 把用户会反复调整的尺寸、数量、材料/模式和路径做成参数。
 目录用 `path`，具体文件用 `file`；有限选项用 `enum`。
@@ -85,12 +85,12 @@ plugin:
 ### 创建并完成文件
 
 ```text
-use_skill('plugin-creator', run='scripts/init_plugin.py', run_args='"<显示名>"')
+python "<plugin-creator 技能目录>/scripts/init_plugin.py" "<显示名>"
 ```
 
 已有脚本加 `--from-script "<脚本绝对路径>"`；需要界面骨架加 `--with-ui`。
 初始化器输出实际插件目录，重名自动加后缀，不覆盖旧插件。
-随后用 `python_executor` 完成文件，统一写 UTF-8 无 BOM，替换全部 TODO。
+随后用 `mcp__engineering__run_engineering_script` 完成文件，统一写 UTF-8 无 BOM，替换全部 TODO。
 `--with-ui` 仅生成布局骨架，参数调整后还需同步字段引用与显示条件。
 
 入口按同名命令行选项接收参数，不改写源文件。以下仅示意声明写法：
@@ -114,13 +114,13 @@ _a = _p.parse_args()
 实现简单时保留一个入口文件。出现独立职责或重复逻辑时拆同级模块，
 直接 `from geometry import build_surface`，不修改 `sys.path`，模块不再解析命令行。
 软件接口沿用对应软件技能或已验证脚本，不从示意范例猜测 API。
-生成前按需要读 `use_skill('plugin-creator', file='references/examples.md')`：
+生成前按需要读 `references/examples.md`：
 包含可独立运行的动态截面示例及模块拆分方式。
 
 ### 校验与交付
 
 ```text
-use_skill('plugin-creator', run='scripts/validate_plugin.py', run_args='"<插件目录绝对路径>"')
+python "<plugin-creator 技能目录>/scripts/validate_plugin.py" "<插件目录绝对路径>"
 ```
 
 修复全部错误；对警告逐项判断。校验器检查清单、界面定义、argparse 对应关系及阻塞调用，
@@ -132,8 +132,8 @@ use_skill('plugin-creator', run='scripts/validate_plugin.py', run_args='"<插件
 
 ## 修改已有插件
 
-1. 用 `python_executor` 读取用户指定目录的 `SKILL.md`、入口及相关模块；
-   存在 `ui.json` 时重新读取磁盘上的当前文件，不凭上次内容修改，不使用 `use_skill` 定位插件。
+1. 用 `mcp__engineering__run_engineering_script` 读取用户指定目录的 `SKILL.md`、入口及相关模块；
+   存在 `ui.json` 时重新读取磁盘上的当前文件，不凭上次内容修改，不用 `Skill` 定位插件。
 2. 业务参数变更同步清单和 argparse；保留既有 key，只有含义确实改变时才改名。
    纯文案或布局修改只改 `ui.json`：解析 JSON，按稳定 key / id 修改，保留用户的其他设置。
 3. 增删参数时同步界面引用；删除控制参数时明确调整依赖条件，
@@ -147,20 +147,23 @@ use_skill('plugin-creator', run='scripts/validate_plugin.py', run_args='"<插件
 
 ## 执行与调试
 
-用 `python_executor` 指定入口与命令行参数试跑：
+用 `mcp__engineering__run_engineering_script` 试跑入口。执行器只接受 `code`，
+不接受文件路径与命令行参数，因此要把入口读进 `code` 并自行传入参数：
 
-```text
-python_executor(file_path=r"C:\Users\...\plugins\索网参数化建模\scripts\main.py",
-                args=["--L=150", "--mesh=4"])
+```python
+import runpy, sys
+
+sys.argv = [r"C:\Users\...\plugins\索网参数化建模\scripts\main.py", "--L=150", "--mesh=4"]
+runpy.run_path(sys.argv[0], run_name="__main__")
 ```
 
-`use_skill(run=...)` 用于本技能的辅助脚本，不能运行用户插件。
+本技能的辅助脚本用 `python <plugin-creator 技能目录>/scripts/<脚本>` 运行，不能运行用户插件。
 插件页运行的是一次性子进程，脚本目录已加入 `sys.path`，
 MCP/COM 接口函数已注入；需要软件连接时，入口自行调用
 `connect_to_server(...)`，不要 import 注入的接口函数。
 纯计算或文件处理插件不需要软件连接。
 
-`python_executor` 使用会话命名空间：现有连接可能掩盖初始化遗漏，
+`mcp__engineering__run_engineering_script` 使用会话命名空间：现有连接可能掩盖初始化遗漏，
 `sys.modules` 缓存也可能让改过的同名模块未重新加载。
 核对入口是否自带初始化；涉及连接或模块改动时，以插件页的新进程运行为准。
 

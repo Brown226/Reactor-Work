@@ -16,13 +16,13 @@
 import { useCallback, useEffect, useState } from "react";
 import { CircleAlert, CircleCheck, CircleMinus, LoaderCircle, RefreshCw } from "lucide-react";
 import type {
-  EngineeringCapability,
   EngineeringCheckLevel,
   EngineeringDiagnosticCheck,
   EngineeringDiagnosticReport,
 } from "@zcode/shared";
 
 import { Button } from "@/components/ui/button.js";
+import { EngineeringCapabilityCard } from "@/components/EngineeringCapabilityCard.js";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 import { SettingsGroupCard } from "@/settings/SettingsPageParts.js";
 
@@ -63,59 +63,6 @@ function CheckIcon({ level }: { level: EngineeringCheckLevel }) {
     );
   }
   return <CircleAlert className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden="true" />;
-}
-
-function CapabilityCard({
-  capability,
-  t,
-}: {
-  capability: EngineeringCapability;
-  t: (id: string, values?: Record<string, string | number>) => string;
-}) {
-  return (
-    <div className="rounded-xl border border-border bg-surface p-4">
-      <div className="flex items-center justify-between gap-2">
-        <div className="min-w-0 truncate text-ui-base font-medium text-foreground">
-          {capability.productName}
-        </div>
-        <span
-          className={
-            capability.installed
-              ? "shrink-0 text-ui-caption text-green-600"
-              : "shrink-0 text-ui-caption text-foreground-subtlest"
-          }
-        >
-          {t(
-            capability.installed
-              ? "settings.engineering.installed"
-              : "settings.engineering.notInstalled",
-          )}
-        </span>
-      </div>
-
-      <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-ui-caption text-foreground-subtle">
-        <span>{t("settings.engineering.bridge", { name: capability.bridge })}</span>
-        {capability.functionCount > 0 ? (
-          <span>
-            {t("settings.engineering.functionCount", { count: capability.functionCount })}
-          </span>
-        ) : null}
-        {capability.skillDir ? (
-          <span>{t("settings.engineering.skill", { name: capability.skillDir })}</span>
-        ) : null}
-      </div>
-
-      {capability.exePath ? (
-        <p className="mt-1 break-all text-ui-caption text-foreground-subtlest">
-          {capability.exePath}
-        </p>
-      ) : null}
-
-      {capability.hint ? (
-        <p className="mt-2 text-ui-sm text-foreground">{`“${capability.hint}”`}</p>
-      ) : null}
-    </div>
-  );
 }
 
 export function EngineeringSection({ isDesktop, loadReport }: EngineeringSectionProps) {
@@ -185,7 +132,7 @@ export function EngineeringSection({ isDesktop, loadReport }: EngineeringSection
           </h3>
           <div className="grid gap-3 sm:grid-cols-2">
             {capabilities.map((capability) => (
-              <CapabilityCard key={capability.server} capability={capability} t={t} />
+              <EngineeringCapabilityCard key={capability.server} capability={capability} t={t} />
             ))}
           </div>
         </section>

@@ -13,7 +13,7 @@
 
 ```text
 ① pserver.log（PkpmCAE 安装目录 resources/ 下；空则取 pserver.YYYY-MM-DD.001.log 最近一份；
-   文件大时用 python_executor 只读尾部百行，★ 编码 UTF-8——与 log.out 的 GBK 相反，见 #40/#56）
+   文件大时用 mcp__engineering__run_engineering_script 只读尾部百行，★ 编码 UTF-8——与 log.out 的 GBK 相反，见 #40/#56）
    ★ 从后往前找第一个 @failure / **Error: / exit status 0xffffff9c，以它所属的 [ xxx ] 前缀为准
      （不要以 run_script 的 msg 为准，msg 可能指向已 @complete 的阶段，见下「0a」）
    —— 网格（sep-processor/tmesh/femesh）、modelcheck、genfea 各阶段的**真实错误行**在此
@@ -28,7 +28,7 @@
 
 > 平台工具清单随版本/环境变化，`read_check_log`/`read_script` 等的存在性与签名以当前环境实时确认为准
 > （三级判别见 `references/platform_tools.md` §0）；清单中没有的文件读写需求一律用
-> `python_executor`/`shell_executor` 完成。
+> `mcp__engineering__run_engineering_script`/`Bash` 完成。
 > ★ **编码分工（2026-10-14 实测更正，ERRATA #40/#56）**：`resources/pserver.log` = **UTF-8**；
 > `genfea-compute*/log.out`、`Out*/*.out` = **GBK**；同目录 `.inp`、`task-log/*.txt` = **UTF-8**。
 > 读错编码时中文关键词计数会**静默为 0** → 误判"算没算/报没报错"；

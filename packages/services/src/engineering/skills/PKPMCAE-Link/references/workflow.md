@@ -318,6 +318,6 @@ FemModel.submitAndSolve()     # 5) 模型检查 + 提交计算
 - PkpmCAE 已安装并可正常启动；脚本在软件内嵌 Python（3.7.9）环境执行；
 - 平台工具获取优先级：**cae-mcp MCP Server → Agent 环境内置同名函数 → 两者皆无则告知用户需额外连接 cae-mcp**；
   清单与签名随版本变化，动手前先按 `references/platform_tools.md` §0 判别并确认实时清单；
-  清单中没有的文件读写需求用 `python_executor`/`shell_executor` 完成；
+  清单中没有的文件读写需求用 `mcp__engineering__run_engineering_script`/`Bash` 完成；
 - 网格工作目录：`<项目目录>/pcaestru-mesh/`；结果文件位于 `genfea-compute-*/Out<类型>/`
   （`o11_NodeDisp.out`、`o41_ElemStress.out`、`o62_ReactionForce.out` 等，见 `references/stru/verification.md`）。

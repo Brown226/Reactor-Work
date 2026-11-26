@@ -79,7 +79,7 @@ def validate_skill(skill_path) -> tuple[list[str], list[str]]:
         dir_name = skill_dir.resolve().name
         if name.lower() != dir_name.lower():
             warnings.append(
-                f"frontmatter name '{name}' 与目录名 '{dir_name}' 不一致：use_skill 按目录名解析、清单按 name 展示，建议保持一致"
+                f"frontmatter name '{name}' 与目录名 '{dir_name}' 不一致：Skill 工具按目录名解析、清单按 name 展示，建议保持一致"
             )
 
     desc = fm.get("description")

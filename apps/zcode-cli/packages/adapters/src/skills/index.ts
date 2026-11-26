@@ -3,7 +3,7 @@
 // ============================================================
 
 import { realpathSync } from "node:fs";
-import { open, readFile, realpath, stat } from "node:fs/promises";
+import { readFile, realpath } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
 import type {
   SkillContent,
@@ -15,8 +15,23 @@ import type {
   SkillRoot,
 } from "@zcode/contracts";
 import { SkillNotFoundError } from "@zcode/contracts";
+import {
+  isNotFoundError,
+  matchesSkillRequest,
+  readSkillContent,
+  throwIfAborted,
+} from "./content.js";
 import { resolveDefaultSkillRoots, type SkillRootResolutionOptions } from "./roots.js";
 import { scanSkillFilesUnderRoot } from "./scan.js";
+
+export {
+  DEFAULT_MAX_SKILL_BYTES,
+  isNotFoundError,
+  matchesSkillRequest,
+  readSkillContent,
+  scanSkillRoot,
+  throwIfAborted,
+} from "./content.js";
 
 const MAX_DESCRIPTION_LENGTH = 1024;
 const SAFE_FRONTMATTER_KEYS = new Set([
@@ -26,7 +41,6 @@ const SAFE_FRONTMATTER_KEYS = new Set([
   "license",
   "metadata",
 ]);
-const DEFAULT_MAX_SKILL_BYTES = 100_000;
 const MAX_PLUGIN_MANIFEST_SEARCH_DEPTH = 5;
 const PLUGIN_MANIFEST_RELATIVE_PATHS = [
   ".zcode-plugin/plugin.json",
@@ -278,15 +292,6 @@ function extractFrontmatter(content: string): string | null {
   return lines.slice(1, endIndex).join("\n");
 }
 
-function stripFrontmatter(content: string): string {
-  const normalized = content.replace(/^\uFEFF/, "");
-  if (!normalized.startsWith("---")) return content;
-  const lines = normalized.split(/\r?\n/);
-  const endIndex = lines.findIndex((line, index) => index > 0 && line.trim() === "---");
-  if (endIndex <= 0) return content;
-  return lines.slice(endIndex + 1).join("\n");
-}
-
 function parseFlatYaml(
   frontmatter: string,
   path: string,
@@ -404,43 +409,6 @@ function parseScalar(value: string | undefined): string | undefined {
   return trimmed;
 }
 
-export function matchesSkillRequest(skill: SkillMetadata, requestName: string): boolean {
-  return skill.name === requestName || skill.qualifiedName === requestName;
-}
-
-/** 扫描一个 skill 根的 SKILL.md；实时目录与启动发现共用同一套过滤规则。 */
-export async function scanSkillRoot(root: {
-  path: string;
-  source: SkillRoot["source"];
-}): Promise<string[]> {
-  return await scanSkillFilesUnderRoot(root.path, {
-    followSymbolicLinks: root.source !== "plugin",
-    stopAtSkill: root.source === "plugin",
-  });
-}
-
-/** 读命中项的正文；实时目录的端口与启动 adapter 共用同一份截断规则。 */
-export async function readSkillContent(
-  metadata: SkillMetadata,
-  maxBytes = DEFAULT_MAX_SKILL_BYTES,
-): Promise<SkillContent> {
-  const info = await stat(metadata.path);
-  const truncated = info.size > maxBytes;
-  const buffer = truncated
-    ? await readFirstBytes(metadata.path, maxBytes)
-    : await readFile(metadata.path);
-  const rawContent = buffer.toString("utf8");
-  const content = stripFrontmatter(rawContent).trim();
-  return {
-    metadata,
-    content,
-    baseDirectory: metadata.directory,
-    bytesRead: buffer.byteLength,
-    sizeBytes: info.size,
-    truncated,
-  };
-}
-
 async function readPluginNameForSkillRoot(skillRootPath: string): Promise<string | undefined> {
   let current = resolve(skillRootPath);
   for (let depth = 0; depth <= MAX_PLUGIN_MANIFEST_SEARCH_DEPTH; depth++) {
@@ -476,28 +444,3 @@ function safeRealpathSync(path: string): string | undefined {
   }
 }
 
-async function readFirstBytes(path: string, maxBytes: number): Promise<Buffer> {
-  const handle = await open(path, "r");
-  try {
-    const buffer = Buffer.alloc(Math.max(0, maxBytes));
-    const { bytesRead } = await handle.read(buffer, 0, buffer.byteLength, 0);
-    return buffer.subarray(0, bytesRead);
-  } finally {
-    await handle.close();
-  }
-}
-
-export function isNotFoundError(error: unknown): boolean {
-  return (
-    typeof error === "object" &&
-    error !== null &&
-    "code" in error &&
-    (error as { code?: unknown }).code === "ENOENT"
-  );
-}
-
-export function throwIfAborted(options: SkillOperationOptions | undefined): void {
-  if (options?.signal?.aborted) {
-    throw new Error("Skill operation cancelled");
-  }
-}

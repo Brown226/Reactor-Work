@@ -8410,6 +8410,8 @@ const enUS: Record<string, string> = {
   "marketplace.title": "Experts & Skills",
   "marketplace.tab.expert": "Experts",
   "marketplace.tab.skill": "Skills",
+  "marketplace.tab.connector": "Connectors",
+  "marketplace.connector.empty": "No engineering software detected on this machine. Install one and reopen this page.",
   "marketplace.search.placeholder": "Search experts or skills…",
   "marketplace.sort.default": "Recommended",
   "marketplace.sort.hot": "Hot",

@@ -6,7 +6,7 @@ license: Proprietary. 未经许可，严禁披露、复制、逆向还原或复�
 
 # PDF-Link
 
-用纯 Python 处理 PDF：读、改、生成、填表。本 skill 的所有依赖都可以由 agent 在运行时通过 `shell_executor` 安装；不要预先全部安装，按当前任务现用现装即可。
+用纯 Python 处理 PDF：读、改、生成、填表。本 skill 的所有依赖都可以由 agent 在运行时通过 `Bash` 安装；不要预先全部安装，按当前任务现用现装即可。
 
 ## 填 PDF 表单 → 读 FORMS.md
 

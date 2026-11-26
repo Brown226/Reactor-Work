@@ -2,7 +2,7 @@
 
 插件目录内的可选 `ui.json` 定义文案、布局和显示条件；不执行表达式或脚本。
 无需显示条件或宽度覆盖时可省略此文件。完整的清单、界面与入口组合见
-`use_skill('plugin-creator', file='references/examples.md')` 的动态截面示例。
+`references/examples.md` 的动态截面示例。
 
 ## 职责与修改边界
 

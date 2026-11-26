@@ -26,6 +26,7 @@ import type { McpPort, ModelSelection } from "@zcode/contracts";
 import type { PresentationSurface } from "@zcode/core";
 import type { RunZCodeProtocolAgentOptions, ZCodeAppOptions } from "./app/types.js";
 import { createZCodeApp } from "./app/create-app.js";
+import { createSkillCatalogSourceRegistry } from "@zcode/adapters/skills/live";
 import {
   createNodeReplBrowserBroker,
   type NodeReplBrowserBroker,
@@ -143,6 +144,8 @@ export async function runZCodeProtocolAgent(
   const pluginPreparation = createOfficialPluginPreparation();
   let pluginDiscovery: ReturnType<typeof createNodePluginAdapter> | undefined;
   let pluginPrewarm: Promise<void> | undefined;
+  // 进程级 skill 目录源：同 key 会话共用 watcher，进程退出时统一关闭。
+  const skillCatalogSourceRegistry = createSkillCatalogSourceRegistry({ logger });
   let sessionStore: SqliteSessionStore | undefined;
   let serverForCleanup: ZCodeProtocolAgentServer | undefined;
   let nodeReplBrowserBroker: NodeReplBrowserBroker | undefined;
@@ -377,6 +380,7 @@ export async function runZCodeProtocolAgent(
                   }),
               }
             : {}),
+          skillCatalogSourceRegistry,
           providerEndpointRoutingPort,
           officialCommandEnv: (sessionId, workspace, observer) =>
             activeOfficialCommandEndpoint.envForSession(sessionId, workspace, observer),
@@ -467,6 +471,7 @@ export async function runZCodeProtocolAgent(
     throw error;
   } finally {
     credentialCipherBridge?.dispose();
+    skillCatalogSourceRegistry.close();
     options.lifecycle?.requestShutdown();
     await officialCommandEndpoint?.close().catch((error: unknown) => {
       logger.warn("Official command endpoint close failed", {

@@ -2,8 +2,8 @@
 name: plants-link
 description: |
   通过 MCP 连接 PlantS，完成工厂结构模型中的梁、柱、支撑、截面、材料等构件创建、查询和修改任务。
-  关键连接规则：用户要求连接 PlantS、-S 或 BIMBase 时，必须先调用 use_skill('PlantS-Link') 读取完整说明；连接 PlantS MCP 必须在 python_executor 中执行 connect_to_plants()，禁止把 connect_to_server("plantsmcp") 当作首选入口。
-  所有 PlantS 操作代码都在 python_executor 中运行，无需单独的 PlantS 工具。
+  关键连接规则：用户要求连接 PlantS、-S 或 BIMBase 时，必须先调用 Skill 工具加载 `PlantS-Link` 读取完整说明；连接 PlantS MCP 必须在 mcp__engineering__run_engineering_script 中执行 connect_to_plants()，禁止把 connect_to_server("plantsmcp") 当作首选入口。
+  所有 PlantS 操作代码都在 mcp__engineering__run_engineering_script 中运行，无需单独的 PlantS 工具。
 
   触发条件：
   1. 用户提到 PlantS、Plant-S、plants、BIMBase、BIM结构、-S、bim结构、工业BIM、结构构件、梁、柱、支撑、截面、材料、通廊、皮带通廊、输煤栈桥、桁架通廊等关键词时触发。
@@ -22,7 +22,7 @@ license: Proprietary. 未经许可，严禁披露、复制、逆向还原或复�
 
 ### 第一步：连接 PlantS
 
-在执行任何 PlantS 操作前，先用 `python_executor` 连接 MCP：
+在执行任何 PlantS 操作前，先用 `mcp__engineering__run_engineering_script` 连接 MCP：
 
 ```python
 from PKPMAgent.software_link_kit.plants import connect_to_plants
@@ -33,7 +33,7 @@ print(result)
 
 返回 `True` 表示连接成功。若用户没有显式指定路径，系统会优先复用已经启动且 MCP 畅通的 PlantS；如果没有可用进程，则自动查找 PlantS，并复制安装目录下的 `Interface\P3DTemplate\temp.p3d` 到当前 workspace 后启动。
 
-如果用户指定了 PlantS 主程序路径或 `.p3d` 工程文件路径，用 `python_executor` 连接 MCP：
+如果用户指定了 PlantS 主程序路径或 `.p3d` 工程文件路径，用 `mcp__engineering__run_engineering_script` 连接 MCP：
 
 ```python
 from PKPMAgent.software_link_kit.plants import connect_to_plants
@@ -49,8 +49,8 @@ print(result)
 只指定 `project_path` 时，系统会用已记录或自动发现的 PlantS exe 打开该工程。
 
 连接成功后，系统会自动完成两件事：
-1. 将 PlantS MCP 提供的工具函数映射为 Python 函数，注入 `python_executor` 脚本环境。
-2. 在 `python_executor` 的返回结果中附带一份 `MCP_Connected` 连接简报，列出可用函数类别与已注入脚本环境的数据结构。
+1. 将 PlantS MCP 提供的工具函数映射为 Python 函数，注入 `mcp__engineering__run_engineering_script` 脚本环境。
+2. `connect_engineering_software` 工具返回的正文就是连接简报，列出可用函数类别与已注入脚本环境的数据结构。
 
 ### 第二步：函数检索
 
@@ -75,7 +75,7 @@ print(function_search(action="GetDescription", func_type="plantsmcp新建", func
 
 ### 第三步：脚本编写与执行
 
-确认函数后，在 `python_executor` 中编写 Python 脚本执行。
+确认函数后，在 `mcp__engineering__run_engineering_script` 中编写 Python 脚本执行。
 
 关键规则：
 - 通过 `function_search` 找到的函数已经注入脚本环境，严禁在脚本中 import 这些函数。
@@ -92,7 +92,7 @@ print(result)
 
 ## DataKeyRef 访问规则
 
-PlantS MCP 返回到 `python_executor` 后，`DataKeyRef` 一律按 Python `dict` 使用，不是 Pydantic 对象。正确访问方式：
+PlantS MCP 返回到 `mcp__engineering__run_engineering_script` 后，`DataKeyRef` 一律按 Python `dict` 使用，不是 Pydantic 对象。正确访问方式：
 
 ```python
 beam = CreateBeam(start_point=[0, 0, 0], end_point=[6000, 0, 0])

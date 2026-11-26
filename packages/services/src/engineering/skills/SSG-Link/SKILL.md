@@ -2,7 +2,7 @@
 name: ssg-link
 description: |
   通过 MCP 连接 SAUSG 结构分析软件，完成模型修改、信息查询等任务。
-  所有 SAUSG 操作代码在 python_executor 中运行，无需单独的 SAUSG 工具。
+  所有 SAUSG 操作代码在 mcp__engineering__run_engineering_script 中运行，无需单独的 SAUSG 工具。
   触发条件：
   1. 用户提到 SAUSAGE、SAUSG、SSG、梁柱墙板、构件、楼层、性能目标等关键词时触发
   2. 用户需要对 SAUSG 模型进行查看、修改、查询等操作时触发
@@ -21,7 +21,7 @@ metadata:
 
 ### 第一步：连接 SAUSG
 
-在执行任何 SAUSG 操作之前，**必须先连接到 SAUSG**。使用 `python_executor` 执行：
+在执行任何 SAUSG 操作之前，**必须先连接到 SAUSG**。使用 `mcp__engineering__run_engineering_script` 执行：
 
 ```python
 result = connect_to_server("ssgmcp")
@@ -57,8 +57,8 @@ print(result)
 ```
 
 **重要**：连接成功后，系统会自动完成两件事：
-1. MCP 将 SAUSG 提供的所有工具函数映射为原生 Python 函数，注入到 `python_executor` 的脚本执行环境中
-2. `python_executor` 的返回结果中会附带一份 `MCP_Connected` 连接简报，列出**可用函数类别**与**预定义数据结构**（pydantic BaseModel 类，同样已在脚本环境中可直接使用）
+1. MCP 将 SAUSG 提供的所有工具函数映射为原生 Python 函数，注入到 `mcp__engineering__run_engineering_script` 的脚本执行环境中
+2. `connect_engineering_software` 工具返回的正文就是连接简报，列出**可用函数类别**与**预定义数据结构**（pydantic BaseModel 类，同样已在脚本环境中可直接使用）
 3.如果连接到SAUSG软件，尝试连接MCP时无法连接到MCP，可能是版本问题。如果软件exe创建时间早于2026年9月1日，则还没有MCP接口，请提示用户选择该日期后版本连接MCP。
 4.如果注册表找不到SAUSG软件，可以尝试通过命令行启动软件，例如：
 
@@ -73,7 +73,7 @@ subprocess.Popen([exe_path, ssg_file,"TYPE=OPEN"])
 
 ### 第二步：函数检索（function_search）
 
-连接成功后，用 `function_search` 查清有哪些函数可用。**它是注入脚本环境的普通函数，不是工具**，在 `python_executor` 里直接调用并 `print` 结果：
+连接成功后，用 `function_search` 查清有哪些函数可用。**它是注入脚本环境的普通函数，不是工具**，在 `mcp__engineering__run_engineering_script` 里直接调用并 `print` 结果：
 
 ```python
 print(function_search(action="GetName", func_type="修改构件属性"))
@@ -104,7 +104,7 @@ print(function_search(action="GetName", func_type="修改构件属性"))
 
 ### 第三步：脚本编写与执行
 
-确认 API 函数后，编写 Python 脚本提交给 `python_executor` 运行。
+确认 API 函数后，编写 Python 脚本提交给 `mcp__engineering__run_engineering_script` 运行。
 
 **关键规则**：
 - 所有通过 `function_search` 检索到的函数均已预埋入脚本执行环境，**严禁**在脚本中 `import` 这些函数
@@ -137,10 +137,10 @@ SAUSG MCP 接口仍在完善中，碰到当前暂缺的函数是正常的。此�
 
 ## 判断是否需要连接
 
-如果本次对话中已经出现过 `MCP_Connected` 简报，说明之前已经建立过连接，无需重复连接。但如果你尝试调用函数时出错，应先检查连接状态：
+如果本次对话中已经出现过连接简报，说明之前已经建立过连接，无需重复连接。但如果你尝试调用函数时出错，应先检查连接状态：
 
 ```python
 print(is_server_connected("ssgmmcp"))
 ```
 
-如果返回 `False`，需要重新执行连接步骤。（重连不会再发一次简报——函数与数据结构定义与首次连接时相同，沿用之前那份即可。）
+如果返回 `False`，需要重新执行连接步骤。（函数与数据结构定义与首次连接时相同，沿用之前那份简报即可。）

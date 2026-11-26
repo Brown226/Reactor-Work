@@ -6,7 +6,7 @@ license: Proprietary. 未经许可，严禁披露、复制、逆向还原或复�
 
 # Excel / WPS 表格操作
 
-代码在 python_executor 中执行，通过 COM 在用户的 WPS 表格 / Excel 中直接改表：公式由应用计算，用户能看着表格变化。表格在这里是存取数据、统计计算、出图的工具，要的是数据和公式正确，不追求版式。
+代码在 mcp__engineering__run_engineering_script 中执行，通过 COM 在用户的 WPS 表格 / Excel 中直接改表：公式由应用计算，用户能看着表格变化。表格在这里是存取数据、统计计算、出图的工具，要的是数据和公式正确，不追求版式。
 
 ## 任务路由
 
@@ -19,7 +19,7 @@ license: Proprietary. 未经许可，严禁披露、复制、逆向还原或复�
 | 汇总多个表格文件 | 批量 | data.md 的“多个文件” |
 | 查看、提取内容 | 只读 | 不用读参考 |
 
-参考文件用 `use_skill(skill="excel-link", file="references/文件名")` 读取，写代码前读完相关的几篇。
+参考文件用 `references/文件名` 读取，写代码前读完相关的几篇。
 
 ## 核心概念
 

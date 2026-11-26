@@ -6,11 +6,11 @@ license: Proprietary. 未经许可，严禁披露、复制、逆向还原或复�
 
 # MIDAS GEN NX
 
-按“查文档 → 连接 → 核实当前模型 → 执行 → 读回验证”完成任务。文档查询脚本全部离线；真正的连接和 REST 请求放在 `PKPMAgent.software_link_kit.midas`，通过 `python_executor` 执行并保留客户端变量。无需安装官方 Python SDK。
+按“查文档 → 连接 → 核实当前模型 → 执行 → 读回验证”完成任务。文档查询脚本全部离线；真正的连接和 REST 请求放在 `PKPMAgent.software_link_kit.midas`，通过 `mcp__engineering__run_engineering_script` 执行并保留客户端变量。无需安装官方 Python SDK。
 
-需要建模代码时读 `use_skill('MIDAS-Link', file='references/common_examples.md')`：完整建模与分析脚本、截面修改、多工况与组合、请求体和结果校核。已有示例覆盖的用法可以复用；新增字段、变体或规范要求再查对应接口。仅查询 API 时直接使用下面的检索命令。
+需要建模代码时读 `references/common_examples.md`：完整建模与分析脚本、截面修改、多工况与组合、请求体和结果校核。已有示例覆盖的用法可以复用；新增字段、变体或规范要求再查对应接口。仅查询 API 时直接使用下面的检索命令。
 
-涉及面荷载、虚面、蒙皮或导荷面，读 `use_skill('MIDAS-Link', file='references/surface_loads.md')`：蒙皮的直接建模、板压力方向及楼面/平面荷载入口。
+涉及面荷载、虚面、蒙皮或导荷面，读 `references/surface_loads.md`：蒙皮的直接建模、板压力方向及楼面/平面荷载入口。
 
 ## 建模与结果约定
 
@@ -53,7 +53,7 @@ DB 数值按当前 `/db/UNIT` 解释；打开、新建或改单位后重新读�
 
 按“一级模块 → 子模块 → 接口名称 → 参数与示例”缩小范围。**模块路径 + 接口名称**用于查询文档；查到的 **HTTP 方法 + REST 路径 + 请求体**用于调用软件。
 
-以下命令均作为 `use_skill('MIDAS-Link', run='scripts/query_api.py', run_args='...')` 的 `run_args`，例如 `run_args='modules DB'`。带空格的模块路径用引号；按查询返回的完整路径继续，不自行翻译或缩写模块名。
+以下命令均作为 `python "<MIDAS-Link 技能目录>/scripts/query_api.py" modules DB`。带空格的模块路径用引号；按查询返回的完整路径继续，不自行翻译或缩写模块名。
 
 只有四个子命令：`modules` 查模块，`endpoints` 列接口，`search` 搜关键词，`detail` 读用法；`--help` 查看参数。
 
@@ -148,7 +148,7 @@ search "Pressure Load"
 
 ## 连接与执行
 
-在 `python_executor` 中：
+在 `mcp__engineering__run_engineering_script` 中：
 
 ```python
 from PKPMAgent.software_link_kit.midas import connect_midas, detect_midas, MidasError
@@ -165,7 +165,7 @@ print(units)
 2. **连接失败，存在 MIDAS 进程：** 请用户在软件中手动打开或新建一个工程，再连接 API。
 3. **连接失败，不存在 MIDAS 进程：** 请用户提供工程文件完整路径，或自行打开一个工程。拿到路径后用 `connect_midas(project_path=工程文件绝对路径)` 启动并打开；**没有工程路径就不启动程序**，即使 `auto_start=True` 也一样。
 
-API 入口为 **工具 → API → API Settings（API 设置）**。首次缺少配置或密钥失效时，索要同页配套的 Base URL 和 MAPI-Key；成功后按 Windows 用户加密记住。多个实例无法确定目标时，用 `detect_midas()` 列出候选让用户选择。详细诊断读 `use_skill('MIDAS-Link', file='references/connection.md')`。不要打印密钥、写入技能或脚本，或修改 MIDAS 注册表。
+API 入口为 **工具 → API → API Settings（API 设置）**。首次缺少配置或密钥失效时，索要同页配套的 Base URL 和 MAPI-Key；成功后按 Windows 用户加密记住。多个实例无法确定目标时，用 `detect_midas()` 列出候选让用户选择。详细诊断读 `references/connection.md`。不要打印密钥、写入技能或脚本，或修改 MIDAS 注册表。
 
 ## 模型操作与结果读取
 
@@ -202,6 +202,6 @@ API 入口为 **工具 → API → API Settings（API 设置）**。首次缺少
 
 ### 4. 异常与会话
 
-客户端不自动重试写入。超时意味着结果未知；先检查软件、文件和模型状态，再决定是否重发。外层 `python_executor` 的 timeout 要覆盖客户端等待时间（文件操作默认 120 秒，分析 900 秒）；同一模型不并发写入。
+客户端不自动重试写入。超时意味着结果未知；先检查软件、文件和模型状态，再决定是否重发。外层 `mcp__engineering__run_engineering_script` 的 timeout 要覆盖客户端等待时间（文件操作默认 120 秒，分析 900 秒）；同一模型不并发写入。
 
 `MidasError` 可输出 `e.code`、`e.details`。若 `write_completed=True`，表示写请求已成功返回但后续核验失败，对象可能已改变；停止后续分析并检查，不能当作未写入直接重试。认证刷新、进程重启及连接错误按 connection.md 处理，404/参数错误不等于整个连接失效。`midas.close()` 仅释放 HTTP 客户端；不要自动关闭用户的软件或工程。

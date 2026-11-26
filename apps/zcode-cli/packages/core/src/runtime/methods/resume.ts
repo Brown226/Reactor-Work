@@ -37,7 +37,6 @@ import {
   restoreWorkspaceFileRewindEntries,
 } from "./workspace-checkpoint-persistence.js";
 import { mainTurnCacheHitAggregateFromMessages } from "./turn-model-step-usage.js";
-import { refreshRestoredAnnouncements } from "./context-refresh.js";
 import { loadPromptSnapshot } from "../helpers/prompt-snapshot.js";
 import { stageSessionStartContext } from "./hooks.js";
 import { collectPreviousRuntimeAgentInterruptions } from "./background-notifications.js";
@@ -192,7 +191,6 @@ export async function resumeFromStore(
     rewindKeptMessageIds,
     rewindTargetMessageId,
   });
-  refreshRestoredAnnouncements(this);
   const activeMessages = activeSessionMessages(messages, {
     branchCutAfterMessageId,
     rewindCreatedMessageId,

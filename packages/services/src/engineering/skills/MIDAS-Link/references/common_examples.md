@@ -6,7 +6,7 @@
 
 独立 2 m 轴向杆，钢管 P114×5，E=206 GPa，端部 +X 10 kN，无自重。理论值 `u=PL/(EA)`、轴力 +10 kN、支座反力 −10 kN。用于验证 API 和单位，不是规范设计范例。
 
-在 `python_executor` 执行。前提是已为任务准备独立空白工程；脚本检查模型统计和关键表，非空即停止，不替用户保存、清空正在工作的模型。输出目录自动唯一化，软件保留打开。沿用已有工程时跳过 NEW/设单位及固定 ID，改为读取现有单位和未占用 ID。
+在 `mcp__engineering__run_engineering_script` 执行。前提是已为任务准备独立空白工程；脚本检查模型统计和关键表，非空即停止，不替用户保存、清空正在工作的模型。输出目录自动唯一化，软件保留打开。沿用已有工程时跳过 NEW/设单位及固定 ID，改为读取现有单位和未占用 ID。
 
 ```python
 from pathlib import Path
@@ -272,4 +272,4 @@ assert all(after[key] == row for key, row in before.items() if key != str(target
 
 蒙皮导荷用独立零密度材料、面内/面外分离板厚及 PLATE+PRES；楼面向梁墙分配用 FBLD/FBLA，板/实体局部区域加载用 PNLD/PNLA。
 
-读 `use_skill('MIDAS-Link', file='references/surface_loads.md')` 获取蒙皮建模示例、方向与投影、PSLT/PSSF 的关键字段；按实际屋面节点使用，独立于本文件的轴向杆例子。
+读 `references/surface_loads.md` 获取蒙皮建模示例、方向与投影、PSLT/PSSF 的关键字段；按实际屋面节点使用，独立于本文件的轴向杆例子。

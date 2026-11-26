@@ -49,10 +49,10 @@ description: |
 ## [TODO: 按所选结构替换为第一个正式章节]
 
 [TODO: 写给另一个 PKPM Agent 实例的、不显而易见的程序化知识：
-- 技术操作给出可直接执行的代码示例（python_executor 是核心抓手）
+- 技术操作给出可直接执行的代码示例（mcp__engineering__run_engineering_script 是核心抓手）
 - 复杂流程给出决策规则；示例使用真实的用户请求
-- 引用资源写明用法：脚本 use_skill('{skill_name}', run='scripts/xxx.py')；
-  参考文档 use_skill('{skill_name}', file='references/xxx.md')]
+- 引用资源写明用法：脚本用 `python <技能目录>/scripts/xxx.py`（经 Bash）执行；
+  参考文档写成相对路径 `references/xxx.md`，由模型按技能 Base directory 读取]
 """
 
 
@@ -69,7 +69,7 @@ def title_case_skill_name(name: str) -> str:
 def existing_skill_names() -> set[str]:
     """收集全部技能根目录下的现有技能名（目录名 + frontmatter name，统一小写）。
 
-    优先复用 PKPMAgent.skill_kit.paths（use_skill/shell_executor 运行时已配好
+    优先复用 PKPMAgent.skill_kit.paths（use_skill/Bash 运行时已配好
     PYTHONPATH）；导入失败时退化为只扫内置根目录与用户技能目录的目录名。
     """
     names: set[str] = set()

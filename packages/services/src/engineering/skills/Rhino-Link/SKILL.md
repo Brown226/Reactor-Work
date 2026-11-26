@@ -1,7 +1,7 @@
 ---
 name: rhino-link
 description: |
-  操控 Rhino 完成建模、绘图、曲面、网格、标注等 3D 建模任务。本技能配套了完整的 Rhino API 检索机制,按"模块 → 函数"渐进查询;通过 Python COM 接口编写脚本操控 Rhino，所有操作代码直接在 python_executor 中运行。
+  操控 Rhino 完成建模、绘图、曲面、网格、标注等 3D 建模任务。本技能配套了完整的 Rhino API 检索机制,按"模块 → 函数"渐进查询;通过 Python COM 接口编写脚本操控 Rhino，所有操作代码直接在 mcp__engineering__run_engineering_script 中运行。
   触发条件:
   1. 用户提到 Rhino、犀牛、3D 建模等关键词时触发
   2. 用户需要创建曲面、NURBS 曲线、网格、布尔运算等 Rhino 专属操作时触发
@@ -36,7 +36,7 @@ else:
 - `get_rhino()` 自动检测已运行的 Rhino 进程并复用,没有则按注册表里最高版本启动新实例。
 - `rhino`(IRhinoInterface):Rhino 应用本身的属性(Visible / BringToTop 等),`get_rhino()` 已设置好,一般不需要再碰。
 - `script`(IRhinoScript):绑定了绝大部分 RhinoScript API,日常建模全部走 `script.Method()`。
-- `get_rhino()` 有一定的时间开销，请利用 `python_executor` 工具的环境持久化与变量共享特性，复用 rhino, script, version 变量。
+- `get_rhino()` 有一定的时间开销，请利用 `mcp__engineering__run_engineering_script` 工具的环境持久化与变量共享特性，复用 rhino, script, version 变量。
 - 少数模块(Layer_State_Methods / Named_Position_Methods)属于插件,需先获取插件对象再调用:
   ```python
   plugin = script.GetPlugInObject("Rhino Bonus Tools")  # 或 "Named Position"
@@ -50,7 +50,7 @@ else:
 ### Step 1:确定模块
 
 ```bash
-python scripts/list_top_modules.py #列出所有模块
+python "<技能目录>/scripts/list_top_modules.py" #列出所有模块
 ```
 
 28 个模块概览:
@@ -89,16 +89,16 @@ python scripts/list_top_modules.py #列出所有模块
 ### Step 2:列出模块的函数
 
 ```bash
-python scripts/list_module_functions.py Curve_Methods
-python scripts/list_module_functions.py Surface_and_Polysurface_Methods --limit 30
+python "<技能目录>/scripts/list_module_functions.py Curve_Methods"
+python "<技能目录>/scripts/list_module_functions.py Surface_and_Polysurface_Methods --limit 30"
 ```
 
-输出每个函数名 + 一行 purpose,根据描述判断该用哪个。
+输出每个函数名 + 一行 purpose,根据描述判断该用哪个。"
 
 ### Step 3:获取函数详情
 
 ```bash
-python scripts/get_function_detail.py Curve_Methods AddCircle
+python "<技能目录>/scripts/get_function_detail.py Curve_Methods AddCircle"
 ```
 
 返回 syntax、purpose、parameters、returns、example、see_also。**写代码前必须确认 syntax 和 parameters**。
@@ -106,9 +106,9 @@ python scripts/get_function_detail.py Curve_Methods AddCircle
 只知道大概名字时全文搜索:
 
 ```bash
-python scripts/get_function_detail.py --search Circle
-python scripts/get_function_detail.py --search distance
-```
+python "<技能目录>/scripts/get_function_detail.py --search Circle"
+python "<技能目录>/scripts/get_function_detail.py --search distance"
+```"
 
 ## 3. 辅助函数
 
@@ -263,14 +263,14 @@ rhino.RunScript(f'_-RunPythonScript "{script_path}"')
 1. **能直接构造几何就不要链式变换**:比如外扩椭圆,直接 `AddEllipse(plane, R+offset, ...)` 比 `ScaleObject` / `OffsetCurve` 更精确、更不容易踩 marshalling 的坑。
 2. **不确定签名先查 db**:`python scripts/get_function_detail.py <module> <function>`。原 VBScript 文档示例需按第 4 节规范翻译。
 3. **严禁用 `script.Command()` 建模**:`Command()` 每次调用都要跨进程解析命令字符串,比直接调 API 慢几个数量级。只有导入导出等没有专属 API 的操作才用 `Command()`。
-4. **严禁在执行过程中引入任何用户交互——不限于文件对话框**:agent 的脚本必须无人值守跑完。执行中发起交互(等点选、拉框、键入、按键确认)会让 COM 调用永久阻塞:python_executor 卡死,用户看到的只是 Rhino 突然在等一个不明所以的操作,双方互相等死。三类都要防:
+4. **严禁在执行过程中引入任何用户交互——不限于文件对话框**:agent 的脚本必须无人值守跑完。执行中发起交互(等点选、拉框、键入、按键确认)会让 COM 调用永久阻塞:mcp__engineering__run_engineering_script 卡死,用户看到的只是 Rhino 突然在等一个不明所以的操作,双方互相等死。三类都要防:
    - **User_Interface_Methods 整个模块视为禁区**:该模块 51 个函数几乎全部是 "Pauses for user input" 型取值函数(GetPoint / GetBox / GetRectangle / GetString / GetLayer / GetDistance...)或模态对话框(MessageBox / ListBox / EditBox / HtmlBox / PopupMenu,以及 OpenFileName / SaveFileName / BrowseForFolder 文件对话框——后三者还**并不真正读写文件**)。仅 GetCursorPos / SetCursorPos / MessageBeep 这类不阻塞的例外可用。
    - **Selection_Methods 里 "Prompts the user" 型函数同样禁止**:GetObject / GetObjects / GetObjectEx / GetPointCoordinates 等——即使传了预选参数,当前没有预选对象时它们照样转入阻塞等待。遍历/筛选用 AllObjects / ObjectsByType / ObjectsByLayer 等非交互查询。
    - **Command 命令串不许挂起**:命令缺输入时 Rhino 会就地转入交互等待(例如交互式剖切的拉框),`_Pause` 更是显式等用户——凡进 `Command()` 的命令,所有输入(坐标、选项、路径)必须在命令串里一次性给全;能用专属 API 就不用命令(如剖切用 Geometry_Methods/AddClippingPlane 传平面与尺寸,不要跑交互式 ClippingPlane 命令)。
 
    **用户预选必须支持,但方式是"读"而不是"等"**:用户经常先在 Rhino 里选好对象再向 agent 发指令——用非阻塞的 `SelectedObjects()` 读取即可;若返回为空,结束本次执行并在回复中请用户先选好对象,严禁降级成 GetObject 原地等待。拿不准某函数是否交互:查 db,purpose 含 "Pauses for user input" / "Prompts the user" / "Displays a ... dialog" 字样的一律不用,所需参数在 Python 侧算好传入。
 5. **`EnableRedraw(False)` 可用于解决批量建模的效率问题,但开与关必须在同一段脚本内成对出现**:关闭重绘能大幅减少批量创建对象时的界面开销,允许使用;代价是关闭期间 Rhino 界面处于冻结状态,一旦恢复语句没有执行到,用户面对的就是一个假死、无法操作的 Rhino。因此:
-   - `EnableRedraw(False)` 与 `EnableRedraw(True)` 必须写在**同一次 python_executor 调用的同一段代码**里,且恢复必须放进 `finally`,保证异常、用户中断等任何路径都能解冻;
+   - `EnableRedraw(False)` 与 `EnableRedraw(True)` 必须写在**同一次 mcp__engineering__run_engineering_script 调用的同一段代码**里,且恢复必须放进 `finally`,保证异常、用户中断等任何路径都能解冻;
    - 严禁"这一段脚本关闭重绘、下一段脚本再恢复"的跨调用写法——两次调用之间一旦出错或被中断,界面就回不来了;
    - 如果怀疑上一段脚本异常退出导致界面已冻结,先单独执行 `script.EnableRedraw(True)` 解冻。
    ```python
@@ -293,4 +293,4 @@ rhino.RunScript(f'_-RunPythonScript "{script_path}"')
          raise
      ```
    - **静默返回 `None`**:更隐蔽的失败模式——不抛异常,但对象创建失败。排查步骤见 §4.6。
-7. **所有输出文件一律落到会话工作目录**:python_executor 已把当前会话的工作目录注入为变量 `WORKSPACE_DIR`(执行期间 cwd 也已切到该目录)。SaveAs / Export / 截图等落盘输出,除非用户明确指定了其他位置,一律 `os.path.join(WORKSPACE_DIR, "文件名")` 拼成**绝对路径**再传给 Rhino——Rhino 是独立进程,它的相对路径不会解析到工作目录。具体写法见 `references/common_examples.md`。
+7. **所有输出文件一律落到会话工作目录**:mcp__engineering__run_engineering_script 已把当前会话的工作目录注入为变量 `WORKSPACE_DIR`(执行期间 cwd 也已切到该目录)。SaveAs / Export / 截图等落盘输出,除非用户明确指定了其他位置,一律 `os.path.join(WORKSPACE_DIR, "文件名")` 拼成**绝对路径**再传给 Rhino——Rhino 是独立进程,它的相对路径不会解析到工作目录。具体写法见 `references/common_examples.md`。

@@ -1,6 +1,6 @@
 # Tekla pythonnet 创建与修改执行模式
 
-本文只在需要创建或修改 Tekla 模型时加载。所有代码都在 `python_executor` 中执行；同一任务后续调用直接复用 `tekla`、`model` 及已导入类型。
+本文只在需要创建或修改 Tekla 模型时加载。所有代码都在 `mcp__engineering__run_engineering_script` 中执行；同一任务后续调用直接复用 `tekla`、`model` 及已导入类型。
 
 ## 建模前置规则
 

@@ -40,7 +40,7 @@ import type {
   WorkspaceRewindResult,
 } from "../types.js";
 import type { AgentRuntimeInternal } from "../internal.js";
-import { rebuildContextPrefix, refreshRestoredAnnouncements } from "./context-refresh.js";
+import { rebuildContextPrefix } from "./context-refresh.js";
 import { mainTurnCacheHitAggregateFromMessages } from "./turn-model-step-usage.js";
 
 export async function rewindToMessage(
@@ -707,7 +707,6 @@ async function rebuildConversationDerivedState(
     ...branchOptions,
   });
   rebuildContextPrefix(this);
-  refreshRestoredAnnouncements(this);
   this.injectTargetStateIntoMessageHistory(
     await this.readSessionTargetForContext(options.traceContext),
   );

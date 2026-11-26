@@ -31,11 +31,11 @@ import {
 import {
   isNotFoundError,
   matchesSkillRequest,
-  NodeSkillAdapter,
   readSkillContent,
   scanSkillRoot,
   throwIfAborted,
-} from "../index.js";
+} from "../content.js";
+import { NodeSkillAdapter } from "../index.js";
 import { findWorktreeRoot, resolveDefaultSkillRoots } from "../roots.js";
 import type {
   CatalogSkillPort,

@@ -118,6 +118,17 @@ modules:
   - id: shared
     roots: [ packages/shared/src ]
     managed: false
+  # Windows Git Bash 发现：integratedTerminalShells 与 bash-shell-provider 共用的唯一探测入口。
+  - id: windows-git-bash-discovery
+    roots:
+      - packages/shared/src/node/windowsGitBashDiscovery
+    managed: true
+    requires: []
+    publicEntrypoints:
+      - packages/shared/src/node/windowsGitBashDiscovery/index.ts
+      - packages/shared/src/node/windowsGitBashDiscovery/contract.ts
+    layers: { app: "." }
+    owner: agent
   - id: provider
     roots: [ packages/provider/src ]
     managed: false
@@ -197,6 +208,31 @@ modules:
   - id: zcode-cli
     roots: [ apps/zcode-cli ]
     managed: false
+  # 符号链接写入防护（ZP-20261110-04）：从 fs/index.ts 拆出，随草稿写入核验父目录。
+  - id: symlink-write-guard
+    roots:
+      - apps/zcode-cli/packages/adapters/src/fs/symlink-write-guard
+    managed: true
+    requires: []
+    publicEntrypoints:
+      - apps/zcode-cli/packages/adapters/src/fs/symlink-write-guard/index.ts
+      - apps/zcode-cli/packages/adapters/src/fs/symlink-write-guard/contract.ts
+    layers: { app: "." }
+    owner: agent
+  # 浏览器存储状态：--browser-use=headless 时把 cookies/localStorage 注入新上下文。
+  - id: browser-storage-state
+    roots:
+      - apps/zcode-cli/packages/adapters/src/browser/storage-state
+      - apps/zcode-cli/packages/cli/src/browser-state-option.ts
+    managed: true
+    requires:
+      - zcode-cli
+    publicEntrypoints:
+      - apps/zcode-cli/packages/adapters/src/browser/storage-state/index.ts
+      - apps/zcode-cli/packages/adapters/src/browser/storage-state/contract.ts
+      - apps/zcode-cli/packages/cli/src/browser-state-option.ts
+    layers: { app: "." }
+    owner: browser
   # sqlite-migrations：由 architecture:adopt 登记
   # Agent runtime 退出诊断：desktop 稳定性上报与 Host 退出提示共用的纯函数判定。
   - id: agent-crash-diagnostic
@@ -1872,6 +1908,9 @@ modules:
   - id: skill-live-catalog
     roots:
       - apps/zcode-cli/packages/adapters/src/skills/live
+      - apps/zcode-cli/packages/adapters/src/skills/content.ts
+      - apps/zcode-cli/packages/core/src/skills
+      - apps/zcode-cli/packages/bootstrap/src/app/dynamic-skill-catalog.ts
     managed: true
     requires:
       - zcode-cli
@@ -1880,9 +1919,14 @@ modules:
     publicEntrypoints:
       - apps/zcode-cli/packages/adapters/src/skills/live/catalog.ts
       - apps/zcode-cli/packages/adapters/src/skills/live/contract.ts
+      - apps/zcode-cli/packages/adapters/src/skills/content.ts
+      - apps/zcode-cli/packages/core/src/skills/listing.ts
+      - apps/zcode-cli/packages/core/src/skills/listing-metadata.ts
+      - apps/zcode-cli/packages/core/src/skills/contract.ts
+      - apps/zcode-cli/packages/bootstrap/src/app/dynamic-skill-catalog.ts
     layers:
       contract: contract.ts
-      adapters: .
+      app: .
     owner: agent
   # workspace-plugin-trust：由 architecture:adopt 登记
   - id: workspace-plugin-trust
@@ -1898,6 +1942,21 @@ modules:
     layers:
       adapters: .
     owner: plugins
+  # bash-cmd-readonly-policy：由 architecture:adopt 登记
+  - id: bash-cmd-readonly-policy
+    roots:
+      - apps/zcode-cli/packages/core/src/tool/cmd-readonly
+      - apps/zcode-cli/packages/core/src/tool/handlers/bash-cmd-readonly-policy.ts
+      - apps/zcode-cli/packages/core/src/tool/levenshtein.ts
+    managed: true
+    requires:
+      - zcode-cli
+    publicEntrypoints:
+      - apps/zcode-cli/packages/core/src/tool/handlers/bash-cmd-readonly-policy.ts
+      - apps/zcode-cli/packages/core/src/tool/cmd-readonly/contract.ts
+    layers:
+      app: .
+    owner: agent
 
 global:
   # 临时时间戳（2026-09-10）：unmanaged-new-file 只约束此日期之后首次入库的文件。

@@ -45,6 +45,8 @@ import { persistRuntimeReminderMessage } from "./runtime-reminder-persistence.js
 import { supersedeContextComposition } from "../context-composition/state.js";
 import { promptSnapshotFor } from "../helpers/prompt-snapshot.js";
 import { resolveGenUiOutputDirectory } from "../helpers/gen-ui-output.js";
+import { collectSkillsListingAttachment } from "../../skills/listing.js";
+import { currentSkillCatalog } from "./context.js";
 
 export function rebuildContextPrefix(
   runtime: AgentRuntimeInternal,
@@ -336,54 +338,30 @@ export function buildChildEnvironmentUpdate(
 }
 
 /**
- * 给定历史里没有 skill 列表、且当前目录不为空时返回完整列表。
+ * skill 列表增量：按实时目录的当前快照，对给定历史回放已公告的行。
  * 输入附件收集对比整段历史，compaction 对比保留段（否则 compact 后第一次请求没有 skill 名单）。
- * 目录变化不在这里宣告，由 refreshRestoredAnnouncements 在加载历史时原位更新。
+ * 已恢复的列表不改写：冷恢复、rewind 后变化的行由下一次收集追加，prompt 前缀保持字节稳定。
  */
 export function collectSkillsListing(
   runtime: AgentRuntimeInternal,
   entries: readonly RuntimeMessageEntry[],
-  contextResult: ContextBuildResult | undefined = runtime.latestContextBuildResult,
+  tools: readonly { name: string }[],
 ): RuntimeAttachmentEntry | undefined {
-  const content = currentSkillsListing(contextResult);
-  if (!content || lastAnnouncedAttachments(entries).has("skills_listing")) return undefined;
-  return systemReminderAttachmentEntry("skills_listing", content);
-}
-
-/**
- * 从库加载历史后（冷恢复、rewind），已恢复的 skill 列表按 runtime 当前目录原位更新：
- * 内容不同就在原位置改成当前内容，当前为空就删除。只改内存，库里的记录只决定位置，每次加载都重新套用。
- * 目录只在 runtime 启动时读取，运行中不变；内容变化时之前的请求字节变一次，prompt cache 失效一次。
- * 指令公告（含 Memory 索引）不在这里处理：发出后不改写，变化由请求前公告追加增量。
- */
-export function refreshRestoredAnnouncements(runtime: AgentRuntimeInternal): void {
-  if (!runtime.latestContextBuildResult) return;
-  const current = currentSkillsListing(runtime.latestContextBuildResult);
-  const entries = runtime.messageHistory.borrowReadOnlyRuntimeEntries();
-  const isStale = (entry: RuntimeMessageEntry) =>
-    entry.kind === "attachment" &&
-    entry.metadata.source === "skills_listing" &&
-    entry.content !== current;
-  if (!entries.some(isStale)) return;
-  runtime.messageHistory.replaceMessages(
-    entries.flatMap((entry) => {
-      if (entry.kind !== "attachment" || !isStale(entry)) return [entry];
-      return current ? [{ ...entry, content: current }] : [];
-    }),
-  );
-}
-
-function currentSkillsListing(contextResult: ContextBuildResult | undefined): string | undefined {
-  return contextResult?.metaUserAttachments.find((item) => item.source === "skills_listing")
-    ?.content;
+  return collectSkillsListingAttachment({
+    outcome: currentSkillCatalog.call(runtime),
+    entries,
+    tools,
+    metadataBudget: runtime.config.skillMetadataBudget,
+  });
 }
 
 export async function appendRuntimeSkillsAnnouncement(
   runtime: AgentRuntimeInternal,
   state: TurnRequestState,
+  tools: readonly { name: string }[],
   traceContext: TraceContext,
 ): Promise<void> {
-  const entry = collectSkillsListing(runtime, state.entries);
+  const entry = collectSkillsListing(runtime, state.entries, tools);
   await persistAnnouncements(runtime, state, entry ? [entry] : [], traceContext);
 }
 

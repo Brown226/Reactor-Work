@@ -564,12 +564,9 @@ async function compactActiveConversationImpl(
         },
         preCompactDiscoveredTools,
       );
-      const agentListingEntry = collectRuntimeAgentListing(
-        this,
-        preservedEntries,
-        options.agentListingTools ?? this.getTools(options.model ?? compactModel),
-      );
-      const skillsListingEntry = collectSkillsListing(this, preservedEntries);
+      const listingTools = options.agentListingTools ?? this.getTools(options.model ?? compactModel);
+      const agentListingEntry = collectRuntimeAgentListing(this, preservedEntries, listingTools);
+      const skillsListingEntry = collectSkillsListing(this, preservedEntries, listingTools);
       // 保留段非空时，请求前公告放在 summary 之前（去掉保留段已有的来源），Git 按当前目录重读；
       // 保留段为空时由下一次请求的请求前公告追加在末尾，Git 也在那时读取。
       const leadingReminderEntries =

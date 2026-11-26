@@ -733,7 +733,7 @@ describe("runtime context announcements", () => {
       .findIndex(
         (entry) => entry.kind === "attachment" && entry.metadata.source === "skills_listing",
       );
-  it("updates the restored skill listing in place when a resumed session finds a changed catalog", async () => {
+  it("appends only the changed line when a resumed session finds a changed catalog", async () => {
     runtime = createRuntime({ now, skillPort, contextSourcePort: instructionsPort() }, config);
     await runtime.executeTurn("first");
     const liveIndex = historyIndexOfListing(runtime);
@@ -741,40 +741,44 @@ describe("runtime context announcements", () => {
     const storedTexts = skillsListingRecordTexts(coldStore);
     await cold.executeTurn("resumed");
     await cold.executeTurn("again");
-    // 目录变化不插入新公告：原位置上的那一条换成当前目录，之后不再变化。
+    // 已恢复的列表不改写（prompt 前缀保持字节稳定），变化的行由下一次请求追加一条增量。
     const listings = contextEntries(cold).filter(
       (entry) => entry.metadata.source === "skills_listing",
     );
-    expect(listings).toHaveLength(1);
-    expect(listings[0]!.content).toContain("- review: review things");
+    expect(listings).toHaveLength(2);
+    // 原位置仍是库里的旧名单，新增的 review 只在追加的那一条里。
     expect(listings[0]!.content).toContain("- search: search things");
+    expect(listings[0]!.content).not.toContain("- review: review things");
+    expect(listings[1]!.content).toContain("- review: review things");
     expect(historyIndexOfListing(cold)).toBe(liveIndex);
     const lastRequest = JSON.stringify(requests.at(-1)?.messages);
     expect(lastRequest.split("- review: review things")).toHaveLength(2);
-    // 只改内存：库里的记录不变，也没有新增 skill 列表记录。
-    expect(skillsListingRecordTexts(coldStore)).toEqual(storedTexts);
-    // 先确认确实存过一条，否则空数组上的 every 恒为真。
+    // 旧记录原样保留，只多出一条带 review 的增量记录。
     expect(storedTexts).toHaveLength(1);
     expect(storedTexts.every((text) => !text.includes("review"))).toBe(true);
+    const allTexts = skillsListingRecordTexts(coldStore);
+    expect(allTexts).toHaveLength(2);
+    expect(allTexts[0]).toBe(storedTexts[0]);
+    expect(allTexts[1]).toContain("- review: review things");
   });
 
-  it("drops the restored skill listing when a resumed session finds no skills", async () => {
+  it("keeps the restored skill listing and announces nothing when a resumed session finds no skills", async () => {
     runtime = createRuntime({ now, skillPort, contextSourcePort: instructionsPort() }, config);
     await runtime.executeTurn("first");
     const { cold, coldStore } = await coldRuntimeWith(withSkills(() => []));
     const storedTexts = skillsListingRecordTexts(coldStore);
     await cold.executeTurn("resumed");
-    // 目录清空时没有新内容可宣告，旧名单必须从历史里去掉，不能继续发给模型。
-    expect(contextEntries(cold).some((entry) => entry.metadata.source === "skills_listing")).toBe(
-      false,
-    );
-    expect(JSON.stringify(requests.at(-1)?.messages)).not.toContain(
+    // 删除不发通知：已恢复的名单原样留在历史里，也不追加空公告。
+    expect(
+      contextEntries(cold).filter((entry) => entry.metadata.source === "skills_listing"),
+    ).toHaveLength(1);
+    expect(JSON.stringify(requests.at(-1)?.messages)).toContain(
       "The following skills are available",
     );
     expect(skillsListingRecordTexts(coldStore)).toEqual(storedTexts);
   });
 
-  it("applies the current catalog again when a rewind reloads history from the store", async () => {
+  it("replays the stored listing and appends the delta after a rewind reloads history", async () => {
     runtime = createRuntime({ now, skillPort, contextSourcePort: instructionsPort() }, config);
     await runtime.executeTurn("first");
     const { cold, coldStore } = await coldRuntimeWith(withReviewSkill);
@@ -790,12 +794,12 @@ describe("runtime context announcements", () => {
       traceContext: createRootTraceContext({ sessionId }),
     });
     await cold.executeTurn("edited");
-    // rewind 从库重新加载历史，库里仍是旧名单；加载后同样按当前目录原位更新。
+    // rewind 从库重新加载历史，库里仍是旧名单；加载不改写，review 只由增量补齐一次。
     const listings = contextEntries(cold).filter(
       (entry) => entry.metadata.source === "skills_listing",
     );
-    expect(listings).toHaveLength(1);
-    expect(listings[0]!.content).toContain("- review: review things");
+    expect(listings[0]!.content).toContain("- search: search things");
+    expect(listings.at(-1)!.content).toContain("- review: review things");
     expect(JSON.stringify(requests.at(-1)?.messages)).toContain("- review: review things");
   });
 

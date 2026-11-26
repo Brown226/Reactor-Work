@@ -6,17 +6,17 @@ manual_search.py — PyPCAE 内置手册（manual/README.md）检索工具
 背景：手册约 143KB / 3382 行，整本读入上下文代价高；本工具按节号/关键词/枚举名
 精确截取所需片段，避免全量加载。
 
-用法（PKPM Agent 中，优先用关键词模式）：
-    use_skill('pkpmcae-link', run='scripts/manual_search.py', run_args='"AnalySetting"')
-    use_skill('pkpmcae-link', run='scripts/manual_search.py', run_args='--list')
-    use_skill('pkpmcae-link', run='scripts/manual_search.py', run_args='--section 2.9.8')
-    use_skill('pkpmcae-link', run='scripts/manual_search.py', run_args='--enum AnaType')
+用法（优先用关键词模式；脚本路径相对技能目录，经 Bash 执行）：
+    python "<pkpmcae-link 技能目录>/scripts/manual_search.py" "AnalySetting"
+    python "<pkpmcae-link 技能目录>/scripts/manual_search.py" --list
+    python "<pkpmcae-link 技能目录>/scripts/manual_search.py" --section 2.9.8
+    python "<pkpmcae-link 技能目录>/scripts/manual_search.py" --enum AnaType
 
-命令行等价：
-    python scripts/manual_search.py "AnalySetting"   # 关键词：定位含该类/词的章节并输出
-    python scripts/manual_search.py --list           # 列出全部章节锚点（标题+行号）
-    python scripts/manual_search.py --section 2.9.8  # 按节号（或标题词）输出整节原文
-    python scripts/manual_search.py --enum AnaType   # 输出指定枚举类的成员清单
+各参数含义：
+    "AnalySetting"   # 关键词：定位含该类/词的章节并输出
+    --list           # 列出全部章节锚点（标题+行号）
+    --section 2.9.8  # 按节号（或标题词）输出整节原文
+    --enum AnaType   # 输出指定枚举类的成员清单
 """
 import argparse
 import os

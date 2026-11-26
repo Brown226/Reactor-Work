@@ -14,7 +14,7 @@ license: Proprietary. 未经许可，严禁披露、复制、逆向还原或复�
 
 ### Step 1：连接 Abaqus
 
-先在 `python_executor` 中建立或复用 Abaqus 连接，并取得实际版本：
+先在 `mcp__engineering__run_engineering_script` 中建立或复用 Abaqus 连接，并取得实际版本：
 
 ```python
 import json
@@ -44,11 +44,7 @@ print(json.dumps(connection, ensure_ascii=False, default=str))
 写脚本前，列出当前脚本会使用的全部 Abaqus 方法、属性和 repository。把已知规范符号和未知操作合并到一次 `scripts/retrieve_api_bundle.py` 调用中，取回当前版本的完整契约：
 
 ```text
-use_skill(
-  "abaqus-link",
-  run="scripts/retrieve_api_bundle.py",
-  run_args='--hint Mdb.Model --hint Model.ConstrainedSketch --hint ConstrainedSketch.rectangle --hint Model.Part --hint Part.BaseSolidExtrude --hint Part.faces --hint FaceArray.getByBoundingBox --hint Part.Set'
-)
+python "<abaqus-link 技能目录>/scripts/retrieve_api_bundle.py" --hint Mdb.Model --hint Model.ConstrainedSketch --hint ConstrainedSketch.rectangle --hint Model.Part --hint Part.BaseSolidExtrude --hint Part.faces --hint FaceArray.getByBoundingBox --hint Part.Set
 ```
 
 - 已知规范符号时必须使用 `--hint Receiver.symbol`。方法、属性和 repository 都通过 `--hint` 验证；同一符号不再重复写成 `--need`。
@@ -61,10 +57,10 @@ use_skill(
 按检索结果执行下列动作；禁止枚举模块或模块方法：
 
 ```text
-use_skill("abaqus-link", run="scripts/get_api_detail.py", run_args="--call Part.BaseSolidExtrude")
-use_skill("abaqus-link", run="scripts/get_api_detail.py", run_args="--member Part.cells")
-use_skill("abaqus-link", run="scripts/get_api_detail.py", run_args='--search-calls "create datum plane"')
-use_skill("abaqus-link", run="scripts/get_api_detail.py", run_args='--search-members "part cell repository"')
+python "<abaqus-link 技能目录>/scripts/get_api_detail.py" --call Part.BaseSolidExtrude
+python "<abaqus-link 技能目录>/scripts/get_api_detail.py" --member Part.cells
+python "<abaqus-link 技能目录>/scripts/get_api_detail.py" --search-calls "create datum plane"
+python "<abaqus-link 技能目录>/scripts/get_api_detail.py" --search-members "part cell repository"
 ```
 
 - 最终代码形态为 `receiver.name(...)` 的符号一律是方法，数组选择方法也不例外，例如 `FaceArray.getByBoundingBox(...)`。已知规范名称时直接使用 `--call`，名称未知时才使用 `--search-calls`；禁止改用成员查询。
@@ -169,4 +165,4 @@ Abaqus 没有内建单位开关，模型中的全部数值必须自洽。
 - 力/力矩、能量、接触、终态、奇异应力和网格收敛门禁：`references/result-evidence-gates.md`
 - 启动、连接、API 或收敛失败：`references/troubleshooting.md`
 
-使用 `use_skill(skill="abaqus-link", file="references/文件名")` 读取。参考资料用于选择建模方式和组合流程；涉及的 API 方法或参数仍以当前 Abaqus 版本的查询结果为准。
+使用 `references/文件名` 读取。参考资料用于选择建模方式和组合流程；涉及的 API 方法或参数仍以当前 Abaqus 版本的查询结果为准。

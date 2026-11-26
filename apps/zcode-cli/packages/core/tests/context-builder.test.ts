@@ -1106,7 +1106,7 @@ describe("ContextBuilder meta user context", () => {
     expect(promptContext).not.toContain("Read-only:");
   });
 
-  it("renders skills as a separate meta user system reminder", () => {
+  it("leaves the skills listing to the runtime collector", () => {
     const result = createContextBuilder({
       workingDirectory: "/workspace",
       currentDate: "2026-05-04",
@@ -1143,9 +1143,11 @@ describe("ContextBuilder meta user context", () => {
       "system",
       "system",
     ]);
-    expect(result.metaUserAttachments.map((attachment) => attachment.source)).toEqual([
+    // 列表改为 runtime 按实时目录追加增量（docs/specs/skills-live-catalog.md），
+    // builder 不再渲染第二份；只有 context 初始化时的目录决定下方引导语。
+    expect(result.metaUserAttachments.map((attachment) => attachment.source)).not.toContain(
       "skills_listing",
-    ]);
+    );
     expect(result.systemMessages[0]?.content).not.toContain("demo-skill");
     expect(result.systemMessages[2]?.content).toContain("# Session-specific guidance");
     expect(result.systemMessages[2]?.content).toContain(
@@ -1158,11 +1160,6 @@ describe("ContextBuilder meta user context", () => {
     expect(result.systemMessages[2]?.content).not.toContain(
       "Use the Agent tool with specialized agents",
     );
-    expect(metaAttachment(result, "skills_listing")).not.toContain("<system-reminder>");
-    expect(metaAttachment(result, "skills_listing")).toContain(
-      "The following skills are available",
-    );
-    expect(metaAttachment(result, "skills_listing")).toContain("demo-skill");
     expect(metaAttachment(result, "context_prefix")).toBe("");
     expect(metaAttachment(result, "date")).toMatch(/^Today's date is /);
   });
@@ -1614,7 +1611,7 @@ describe("context builder — workflow actor identity", () => {
     expect(text).not.toContain("a capability your tools do not give you");
   });
 
-  it("lists skills only when the Skill tool is actually registered", () => {
+  it("does not render a skills listing regardless of the tool table", () => {
     const skills = {
       skills: [
         {
@@ -1644,12 +1641,11 @@ describe("context builder — workflow actor identity", () => {
         .build()
         .metaUserAttachments.map((attachment) => attachment.source);
 
-    // 工具表里没有 Skill → 不列技能（列了只会让它相信自己有一个没有的工具）。
+    // 工具表是否注册 Skill 由 runtime 收集器判断（Skill 不在表里就不发列表）；
+    // builder 已不再渲染列表，任何工具表下都不应出现 skills_listing 附件。
     expect(sources(["submit_result", "escalate"])).not.toContain("skills_listing");
-    // Skill 在表里 → 照列。
-    expect(sources(["Skill", "submit_result", "escalate"])).toContain("skills_listing");
-    // 工具表缺席（旧调用方 / 测试）→ 维持旧行为。
-    expect(sources(undefined)).toContain("skills_listing");
+    expect(sources(["Skill", "submit_result", "escalate"])).not.toContain("skills_listing");
+    expect(sources(undefined)).not.toContain("skills_listing");
   });
 
   it("sends the custom system prompt as given without trimming", () => {

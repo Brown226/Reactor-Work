@@ -13,11 +13,7 @@
 机器可读约束见 `references/analysis-spec.schema.json`。将规格保存为 JSON 后运行：
 
 ```text
-use_skill(
-  "abaqus-link",
-  run="scripts/validate_analysis_spec.py",
-  run_args="analysis_spec.json"
-)
+python "<abaqus-link 技能目录>/scripts/validate_analysis_spec.py" analysis_spec.json
 ```
 
 该调用一次完成结构规范化和按分析类型的工程语义检查。分析配置完成后、首次提交 Job 前

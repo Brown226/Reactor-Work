@@ -8,6 +8,7 @@ import {
 } from "./tool-search-hydration.js";
 import { parseToolSearchHiddenNames } from "../tool/search/history.js";
 import { parseAgentListingDelta } from "./agent-listing-metadata.js";
+import { parseSkillsListingDelta } from "../skills/listing-metadata.js";
 import { parseEnvironmentAnnouncement } from "../context/sections/env-info.js";
 import { parseInstructionAnnouncement } from "../context/sections/instruction-files.js";
 import { runtimeInputMetadata } from "./runtime-input-presentation.js";
@@ -718,6 +719,11 @@ function runtimeMessageMetadataFromPartMetadata(
   if (source === "agent_listing_delta") {
     const delta = parseAgentListingDelta(runtimeMessage.agentListingDelta);
     return { source, ...(delta ? { agentListingDelta: delta } : {}) };
+  }
+  if (source === "skills_listing") {
+    // 通用分支只保留 source；冷恢复丢了指纹会把整份列表再发一次，所以单独解析增量。
+    const delta = parseSkillsListingDelta(runtimeMessage.skillsListingDelta);
+    return { source, ...(delta ? { skillsListingDelta: delta } : {}) };
   }
   if (source === "context_prefix") {
     const instructions = parseInstructionAnnouncement(runtimeMessage.instructions);

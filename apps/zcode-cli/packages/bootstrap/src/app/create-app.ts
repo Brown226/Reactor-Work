@@ -28,7 +28,7 @@ import { createJimpImageProcessorAdapter } from "@zcode/adapters/image";
 import { createPopplerPdfDocumentAdapter } from "@zcode/adapters/pdf";
 import { createNodeSessionMailboxAdapter } from "@zcode/adapters/mailbox";
 import { createNodeContextSourceAdapter } from "@zcode/adapters/context";
-import { createNodeSkillAdapter } from "@zcode/adapters/skills";
+import { createAppSkillPort } from "./dynamic-skill-catalog.js";
 import { createMcpAdapter } from "@zcode/adapters/mcp";
 // 组织策略只读源（desktop-policy.json，Host 写 / CLI 读）：托管 MCP 三档与命令黑名单类
 // 组织边界从这里取（P4 §4.3；治理平面 P0 的托管 MCP 闸同源）。
@@ -98,7 +98,6 @@ import { createSessionFacade } from "./session-facade.js";
 import { resolveAppRuntimeConfig, runtimeConfigLogContext } from "./runtime-config.js";
 import { resolveBundledSkillRoots } from "./bundled-skills.js";
 import { resolveMcpNodeFallbackProvider } from "./mcp-node-fallback.js";
-import { collectDynamicWorkflowDisabledSkillPaths } from "./dynamic-workflow-gate.js";
 import { createWorkspaceHookRuntimeSecurity } from "./workspace-hook-trust.js";
 import { createScriptWorkflowBridge } from "./script-workflow-methods.js";
 import {
@@ -131,7 +130,6 @@ import {
 import { resolveZCodeCustomCommandPrompt } from "../custom-command-prompt.js";
 import { resolveZCodeBuiltinPromptCommandInvocation } from "../builtin-prompt-command.js";
 import { BUILTIN_WORKFLOW_COMMAND_NAME } from "../builtin-workflow-command.js";
-import { collectDisabledPaths } from "../skill-command-overrides.js";
 import {
   loadPluginAgentTemplates,
   resolvePluginAgentProfiles,
@@ -312,6 +310,30 @@ export async function createZCodeApp(options: ZCodeAppOptions): Promise<ZCodeApp
         : {}),
     };
     const engineeringSkillRoots = engineeringRuntime ? [engineeringRuntime.skillRoot] : [];
+    // 惰性启动实时目录：端口在装配 runtime 时才需要；启动失败只降级为「本会话没有 skill」，
+    // 不能拖住会话创建（监听绑定有 1 秒断路器，配置内容仍由全量读盘决定）。
+    // 宿主注入端口时不再另建目录源，否则会留下没人释放的 watcher。
+    const skillCatalogPending =
+      options.skillPort === undefined &&
+      configResult.config.features.skill &&
+      configResult.config.skills.enabled
+        ? createAppSkillPort({
+            options,
+            configResult,
+            pluginOutcome,
+            bundledSkillRoots,
+            engineeringSkillRoots,
+            cliStorageRoot,
+            workingDirectory,
+            logger,
+          }).catch((error: unknown) => {
+            logger.warn("Skill catalog source unavailable", {
+              module: "bootstrap.skill_catalog",
+              errorMessage: error instanceof Error ? error.message : String(error),
+            });
+            return undefined;
+          })
+        : Promise.resolve(undefined);
     // 用户目录已在 loader 前完成原地迁移；不能给项目/插件旧身份加内存兼容旁路。
     const subagentProfiles = [...zcodeSubagentProfiles, ...pluginSubagentProfiles];
     const ownsSessionStore = options.sessionStore === undefined;
@@ -1063,24 +1085,7 @@ export async function createZCodeApp(options: ZCodeAppOptions): Promise<ZCodeApp
         options.contextSourcePort ?? createNodeContextSourceAdapter({ env: options.env }),
       skillPort:
         configResult.config.features.skill && configResult.config.skills.enabled
-          ? (options.skillPort ??
-            createNodeSkillAdapter({
-              additionalDirectories: options.additionalDirectories,
-              extraRoots: configResult.config.skills.roots,
-              extraResolvedRoots: [
-                ...pluginOutcome.skillRoots,
-                ...bundledSkillRoots,
-                ...engineeringSkillRoots,
-              ],
-              disabledPaths: [
-                ...collectDisabledPaths(configResult.config.skillOverrides),
-                // 动态工作流关闭时不提供 dynamic-workflows 技能：
-                // 十个工具都不在场，再让模型读到「怎么写工作流脚本」只会诱导它去调不存在的工具。
-                ...(runtimeConfig.dynamicWorkflowEnabled === false
-                  ? collectDynamicWorkflowDisabledSkillPaths(bundledSkillRoots)
-                  : []),
-              ],
-            }))
+          ? (options.skillPort ?? (await skillCatalogPending))
           : undefined,
       mcpPort,
       eventSink: options.eventSink,
@@ -1487,6 +1492,13 @@ export async function createZCodeApp(options: ZCodeAppOptions): Promise<ZCodeApp
       },
       ...sessionFacade,
       close: async () => {
+        // 释放本会话对进程级目录源的引用；最后一个会话关闭时才真正关 watcher。
+        // 宿主注入的端口归宿主所有，这里不代为关闭。
+        if (options.skillPort === undefined) {
+          await skillCatalogPending
+            .then((port) => port?.close())
+            .catch(() => undefined);
+        }
         try {
           // 先关闭 manager 准入并等后台根中断落盘，再让发起会话关闭其拥有的共享存储。
           try {

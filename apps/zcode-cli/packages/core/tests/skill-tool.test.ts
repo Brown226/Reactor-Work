@@ -32,7 +32,7 @@ const skillOutcome: SkillLoadOutcome = {
 };
 
 describe("Skill integration", () => {
-  it("renders available skills in context without loading body", () => {
+  it("leaves the listing to the runtime collector instead of rendering it in context", () => {
     const builder = createContextBuilder({
       workingDirectory: "/workspace",
       envInfo: {
@@ -48,13 +48,12 @@ describe("Skill integration", () => {
     const result = builder.build();
     const system =
       result.systemMessages.find((message) => message.role === "system")?.content ?? "";
-    const skillReminder =
-      result.metaUserAttachments.find((attachment) => attachment.source === "skills_listing")
-        ?.content ?? "";
-
     expect(system).not.toContain("demo-skill");
-    expect(skillReminder).toContain("The following skills are available");
-    expect(skillReminder).toContain("demo-skill");
+    // 列表由 runtime 按实时目录追加（docs/specs/skills-live-catalog.md）；
+    // builder 不再渲染第二份，行为由 tests/skills-listing.test.ts 覆盖。
+    expect(result.metaUserAttachments.map((attachment) => attachment.source)).not.toContain(
+      "skills_listing",
+    );
   });
 
   it("loads skill content through SkillPort using the legacy name field", async () => {

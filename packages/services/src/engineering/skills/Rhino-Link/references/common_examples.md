@@ -139,7 +139,7 @@ layer = rs.ObjectLayer(obj_id)
 
 ### 用户预选:用"读"不用"等"
 
-用户经常先在 Rhino 里选中若干对象再向 agent 发指令("把选中的这些…")。正确接法是非阻塞地**读取**已有选择;当前没有选择时结束执行、在回复中请用户先选好,**严禁**改用 `GetObject` / `GetObjects` 原地等待——它们即使带预选参数,没有预选时也会转入阻塞等待用户点选,python_executor 就卡死了。
+用户经常先在 Rhino 里选中若干对象再向 agent 发指令("把选中的这些…")。正确接法是非阻塞地**读取**已有选择;当前没有选择时结束执行、在回复中请用户先选好,**严禁**改用 `GetObject` / `GetObjects` 原地等待——它们即使带预选参数,没有预选时也会转入阻塞等待用户点选,mcp__engineering__run_engineering_script 就卡死了。
 
 ```python
 selected = rs.SelectedObjects()                    # 非阻塞读取用户已选对象,tuple 或 None
@@ -153,13 +153,13 @@ if not ids:
 RhinoScript **没有** `OpenFile` / `SaveFile` / `NewDocument` 这类 API,文档级操作只能用 `rs.Command()` 执行脚本化命令。三条铁律:
 
 1. 命令名用 `_-` 前缀:`_` 保证英文命令名,`-` 抑制对话框。**漏掉 `-` 会弹出文件对话框**,执行被卡死,用户还得手动处理。
-2. 保存/导入/导出**必须在命令串里给出完整绝对路径**,路径包在双引号里(防路径含空格)。**输出文件默认放进会话工作目录**:python_executor 已注入变量 `WORKSPACE_DIR`,用 `os.path.join(WORKSPACE_DIR, 文件名)` 拼路径——Rhino 是独立进程,相对路径不会落到工作目录。绝不允许弹对话框让用户选路径。
+2. 保存/导入/导出**必须在命令串里给出完整绝对路径**,路径包在双引号里(防路径含空格)。**输出文件默认放进会话工作目录**:mcp__engineering__run_engineering_script 已注入变量 `WORKSPACE_DIR`,用 `os.path.join(WORKSPACE_DIR, 文件名)` 拼路径——Rhino 是独立进程,相对路径不会落到工作目录。绝不允许弹对话框让用户选路径。
 3. `SaveFileName` / `OpenFileName` / `BrowseForFolder` 是 **User_Interface_Methods 里的对话框函数**:只弹窗让用户挑一个文件名,**并不真正保存/打开任何文件**。执行中一切交互调用均被禁止(完整规则见 SKILL.md 第 7 节第 4 条),文件对话框只是最常见的踩坑点。
 
 ```python
 import os
 
-save_dir = globals().get("WORKSPACE_DIR") or os.getcwd()  # 会话工作目录(python_executor 已注入)
+save_dir = globals().get("WORKSPACE_DIR") or os.getcwd()  # 会话工作目录(mcp__engineering__run_engineering_script 已注入)
 
 # 保存:_-SaveAs + 完整绝对路径
 path = os.path.join(save_dir, "model_v1.3dm")
@@ -182,7 +182,7 @@ rs.Command('_-Import "C:/data/input.igs" _Enter')
 ```
 
 - `Command()` 一次只能执行**一条**命令,不要把多条命令拼进同一个字符串。
-- **命令串里严禁 `_Pause`**;命令一旦缺输入,Rhino 会就地转入交互等待(等点选/拉框),python_executor 随之永久卡死——所有输入必须一次性给全。
+- **命令串里严禁 `_Pause`**;命令一旦缺输入,Rhino 会就地转入交互等待(等点选/拉框),mcp__engineering__run_engineering_script 随之永久卡死——所有输入必须一次性给全。
 - 成败判断:`Command()` 返回 True/False,更细的原因看 `rs.LastCommandResult()`(0 才是成功)。
 - 用户明确指定了工作目录以外的保存路径时,先 `os.makedirs(目录, exist_ok=True)` 确保目录存在(工作目录本身始终存在,不用建)。
 
@@ -193,7 +193,7 @@ rs.Command('_-Import "C:/data/input.igs" _Enter')
 ```python
 import os
 
-save_dir = globals().get("WORKSPACE_DIR") or os.getcwd()  # 会话工作目录(python_executor 已注入)
+save_dir = globals().get("WORKSPACE_DIR") or os.getcwd()  # 会话工作目录(mcp__engineering__run_engineering_script 已注入)
 shot = os.path.join(save_dir, "rhino_view.png")
 
 rs.ZoomExtents()                                 # 先把模型收进画面再截

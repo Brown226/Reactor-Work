@@ -33,7 +33,7 @@ license: Proprietary. 未经许可，严禁披露、复制、逆向还原或复�
 
 ## 按主题读取
 
-下表路径均相对技能根目录。使用 `use_skill('pkpmcae-link', file='<完整相对路径>')` 读取；不要只传叶文件名，也不要把其他参考文档当作独立技能加载。
+下表路径均相对技能根目录。使用 技能目录下的完整相对路径 读取；不要只传叶文件名，也不要把其他参考文档当作独立技能加载。
 
 | 主题 | 有限元路线 | 几何/混合路线 |
 |---|---|---|
@@ -61,10 +61,10 @@ license: Proprietary. 未经许可，严禁披露、复制、逆向还原或复�
 内置手册（**2026-10-29 15:29 版，3393 行 / 151192 B**）按关键词、章节或枚举查询，不整本载入上下文：
 
 ~~~python
-use_skill('pkpmcae-link', run='scripts/manual_search.py', run_args='"AnalySetting"')
-use_skill('pkpmcae-link', run='scripts/manual_search.py', run_args='--list')
-use_skill('pkpmcae-link', run='scripts/manual_search.py', run_args='--section 2.9.8')
-use_skill('pkpmcae-link', run='scripts/manual_search.py', run_args='--enum AnaType')
+python "<pkpmcae-link 技能目录>/scripts/manual_search.py" "AnalySetting"
+python "<pkpmcae-link 技能目录>/scripts/manual_search.py" --list
+python "<pkpmcae-link 技能目录>/scripts/manual_search.py" --section 2.9.8
+python "<pkpmcae-link 技能目录>/scripts/manual_search.py" --enum AnaType
 ~~~
 
 一次查询一个关键词。未命中时改查章节或枚举，不能据此认定软件不支持。文档与实际工具信息不一致时保留疑点并告知用户；不要覆盖已确认用法或将未验证签名当作可用能力承诺。

@@ -33,7 +33,7 @@ v3 更新记录（支持斯维尔/Swell 报告）：
 v2 更新记录：
 1. 入口封装为 main() / _cli()，并用 _should_auto_run() 兼容三种运行方式：
    - 命令行：python skill_becs_cate_rename.py [work_dir] [docx_path] [out_txt_path]
-   - python_executor 的 file_path 模式（该模式下 __name__ 为 None、__spec__ 为 None，
+   - mcp__engineering__run_engineering_script 的 file_path 模式（该模式下 __name__ 为 None、__spec__ 为 None，
      原来的 if __name__ == "__main__" 不会触发；此模式下忽略 sys.argv，直接用默认参数，
      避免把会话里残留的 sys.argv 误当成本脚本参数）
    - import / importlib 加载后手动调用 main() 或链式调用类方法（不会自动运行）
@@ -333,7 +333,7 @@ def _cli(argv=None):
 def _should_auto_run():
     """判断当前是否应自动执行入口：
     - 常规脚本运行：__name__ == "__main__"
-    - python_executor 的 file_path 模式：__name__ 为 None、__spec__ 为 None、__file__ 有值
+    - mcp__engineering__run_engineering_script 的 file_path 模式：__name__ 为 None、__spec__ 为 None、__file__ 有值
     - import / importlib.exec_module：__name__ 为模块名且 __spec__ 非空 → 不自动运行
     """
     g = globals()

@@ -109,6 +109,15 @@ export async function ensureContextInitialized(
   this.contextInitialized = true;
 }
 
+/**
+ * 当前 Skill 目录的实时快照：端口支持 `currentCatalog` 时优先取它（watch 已把增删改同步进来），
+ * 否则回落到 runtime 加载时的那份。列表公告与 `Skill` 工具必须读同一份，否则工具能读到
+ * 尚未公告的 skill（docs/specs/skills-live-catalog.md）。
+ */
+export function currentSkillCatalog(this: AgentRuntimeInternal): SkillLoadOutcome | undefined {
+  return this.skillPort?.currentCatalog?.() ?? this.skillLoadOutcome;
+}
+
 export async function getSkillCatalog(
   this: AgentRuntimeInternal,
   traceContext: TraceContext,
@@ -117,7 +126,7 @@ export async function getSkillCatalog(
   // 尚未加载的新 Skill。先经过 runtime 唯一的 context 初始化门，再返回防御性副本，
   // 让 UI 与本 Session 实际可用的 Skill 保持同一快照；新 runtime 会自然重新发现。
   await this.ensureContextInitialized(traceContext);
-  const outcome = this.skillLoadOutcome ?? {
+  const outcome = currentSkillCatalog.call(this) ?? {
     skills: [],
     diagnostics: [],
     totalDiscovered: 0,
@@ -149,7 +158,6 @@ export function createContextBuilderFromSnapshot(
       currentDate: snapshot.currentDate,
       envInfo,
       model: options.model,
-      skillMetadataBudget: this.config.skillMetadataBudget,
       skills: this.skillLoadOutcome,
       userInstructions: this.config.subagentContext.userInstructions,
     });

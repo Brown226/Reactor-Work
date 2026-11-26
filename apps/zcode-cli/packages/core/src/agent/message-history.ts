@@ -23,6 +23,7 @@ import {
   type PromptAttachmentReminderInput,
 } from "../system-reminder/prompt-attachment.js";
 import { parseAgentListingDelta, type AgentListingDelta } from "./agent-listing-metadata.js";
+import { parseSkillsListingDelta, type SkillsListingDelta } from "../skills/listing-metadata.js";
 import {
   parseEnvironmentAnnouncement,
   type EnvironmentAnnouncement,
@@ -98,6 +99,8 @@ export interface RuntimeMessageMetadata {
   toolSearchHiddenNames?: readonly string[];
   source: RuntimeMessageSource;
   agentListingDelta?: AgentListingDelta;
+  /** skills_listing 公告列出的 skill 与整行指纹；之后的请求据此只追加增量。 */
+  skillsListingDelta?: SkillsListingDelta;
   environment?: EnvironmentAnnouncement;
   /** context_prefix 公告了哪些指令文件；之后的请求据此判断是否追加增量。 */
   instructions?: InstructionAnnouncement;
@@ -682,8 +685,9 @@ export function cloneRuntimeMessageMetadata(
   metadata: RuntimeMessageMetadata | undefined,
 ): RuntimeMessageMetadata | undefined {
   if (!metadata) return undefined;
-  const { agentListingDelta, environment, instructions, ...rest } = metadata;
+  const { agentListingDelta, skillsListingDelta, environment, instructions, ...rest } = metadata;
   const delta = parseAgentListingDelta(agentListingDelta);
+  const skillsDelta = parseSkillsListingDelta(skillsListingDelta);
   const announcement =
     metadata.source === "environment" ? parseEnvironmentAnnouncement(environment) : undefined;
   const instructionAnnouncement =
@@ -691,6 +695,7 @@ export function cloneRuntimeMessageMetadata(
   return {
     ...rest,
     ...(delta ? { agentListingDelta: delta } : {}),
+    ...(skillsDelta ? { skillsListingDelta: skillsDelta } : {}),
     ...(announcement ? { environment: announcement } : {}),
     ...(instructionAnnouncement ? { instructions: instructionAnnouncement } : {}),
     ...(metadata.compactBoundary

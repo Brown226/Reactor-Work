@@ -93,7 +93,7 @@ FemModel.submitAndSolve()
 | 9 | 自重显式 | `Emload(geids=[...], value=9.81, dir=[0,0,-1])`；density 不自动产生重力 |
 | 10 | 温度先填 expansion | 用 `Etem`/`Ctem` 前材料必须给 `expansion` |
 | 11 | 不依赖子步出结果 | 子步对静力/动力均不生效（仅内置分段）；静力要力-位移曲线须建多个 Step 逐级加载；隐式动力输出帧数由「结果输出间隔」决定，而非计算步数 |
-| 12 | ★ **禁止 import 任何第三方库（numpy / scipy / pandas 等）** | PkpmCAE 内嵌 Python **没有 numpy**（2026-10-15 实测，#107）：`import numpy` 会在**建模/求解完成之后**抛 `ModuleNotFoundError` → `run_script` 返回 `success:false`、`task-log` 记 `@failure`，但**产物已落盘**（极易误判为计算失败）。**纪律**：脚本内只用标准库（`math` 可用）；一切后处理（读结果文件、统计、方向校核、画图）**一律在 Agent 本地 `python_executor` 完成** |
+| 12 | ★ **禁止 import 任何第三方库（numpy / scipy / pandas 等）** | PkpmCAE 内嵌 Python **没有 numpy**（2026-10-15 实测，#107）：`import numpy` 会在**建模/求解完成之后**抛 `ModuleNotFoundError` → `run_script` 返回 `success:false`、`task-log` 记 `@failure`，但**产物已落盘**（极易误判为计算失败）。**纪律**：脚本内只用标准库（`math` 可用）；一切后处理（读结果文件、统计、方向校核、画图）**一律在 Agent 本地 `mcp__engineering__run_engineering_script` 完成** |
 | 13 | ★ **文档驱动建模：参数必须可溯源**（2026-10-15 新增） | 输入是设计文档（Word/PDF 参数表）时：① **参数溯源表**列为交付物——逐行给「参数名 / 取值 / 单位 / 来源（章节或表号）/ 是否 **[估算]**」；② 严格区分**"文档明给"与"须估算"**——文档只给离散点+名称时，替代模型必须标 **[估算]** 并写进「未决问题」，⛔ 不得静默当成"文档数据"；③ **离散点之间的过渡函数 = 假设**——任何未在文档中给出的插值/过渡（幂次、光滑方式）都必须列为假设，并在脚本顶部注释写明函数形式 |
 
 ## 工况拆分原则（强制）

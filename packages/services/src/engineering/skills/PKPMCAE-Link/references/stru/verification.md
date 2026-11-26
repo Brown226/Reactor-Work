@@ -194,7 +194,7 @@ print("单元数", len(blocks), "| 节点数分布", dict(nnds))   # ★ 只打�
 （实测"孔内是否有母材节点"检查中，12 个初判"误判节点"**全部是孤立圆心点**，真正的孔内母材节点为 0）；
 ④ 视图里可能显示为游离点。
 
-**统计方法**（在 Agent 本地 `python_executor` 做，⛔ 不写进 PyPCAE 脚本）：
+**统计方法**（在 Agent 本地 `mcp__engineering__run_engineering_script` 做，⛔ 不写进 PyPCAE 脚本）：
 
 ```python
 # 先按上节方法把 *elem 段切成 blocks（每单元一块、块间空行分隔），再统计每个节点被引用的次数

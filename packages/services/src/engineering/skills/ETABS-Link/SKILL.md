@@ -97,19 +97,19 @@ Agent 应根据任务类型定位到相关模块，先判断涉及哪个一级�
 
 如需查看所有一级模块：
 ```bash
-python scripts/list_top_modules.py
+python "<技能目录>/scripts/list_top_modules.py"
 ```
- **注意**：模块概览表中的 Code 和 Enumeration 比较特殊。Code 模块包含各国设计规范（如中国混凝土规范 `Code/cDCoChinese_2010`），Enumeration 模块包含所有枚举常量定义。它们的查询路径与普通模块不同，详见下方各 Step 说明。
+ **注意**：模块概览表中的 Code 和 Enumeration 比较特殊。Code 模块包含各国设计规范（如中国混凝土规范 `Code/cDCoChinese_2010`），Enumeration 模块包含所有枚举常量定义。它们的查询路径与普通模块不同，详见下方各 Step 说明。"
 
 ### Step 2: 查看模块的子模块
 查看指定模块下的**子模块**：
 仅Code和Enumeration有子模块，其余模块无子模块。
 ```bash
-python scripts/list_submodules.py <module_path>
+python "<技能目录>/scripts/list_submodules.py <module_path>"
 
 # 示例
-python scripts/list_submodules.py "Code"
-python scripts/list_submodules.py "Enumeration"
+python "<技能目录>/scripts/list_submodules.py "Code"
+python "<技能目录>/scripts/list_submodules.py "Enumeration"
 ```
 执行 `python scripts/list_submodules.py "Enumeration"` 可以获取全部支持的枚举类型名称。
 
@@ -117,52 +117,52 @@ python scripts/list_submodules.py "Enumeration"
 查看指定模块直接包含的函数列表：
 Code和Enumeration无直接包含的函数，其余模块直接包含函数。
 ```bash
-python scripts/list_module_functions.py <module_path>
+python "<技能目录>/scripts/list_module_functions.py <module_path>"
 
 # 示例
-python scripts/list_module_functions.py cFrameObj --limit 30
+python "<技能目录>/scripts/list_module_functions.py cFrameObj --limit 30"
 ```
 **注意**：如果当前模块属于 Enumeration（如 `Enumeration/eItemType`），应跳到 Step 5 查询枚举信息。
 
 **判断是否需要继续深入**：
 - 如果子模块名称更符合任务需求，继续深入
-- 如果函数列表已包含所需函数，直接获取详情
+- 如果函数列表已包含所需函数，直接获取详情"
 
 ### Step 4: 获取函数详细信息
 **注意**：ETABS API 不同类中可能有同名函数。应通过**模块路径 + 函数名**精确定位。
 
 **精确查询（推荐）**：
 ```bash
-python scripts/get_function_or_enum_detail.py <module_path> <function_name>
+python "<技能目录>/scripts/get_function_or_enum_detail.py <module_path> <function_name>"
 # 示例
-python scripts/get_function_or_enum_detail.py cFrameObj SetLoadDistributed
+python "<技能目录>/scripts/get_function_or_enum_detail.py cFrameObj SetLoadDistributed"
 ```
 
 **只知函数名时，搜索所有匹配**：
 ```bash
-python scripts/get_function_or_enum_detail.py --functionsearch <keyword>
+python "<技能目录>/scripts/get_function_or_enum_detail.py --functionsearch <keyword>"
 # 示例
-python scripts/get_function_or_enum_detail.py --functionsearch FrameForce
-```
+python "<技能目录>/scripts/get_function_or_enum_detail.py --functionsearch FrameForce"
+```"
 
 ### Step 5（按需执行的步骤）: 获取枚举详细信息
 **根据路径查找枚举信息**：
 
 ```bash
-python scripts/get_function_or_enum_detail.py <module_path>
+python "<技能目录>/scripts/get_function_or_enum_detail.py <module_path>"
 # 示例
-python scripts/get_function_or_enum_detail.py "Enumeration/eShellType"
+python "<技能目录>/scripts/get_function_or_enum_detail.py "Enumeration/eShellType"
 ```
 **根据枚举名查找直接枚举信息**：
 ```bash
-python scripts/get_function_or_enum_detail.py --enumsearch <enum_name>
+python "<技能目录>/scripts/get_function_or_enum_detail.py --enumsearch <enum_name>"
 # 示例
-python scripts/get_function_or_enum_detail.py --enumsearch eItemType
+python "<技能目录>/scripts/get_function_or_enum_detail.py --enumsearch eItemType"
 # 示例
-python scripts/get_function_or_enum_detail.py --enumsearch Objects
+python "<技能目录>/scripts/get_function_or_enum_detail.py --enumsearch Objects"
 ```
 
-**注意**：全文搜索是辅助手段，主要还是应该通过渐进式检索定位！
+**注意**：全文搜索是辅助手段，主要还是应该通过渐进式检索定位！"
 
 ## 执行任务时的重要原则
 

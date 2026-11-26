@@ -1,6 +1,7 @@
 import type { OfficialPluginPreparation } from "./bundled-plugins.js";
 import type { OfficialCommandSessionObserver } from "../official-command-endpoint/index.js";
 import type { AiSdkModelAdapter } from "@zcode/adapters/model";
+import type { SkillCatalogSourceRegistry } from "@zcode/adapters/skills/live";
 import type { SessionControlBinding } from "@zcode/core/session-control";
 import type {
   AgentTelemetryRuntimeOwner,
@@ -225,6 +226,11 @@ export interface ZCodeAppOptions {
   /** 仅协议宿主注入；普通 CLI 不加载内置 visualize 技能。 */
   includeVisualize?: boolean;
   skillPort?: SkillPort;
+  /**
+   * 进程级 skill 目录源注册表：同一 key 的会话共用 watcher，最后一个释放时关闭。
+   * 由协议入口创建并负责 close；测试可注入自己的实例。纯进程内，不持久化。
+   */
+  skillCatalogSourceRegistry?: SkillCatalogSourceRegistry;
   mcpPort?: McpPort;
   /** 由宿主提供 per-app lease；产出的端口归 app 所有。 */
   mcpPortFactory?: (input: { workingDirectory?: string }) => McpPort;

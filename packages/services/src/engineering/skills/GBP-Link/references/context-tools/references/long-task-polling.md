@@ -4,8 +4,8 @@
 
 ## 两条硬性护栏（违反将导致执行环境重置、连接丢失）
 
-1. **单脚本预算 ≤ 240s**，且 python_executor 的 `timeout` 须 ≥ 预算 × 1.5（建议传 360）。脚本内累计 sleep 与调用耗时不得超过预算——曾因单脚本内 sleep 循环约 480s 触发 timeout 中断，执行环境被强制重置。
-2. **分层轮询**：脚本内一轮（240s）未完成时打印 `POLL_INCOMPLETE` 并正常结束，由 Agent **再次执行同一段脚本**继续轮询（python_executor 命名空间会话内持久，连接保持）；累计约 20 轮仍未完成则如实告知用户计算未结束，建议人工检查软件端状态。
+1. **单脚本预算 ≤ 240s**，且 mcp__engineering__run_engineering_script 的 `timeout` 须 ≥ 预算 × 1.5（建议传 360）。脚本内累计 sleep 与调用耗时不得超过预算——曾因单脚本内 sleep 循环约 480s 触发 timeout 中断，执行环境被强制重置。
+2. **分层轮询**：脚本内一轮（240s）未完成时打印 `POLL_INCOMPLETE` 并正常结束，由 Agent **再次执行同一段脚本**继续轮询（mcp__engineering__run_engineering_script 命名空间会话内持久，连接保持）；累计约 20 轮仍未完成则如实告知用户计算未结束，建议人工检查软件端状态。
 
 ## 错误分类处理（禁止盲目 except 后一律重试）
 
@@ -24,7 +24,7 @@
 
 [10, 15, 20, 30, 45, 60] 秒递增，上限 60s——前期快速捕捉短计算，后期降低无效请求频率。
 
-## 模板代码（用 python_executor 执行，按需替换其中的生成报告命令与参数）
+## 模板代码（用 mcp__engineering__run_engineering_script 执行，按需替换其中的生成报告命令与参数）
 
 ```python
 import time, json

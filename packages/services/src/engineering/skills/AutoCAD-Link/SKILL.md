@@ -1,7 +1,7 @@
 ---
 name: autocad-link
 description: |
-  通过 Python 操纵 AutoCAD 浩辰CAD（GstarCAD/GCAD）或中望CAD（ZWCAD）完成绘图、改图、提取图素信息等任务。所有 CAD 操作的代码均需调用 pyautocad 库 python_executor 工具中执行。
+  通过 Python 操纵 AutoCAD 浩辰CAD（GstarCAD/GCAD）或中望CAD（ZWCAD）完成绘图、改图、提取图素信息等任务。所有 CAD 操作的代码均需调用 pyautocad 库 mcp__engineering__run_engineering_script 工具中执行。
   触发条件：
   1. 用户提到 AutoCAD、CAD、acad 等关键词时触发
   2. 用户需要绘图、画线、画矩形、标注、提取图元信息等 CAD 操作时触发
@@ -11,7 +11,7 @@ license: Proprietary. 未经许可，严禁披露、复制、逆向还原或复�
 
 # CAD Python 操作技能
 
-所有 CAD 代码均通过 `python_executor` 执行。
+所有 CAD 代码均通过 `mcp__engineering__run_engineering_script` 执行。
 
 ## 依赖
 
@@ -253,5 +253,5 @@ acad.app.ActiveDocument.SendCommand("FILEDIA 1\n")
 1. **连接优先**：pyautocad 的 `Autocad()` 会自动连接已运行的 AutoCAD 实例，不会重复启动。
 2. **避免交互阻塞**：不要在代码中调用需要用户交互的函数（如 `SelectOnScreen`、`GetPoint` 等），这些会阻塞代码执行。如果需要获取用户已选择的对象，使用 `PickfirstSelectionSet`。
 3. **坐标扁平化**：`AddPolyline` 等函数要求将点坐标扁平为一维数组并通过 `pyautocad.aDouble()` 转换，这是初学者最容易忽略的一步。
-4. **print 输出结果**：在 `python_executor` 中，只有 `print()` 输出的内容才会返回。需要获取的信息必须 print 出来。
+4. **print 输出结果**：在 `mcp__engineering__run_engineering_script` 中，只有 `print()` 输出的内容才会返回。需要获取的信息必须 print 出来。
 5. **与 PKPM 数据交互**：可以在同一段代码中调用 PKPM 的 MCP 工具函数获取模型数据，然后用 pyautocad 绘制到 CAD 中，反之亦然。
