@@ -44,9 +44,20 @@
 内联为 React 组件（不用 `<img>`）：simple-icons 的 path 无 fill，默认 `currentColor`，
 内联才能按主题与品牌色控制。
 
-### 无开源图标的 5 个（回退首字母色块）
+### 用户提供的 2 个官方位图
 
-SAP2000、ETABS、MIDAS Civil/Gen NX、PKPM（建模内核）、BIMBase / PlantS 没有 CC0 覆盖。
+| 产品 | server | 文件 | 尺寸 |
+| --- | --- | --- | --- |
+| BIMBase / PlantS | `bimbase` | `packages/ui/src/assets/engineering-icons/bimbase.png` | 256×256 |
+| PKPM（建模内核） | `pkpmmcp` | `packages/ui/src/assets/engineering-icons/pkpm.png` | 64×64 |
+
+来源：用户直接提供的官方应用图标（2026-11-27），授权由提供方负责。
+位图自带完整配色，因此**铺满整块图标位**（`object-cover` + `rounded-xl` + 一圈 `ring-border`），
+不像单色 path 那样只染 glyph、用中性面做底。
+
+### 无图标的 3 个（回退首字母色块）
+
+SAP2000、ETABS、MIDAS Civil/Gen NX 没有可用资产。
 **不用厂商 favicon**：那是商标资产，打包进产品有授权风险，且 favicon 常是 16×16 位图，
 放大后模糊。
 
@@ -110,9 +121,10 @@ simple-icons 有 `sap`，但那是 **SAP SE**（企业 ERP 厂商），与 CSI �
 
 ## 验收场景
 
-1. 连接器视图每张卡片显示图标（有品牌图标的显示品牌 path，无的显示首字母色块）。
-2. AutoCAD / Rhino / SketchUp / Tekla / STAAD.Pro / Abaqus 显示对应品牌图标。
-3. SAP2000 / ETABS / MIDAS / PKPM / BIMBase 显示首字母色块，且颜色稳定（刷新不变）。
+1. 连接器视图每张卡片显示图标（位图 / 品牌 path / 首字母色块三选一）。
+2. AutoCAD / Rhino / SketchUp / Tekla / STAAD.Pro / Abaqus 显示对应品牌 path。
+3. BIMBase 与 PKPM 显示用户提供的官方位图（铺满图标位、圆角、一圈细边）。
+4. SAP2000 / ETABS / MIDAS 显示首字母色块，且颜色稳定（刷新不变）。
 4. 点卡片打开详情弹层，含接口、函数数、技能包、安装路径、注意事项。
 5. 详情弹层「在对话里使用」预填技能 mention 到新会话，**不自动发送**。
 6. 未安装软件的「在对话里使用」按钮禁用，并说明原因。
@@ -127,7 +139,8 @@ simple-icons 有 `sap`，但那是 **SAP SE**（企业 ERP 厂商），与 CSI �
 | 路径 | 作用 |
 | --- | --- |
 | `packages/ui/src/components/EngineeringCapabilityCard.tsx` | 卡片（新增 compact 变体 + 图标 + 详情入口） |
-| `packages/ui/src/components/connectorIcons.tsx` | **新增**：品牌图标映射 + 首字母色块回退 |
+| `packages/ui/src/components/connectorIcons.tsx` | **新增**：位图 / 品牌 path / 首字母色块三级映射 |
+| `packages/ui/src/assets/engineering-icons/` | **新增**：BIMBase、PKPM 官方位图（用户提供） |
 | `packages/ui/src/marketplace/ConnectorDetailDialog.tsx` | **新增**：详情弹层 |
 | `packages/ui/src/marketplace/MarketPage.tsx` | 搜索、详情选中项、自定义连接器入口 |
 | `packages/shared/src/engineering.ts` | 加可选 `note` 字段（已存在于 registry，未投影） |

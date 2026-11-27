@@ -1,17 +1,36 @@
 /**
- * 连接器图标：品牌 path + 首字母色块回退。
+ * 连接器图标：品牌图（SVG path 或位图）+ 首字母色块回退。
  *
- * 品牌图标来自 simple-icons（CC0 1.0 Universal，公共领域），内联为 React 组件而不是
- * `<img>`：simple-icons 的 path 不带 fill，默认走 `currentColor`，只有内联才能按主题
- * 与品牌色控制。许可与取舍见 docs/specs/marketplace-connector-card-visual.md。
+ * 三种来源，优先级从高到低：
+ *   1. `BRAND_IMAGES`：用户提供的官方位图（BIMBase / PKPM），自带完整配色，
+ *      整块铺满图标位而不是只染 glyph。
+ *   2. `BRAND_PATHS`：simple-icons（CC0 1.0 Universal，公共领域）的单色 path，
+ *      内联为 React 组件而不是 `<img>`——path 不带 fill，默认走 `currentColor`，
+ *      只有内联才能按主题与品牌色控制。
+ *   3. 首字母色块：没有可用资产的产品。
  *
- * 覆盖范围有限（只有 6 个产品有 CC0 图标）：没有开源图标的产品回退首字母色块，
- * 而不是用厂商 favicon —— 那是商标资产，打包进产品有授权风险。
+ * 许可与取舍见 docs/specs/marketplace-connector-card-visual.md。
  */
 import type { JSX } from "react";
 
+import bimbaseIconUrl from "@/assets/engineering-icons/bimbase.png";
+import pkpmIconUrl from "@/assets/engineering-icons/pkpm.png";
+
 /** 品牌图标的 path 数据；一条 path 一个字符串。 */
 type BrandPaths = readonly string[];
+
+/**
+ * server → 位图（用户提供的官方图标）。
+ *
+ * 两种铺法按素材本身决定：
+ *   - `cover`：图标自带完整底色与圆角（BIMBase 的渐变蓝方块），铺满图标位即可。
+ *   - `contain`：透明底的单色标志（PKPM 的蓝色字标），铺满会被裁掉边角，
+ *     改为 `contain` + 中性面做底。
+ */
+const BRAND_IMAGES: Record<string, { url: string; fit: "cover" | "contain" }> = {
+  bimbase: { url: bimbaseIconUrl, fit: "cover" },
+  pkpmmcp: { url: pkpmIconUrl, fit: "contain" },
+};
 
 /**
  * server → 品牌图标 path。
@@ -101,16 +120,39 @@ const BRAND_GLYPH_CLASS: Record<string, string> = {
 };
 
 /**
- * 渲染一个连接器图标：有品牌 path 用品牌图，否则用首字母色块。
+ * 渲染一个连接器图标：位图 > 品牌 path > 首字母色块。
  *
- * 两种情况占位尺寸与圆角一致，视觉上不显得「缺图」。
- * 品牌图走中性面（`bg-surface`）+ 品牌色 glyph，与目标稿的「白底彩色 logo」一致，
- * 深浅两套主题都不需要额外处理底衬。
+ * 三种占位尺寸与圆角一致，视觉上不显得「缺图」。
+ * path 类品牌走中性面（`bg-surface`）+ 品牌色 glyph，与目标稿的「白底彩色 logo」一致；
+ * 位图类自带底色，直接铺满。
  */
 export function ConnectorIcon({ server, productName, size = 40 }: ConnectorIconProps): JSX.Element {
+  const image = BRAND_IMAGES[server];
   const paths = BRAND_PATHS[server];
   const dimension = size === 40 ? "size-10" : "size-8";
   const glyph = size === 40 ? "size-6" : "size-5";
+
+  if (image) {
+    const cover = image.fit === "cover";
+    return (
+      <span
+        aria-hidden="true"
+        className={`${dimension} relative flex shrink-0 items-center justify-center overflow-hidden rounded-xl ${
+          cover ? "" : "bg-surface"
+        } ring-1 ring-border`}
+      >
+        <img
+          src={image.url}
+          alt=""
+          width={size}
+          height={size}
+          // contain 的透明底标志留一点内边距，避免触到圆角被切。
+          className={cover ? "size-full object-cover" : "size-[70%] object-contain"}
+          draggable={false}
+        />
+      </span>
+    );
+  }
 
   if (paths) {
     return (
