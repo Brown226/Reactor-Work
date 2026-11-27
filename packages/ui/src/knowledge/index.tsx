@@ -111,4 +111,14 @@ export function KnowledgePage(): React.JSX.Element {
   return <KnowledgeOwnedPage />;
 }
 
+/**
+ * WeKnora 远端知识库视图（新链路）。
+ *
+ * 与上面的本地 `KnowledgePage` 并存：知识库引擎已迁到服务器（WeKnora），
+ * 新链路只做「承载它的前端 + 注入登录态」，见 `KnowledgeView.tsx`。
+ * 旧链路退役见 spec 的 P1 阶段。
+ */
+export { KnowledgeView } from "./KnowledgeView.js";
+export type { KnowledgeViewProps } from "./KnowledgeView.js";
+
 export default KnowledgePage;

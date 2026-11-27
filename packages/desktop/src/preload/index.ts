@@ -548,6 +548,19 @@ contextBridge.exposeInMainWorld("zcode", {
   /** 清空全部站点权限记录 */
   clearEmbeddedBrowserSitePermissions: (): Promise<EmbeddedBrowserSitePermissionsSnapshot> =>
     ipcRenderer.invoke(PlatformChannels.ClearEmbeddedBrowserSitePermissions),
+  /**
+   * 为知识库 guest 准备登录态（main 建号 + 登录 + 注入 localStorage）。
+   *
+   * 凭据只在 main 内使用，本方法只返回「成功与否 + 前端地址」，token 永不进入 renderer。
+   */
+  prepareKnowledgeGuest: (payload: { uid: string; webContentsId: number }) =>
+    ipcRenderer.invoke(PlatformChannels.PrepareKnowledgeGuest, payload),
+  /** 丢弃缓存凭据后重新注入（用户点「重新登录」）。 */
+  reauthKnowledgeGuest: (payload: { uid: string; webContentsId: number }) =>
+    ipcRenderer.invoke(PlatformChannels.ReauthKnowledgeGuest, payload),
+  /** 读取知识库是否已配置；未配置时入口显示「去配置」。 */
+  getKnowledgeConfigStatus: (): Promise<{ configured: boolean; webUrl?: string }> =>
+    ipcRenderer.invoke(PlatformChannels.GetKnowledgeConfigStatus),
   /** 重置单个站点的全部权限记录 */
   resetEmbeddedBrowserSitePermission: (
     request: EmbeddedBrowserSitePermissionResetRequest,

@@ -278,22 +278,24 @@ export const SETTINGS_SEARCH_ITEMS = [
     visibility: "all",
   },
   // ── 知识库 ──────────────────────────────────────────────────────────
+  // 引擎已迁到服务器（WeKnora），设置页只剩连接配置；向量模型 / 对话模型 /
+  // 自动摘要三项随本地引擎一起移除，索引里同步删除，避免搜到已不存在的行。
   {
-    id: "settings.knowledge.embeddingModel",
+    id: "settings.knowledge.baseUrl",
     section: "knowledge",
-    description: "settings.knowledge.embeddingModelDescription",
+    description: "settings.knowledge.baseUrlDescription",
     visibility: "all",
   },
   {
-    id: "settings.knowledge.chatModel",
+    id: "settings.knowledge.webUrl",
     section: "knowledge",
-    description: "settings.knowledge.chatModelDescription",
+    description: "settings.knowledge.webUrlDescription",
     visibility: "all",
   },
   {
-    id: "settings.knowledge.summaryDefault",
+    id: "settings.knowledge.save",
     section: "knowledge",
-    description: "settings.knowledge.summaryDefaultDescription",
+    description: "settings.knowledge.saveDescription",
     visibility: "all",
   },
   {

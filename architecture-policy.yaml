@@ -2168,6 +2168,15 @@ exceptions:
     rule: unmanaged-new-file
     paths: [ apps/zcode-cli/packages/contracts/src/model/unparsed-tool-input.ts ]
     reason: 按上游 v4 对齐的纯类型与标记模块（零 import）：用 Symbol.for 键标记「模型发出的工具入参不是合法 JSON」，让 executor 拒绝执行而不是带空输入跑（docs/model-tool-call-validation.md）。与同目录既有 model 契约文件同属未受管的 zcode-cli contracts，接管该目录需要单独的模块边界整理。
+  - id: knowledge-weknora-connector-unmanaged-files
+    rule: unmanaged-new-file
+    paths:
+      - packages/desktop/src/main/knowledgeIntegration.ts
+      - packages/desktop/src/main/knowledgeIpc.ts
+      - packages/desktop/src/main/knowledgeViewController.ts
+      - packages/desktop/src/main/weknoraAuthService.ts
+      - packages/ui/src/knowledge/KnowledgeView.tsx
+    reason: 知识库引擎部署在服务器（WeKnora），桌面端只做连接器与展示外壳（docs/未完成-知识库-WeKnora远端接入-spec-v1.md）。main 侧四个文件分别是配置装配、IPC 通道、guest view 控制与建号/登录/凭据加密（token 与管理员凭据都不下发 renderer）；ui 侧 KnowledgeView 用 <webview> 承载远端前端并在首次导航前注入登录态。五者与同目录既有文件同属未受管的 desktop / ui，接管这两个目录需要单独的模块边界整理。
   - id: source-server-operation-log-level-unmanaged-edit
     rule: unmanaged-new-file
     paths: [ packages/desktop/src/host/sourceServerOperationLogs.ts ]

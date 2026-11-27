@@ -294,6 +294,15 @@ export interface AppSettings {
    * 只影响内置浏览器出口，不影响 ZCode 自身对后端与模型 API 的请求。默认关闭，重启后生效。
    */
   embeddedBrowserAllowInsecureCertificates?: boolean;
+  /**
+   * 知识库服务（WeKnora）的 API 根地址，例如 `https://psar.example.com/api/v1`。
+   *
+   * 知识库引擎部署在服务器上，桌面端只做展示与 Agent 检索。留空表示未配置，
+   * 知识库入口会提示去填写。管理员凭据不在此处（走 safeStorage 加密的状态文件）。
+   */
+  knowledgeBaseUrl?: string;
+  /** 知识库前端页面地址，例如 `https://psar.example.com`；留空时由 knowledgeBaseUrl 推导。 */
+  knowledgeWebUrl?: string;
   /** 文件树单击本地 .html 文件时在内置浏览器打开（默认 false：沿用源码预览）。右键「打开」始终是源码预览。 */
   fileTreeHtmlClickOpensBrowser?: boolean;
   /** 人类用户主动打开 Browser tab 时的一次性显示偏好；Agent Browser Use 不读写。 */

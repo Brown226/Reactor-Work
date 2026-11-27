@@ -73,7 +73,7 @@ import { AutomationsMainBreadcrumbFrame } from "@/settings/AutomationsMainBreadc
 import { PluginStorePage } from "@/settings/PluginStorePage.js";
 import { MarketPage } from "@/marketplace/MarketPage.js";
 import { MySpacePage } from "@/my-space/index.js";
-import { KnowledgePage } from "@/knowledge/index.js";
+import { KnowledgeView } from "@/knowledge/index.js";
 import { BotClusterView, reportBotClusterError } from "@/bot/index.js";
 import { createChatComposerPathAttachment } from "@/lib/chatAttachments.js";
 import { pushSystemComposerInjection } from "@/store/systemComposerInjection.js";
@@ -3279,9 +3279,9 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
                               </ScopedErrorBoundary>
                             </main>
                           ) : workspaceMainView === "knowledge" ? (
-                            // [本地定制] 知识库主视图：整页交给 src/knowledge/
-                            // （EvoFlow 既有实现的适配搬迁，见 knowledge/kb-api.ts）。
-                            // 与 my-space 同一形态：面包屑框 + 错误边界，页面自管 hash 路由。
+                            // [本地定制] 知识库主视图：引擎在服务器（WeKnora），
+                            // 本端只承载它的前端并注入登录态（见 knowledge/KnowledgeView.tsx）。
+                            // 与 my-space 同一形态：面包屑框 + 错误边界。
                             <main className="flex h-full min-h-0 flex-1 flex-col bg-background">
                               <AutomationsMainBreadcrumbFrame
                                 isDesktop={Boolean(isDesktop)}
@@ -3296,7 +3296,7 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
                                   variant="panel"
                                   className="h-full"
                                 >
-                                  <KnowledgePage />
+                                  <KnowledgeView />
                                 </ScopedErrorBoundary>
                               </AutomationsMainBreadcrumbFrame>
                             </main>
