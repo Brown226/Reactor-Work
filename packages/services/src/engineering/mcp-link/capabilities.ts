@@ -17,7 +17,7 @@ import { resolveApiCatalogPath } from "./api-catalog.js";
 import { resolveExecutable } from "./discovery.js";
 import { MODELING_CORE_SPECS, listDesktopServerSpecs } from "./registry.js";
 import type { DesktopServerSpec } from "./registry.js";
-import { isComProgIdRegistered } from "./win-registry.js";
+import { isComProgIdRegistered, resolveComProgIdExe } from "./win-registry.js";
 
 /** 一个软件的能力条目；与 shared 侧 EngineeringCapability 字段一一对应。 */
 export interface EngineeringCapability {
@@ -88,21 +88,33 @@ async function capabilityOf(input: CapabilityInput): Promise<EngineeringCapabili
 
   // COM 系以 ProgID 注册为安装判据：exe 可能因进程内服务器或自定义安装位置取不到，
   // 但那不代表没装，用 exe 判断会误报未安装。
+  //
+  // Bugfix（2026-11-27）：ProgID 分支此前不回填 exePath，导致详情层「已安装」与
+  // 「安装路径：未检测到」自相矛盾——AutoCAD 就是这种情形（ProgID 注册成功，但
+  // exe 不在注册表默认位置）。现在两个判据并存：`installed` 仍以 ProgID 为准，
+  // exePath 另做一次**尽力而为**的解析（环境变量 → 常见安装根 → 注册表），
+  // 解析到就展示，解析不到由 UI 如实说明「由注册表判定已安装」。
   let installed: boolean;
   let exePath: string | undefined;
+  const discoverOptions = {
+    productName: input.productName,
+    exeName: input.exeName,
+    featurePaths: input.featurePaths ?? [],
+    exeEnvVars: input.exeEnvVars,
+    rootEnvVars: input.rootEnvVars,
+  };
   if (input.progId) {
-    installed = await isComProgIdRegistered(input.progId);
+    // 三个探测互不依赖，并行跑；串行会让 COM 系软件把页面拖慢两倍以上。
+    // exe 定位优先级：COM 的 LocalServer32（权威）→ 通用的安装根/环境变量枚举。
+    const [registered, comExe, resolved] = await Promise.all([
+      isComProgIdRegistered(input.progId),
+      resolveComProgIdExe(input.progId).catch(() => undefined),
+      resolveExecutable({}, discoverOptions).catch(() => undefined),
+    ]);
+    installed = registered;
+    exePath = comExe ?? resolved?.path;
   } else {
-    const resolved = await resolveExecutable(
-      {},
-      {
-        productName: input.productName,
-        exeName: input.exeName,
-        featurePaths: input.featurePaths ?? [],
-        exeEnvVars: input.exeEnvVars,
-        rootEnvVars: input.rootEnvVars,
-      },
-    );
+    const resolved = await resolveExecutable({}, discoverOptions);
     installed = resolved !== undefined;
     exePath = resolved?.path;
   }

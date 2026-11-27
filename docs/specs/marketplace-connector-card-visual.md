@@ -145,3 +145,28 @@ simple-icons 有 `sap`，但那是 **SAP SE**（企业 ERP 厂商），与 CSI �
 | `packages/ui/src/marketplace/MarketPage.tsx` | 搜索、详情选中项、自定义连接器入口 |
 | `packages/shared/src/engineering.ts` | 加可选 `note` 字段（已存在于 registry，未投影） |
 | `packages/services/src/engineering/mcp-link/capabilities.ts` | 投影 `note` |
+
+## Bugfix 记录（2026-11-27）：已安装却显示「安装路径未检测到」
+
+**现象**：AutoCAD 卡片显示「已安装」，详情弹层的「安装路径」却是「未检测到」。
+
+**根因**（`capabilities.ts` 的 `capabilityOf`）：COM 系软件以 ProgID 注册为安装判据，
+但那条分支**从不回填 `exePath`** —— 它只调 `isComProgIdRegistered`，然后直接返回。
+于是「已安装」与「没有路径」同时成立，详情层如实渲染就成了自相矛盾的两句话。
+
+**修复**（两层，缺一不可）：
+
+1. **补数据**：ProgID 分支同时做两路 exe 定位，并行执行不额外增加等待：
+   - `resolveComProgIdExe(progId)` — 读 `HKCR\<progId>\CLSID` → `CLSID\<clsid>\LocalServer32`，
+     这是 COM 进程外服务器的**权威**路径（本机实测 AutoCAD 返回
+     `C:\Program Files\Autodesk\AutoCAD 2021\acad.exe`）；
+   - `resolveExecutable` — 环境变量 / 安装根 / 卸载表的通用回退。
+   `installed` 仍只由 ProgID 决定，不用 exe 是否存在反推安装状态。
+2. **补文案**：无路径时区分两种情形——未安装显示「未检测到」，已安装显示
+   「已安装，未解析到可执行文件路径（由 COM 注册判定）」。
+   仅补数据不够：InprocServer32 型 COM（如 WPS 的 Office 兼容层）本来就取不到 exe，
+   这时仍要能如实说明「装了，但没有可展示的路径」。
+
+**验收**：AutoCAD 详情弹层显示真实路径
+`C:\Program Files\Autodesk\AutoCAD 2021\acad.exe`；InprocServer32 型软件显示
+「已安装，未解析到可执行文件路径（由 COM 注册判定）」而不是「未检测到」。

@@ -118,7 +118,14 @@ export function ConnectorDetailDialog({ capability, onClose, onUse }: ConnectorD
               label={intl.formatMessage({ id: "marketplace.connector.installPath" })}
               value={
                 capability.exePath ||
-                intl.formatMessage({ id: "marketplace.connector.installPathMissing" })
+                // 已安装却没有路径是正常情形（COM 系由 ProgID 注册判定安装，
+                // exe 可能不在可枚举位置）。直接写「未检测到」会让人以为没装，
+                // 与上面的「已安装」自相矛盾 —— 这里区分「没装」与「装了但路径未知」。
+                intl.formatMessage({
+                  id: capability.installed
+                    ? "marketplace.connector.installPathUnknown"
+                    : "marketplace.connector.installPathMissing",
+                })
               }
             />
           </div>

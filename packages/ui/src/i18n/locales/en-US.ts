@@ -8440,6 +8440,7 @@ const enUS: Record<string, string> = {
   "marketplace.connector.skillDir": "Skill",
   "marketplace.connector.installPath": "Install path",
   "marketplace.connector.installPathMissing": "Not detected",
+  "marketplace.connector.installPathUnknown": "Installed, but no executable path resolved (verified via COM registration)",
   "marketplace.connector.starters": "Try it like this",
   "marketplace.connector.empty": "No engineering software detected on this machine. Install one and reopen this page.",
   "marketplace.search.placeholder": "Search experts or skills…",

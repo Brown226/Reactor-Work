@@ -8553,6 +8553,7 @@ const zhCN: Record<string, string> = {
   "marketplace.connector.skillDir": "技能包",
   "marketplace.connector.installPath": "安装路径",
   "marketplace.connector.installPathMissing": "未检测到",
+  "marketplace.connector.installPathUnknown": "已安装，未解析到可执行文件路径（由 COM 注册判定）",
   "marketplace.connector.starters": "试试这样用",
   "marketplace.connector.empty": "本机未检测到工程软件。安装后重新打开此页即可看到。",
   "marketplace.search.placeholder": "搜索专家或技能…",
