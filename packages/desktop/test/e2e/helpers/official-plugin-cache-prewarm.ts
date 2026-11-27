@@ -3,6 +3,7 @@ import { existsSync } from "node:fs";
 import { cp, mkdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { promisify } from "node:util";
+import { USER_DATA_DIR_NAME } from "@zcode/shared";
 
 /*
  * 官方插件缓存预热（docs/testing/conversation-session-automatic-e2e-ci.md「官方插件缓存预热」）。
@@ -14,8 +15,11 @@ import { promisify } from "node:util";
  */
 
 const execFileAsync = promisify(execFile);
+// Bugfix: 本仓品牌目录是 `.reactor`（见 @zcode/shared 的 USER_DATA_DIR_NAME），
+// 这里曾硬编码上游的 `.zcode`，导致预热永远找不到 cache 目录、所有 E2E 在
+// onPrepare 阶段直接失败。用共享常量而不是再写一份字面量。
 const OFFICIAL_PLUGIN_CACHE_SEGMENTS = [
-  ".zcode",
+  USER_DATA_DIR_NAME,
   "cli",
   "plugins",
   "cache",
