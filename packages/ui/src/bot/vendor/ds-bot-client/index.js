@@ -57,6 +57,11 @@ import { IM_CSS } from './im-page.js'
 import { GOAL_CSS } from './goal.js'
 import { USER_MESSAGE_CSS, UserMessageCell, canDrawUserMessages } from './user-message.js'
 import { QueueDock, QUEUE_CSS } from './queue-dock.js'
+// [Reactor 本地定制] 长回复阅读胶囊（上游 0.3.8 #1562）
+import { READING_CSS } from './reading.js'
+// [Reactor 本地定制] 空闲轮询节流 + 离屏动画停帧（上游 0.3.8 #1462）
+import { pollDelay } from './polling.js'
+import { installMotionRest } from './motion-rest.js'
 import { noticeApprovals } from './approval-notices.js'
 import { listedOpener } from './open-listed.js'
 
@@ -134,6 +139,9 @@ export function apply(ctx) {
     window.addEventListener('storage', onStorage)
     return () => window.removeEventListener('storage', onStorage)
   }, 'ds-bot: follow other windows')
+  // [Reactor 本地定制] 离屏 / 空闲动画停帧（上游 0.3.8 #1462）：无限循环动画在页面不可见、
+  // 窗口 30 秒无输入、或元素滚出视口时暂停，回来再播。省的是渲染进程与 GPU 的空转。
+  ctx.effect(() => installMotionRest(), 'ds-bot: motion rest')
   const activity = createSource({})
   // Per Bot, the turn it runs and its tool; and the approvals waiting for the user.
   const work = createSource({ bots: {}, approvals: [] })
@@ -234,6 +242,10 @@ export function apply(ctx) {
     let running = false
     let timer
     let misses = 0
+    // [Reactor 本地定制] 空闲轮询节流（上游 0.3.8 #1462）：连续无变化时退避到 5s，
+    // 有变化立即回到 1.5s。窗口不可见时仍用 10s 基准。
+    let unchanged = 0
+    let signature = null
     const loop = async () => {
       clearTimeout(timer)
       if (running || stopped) return
@@ -243,6 +255,10 @@ export function apply(ctx) {
         misses = 0
         // A late-arriving API clears the failure the misses reported.
         ui.set(state => (state.bootFailed ? { ...state, bootFailed: false } : state))
+        const snap = roster.getSnapshot()
+        const next = snap.ready ? JSON.stringify(snap.byId ?? {}) + JSON.stringify(snap.roomsById ?? {}) : null
+        unchanged = next !== null && next === signature ? unchanged + 1 : 0
+        signature = next
       } catch (error) {
         if (!stopped) {
           console.warn('[ds-bot] state', error)
@@ -255,7 +271,7 @@ export function apply(ctx) {
           }
         }
       } finally { running = false }
-      if (!stopped) timer = setTimeout(loop, document.hidden ? 10000 : 1500)
+      if (!stopped) timer = setTimeout(loop, pollDelay(document.hidden ? 10000 : 1500, unchanged))
     }
     const wake = () => { if (!document.hidden) void loop() }
     document.addEventListener('visibilitychange', wake)
@@ -1043,6 +1059,8 @@ export function apply(ctx) {
     [GOAL_CSS, 'goal'],
     [USER_MESSAGE_CSS, 'user-messages'],
     [WIDGET_CSS, 'widgets'],
+    // [Reactor 本地定制] 长回复阅读胶囊（上游 0.3.8 #1562）
+    [READING_CSS, 'reading'],
     // [Reactor 本地定制] 改动审查 + 群任务板样式
     [CHANGES_CSS, 'changes'],
     [TASK_CSS, 'tasks'],

@@ -28,6 +28,8 @@ import { BtwCardView } from './btw.js'
 import { partIndexOf, withBtwRows } from './btw-model.js'
 import { ViaTag } from './user-message.js'
 import { layoutOf, thinkingShown } from './themes.js'
+// [Reactor 本地定制] 长回复阅读胶囊（上游 0.3.8 #1562）
+import { ReplyGuide } from './reading.js'
 
 export { clockLabel }
 
@@ -110,12 +112,16 @@ function Bubble({ text, index, roster, selfId, actions, sessionId, msgKey, menti
     setToolsOpen(value => !value)
   }
   const area = foldArea(body, code, codeHead, actions)
+  // [Reactor 本地定制] 长回复阅读胶囊（上游 0.3.8 #1562）：气泡自己的 ref 交给 ReplyGuide，
+  // 它按气泡实际高度决定要不要显示，流式中或折叠时不显示。
+  const bubble = useRef(null)
   return h('div', { ref: row, className: 'bt-msg', onClick: tapTools },
     h('div', { className: 'bt-msg-line' },
       lead,
-      h('div', { className: 'bt-bubble', 'data-folded': folded || undefined },
+      h('div', { ref: bubble, className: 'bt-bubble', 'data-folded': folded || undefined },
         control ? h('div', { className: 'bt-fold-body' }, area) : area,
         control),
+      h(ReplyGuide, { box: bubble, active: !live && !folded }),
       live ? null : h(MessageTools, { text: folded ? text : shown, name: roster.byId[selfId]?.name ?? t('Bot'), sessionId, react: key ? emoji => actions.toggleReaction(msgKey, index, emoji) : undefined, actions, open: toolsOpen })),
     picked.length ? h('div', { className: 'bt-reacts' }, picked.map(emoji => h('button', {
       key: emoji, type: 'button', className: 'bt-react', 'aria-label': t('Remove reaction {emoji}', { emoji }), onClick: () => actions.toggleReaction(msgKey, index, emoji),

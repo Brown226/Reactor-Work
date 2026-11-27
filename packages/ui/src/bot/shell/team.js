@@ -12,11 +12,7 @@ import {
   sharedMap,
   toggleReaction,
 } from "@/bot/vendor/ds-bot-client/shared-map.js";
-import {
-  createSource,
-  EMPTY_ROSTER,
-  indexRoster,
-} from "@/bot/vendor/ds-bot-client/sources.js";
+import { createSource, EMPTY_ROSTER, indexRoster } from "@/bot/vendor/ds-bot-client/sources.js";
 import { STORAGE, migrateStorage } from "@/bot/vendor/ds-bot-client/storage.js";
 import { teamActions } from "@/bot/vendor/ds-bot-client/team-actions.js";
 import { currentPart } from "@/bot/vendor/ds-bot-client/text.js";
@@ -36,8 +32,7 @@ function useSelect(source, selector) {
   const read = () => {
     const snapshot = source.getSnapshot();
     const last = kept.current;
-    if (last?.snapshot === snapshot && last.selector === selector)
-      return last.value;
+    if (last?.snapshot === snapshot && last.selector === selector) return last.value;
     const value = selector(snapshot);
     kept.current = {
       snapshot,
@@ -65,8 +60,7 @@ function createBus() {
 }
 
 const setChanged = (source, value) => {
-  if (JSON.stringify(source.getSnapshot()) !== JSON.stringify(value))
-    source.set(value);
+  if (JSON.stringify(source.getSnapshot()) !== JSON.stringify(value)) source.set(value);
 };
 
 export function createTeam() {
@@ -109,8 +103,7 @@ export function createTeam() {
   // [Reactor 本地定制] 上游窗口默认宽栏（桌面 Electron）；Reactor 的 Web 主视图
   // 在手机上只有 393px 左右，宽栏会把对话区挤没。按视口初值，并在窗口尺寸变化时
   // 跟随 DSH 自己的窄屏阈值（frame-layout.js 的 DSH_NARROW = 1024）。
-  const wideAt = () =>
-    typeof window === "undefined" ? true : window.innerWidth >= DSH_NARROW;
+  const wideAt = () => (typeof window === "undefined" ? true : window.innerWidth >= DSH_NARROW);
   const layout = createSource({ wide: wideAt() });
   // The Session facts: the list (each one's latest entry and change, and which one fills
   // the main view), the status (running, a reply not yet seen) and what was just sent.
@@ -131,11 +124,7 @@ export function createTeam() {
   const setStatus = (id, patch) =>
     status.set((map) => {
       const entry = map.get(id) ?? {};
-      if (
-        Object.entries(patch).every(
-          ([key, value]) => (entry[key] ?? false) === value,
-        )
-      )
+      if (Object.entries(patch).every(([key, value]) => (entry[key] ?? false) === value))
         return map;
       return new Map(map).set(id, { ...entry, ...patch });
     });
@@ -143,8 +132,7 @@ export function createTeam() {
     if (shown.getSnapshot() === id) return;
     const before = shown.getSnapshot();
     shown.set(id);
-    if (before)
-      editRow(before, (row) => ({ ...row, retainedBy: { mainView: 0 } }));
+    if (before) editRow(before, (row) => ({ ...row, retainedBy: { mainView: 0 } }));
     editRow(id, (row) => ({ ...row, retainedBy: { mainView: 1 } }));
     setStatus(id, { completionUnread: false });
   };
@@ -159,19 +147,14 @@ export function createTeam() {
       Object.fromEntries(
         Object.entries(next).map(([id, entry]) => [
           id,
-          state[id]?.at === entry.at
-            ? state[id]
-            : { ...entry, seen: opening ? 0 : Date.now() },
+          state[id]?.at === entry.at ? state[id] : { ...entry, seen: opening ? 0 : Date.now() },
         ]),
       ),
     );
   };
   const seenKey = (id) => roster.getSnapshot().byId?.[id]?.id ?? id;
   const leaveVisits = (ids) => {
-    seenAt = seenStore.update(
-      (seen) => noteLeft(seen, ids.map(seenKey), Date.now()),
-      seenAt,
-    );
+    seenAt = seenStore.update((seen) => noteLeft(seen, ids.map(seenKey), Date.now()), seenAt);
   };
   const writeUnread = (id, value) => {
     const unread = unreadStore.update(
@@ -179,9 +162,7 @@ export function createTeam() {
       ui.getSnapshot().unread,
     );
     ui.set((state) =>
-      JSON.stringify(state.unread) === JSON.stringify(unread)
-        ? state
-        : { ...state, unread },
+      JSON.stringify(state.unread) === JSON.stringify(unread) ? state : { ...state, unread },
     );
   };
 
@@ -205,22 +186,18 @@ export function createTeam() {
     const changed = {};
     if (
       value.connectors !== undefined &&
-      JSON.stringify(value.connectors) !==
-        JSON.stringify(current.connectors ?? [])
+      JSON.stringify(value.connectors) !== JSON.stringify(current.connectors ?? [])
     )
       changed.connectors = value.connectors;
     if (
       value.capabilityStatuses !== undefined &&
-      JSON.stringify(value.capabilityStatuses) !==
-        JSON.stringify(current.capabilityStatuses ?? {})
+      JSON.stringify(value.capabilityStatuses) !== JSON.stringify(current.capabilityStatuses ?? {})
     )
       changed.capabilityStatuses = value.capabilityStatuses;
-    if (Object.keys(changed).length > 0 && current.ready)
-      roster.set({ ...current, ...changed });
+    if (Object.keys(changed).length > 0 && current.ready) roster.set({ ...current, ...changed });
     if (
       value.unchanged ||
-      (value.revision === current.revision &&
-        value.modelsKey === current.modelsKey)
+      (value.revision === current.revision && value.modelsKey === current.modelsKey)
     )
       return;
     // In a window with no visit record yet, everything already there counts as seen.
@@ -296,19 +273,15 @@ export function createTeam() {
       show(partFor(id));
     },
     landOn: (id) => show(partFor(id)),
-    toggleSidebar: () =>
-      layout.set((state) => ({ ...state, wide: !state.wide })),
+    toggleSidebar: () => layout.set((state) => ({ ...state, wide: !state.wide })),
     markUnread: (id) => writeUnread(id, true),
     clearUnread: (id) => writeUnread(id, false),
     beginVisit: (id) => {
       // A conversation a Bot started, never opened here, is unread from its start.
-      const made =
-        roster.getSnapshot().byId[id] ?? roster.getSnapshot().roomsById[id];
+      const made = roster.getSnapshot().byId[id] ?? roster.getSnapshot().roomsById[id];
       const seen =
         seenAt[seenKey(id)] ??
-        (made?.createdBy && Number.isFinite(made.createdAt)
-          ? made.createdAt
-          : null);
+        (made?.createdBy && Number.isFinite(made.createdAt) ? made.createdAt : null);
       ui.set((state) => ({
         ...state,
         visits: { ...state.visits, [id]: { seen, entered: Date.now() } },
@@ -337,8 +310,7 @@ export function createTeam() {
     // 空 view（available 缺失）并渲染出一排没有文字的模型标签。
     // Nor DSH's settings: model providers and their keys have a Models page here, and a
     // first model choice takes a missing API key itself.
-    setProviderKey: (provider, value) =>
-      after(call("provider-key", { provider, value })),
+    setProviderKey: (provider, value) => after(call("provider-key", { provider, value })),
     addProvider: (body) => after(call("provider-add", body)),
     providerModels: (body) => call("provider-models", body),
     removeProvider: (provider) => after(call("provider-remove", { provider })),
@@ -346,10 +318,7 @@ export function createTeam() {
     // 模型与 API Key 由 Reactor 自己的「设置 → 模型」管理。保留入口并明确提示，
     // 比隐藏入口更不容易让用户以为模型不可配置。
     openModels: () => {
-      actions.reportError(
-        new Error("请在侧栏「设置 → 模型」里管理模型和 API Key。"),
-        "models",
-      );
+      actions.reportError(new Error("请在侧栏「设置 → 模型」里管理模型和 API Key。"), "models");
     },
     // [Reactor 本地定制] 侧栏账号菜单的「Automation tasks」调的是 layout.selectPanel，
     // 而 Web 壳的 layout 只有宽窄状态、没有面板选择，点击会抛
@@ -370,10 +339,7 @@ export function createTeam() {
     noteSent: (sessionId) => {
       sent.set((state) => ({
         ...state,
-        [sessionId]: [
-          ...(state[sessionId] ?? []),
-          { placement: "direct", time: Date.now() },
-        ],
+        [sessionId]: [...(state[sessionId] ?? []), { placement: "direct", time: Date.now() }],
       }));
     },
   };
@@ -384,15 +350,12 @@ export function createTeam() {
     const bots = work.getSnapshot().bots ?? {};
     for (const bot of roster.getSnapshot().bots) {
       const part = currentPart(bot);
-      const doing =
-        bots[bot.id]?.roomId === undefined ? bots[bot.id] : undefined;
+      const doing = bots[bot.id]?.roomId === undefined ? bots[bot.id] : undefined;
       setStatus(part, { running: doing !== undefined });
       actions.noteLive(
         part,
         "tool",
-        doing?.tool
-          ? { label: workPhrase(doing), state: toolState(doing.tool) }
-          : null,
+        doing?.tool ? { label: workPhrase(doing), state: toolState(doing.tool) } : null,
       );
     }
   };
@@ -422,9 +385,7 @@ export function createTeam() {
         setStatus(sessionId, { completionUnread: true });
       if (item.kind === "user")
         sent.set((state) =>
-          state[sessionId]?.length
-            ? { ...state, [sessionId]: state[sessionId].slice(1) }
-            : state,
+          state[sessionId]?.length ? { ...state, [sessionId]: state[sessionId].slice(1) } : state,
         );
     }
     // While a reply streams in, it stands in for the activity row.
@@ -464,8 +425,7 @@ export function createTeam() {
       },
       Math.max(1000, Math.floor(CATCH_UP_MS / 2)),
     );
-    const onPageHide = () =>
-      leaveVisits(Object.keys(ui.getSnapshot().visits ?? {}));
+    const onPageHide = () => leaveVisits(Object.keys(ui.getSnapshot().visits ?? {}));
     window.addEventListener("pagehide", onPageHide);
     return () => {
       stopped = true;
@@ -494,15 +454,21 @@ export function createTeam() {
     useBrowserTabs: use(browserTabs),
     useSessions: use(sessions),
     useSessionStatus: use(status),
-    useSessionRetainInfo: (id, selector) =>
-      useSelect(sessions, (list) => selector(list.byId[id])),
+    useSessionRetainInfo: (id, selector) => useSelect(sessions, (list) => selector(list.byId[id])),
     useLayout: use(layout),
     useShown: use(shown),
   };
   // The Session one view shows, as DSH hands it to a view: what was just sent there.
   const sessionHook = (sessionId) => (selector) =>
-    useSelect(sent, (state) =>
-      selector({ pendingSubmissions: state[sessionId] ?? [] }),
-    );
+    useSelect(sent, (state) => selector({ pendingSubmissions: state[sessionId] ?? [] }));
+  // [本地定制] E2E 探针：只读暴露 ui / roster 快照，供真实 Electron 的 UI E2E
+  // 断言浮层状态（设置台是否打开、任务岛展开的是谁）。只读，不参与业务。
+  if (typeof window !== "undefined") {
+    window.__zcodeBotTeamE2E = {
+      ui: () => ui.getSnapshot(),
+      roster: () => roster.getSnapshot(),
+      actions,
+    };
+  }
   return { actions, hooks, sessionHook, chat, start };
 }

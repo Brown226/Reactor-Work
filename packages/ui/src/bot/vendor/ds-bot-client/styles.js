@@ -536,6 +536,26 @@ body[data-ds-dark-theme] .bt-scrim{background:rgba(0,0,0,.5)}
 .bt-settings-nav[data-glide] .bt-settings-item[aria-current=page]{background:transparent}
 .bt-settings-nav{overflow-y:auto;scrollbar-width:thin}
 .bt-settings-rule{flex:none;height:.5px;margin:6px 8px;background:var(--bt-line)}
+/* [Reactor 本地定制] 设置台改造（上游 0.3.10 #2006/#2028）：分组导航 + 搜索按钮 + Overview 卡片 */
+.bt-settings-search{position:relative;z-index:1;display:flex;align-items:center;gap:8px;margin:0 0 8px;padding:6px 8px;border:.5px solid var(--bt-line-2);border-radius:8px;background:var(--bt-main);color:var(--bt-ink-3);font:inherit;font-size:13px;line-height:20px;cursor:pointer;text-align:left}
+.bt-settings-search:hover{color:var(--bt-ink);border-color:var(--bt-ink-3)}
+.bt-settings-search>span{flex:auto}
+.bt-settings-search>kbd{flex:none;font:inherit;font-size:11px;opacity:.7}
+.bt-settings-group-block{display:flex;flex-direction:column;gap:1px}
+.bt-settings-group-block+.bt-settings-group-block{margin-top:2px}
+.bt-settings-group{color:var(--bt-ink);font-weight:500}
+.bt-settings-child{padding-left:32px;font-size:12px;line-height:18px;color:var(--bt-ink-3)}
+.bt-settings-child[aria-current=page]{color:var(--bt-ink)}
+.bt-ov-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:8px}
+.bt-ov-card{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:12px;border:.5px solid var(--bt-line-2);border-radius:12px;background:var(--bt-main);color:var(--bt-ink);font:inherit;cursor:pointer;text-align:left;transition:border-color .12s ease,background-color .12s ease}
+.bt-ov-card:hover{border-color:var(--bt-ink-3);background:var(--bt-hover)}
+.bt-ov-icon{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;margin-bottom:4px;color:var(--bt-ink-2)}
+.bt-ov-title{font-size:12px;line-height:16px;color:var(--bt-ink-2)}
+.bt-ov-value{font-size:20px;line-height:26px;font-weight:600}
+.bt-ov-hint{font-size:11px;line-height:15px;color:var(--bt-ink-3);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bt-settings-palette{top:14vh;align-self:center;width:min(560px,calc(100vw - 32px));max-height:min(460px,72vh)}
+.bt-settings-palette .bt-palette-list{overflow-y:auto}
+.bt-palette-hint{margin-left:auto;font-size:11px;color:var(--bt-ink-3)}
 .bt-settings-icon{display:inline-flex;flex:none;width:16px;height:16px;align-items:center;justify-content:center}
 .bt-settings-actions{margin-left:auto;display:flex;align-items:center;gap:8px;min-width:0}
 .bt-settings-actions:empty{display:none}

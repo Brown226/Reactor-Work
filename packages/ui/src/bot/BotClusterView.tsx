@@ -32,6 +32,8 @@ import {
   type BotStoreDeps,
 } from "@/bot/adapters/botStore.js";
 import { bindNotifyPlatform } from "@/bot/adapters/notifyBridge.js";
+// 草稿按「工作区 + 会话」存 localStorage（见 adapters/draftKeep.js）
+import { registerWorkspaceScope } from "@/bot/adapters/workspaceScope.js";
 import { installLocale } from "@/bot/vendor/ds-bot-client/i18n.js";
 import { installStyles } from "@/bot/vendor/ds-bot-client/styles.js";
 import { ABOUT_CSS } from "@/bot/vendor/ds-bot-client/about.js";
@@ -39,6 +41,10 @@ import { BOT_SETTINGS_CSS } from "@/bot/vendor/ds-bot-client/bot-settings.js";
 import { FEEDBACK_CSS } from "@/bot/vendor/ds-bot-client/feedback.js";
 import { FOLDER_CSS } from "@/bot/vendor/ds-bot-client/folder-menu.js";
 import { GROUP_SETTINGS_CSS } from "@/bot/vendor/ds-bot-client/group-settings.js";
+// [Reactor 本地定制] 批量改模型页样式（上游 0.3.9 #1029）
+import { BOT_MODELS_CSS } from "@/bot/vendor/ds-bot-client/bot-models-page.js";
+// [Reactor 本地定制] 后台任务岛样式（上游 0.3.9 #783）
+import { TASKS_CSS } from "@/bot/vendor/ds-bot-client/bot-tasks.js";
 import { MEMBER_CSS } from "@/bot/vendor/ds-bot-client/member-status.js";
 import { MODEL_CSS } from "@/bot/vendor/ds-bot-client/model-menu.js";
 import { PROVIDERS_CSS } from "@/bot/vendor/ds-bot-client/providers-page.js";
@@ -59,12 +65,15 @@ const SHEETS = [
   ["conversation", CONVERSATION_CSS],
   ["secrets", SECRET_CSS],
   ["providers", PROVIDERS_CSS],
-  ["models", MODEL_CSS + FOLDER_CSS + BOT_SETTINGS_CSS + GROUP_SETTINGS_CSS],
+  // [Reactor 本地定制] 批量改模型页的样式（上游 0.3.9 #1029）
+  ["models", MODEL_CSS + FOLDER_CSS + BOT_SETTINGS_CSS + GROUP_SETTINGS_CSS + BOT_MODELS_CSS],
   ["usage", USAGE_CSS],
   ["schedules", SCHEDULE_CSS],
   ["feedback", FEEDBACK_CSS],
   ["about", ABOUT_CSS],
   ["members", MEMBER_CSS],
+  // [Reactor 本地定制] 后台任务岛（上游 0.3.9 #783）
+  ["bot-tasks", TASKS_CSS],
 ];
 
 /**
@@ -216,6 +225,9 @@ function BotClusterMain({
           updatedAt: task.updatedAt,
           pinned: task.pinned,
           archived: task.archived,
+          // 后台任务岛读标题与创建时间（上游 0.3.9 #783）
+          ...(task.title ? { title: task.title } : {}),
+          ...(task.createdAt !== undefined ? { createdAt: task.createdAt } : {}),
         }));
       },
       respondPermission: async ({ taskId, requestId, optionId, response }) => {
@@ -599,6 +611,11 @@ function BotClusterMain({
     botStore.register(store);
     return () => botStore.release(store);
   }, [store]);
+
+  // 2b) 草稿存储作用域：身份 key 口径见 AGENTS.md
+  //     （`workspaceIdentity?.trim() || workspacePath`）。必须在渲染期登记：
+  //     Composer 的 effect 可能先于父层 effect 跑到（子先父后）。
+  registerWorkspaceScope(workspaceIdentity?.trim() || workspacePath);
 
   // 3) 深色主题：DS-Bot 的样式按 body[data-ds-dark-theme] 切换，
   //    Reactor 的深浅由 <html class="dark"> 表达，这里把两者对齐。

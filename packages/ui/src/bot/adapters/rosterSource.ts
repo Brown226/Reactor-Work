@@ -83,6 +83,19 @@ export interface DsBot {
   avatar?: DsBotAvatar;
   color?: string;
   instructions?: string;
+  /**
+   * 后台任务（上游 0.3.9 #783 的 `bot.tasks[]`）。
+   * Reactor 里一条任务本来就是独立会话，这里由 adapters/botTasks.ts 在读取时投影，
+   * 不做第二份存储。没有运行中任务时为空数组。
+   */
+  tasks?: Array<{
+    id: string;
+    title: string;
+    status: string;
+    startedAt?: number;
+    updatedAt?: number;
+    roomId?: string;
+  }>;
 }
 
 /**
@@ -363,6 +376,12 @@ export interface RosterTask {
   updatedAt: number;
   pinned: boolean;
   archived: boolean;
+  /** 会话标题（后台任务岛显示用）。 */
+  title?: string;
+  /** 会话创建时间（后台任务岛计时用）。 */
+  createdAt?: number;
+  /** 最近一次运行的终态；缺省表示未失败。 */
+  status?: string;
 }
 
 /**
@@ -398,10 +417,10 @@ export function buildRoster(params: {
       const bucket = hashOf(project.id);
       // DS-Bot 的 Bot id 同时是「第一段会话 id」；Reactor 里我们没有这条链，
       // 用项目 id 代替，视图只拿它做索引和选择，不发协议。
-      const parts = (tasksByProject.get(project.id) ?? [])
+      const projectTasks = (tasksByProject.get(project.id) ?? [])
         .slice()
-        .sort((left, right) => left.updatedAt - right.updatedAt)
-        .map((task) => task.taskId);
+        .sort((left, right) => left.updatedAt - right.updatedAt);
+      const parts = projectTasks.map((task) => task.taskId);
       return {
         id: project.id,
         name: project.name,
@@ -421,6 +440,18 @@ export function buildRoster(params: {
         avatar: persona.avatar ?? {},
         color: persona.color ?? DEFAULT_COLORS[bucket % DEFAULT_COLORS.length],
         instructions: persona.instructions ?? "",
+        // [本地定制] 后台任务投影（上游 0.3.9 #783）：除当前会话外的其它会话。
+        // 状态由 roster 的会话状态补齐（见 botStore 的 readState 刷新），
+        // 这里只给「有哪些」，不猜「在不在跑」。
+        tasks: projectTasks
+          .filter((task) => task.taskId !== (parts.at(-1) ?? project.id))
+          .map((task) => ({
+            id: task.taskId,
+            title: task.title?.trim() || task.taskId,
+            status: task.status === "failed" ? "failed" : "completed",
+            ...(task.updatedAt !== undefined ? { startedAt: task.createdAt ?? task.updatedAt } : {}),
+            ...(task.updatedAt !== undefined ? { updatedAt: task.updatedAt } : {}),
+          })),
       };
     });
 

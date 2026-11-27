@@ -420,6 +420,11 @@ const ENDPOINTS = {
   "avatar-delete": (payload) => botStore.avatarDelete(payload),
   "duplicate-bot": (payload) => botStore.duplicateBot(payload),
   "private-release": (payload) => botStore.privateRelease(payload),
+  // [本地定制] 后台任务（上游 0.3.9 #783）：读历史 / 追加消息 / 停止。
+  // 三个端点都转发到 Reactor 既有的任务能力，不新建任务存储（见 botTasks.ts）。
+  "bot-task-read": (payload) => botStore.readTask(payload),
+  "bot-task-send": (payload) => botStore.sendTask(payload),
+  "bot-stop-task": (payload) => botStore.stopTask(payload),
 };
 
 /**

@@ -251,12 +251,28 @@ const NO_MANUAL = {}
 // the new opening number then reads the default again instead of the old choices.
 export const manualFor = (state, opening) => (state.opening === opening ? state.manual : NO_MANUAL)
 
-export function ModelRows({ roster, current, onPick, filtering = false, opening = 0 }) {
-  const groups = groupModels(roster.models)
+// [Reactor 本地定制] 模型搜索（上游 0.3.9 #1029）：按名称 / ID / provider 过滤。
+// 多词是「全部命中」语义，和上游一致；空格分词。
+export function filterModelGroups(models, query) {
+  const tokens = typeof query === 'string' ? query.trim().toLowerCase().split(/\s+/).filter(Boolean) : []
+  const groups = groupModels(models)
+  if (tokens.length === 0) return groups
+  return groups
+    .map(([provider, list]) => [provider, list.filter((model) => {
+      const hay = `${model.name ?? ''} ${model.label ?? ''} ${model.ref ?? ''} ${model.provider ?? ''} ${model.providerName ?? ''}`.toLowerCase()
+      return tokens.every(token => hay.includes(token))
+    })])
+    .filter(([, list]) => list.length > 0)
+}
+
+export function ModelRows({ roster, current, onPick, query = '', filtering = false, opening = 0 }) {
+  const trimmed = typeof query === 'string' ? query.trim() : ''
+  const groups = filterModelGroups(roster.models, trimmed)
   const [state, setState] = useState({ opening, manual: NO_MANUAL })
+  if (groups.length === 0) return h('div', { className: 'bt-model-none', role: 'status' }, t('No matching models.'))
   const manual = manualFor(state, opening)
   return h(ModelGroupList, {
-    groups, current, currentId: currentGroupId(groups, current), defaultModel: roster.defaultModel, onPick, filtering, manual,
+    groups, current, currentId: currentGroupId(groups, current), defaultModel: roster.defaultModel, onPick, filtering: filtering || trimmed.length > 0, manual,
     onToggle: (id, open) => setState(previous => ({ opening, manual: toggledGroup(manualFor(previous, opening), id, open) })),
   })
 }
@@ -342,6 +358,9 @@ export function ModelMenu({ bot, roster, actions, run, wide = false, onPick, onP
   // Each opening is a new number, so the rows start from the current model again even
   // when the previous menu is still playing its exit animation under a quick reopen.
   const [opening, setOpening] = useState(0)
+  // [Reactor 本地定制] 模型搜索（上游 0.3.9 #1029）：每次打开清空查询。
+  const [query, setQuery] = useState('')
+  useEffect(() => { if (!isOpen) setQuery('') }, [isOpen])
   const toggle = () => {
     if (isOpen) { close(); return }
     // DSH settings can change the list at any time, so opening asks again.
@@ -375,8 +394,19 @@ export function ModelMenu({ bot, roster, actions, run, wide = false, onPick, onP
         : t('{provider} · not available', { provider: shown.provider })) : null),
     h(Caret)),
     shownPlace ? createPortal(h('div', { ref: menu, className: `bt-menu bt-model-menu${shownPlace.bottom !== undefined ? ' bt-menu-up' : ''}`, role: 'menu', 'aria-label': t('Model for {name}', { name: bot.name }), style: shownPlace, 'data-leaving': leaving || undefined },
+      // [Reactor 本地定制] 模型搜索框（上游 0.3.9 #1029）：按名称 / ID / provider 过滤。
+      models.length > 0 ? h('div', { className: 'bt-model-search', role: 'presentation' },
+        h('input', {
+          type: 'search', className: 'bt-input bt-model-search-input',
+          placeholder: t('Search models…'), 'aria-label': t('Search models'),
+          value: query, autoFocus: true, autoComplete: 'off', spellCheck: false,
+          onChange: event => setQuery(event.target.value),
+          onKeyDown: event => {
+            if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) stepMenuFocus(menu.current, event, event.currentTarget)
+          },
+        })) : null,
       h('div', { className: 'bt-model-scroll' },
-        models.length > 0 ? h(ModelRows, { roster: { ...roster, models }, current, onPick: pick, opening })
+        models.length > 0 ? h(ModelRows, { roster: { ...roster, models }, current, onPick: pick, opening, query })
           : local ? null : h('div', { className: 'bt-model-none' }, t('No models are set up in DeepSeek Harness yet.')),
         reading ? h('div', { className: 'bt-model-none' }, t('Reading models…')) : null),
       hasEfforts || manage ? h('div', { className: 'bt-model-foot' },
@@ -528,6 +558,12 @@ export const MODEL_CSS = `
 .bt-model-trigger[aria-expanded=true] .bt-model-caret{transform:rotate(180deg)}
 .bt-model-menu{overflow-y:auto;scrollbar-width:thin}
 .bt-model-menu:not(.bt-folder-menu){padding:0;overflow:hidden;display:flex;flex-direction:column;gap:0}
+/* [Reactor 本地定制] 模型搜索（上游 0.3.9 #1029） */
+.bt-model-search{flex:none;display:flex;padding:6px 6px 4px;border-bottom:.5px solid var(--bt-line-2)}
+.bt-model-search-input{flex:1 1 auto;width:100%;box-sizing:border-box;height:28px;padding:4px 8px;border:0;border-radius:6px;background:var(--bt-hover);color:var(--bt-ink);font:inherit;font-size:12px;line-height:18px;outline:0}
+.bt-model-search-input:focus-visible{box-shadow:inset 0 0 0 1px var(--bt-accent)}
+.bt-model-search-input::placeholder{color:var(--bt-ink-3)}
+.bt-model-search-input::-webkit-search-cancel-button{cursor:pointer}
 .bt-model-scroll{flex:1 1 auto;min-height:0;overflow-y:auto;scrollbar-width:thin;overscroll-behavior:contain;padding:6px;display:flex;flex-direction:column;gap:2px}
 .bt-model-foot{flex:none;display:flex;flex-direction:column;gap:2px;padding:4px 6px 6px;border-top:.5px solid var(--bt-line-2)}
 .bt-effort-bar{display:flex;flex-direction:column;gap:6px;padding:4px 6px 5px}

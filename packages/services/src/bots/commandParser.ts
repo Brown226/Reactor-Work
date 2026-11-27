@@ -2,16 +2,25 @@ import type { BotCommand } from "@zcode/shared";
 
 function splitCommand(text: string): { name: string; rest: string } | null {
   const trimmed = text.trim();
-  if (!trimmed.startsWith("/")) {
+  // Bugfix：上游 0.3.10 的卡片作答是 `!card <code> <答案>`（感叹号前缀），
+  // 早期只认 `/`，导致 `!card` 永远落进 message 分支、卡片答案被当成普通消息。
+  // 两种前缀共用同一条解析路径：`!` 只放行 card，其余命令仍只认 `/`。
+  const bang = trimmed.startsWith("!");
+  if (!trimmed.startsWith("/") && !bang) {
     return null;
   }
   const body = trimmed.slice(1);
   const firstSpace = body.search(/\s/u);
+  const name = (firstSpace === -1 ? body : body.slice(0, firstSpace)).toLowerCase();
+  // `!` 只承载 card；别的 `!foo` 不冒充命令，交回普通消息。
+  if (bang && name !== "card") {
+    return null;
+  }
   if (firstSpace === -1) {
-    return { name: body.toLowerCase(), rest: "" };
+    return { name, rest: "" };
   }
   return {
-    name: body.slice(0, firstSpace).toLowerCase(),
+    name,
     rest: body.slice(firstSpace + 1).trim(),
   };
 }
@@ -103,6 +112,21 @@ export function parseBotCommand(text: string): BotCommand {
         return { type: "elicitation.submit" };
       }
       return { type: "elicitation.respond", value: rest };
+    // Bugfix: 上游 0.3.10 (#1118/#2014/#2018/#2031) 让 IM 群里的问题卡/视图卡/表单卡
+    // 用 `!card <code> <答案>` 显式寻址。群聊里可能同时有多个成员各自等卡片，
+    // 只按「最新一张卡」隐式匹配会把答案交给错的成员。这里把 `!card` 解析成带
+    // 卡片编号的显式命令，由 BotsService 校验编号属于当前群且仍然有效。
+    case "card": {
+      const match = /^(V[1-9]\d*)(?:\s+([\s\S]*))?$/iu.exec(rest);
+      if (!match) {
+        return { type: "unknown", name, raw: text };
+      }
+      return {
+        type: "card.answer",
+        code: match[1]!.toUpperCase(),
+        value: (match[2] ?? "").trim(),
+      };
+    }
     case "approve": {
       const [requestId, optionId] = rest.split(/\s+/u);
       return requestId && optionId

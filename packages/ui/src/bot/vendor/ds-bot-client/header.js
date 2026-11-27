@@ -1,4 +1,4 @@
-import { createElement as h, Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { createElement as h, Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { currentPart, latestMemoryChange } from './text.js'
 // [Reactor 本地定制] 群内搜索按钮（上游排除项，Reactor 全量补全）
@@ -8,6 +8,8 @@ import { AgentBadge } from './agent-badge.js'
 import { ActivityIndicator } from './activity-row.js'
 import { clockLabel, openingTurn, unseenSince } from './cells.js'
 import { GoalIsland, goalView } from './goal.js'
+// [Reactor 本地定制] 后台任务岛（上游 0.3.9 #783）
+import { TaskIslandPod, tasksForChat } from './bot-tasks.js'
 import { viewBottom } from './motion.js'
 import { t } from './i18n.js'
 
@@ -72,8 +74,19 @@ export function HeaderPill({ sessionId, useRoster, useSessions, useSessionStatus
   const running = useSessionStatus(map => map.get(sessionId)?.running === true)
   const owner = roster.byId[sessionId]?.id ?? sessionId
   const doing = useActivity(map => map[owner])
+  // [Reactor 本地定制] 本聊天的后台任务（上游 0.3.9 #783）：当前会话之外的运行中会话。
+  // 数据来自 roster 的 `bot.tasks`（由 adapters/botTasks.ts 投影），审批数来自 work.approvals。
+  const chatTasks = useMemo(() => tasksForChat({ bot: roster.byId[sessionId], room: roster.roomsById[sessionId], roster }), [roster, sessionId])
+  const taskApprovals = useMemo(
+    () => (useWork ? roster.work?.approvals ?? [] : []).filter((entry) => entry.botId === (roster.byId[sessionId]?.id ?? sessionId)),
+    [roster, sessionId],
+  )
   const bot = roster.byId[sessionId]
   const room = roster.roomsById[sessionId]
+  // [Reactor 本地定制] 任务岛的展开态与「展开的是哪个聊天」都读 ui.taskDeck，
+  // 与 goalOpen 同构：`targetId` 是 Bot id 或群 id（不是会话 id，会话会随分段变化）。
+  const taskTargetId = bot?.id ?? room?.id
+  const taskDeckOpen = useUi?.(state => taskTargetId !== undefined && state.taskDeck === taskTargetId) === true
   const goal = room?.goal
   // Goal panels are keyed by the group, never by its current Session: `composeGoal` and
   // `toggleGoal` store `room.id`, and a group's Session moves to a fresh part when its
@@ -138,6 +151,12 @@ export function HeaderPill({ sessionId, useRoster, useSessions, useSessionStatus
   return h('div', { className: 'bt-head' },
     showGoal ? h(GoalIsland, { room, goal, view, open: goalOpen, composing: goalCompose, roomWork, roster, actions, pill }) : pill,
     h('span', { className: 'bt-sr', role: 'status' }, memoryNotice ? t('Memory updated') : ''),
+    // [Reactor 本地定制] 后台任务岛（上游 0.3.9 #783）：本聊天运行中任务数与待审批数。
+    // 点击展开 TaskIslandPanel（分页器 + 内联审批 + 停止 / 详情）。
+    h(TaskIslandPod, {
+      bot, room, roster, tasks: chatTasks, approvals: taskApprovals,
+      open: taskDeckOpen, targetId: taskTargetId, actions,
+    }),
     // [Reactor 本地定制] 群聊搜索入口：仅 room 且非其它视图时显示
     room !== undefined && !away
       ? h('button', {

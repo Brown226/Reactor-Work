@@ -556,6 +556,12 @@ export type BotCommand =
   | { type: "topic.leave" }
   | { type: "permission.respond"; value: string }
   | { type: "elicitation.respond"; value: string }
+  /**
+   * IM 群卡片显式寻址作答：`!card <code> <答案>`（上游 0.3.10 #1118）。
+   * 群里有多个成员各自等卡片时，只按「最新一张卡」隐式匹配会把答案交给错的成员，
+   * 因此卡片回复必须带编号。
+   */
+  | { type: "card.answer"; code: string; value: string }
   | { type: "elicitation.submit" }
   | { type: "approve"; requestId: string; optionId: string }
   | { type: "deny"; requestId: string }

@@ -1,22 +1,64 @@
-import { createElement as h, Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { createPortal } from 'react-dom'
-import { FishLogo } from '../../adapters/primitives.js'
-import { inkFill } from './inks.js'
-import { isMainOf } from './sources.js'
-import { currentPart, previewOf, relativeShort } from './text.js'
-import { PlusIcon, SearchIcon, SidebarIcon, GaugeIcon, ClockIcon, GearIcon, PinMarkIcon, ConnectorIcon, CloudDownloadIcon, SignInIcon, SignOutIcon, SlidersIcon, ChevronRightIcon, DotsIcon, FolderIcon } from './icons.js'
-import { lookOf, MAIN_LOOK } from './characters.js'
-import { botState, BotMark, BotAvatar, RoomAvatar } from './mark.js'
-import { AgentBadge } from './agent-badge.js'
-import { reducedMotion } from './activity-row.js'
-import { Shimmer, workPhrase } from './cells.js'
-import { SPRING_GLIDE, SPRING_POP, SPRING_SHAPE, SPRING_TAP, stepMenuFocus, useLinger, useViewport, viewBottom } from './motion.js'
-import { hostText, t } from './i18n.js'
-import { clientErrors } from './diagnostics.js'
-import { showsDshRow } from './dsh-offer.js'
-import { quietly } from './diagnostics.js'
-import { frameLayout, dragColumn, RAIL_WIDTH, FALLBACK_SIDEBAR_WIDTH, userSidebarToggle } from './frame-layout.js'
-import { chatRoom, dshCollapsed } from './frame-watch.js'
+import {
+  createElement as h,
+  Fragment,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import { createPortal } from "react-dom";
+import { FishLogo } from "../../adapters/primitives.js";
+import { inkFill } from "./inks.js";
+import { isMainOf } from "./sources.js";
+import { currentPart, previewOf, relativeShort } from "./text.js";
+import {
+  PlusIcon,
+  SearchIcon,
+  SidebarIcon,
+  GaugeIcon,
+  ClockIcon,
+  GearIcon,
+  PinMarkIcon,
+  ConnectorIcon,
+  CloudDownloadIcon,
+  SignInIcon,
+  SignOutIcon,
+  SlidersIcon,
+  ChevronRightIcon,
+  DotsIcon,
+  FolderIcon,
+} from "./icons.js";
+import { lookOf, MAIN_LOOK } from "./characters.js";
+import { botState, BotMark, BotAvatar, RoomAvatar } from "./mark.js";
+import { AgentBadge } from "./agent-badge.js";
+import { reducedMotion } from "./activity-row.js";
+import { Shimmer, workPhrase } from "./cells.js";
+import {
+  SPRING_GLIDE,
+  SPRING_POP,
+  SPRING_SHAPE,
+  SPRING_TAP,
+  stepMenuFocus,
+  useLinger,
+  useViewport,
+  viewBottom,
+} from "./motion.js";
+import { hostText, t } from "./i18n.js";
+// [Reactor 本地定制] 侧栏任务数徽标（上游 0.3.9 #783）
+import { SidebarTaskPill, taskCountsOf } from "./bot-tasks.js";
+import { clientErrors } from "./diagnostics.js";
+import { showsDshRow } from "./dsh-offer.js";
+import { quietly } from "./diagnostics.js";
+import {
+  frameLayout,
+  dragColumn,
+  RAIL_WIDTH,
+  FALLBACK_SIDEBAR_WIDTH,
+  userSidebarToggle,
+} from "./frame-layout.js";
+import { chatRoom, dshCollapsed } from "./frame-watch.js";
 
 // -------------------------------------------------------------------------
 // Sidebar
@@ -24,432 +66,900 @@ import { chatRoom, dshCollapsed } from './frame-watch.js'
 // Manual "Mark as Unread" lasts until the conversation is opened again.
 function useMarkedUnread(id, active, marked, actions) {
   useEffect(() => {
-    if (active && marked) actions.clearUnread(id)
-  }, [active, marked])
+    if (active && marked) actions.clearUnread(id);
+  }, [active, marked]);
 }
 
-const PinMark = () => h('span', { className: 'bt-pin', 'aria-hidden': true }, h(PinMarkIcon))
+const PinMark = () => h("span", { className: "bt-pin", "aria-hidden": true }, h(PinMarkIcon));
 
 // The rail shows a row's name only on hover; the wide list does so when the name is
 // cut, which only the laid-out row can tell, so it is measured as the pointer enters.
 const nameIfCut = (event) => {
-  const row = event.currentTarget
-  const name = row.querySelector('.bt-row-title')
-  if (name && name.scrollWidth > name.clientWidth) row.title = name.textContent
-  else row.removeAttribute('title')
-}
+  const row = event.currentTarget;
+  const name = row.querySelector(".bt-row-title");
+  if (name && name.scrollWidth > name.clientWidth) row.title = name.textContent;
+  else row.removeAttribute("title");
+};
 
 // Whether an approval waits for the user: for a Bot, in any of its Sessions; for a group,
 // from any of its members there.
-const useApproval = (useWork, match) => (useWork ? useWork(work => (work.approvals ?? []).some(match)) : false)
+const useApproval = (useWork, match) =>
+  useWork ? useWork((work) => (work.approvals ?? []).some(match)) : false;
 
 // Work running in group Sessions, as "botId|tool" keys so a row redraws only when it
 // changes: the groups one Bot works in, or the members at work in one group.
 // Picked as text, so a row redraws only when what it shows changes.
 const useGroupWork = (useWork, pick) => {
-  const raw = useWork ? useWork(work => JSON.stringify(pick(work.rooms ?? {}))) : '[]'
-  return useMemo(() => JSON.parse(raw), [raw])
-}
-const doingOf = ({ tool, said, note, target, switching }) => ({ tool, said, note, target, switching })
-const workLine = (lead, doing, more) => h(Shimmer, null, `${lead} · ${workPhrase(doing)}…${more > 0 ? ` +${more}` : ''}`)
+  const raw = useWork ? useWork((work) => JSON.stringify(pick(work.rooms ?? {}))) : "[]";
+  return useMemo(() => JSON.parse(raw), [raw]);
+};
+const doingOf = ({ tool, said, note, target, switching }) => ({
+  tool,
+  said,
+  note,
+  target,
+  switching,
+});
+const workLine = (lead, doing, more) =>
+  h(Shimmer, null, `${lead} · ${workPhrase(doing)}…${more > 0 ? ` +${more}` : ""}`);
 // The row already names the Bot; its own-chat preview is just what it is doing.
-const doingLine = doing => h(Shimmer, null, `${workPhrase(doing)}…`)
+const doingLine = (doing) => h(Shimmer, null, `${workPhrase(doing)}…`);
 // The Bots and groups a Bot waits for (handoffs.js), by the names they have now.
 const waitingFor = (roster, waits) => {
-  const names = [...(waits?.bots ?? []).map(id => roster.byId[id]?.name), ...(waits?.rooms ?? []).map(id => roster.roomsById[id]?.name)].filter(Boolean)
-  return names.length === 0 ? '' : t('Waiting for {names}', { names: names.join(t(' and ')) })
-}
+  const names = [
+    ...(waits?.bots ?? []).map((id) => roster.byId[id]?.name),
+    ...(waits?.rooms ?? []).map((id) => roster.roomsById[id]?.name),
+  ].filter(Boolean);
+  return names.length === 0 ? "" : t("Waiting for {names}", { names: names.join(t(" and ")) });
+};
 
-function BotRow({ bot, roster, actions, useSessions, useSessionStatus, useSessionRetainInfo, useActivity, useWork, wide, marked, onDragStart, onDragOverRow, onDropRow }) {
-  const id = bot.id
-  const part = currentPart(bot)
-  const preview = useSessions(list => previewOf(list, part, roster.exchangeTurns[part]))
-  const running = useSessionStatus(map => map.get(part)?.running === true)
-  const active = useSessionRetainInfo(part, info => (info?.retainedBy?.mainView ?? 0) > 0)
-  const unread = useSessionStatus(map => map.get(part)?.completionUnread === true || map.get(part)?.pendingInteraction !== undefined) || (marked && !active)
-  useMarkedUnread(id, active, marked, actions)
-  const main = isMainOf(roster, id)
-  const tile = roster.mainBotId === id
-  const approval = useApproval(useWork, entry => entry.botId === id)
-  const alert = roster.questions?.[part] !== undefined || approval
-  const doing = useActivity(map => map[id])
+function BotRow({
+  bot,
+  roster,
+  actions,
+  useSessions,
+  useSessionStatus,
+  useSessionRetainInfo,
+  useActivity,
+  useWork,
+  wide,
+  marked,
+  onDragStart,
+  onDragOverRow,
+  onDropRow,
+}) {
+  const id = bot.id;
+  const part = currentPart(bot);
+  const preview = useSessions((list) => previewOf(list, part, roster.exchangeTurns[part]));
+  const running = useSessionStatus((map) => map.get(part)?.running === true);
+  const active = useSessionRetainInfo(part, (info) => (info?.retainedBy?.mainView ?? 0) > 0);
+  const unread =
+    useSessionStatus(
+      (map) =>
+        map.get(part)?.completionUnread === true || map.get(part)?.pendingInteraction !== undefined,
+    ) ||
+    (marked && !active);
+  useMarkedUnread(id, active, marked, actions);
+  const main = isMainOf(roster, id);
+  const tile = roster.mainBotId === id;
+  const approval = useApproval(useWork, (entry) => entry.botId === id);
+  const alert = roster.questions?.[part] !== undefined || approval;
+  const doing = useActivity((map) => map[id]);
   // Work in a group runs in a Session of its own, so the Bot's chat stays idle meanwhile.
-  const groups = useGroupWork(useWork, rooms => Object.entries(rooms).flatMap(([roomId, entries]) => entries.filter(entry => entry.botId === id).map(entry => ({ id: roomId, ...doingOf(entry) }))))
-  const away = !running && groups.length > 0
-  const state = botState(running || away, doing, alert)
+  const groups = useGroupWork(useWork, (rooms) =>
+    Object.entries(rooms).flatMap(([roomId, entries]) =>
+      entries
+        .filter((entry) => entry.botId === id)
+        .map((entry) => ({ id: roomId, ...doingOf(entry) })),
+    ),
+  );
+  const away = !running && groups.length > 0;
+  const state = botState(running || away, doing, alert);
   // A Bot running in its own chat previews what it is doing, like a group's row.
-  const runningLine = running && doing ? doingLine(doing) : null
-  const awayLine = away ? workLine(roster.roomsById[groups[0].id]?.name ?? t('a group chat'), groups[0], groups.length - 1) : null
-  const waitsRaw = useWork ? useWork(work => JSON.stringify(work.waiting?.[id] ?? null)) : 'null'
-  const waits = useMemo(() => JSON.parse(waitsRaw), [waitsRaw])
-  const waitsFor = state === 'waiting' ? waitingFor(roster, waits) : ''
-  if (bot.hidden && !active && !main) return null
+  const runningLine = running && doing ? doingLine(doing) : null;
+  const awayLine = away
+    ? workLine(
+        roster.roomsById[groups[0].id]?.name ?? t("a group chat"),
+        groups[0],
+        groups.length - 1,
+      )
+    : null;
+  const waitsRaw = useWork ? useWork((work) => JSON.stringify(work.waiting?.[id] ?? null)) : "null";
+  const waits = useMemo(() => JSON.parse(waitsRaw), [waitsRaw]);
+  const waitsFor = state === "waiting" ? waitingFor(roster, waits) : "";
+  if (bot.hidden && !active && !main) return null;
   const onContextMenu = (event) => {
-    event.preventDefault()
-    actions.openMenu({ kind: 'bot', id, x: event.clientX, y: event.clientY })
-  }
-  const pinned = bot.pinned === true && !tile
-  const label = [bot.name, main ? t('Main Bot') : '', pinned ? t('Pinned') : '', running || away ? t('Working') : '', waitsFor, approval ? t('Waiting for your approval') : alert ? t('Waiting for your answer') : '', unread ? t('Unread activity') : ''].filter(Boolean).join(', ')
+    event.preventDefault();
+    actions.openMenu({ kind: "bot", id, x: event.clientX, y: event.clientY });
+  };
+  const pinned = bot.pinned === true && !tile;
+  // [Reactor 本地定制] 侧栏任务数徽标（上游 0.3.9 #783）：本 Bot 的运行中后台任务数，
+  // 有待审批时换成警示色。点击打开任务岛。
+  const taskCounts = taskCountsOf({ bot, roster });
+  const openTasks = () => {
+    actions.openSession(id);
+    actions.openTaskDeck?.(id);
+  };
+  const taskPill = h(SidebarTaskPill, {
+    active: taskCounts.active,
+    waitingApproval: taskCounts.waitingApproval,
+    onClick: openTasks,
+  });
+  const label = [
+    bot.name,
+    main ? t("Main Bot") : "",
+    pinned ? t("Pinned") : "",
+    running || away ? t("Working") : "",
+    taskCounts.active > 0
+      ? t("{count} background tasks running", { count: taskCounts.active })
+      : "",
+    waitsFor,
+    approval ? t("Waiting for your approval") : alert ? t("Waiting for your answer") : "",
+    unread ? t("Unread activity") : "",
+  ]
+    .filter(Boolean)
+    .join(", ");
   if (tile && wide) {
-    return h('div', { className: 'bt-tile-wrap' }, h('button', {
-      type: 'button', className: 'bt-tile', 'aria-label': label, 'aria-current': active ? 'page' : undefined,
-      'data-bot-id': id, title: preview || bot.name, onClick: () => actions.openSession(id), onContextMenu,
-    },
-    h(BotAvatar, { bot, size: 60, state, main: true }),
-    h('span', { className: 'bt-tile-name' }, bot.name),
-    bot.role ? h('span', { className: 'bt-chip' }, bot.role) : null))
+    return h(
+      "div",
+      { className: "bt-tile-wrap" },
+      h(
+        "button",
+        {
+          type: "button",
+          className: "bt-tile",
+          "aria-label": label,
+          "aria-current": active ? "page" : undefined,
+          "data-bot-id": id,
+          title: preview || bot.name,
+          onClick: () => actions.openSession(id),
+          onContextMenu,
+        },
+        h(BotAvatar, { bot, size: 60, state, main: true }),
+        h("span", { className: "bt-tile-name" }, bot.name),
+        bot.role ? h("span", { className: "bt-chip" }, bot.role) : null,
+      ),
+    );
   }
-  return h('button', {
-    type: 'button', className: 'bt-row', 'aria-label': label, 'aria-current': active ? 'page' : undefined,
-    'data-bot-id': id, title: wide ? undefined : bot.name,
-    draggable: wide && !tile && onDragStart ? true : undefined,
-    onDragStart: wide && !tile && onDragStart ? event => onDragStart(event, id) : undefined,
-    onDragOver: wide && onDragOverRow ? event => onDragOverRow(event, id) : undefined,
-    onDrop: wide && onDropRow ? event => onDropRow(event, id) : undefined,
-    onMouseEnter: wide ? nameIfCut : undefined, onClick: () => actions.openSession(id), onContextMenu,
-  },
-  h(BotAvatar, { bot, size: wide ? 36 : 44, state, main }),
-  pinned && !wide ? h(PinMark) : null,
-  wide ? h('span', { className: 'bt-row-body' },
-    h('span', { className: 'bt-row-name' }, h('span', { className: 'bt-row-title' }, bot.name), bot.engine ? h(AgentBadge, { engine: bot.engine }) : null, pinned ? h(PinMark) : null),
-    runningLine ? h('span', { className: 'bt-row-preview' }, runningLine)
-      : awayLine ? h('span', { className: 'bt-row-preview' }, awayLine)
-        : waitsFor ? h('span', { className: 'bt-row-preview' }, waitsFor)
-          : preview ? h('span', { className: 'bt-row-preview' }, preview) : null) : null,
-  wide && unread && !active ? h('span', { className: 'bt-unread', 'aria-hidden': true })
-    : !wide && !active && (alert || unread) ? h('span', { className: `bt-dot${alert ? ' bt-dot-wait' : ''}`, 'aria-hidden': true }) : null)
+  return h(
+    "button",
+    {
+      type: "button",
+      className: "bt-row",
+      "aria-label": label,
+      "aria-current": active ? "page" : undefined,
+      "data-bot-id": id,
+      title: wide ? undefined : bot.name,
+      draggable: wide && !tile && onDragStart ? true : undefined,
+      onDragStart: wide && !tile && onDragStart ? (event) => onDragStart(event, id) : undefined,
+      onDragOver: wide && onDragOverRow ? (event) => onDragOverRow(event, id) : undefined,
+      onDrop: wide && onDropRow ? (event) => onDropRow(event, id) : undefined,
+      onMouseEnter: wide ? nameIfCut : undefined,
+      onClick: () => actions.openSession(id),
+      onContextMenu,
+    },
+    h(BotAvatar, { bot, size: wide ? 36 : 44, state, main }),
+    pinned && !wide ? h(PinMark) : null,
+    wide
+      ? h(
+          "span",
+          { className: "bt-row-body" },
+          h(
+            "span",
+            { className: "bt-row-name" },
+            h("span", { className: "bt-row-title" }, bot.name),
+            bot.engine ? h(AgentBadge, { engine: bot.engine }) : null,
+            pinned ? h(PinMark) : null,
+            taskPill,
+          ),
+          runningLine
+            ? h("span", { className: "bt-row-preview" }, runningLine)
+            : awayLine
+              ? h("span", { className: "bt-row-preview" }, awayLine)
+              : waitsFor
+                ? h("span", { className: "bt-row-preview" }, waitsFor)
+                : preview
+                  ? h("span", { className: "bt-row-preview" }, preview)
+                  : null,
+        )
+      : null,
+    wide && unread && !active
+      ? h("span", { className: "bt-unread", "aria-hidden": true })
+      : !wide && !active && (alert || unread)
+        ? h("span", { className: `bt-dot${alert ? " bt-dot-wait" : ""}`, "aria-hidden": true })
+        : null,
+  );
 }
 
-function RoomRow({ room, roster, actions, useSessions, useSessionStatus, useSessionRetainInfo, useWork, wide, marked, onDragStart, onDragOverRow, onDropRow }) {
-  const id = room.id
+function RoomRow({
+  room,
+  roster,
+  actions,
+  useSessions,
+  useSessionStatus,
+  useSessionRetainInfo,
+  useWork,
+  wide,
+  marked,
+  onDragStart,
+  onDragOverRow,
+  onDropRow,
+}) {
+  const id = room.id;
   // The group's own Session is a chain of parts; the row shows the current one.
-  const sessionId = room.sessionId ?? id
-  const fallback = useSessions(list => previewOf(list, sessionId))
-  const preview = room.preview?.replace(/\s+/g, ' ').trim() || fallback
-  const active = useSessionRetainInfo(sessionId, info => (info?.retainedBy?.mainView ?? 0) > 0)
-  const unread = useSessionStatus(map => map.get(sessionId)?.completionUnread === true) || (marked && !active)
-  useMarkedUnread(id, active, marked, actions)
-  const approval = useApproval(useWork, entry => entry.roomId === id)
-  const members = useGroupWork(useWork, rooms => (rooms[id] ?? []).filter(entry => entry.botId !== undefined).map(entry => ({ id: entry.botId, ...doingOf(entry) })))
-  const first = roster.byId[members[0]?.id]
-  const workingLine = first ? workLine(first.name, members[0], members.length - 1) : null
-  if (room.hidden && !active) return null
-  const pinned = room.pinned === true
-  const label = [room.name, pinned ? t('Pinned') : '', members.length > 0 ? t('Working') : '', approval ? t('Waiting for your approval') : ''].filter(Boolean).join(', ')
-  return h('button', {
-    type: 'button', className: 'bt-row', 'aria-label': label, 'aria-current': active ? 'page' : undefined,
-    'data-room-id': id, title: wide ? undefined : room.name,
-    draggable: wide && onDragStart ? true : undefined,
-    onDragStart: wide && onDragStart ? event => onDragStart(event, id) : undefined,
-    onDragOver: wide && onDragOverRow ? event => onDragOverRow(event, id) : undefined,
-    onDrop: wide && onDropRow ? event => onDropRow(event, id) : undefined,
-    onMouseEnter: wide ? nameIfCut : undefined, onClick: () => actions.openSession(id),
-    onContextMenu: (event) => { event.preventDefault(); actions.openMenu({ kind: 'room', id, x: event.clientX, y: event.clientY }) },
-  },
-  h(RoomAvatar, { room, roster, size: wide ? 36 : 44 }),
-  pinned && !wide ? h(PinMark) : null,
-  wide ? h('span', { className: 'bt-row-body' },
-    h('span', { className: 'bt-row-name' }, h('span', { className: 'bt-row-title' }, room.name), pinned ? h(PinMark) : null),
-    workingLine ? h('span', { className: 'bt-row-preview' }, workingLine) : preview ? h('span', { className: 'bt-row-preview' }, preview) : null) : null,
-  wide && approval && !active ? h('span', { className: 'bt-unread bt-unread-wait', 'aria-hidden': true })
-    : wide && unread && !active ? h('span', { className: 'bt-unread', 'aria-hidden': true })
-      : !wide && !active && (approval || unread) ? h('span', { className: `bt-dot${approval ? ' bt-dot-wait' : ''}`, 'aria-hidden': true }) : null)
+  const sessionId = room.sessionId ?? id;
+  const fallback = useSessions((list) => previewOf(list, sessionId));
+  const preview = room.preview?.replace(/\s+/g, " ").trim() || fallback;
+  const active = useSessionRetainInfo(sessionId, (info) => (info?.retainedBy?.mainView ?? 0) > 0);
+  const unread =
+    useSessionStatus((map) => map.get(sessionId)?.completionUnread === true) || (marked && !active);
+  useMarkedUnread(id, active, marked, actions);
+  const approval = useApproval(useWork, (entry) => entry.roomId === id);
+  const members = useGroupWork(useWork, (rooms) =>
+    (rooms[id] ?? [])
+      .filter((entry) => entry.botId !== undefined)
+      .map((entry) => ({ id: entry.botId, ...doingOf(entry) })),
+  );
+  const first = roster.byId[members[0]?.id];
+  const workingLine = first ? workLine(first.name, members[0], members.length - 1) : null;
+  if (room.hidden && !active) return null;
+  const pinned = room.pinned === true;
+  // [Reactor 本地定制] 群聊的任务数徽标（上游 0.3.9 #783）：统计群内所有成员的运行中任务。
+  const roomTaskCounts = taskCountsOf({ room, roster });
+  const roomTaskPill = h(SidebarTaskPill, {
+    active: roomTaskCounts.active,
+    waitingApproval: roomTaskCounts.waitingApproval,
+    onClick: () => {
+      actions.openSession(id);
+      actions.openTaskDeck?.(id);
+    },
+  });
+  const label = [
+    room.name,
+    pinned ? t("Pinned") : "",
+    members.length > 0 ? t("Working") : "",
+    roomTaskCounts.active > 0
+      ? t("{count} background tasks running", { count: roomTaskCounts.active })
+      : "",
+    approval ? t("Waiting for your approval") : "",
+  ]
+    .filter(Boolean)
+    .join(", ");
+  return h(
+    "button",
+    {
+      type: "button",
+      className: "bt-row",
+      "aria-label": label,
+      "aria-current": active ? "page" : undefined,
+      "data-room-id": id,
+      title: wide ? undefined : room.name,
+      draggable: wide && onDragStart ? true : undefined,
+      onDragStart: wide && onDragStart ? (event) => onDragStart(event, id) : undefined,
+      onDragOver: wide && onDragOverRow ? (event) => onDragOverRow(event, id) : undefined,
+      onDrop: wide && onDropRow ? (event) => onDropRow(event, id) : undefined,
+      onMouseEnter: wide ? nameIfCut : undefined,
+      onClick: () => actions.openSession(id),
+      onContextMenu: (event) => {
+        event.preventDefault();
+        actions.openMenu({ kind: "room", id, x: event.clientX, y: event.clientY });
+      },
+    },
+    h(RoomAvatar, { room, roster, size: wide ? 36 : 44 }),
+    pinned && !wide ? h(PinMark) : null,
+    wide
+      ? h(
+          "span",
+          { className: "bt-row-body" },
+          h(
+            "span",
+            { className: "bt-row-name" },
+            h("span", { className: "bt-row-title" }, room.name),
+            pinned ? h(PinMark) : null,
+            roomTaskPill,
+          ),
+          workingLine
+            ? h("span", { className: "bt-row-preview" }, workingLine)
+            : preview
+              ? h("span", { className: "bt-row-preview" }, preview)
+              : null,
+        )
+      : null,
+    wide && approval && !active
+      ? h("span", { className: "bt-unread bt-unread-wait", "aria-hidden": true })
+      : wide && unread && !active
+        ? h("span", { className: "bt-unread", "aria-hidden": true })
+        : !wide && !active && (approval || unread)
+          ? h("span", { className: `bt-dot${approval ? " bt-dot-wait" : ""}`, "aria-hidden": true })
+          : null,
+  );
 }
 
-const agentSessionTitle = session => (session.title === '' ? t('New session') : session.title)
+const agentSessionTitle = (session) => (session.title === "" ? t("New session") : session.title);
 
 // One expanded DSH Agent Session row: title, relative stamp, rename field, and a
 // context menu for rename/archive.
 function AgentSessionRow({ session, agent, actions, renaming, index }) {
-  const input = useRef(null)
+  const input = useRef(null);
   useLayoutEffect(() => {
-    if (!renaming) return
-    input.current?.focus()
-    input.current?.select()
-  }, [renaming])
+    if (!renaming) return;
+    input.current?.focus();
+    input.current?.select();
+  }, [renaming]);
   if (renaming) {
     const commit = (keep) => {
-      const value = input.current?.value ?? ''
-      if (!keep || value.trim() === '' || value.trim() === session.title) { actions.endAgentRename(); return }
+      const value = input.current?.value ?? "";
+      if (!keep || value.trim() === "" || value.trim() === session.title) {
+        actions.endAgentRename();
+        return;
+      }
       // The editor closes only after the rename landed; a failure keeps it open.
       void (async () => {
         try {
-          await actions.renameAgentSession(agent.id, session.id, value)
-          actions.endAgentRename()
+          await actions.renameAgentSession(agent.id, session.id, value);
+          actions.endAgentRename();
         } catch (error) {
-          actions.reportError(error, 'agent-rename')
+          actions.reportError(error, "agent-rename");
         }
-      })()
-    }
-    return h('div', { className: 'bt-agent-sub-row bt-agent-edit', style: { '--i': index } },
-      h('input', {
-        ref: input, defaultValue: session.title, 'aria-label': t('Rename'),
+      })();
+    };
+    return h(
+      "div",
+      { className: "bt-agent-sub-row bt-agent-edit", style: { "--i": index } },
+      h("input", {
+        ref: input,
+        defaultValue: session.title,
+        "aria-label": t("Rename"),
         onKeyDown: (event) => {
-          if (event.nativeEvent.isComposing) return
-          if (event.key === 'Enter') commit(true)
-          else if (event.key === 'Escape') commit(false)
+          if (event.nativeEvent.isComposing) return;
+          if (event.key === "Enter") commit(true);
+          else if (event.key === "Escape") commit(false);
         },
         onBlur: () => commit(true),
-      }))
+      }),
+    );
   }
-  return h('button', {
-    type: 'button', className: 'bt-agent-sub-row', 'aria-current': session.active ? 'page' : undefined, style: { '--i': index },
-    onClick: () => actions.openAgentSession(session.id),
-    onContextMenu: (event) => {
-      event.preventDefault()
-      event.stopPropagation()
-      actions.openMenu({ kind: 'agent-session', id: session.id, agentId: agent.id, x: event.clientX, y: event.clientY })
+  return h(
+    "button",
+    {
+      type: "button",
+      className: "bt-agent-sub-row",
+      "aria-current": session.active ? "page" : undefined,
+      style: { "--i": index },
+      onClick: () => actions.openAgentSession(session.id),
+      onContextMenu: (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        actions.openMenu({
+          kind: "agent-session",
+          id: session.id,
+          agentId: agent.id,
+          x: event.clientX,
+          y: event.clientY,
+        });
+      },
     },
-  },
-  h('span', { className: 'bt-agent-sub-title' }, agentSessionTitle(session)),
-  h('span', { className: 'bt-agent-sub-time' }, session.at > 0 ? relativeShort(session.at) : ''))
+    h("span", { className: "bt-agent-sub-title" }, agentSessionTitle(session)),
+    h("span", { className: "bt-agent-sub-time" }, session.at > 0 ? relativeShort(session.at) : ""),
+  );
 }
 
 // The DSH Agent row: a plain dsh Session list lives in the Bot workspace, so it
 // sits among the Bots with the harness's own whale mark.
-function AgentRow({ agent, actions, useSessions, useSessionStatus, useUi, wide, marked, onDragStart }) {
-  const info = useSessions(list => JSON.stringify(agent.sessions.map((id) => {
-    const row = list.byId[id]
-    return {
-      id,
-      // A blank Session's title is the workspace folder name; show the label instead.
-      title: row?.blank === true ? '' : (row?.displayTitle ?? row?.title ?? ''),
-      at: row?.updatedAt ?? 0,
-      running: row?.running === true,
-      active: (row?.retainedBy?.mainView ?? 0) > 0,
-    }
-  }).sort((a, b) => b.at - a.at)))
-  const statusInfo = useSessionStatus(map => JSON.stringify(agent.sessions.map(id => ({
-    id, running: map.get(id)?.running === true, unread: map.get(id)?.completionUnread === true,
-  }))))
+function AgentRow({
+  agent,
+  actions,
+  useSessions,
+  useSessionStatus,
+  useUi,
+  wide,
+  marked,
+  onDragStart,
+}) {
+  const info = useSessions((list) =>
+    JSON.stringify(
+      agent.sessions
+        .map((id) => {
+          const row = list.byId[id];
+          return {
+            id,
+            // A blank Session's title is the workspace folder name; show the label instead.
+            title: row?.blank === true ? "" : (row?.displayTitle ?? row?.title ?? ""),
+            at: row?.updatedAt ?? 0,
+            running: row?.running === true,
+            active: (row?.retainedBy?.mainView ?? 0) > 0,
+          };
+        })
+        .sort((a, b) => b.at - a.at),
+    ),
+  );
+  const statusInfo = useSessionStatus((map) =>
+    JSON.stringify(
+      agent.sessions.map((id) => ({
+        id,
+        running: map.get(id)?.running === true,
+        unread: map.get(id)?.completionUnread === true,
+      })),
+    ),
+  );
   const sessions = useMemo(() => {
-    const statuses = Object.fromEntries(JSON.parse(statusInfo).map(entry => [entry.id, entry]))
-    return JSON.parse(info).map(session => ({
+    const statuses = Object.fromEntries(JSON.parse(statusInfo).map((entry) => [entry.id, entry]));
+    return JSON.parse(info).map((session) => ({
       ...session,
       running: statuses[session.id]?.running ?? session.running,
       unread: statuses[session.id]?.unread ?? false,
-    }))
-  }, [info, statusInfo])
-  const renaming = useUi(value => value.renameAgent)
-  const active = sessions.some(session => session.active)
-  const running = sessions.some(session => session.running)
-  const unread = sessions.some(session => session.unread) || (marked && !active)
-  useMarkedUnread(agent.id, active, marked, actions)
-  const preview = sessions[0] === undefined ? t('New session') : agentSessionTitle(sessions[0])
-  const label = ['DSH Agent', running ? t('Working') : '', unread ? t('Unread activity') : ''].filter(Boolean).join(', ')
-  const open = active && wide
-  return h('div', { className: 'bt-agent' },
-    h('button', {
-      type: 'button', className: 'bt-row', 'aria-label': label, 'aria-current': active ? 'page' : undefined,
-      'data-agent-id': agent.id, title: wide ? undefined : 'DSH Agent',
-      draggable: wide && onDragStart ? true : undefined,
-      onDragStart: wide && onDragStart ? event => onDragStart(event, agent.id) : undefined,
-      onClick: () => actions.openAgent(agent.id),
-      onContextMenu: (event) => { event.preventDefault(); actions.openMenu({ kind: 'agent', id: agent.id, x: event.clientX, y: event.clientY }) },
-    },
-    h('span', { className: `bt-agent-ava${running ? ' bt-run' : ''}` }, h(FishLogo, { size: wide ? 22 : 24 })),
-    wide ? h('span', { className: 'bt-row-body' },
-      h('span', { className: 'bt-row-name' }, 'DSH Agent'),
-      preview ? h('span', { className: 'bt-row-preview' }, preview) : null) : null,
-    wide && unread && !active ? h('span', { className: 'bt-unread', 'aria-hidden': true })
-      : !wide && unread && !active ? h('span', { className: 'bt-dot', 'aria-hidden': true }) : null),
-    h('div', { className: 'bt-agent-sub', 'data-open': open || undefined },
-      h('div', { className: 'bt-agent-sub-in' },
-        h('button', { type: 'button', className: 'bt-agent-sub-row bt-agent-new', style: { '--i': 0 }, onClick: () => { void actions.newAgentSession(agent.id).catch(error => actions.reportError(error, 'agent-session')) } },
-          h(PlusIcon), h('span', { className: 'bt-agent-sub-title' }, t('New session'))),
-        sessions.map((session, index) => h(AgentSessionRow, {
-          key: session.id, session, agent, actions, index: index + 1,
-          renaming: renaming === session.id,
-        })))))
+    }));
+  }, [info, statusInfo]);
+  const renaming = useUi((value) => value.renameAgent);
+  const active = sessions.some((session) => session.active);
+  const running = sessions.some((session) => session.running);
+  const unread = sessions.some((session) => session.unread) || (marked && !active);
+  useMarkedUnread(agent.id, active, marked, actions);
+  const preview = sessions[0] === undefined ? t("New session") : agentSessionTitle(sessions[0]);
+  const label = ["DSH Agent", running ? t("Working") : "", unread ? t("Unread activity") : ""]
+    .filter(Boolean)
+    .join(", ");
+  const open = active && wide;
+  return h(
+    "div",
+    { className: "bt-agent" },
+    h(
+      "button",
+      {
+        type: "button",
+        className: "bt-row",
+        "aria-label": label,
+        "aria-current": active ? "page" : undefined,
+        "data-agent-id": agent.id,
+        title: wide ? undefined : "DSH Agent",
+        draggable: wide && onDragStart ? true : undefined,
+        onDragStart: wide && onDragStart ? (event) => onDragStart(event, agent.id) : undefined,
+        onClick: () => actions.openAgent(agent.id),
+        onContextMenu: (event) => {
+          event.preventDefault();
+          actions.openMenu({ kind: "agent", id: agent.id, x: event.clientX, y: event.clientY });
+        },
+      },
+      h(
+        "span",
+        { className: `bt-agent-ava${running ? " bt-run" : ""}` },
+        h(FishLogo, { size: wide ? 22 : 24 }),
+      ),
+      wide
+        ? h(
+            "span",
+            { className: "bt-row-body" },
+            h("span", { className: "bt-row-name" }, "DSH Agent"),
+            preview ? h("span", { className: "bt-row-preview" }, preview) : null,
+          )
+        : null,
+      wide && unread && !active
+        ? h("span", { className: "bt-unread", "aria-hidden": true })
+        : !wide && unread && !active
+          ? h("span", { className: "bt-dot", "aria-hidden": true })
+          : null,
+    ),
+    h(
+      "div",
+      { className: "bt-agent-sub", "data-open": open || undefined },
+      h(
+        "div",
+        { className: "bt-agent-sub-in" },
+        h(
+          "button",
+          {
+            type: "button",
+            className: "bt-agent-sub-row bt-agent-new",
+            style: { "--i": 0 },
+            onClick: () => {
+              void actions
+                .newAgentSession(agent.id)
+                .catch((error) => actions.reportError(error, "agent-session"));
+            },
+          },
+          h(PlusIcon),
+          h("span", { className: "bt-agent-sub-title" }, t("New session")),
+        ),
+        sessions.map((session, index) =>
+          h(AgentSessionRow, {
+            key: session.id,
+            session,
+            agent,
+            actions,
+            index: index + 1,
+            renaming: renaming === session.id,
+          }),
+        ),
+      ),
+    ),
+  );
 }
 
 function renderSidebarEntry(entry, rowProps, markedUnread, onDragStart) {
-  return entry.kind === 'bot'
-    ? h(BotRow, { key: entry.item.id, ...rowProps, bot: entry.item, marked: markedUnread[entry.item.id] === true, onDragStart })
-    : entry.kind === 'room'
-      ? h(RoomRow, { key: entry.item.id, ...rowProps, room: entry.item, marked: markedUnread[entry.item.id] === true, onDragStart })
-      : h(AgentRow, { key: entry.item.id, ...rowProps, agent: entry.item, marked: markedUnread[entry.item.id] === true, onDragStart })
+  return entry.kind === "bot"
+    ? h(BotRow, {
+        key: entry.item.id,
+        ...rowProps,
+        bot: entry.item,
+        marked: markedUnread[entry.item.id] === true,
+        onDragStart,
+      })
+    : entry.kind === "room"
+      ? h(RoomRow, {
+          key: entry.item.id,
+          ...rowProps,
+          room: entry.item,
+          marked: markedUnread[entry.item.id] === true,
+          onDragStart,
+        })
+      : h(AgentRow, {
+          key: entry.item.id,
+          ...rowProps,
+          agent: entry.item,
+          marked: markedUnread[entry.item.id] === true,
+          onDragStart,
+        });
 }
 
-function SectionBlock({ section, entries, rowProps, markedUnread, renaming, dropTarget, onDragStart, onDragOverSec, onDropSec }) {
-  const { roster, actions, useSessions, useSessionStatus, useWork, wide } = rowProps
-  const input = useRef(null)
+function SectionBlock({
+  section,
+  entries,
+  rowProps,
+  markedUnread,
+  renaming,
+  dropTarget,
+  onDragStart,
+  onDragOverSec,
+  onDropSec,
+}) {
+  const { roster, actions, useSessions, useSessionStatus, useWork, wide } = rowProps;
+  const input = useRef(null);
   useLayoutEffect(() => {
-    if (!renaming) return
-    input.current?.focus()
-    input.current?.select()
-  }, [renaming])
-  const visibleEntries = entries.filter(entry => !entry.item.hidden || (entry.kind === 'bot' && isMainOf(roster, entry.item.id)))
+    if (!renaming) return;
+    input.current?.focus();
+    input.current?.select();
+  }, [renaming]);
+  const visibleEntries = entries.filter(
+    (entry) => !entry.item.hidden || (entry.kind === "bot" && isMainOf(roster, entry.item.id)),
+  );
   const botsInSec = useMemo(() => {
-    const seen = new Set()
-    const list = []
+    const seen = new Set();
+    const list = [];
     for (const entry of visibleEntries) {
-      if (entry.kind === 'bot') {
-        if (!seen.has(entry.item.id)) { seen.add(entry.item.id); list.push(entry.item) }
-      } else if (entry.kind === 'room') {
+      if (entry.kind === "bot") {
+        if (!seen.has(entry.item.id)) {
+          seen.add(entry.item.id);
+          list.push(entry.item);
+        }
+      } else if (entry.kind === "room") {
         for (const memberId of entry.item.members ?? []) {
-          const bot = roster.byId[memberId]
-          if (bot && !seen.has(bot.id)) { seen.add(bot.id); list.push(bot) }
+          const bot = roster.byId[memberId];
+          if (bot && !seen.has(bot.id)) {
+            seen.add(bot.id);
+            list.push(bot);
+          }
         }
       }
     }
-    return list
-  }, [visibleEntries, roster.byId])
-  const sessionIds = useMemo(() => entries.flatMap(entry => (
-    entry.kind === 'bot' ? [currentPart(entry.item)]
-      : entry.kind === 'room' ? [entry.item.sessionId ?? entry.item.id]
-        : entry.item.sessions ?? []
-  )), [entries])
-  const activeSession = useSessions(list => sessionIds.find(id => (list.byId[id]?.retainedBy?.mainView ?? 0) > 0) ?? '')
+    return list;
+  }, [visibleEntries, roster.byId]);
+  const sessionIds = useMemo(
+    () =>
+      entries.flatMap((entry) =>
+        entry.kind === "bot"
+          ? [currentPart(entry.item)]
+          : entry.kind === "room"
+            ? [entry.item.sessionId ?? entry.item.id]
+            : (entry.item.sessions ?? []),
+      ),
+    [entries],
+  );
+  const activeSession = useSessions(
+    (list) => sessionIds.find((id) => (list.byId[id]?.retainedBy?.mainView ?? 0) > 0) ?? "",
+  );
   const activeEntry = useMemo(() => {
-    if (activeSession === '') return undefined
-    return entries.find(entry => (
-      entry.kind === 'bot' ? currentPart(entry.item) === activeSession
-        : entry.kind === 'room' ? (entry.item.sessionId ?? entry.item.id) === activeSession
-          : (entry.item.sessions ?? []).includes(activeSession)
-    ))
-  }, [entries, activeSession])
-  const statusBits = useSessionStatus(map => JSON.stringify(sessionIds.map(id => [
-    id,
-    map.get(id)?.running === true ? 1 : 0,
-    map.get(id)?.completionUnread === true || map.get(id)?.pendingInteraction !== undefined ? 1 : 0,
-  ])))
-  const workBits = useWork ? useWork(work => {
-    const botIds = new Set(entries.filter(e => e.kind === 'bot').map(e => e.item.id))
-    const roomIds = new Set(entries.filter(e => e.kind === 'room').map(e => e.item.id))
-    const approval = (work.approvals ?? []).some(a => botIds.has(a.botId) || roomIds.has(a.roomId))
-    const roomWorking = Object.entries(work.rooms ?? {}).some(([rId, list]) => (
-      (roomIds.has(rId) && list.some(e => e.botId !== undefined)) || list.some(e => botIds.has(e.botId))
-    ))
-    return `${approval ? 1 : 0}|${roomWorking ? 1 : 0}`
-  }) : '0|0'
-  const parsedStatuses = JSON.parse(statusBits)
-  const [hasApproval, hasRoomWork] = workBits.split('|').map(v => v === '1')
-  const hasQuestion = entries.some(entry => entry.kind === 'bot' && roster.questions?.[currentPart(entry.item)] !== undefined)
-  const hasAlert = hasQuestion || hasApproval
-  const hasWorking = hasRoomWork || parsedStatuses.some(([, run]) => run === 1)
-  const hasUnread = parsedStatuses.some(([id, , unread]) => unread === 1 && id !== activeSession)
-    || entries.some(entry => markedUnread[entry.item.id] === true && entry !== activeEntry)
-  const statusKind = hasAlert ? 'alert' : hasWorking ? 'working' : hasUnread ? 'unread' : null
+    if (activeSession === "") return undefined;
+    return entries.find((entry) =>
+      entry.kind === "bot"
+        ? currentPart(entry.item) === activeSession
+        : entry.kind === "room"
+          ? (entry.item.sessionId ?? entry.item.id) === activeSession
+          : (entry.item.sessions ?? []).includes(activeSession),
+    );
+  }, [entries, activeSession]);
+  const statusBits = useSessionStatus((map) =>
+    JSON.stringify(
+      sessionIds.map((id) => [
+        id,
+        map.get(id)?.running === true ? 1 : 0,
+        map.get(id)?.completionUnread === true || map.get(id)?.pendingInteraction !== undefined
+          ? 1
+          : 0,
+      ]),
+    ),
+  );
+  const workBits = useWork
+    ? useWork((work) => {
+        const botIds = new Set(entries.filter((e) => e.kind === "bot").map((e) => e.item.id));
+        const roomIds = new Set(entries.filter((e) => e.kind === "room").map((e) => e.item.id));
+        const approval = (work.approvals ?? []).some(
+          (a) => botIds.has(a.botId) || roomIds.has(a.roomId),
+        );
+        const roomWorking = Object.entries(work.rooms ?? {}).some(
+          ([rId, list]) =>
+            (roomIds.has(rId) && list.some((e) => e.botId !== undefined)) ||
+            list.some((e) => botIds.has(e.botId)),
+        );
+        return `${approval ? 1 : 0}|${roomWorking ? 1 : 0}`;
+      })
+    : "0|0";
+  const parsedStatuses = JSON.parse(statusBits);
+  const [hasApproval, hasRoomWork] = workBits.split("|").map((v) => v === "1");
+  const hasQuestion = entries.some(
+    (entry) => entry.kind === "bot" && roster.questions?.[currentPart(entry.item)] !== undefined,
+  );
+  const hasAlert = hasQuestion || hasApproval;
+  const hasWorking = hasRoomWork || parsedStatuses.some(([, run]) => run === 1);
+  const hasUnread =
+    parsedStatuses.some(([id, , unread]) => unread === 1 && id !== activeSession) ||
+    entries.some((entry) => markedUnread[entry.item.id] === true && entry !== activeEntry);
+  const statusKind = hasAlert ? "alert" : hasWorking ? "working" : hasUnread ? "unread" : null;
   const toggle = () => {
-    void Promise.resolve(actions.saveSection({ id: section.id, collapsed: !section.collapsed })).catch(error => actions.reportError(error, 'section'))
-  }
-  const openSecMenu = (kind, x, y) => actions.openMenu({ kind, id: section.id, x, y })
+    void Promise.resolve(
+      actions.saveSection({ id: section.id, collapsed: !section.collapsed }),
+    ).catch((error) => actions.reportError(error, "section"));
+  };
+  const openSecMenu = (kind, x, y) => actions.openMenu({ kind, id: section.id, x, y });
   if (!wide) {
     if (section.collapsed) {
-      const folderRoom = { id: section.id, name: section.name, members: botsInSec.map(bot => bot.id) }
-      return h('div', { className: 'bt-rail-sec', 'data-sec-id': section.id },
-        h('div', { className: 'bt-rail-sec-div', title: section.name, onClick: toggle },
-          h('span', { className: 'bt-rail-sec-pill', style: section.color ? { background: inkFill(section.color) } : undefined })),
-        h('button', {
-          type: 'button', className: 'bt-rail-folder', 'aria-label': section.name, title: `${section.name} (${visibleEntries.length})`,
-          'aria-current': activeEntry ? 'page' : undefined,
-          onClick: toggle,
-          onContextMenu: (event) => { event.preventDefault(); openSecMenu('section', event.clientX, event.clientY) },
-        },
-        botsInSec.length > 0 ? h(RoomAvatar, { room: folderRoom, roster, size: 38 }) : h(FolderIcon),
-        statusKind ? h('span', { className: `bt-dot${statusKind === 'alert' ? ' bt-dot-wait' : ''}`, style: statusKind === 'working' ? { background: 'var(--bt-green)' } : undefined, 'aria-hidden': true }) : null))
+      const folderRoom = {
+        id: section.id,
+        name: section.name,
+        members: botsInSec.map((bot) => bot.id),
+      };
+      return h(
+        "div",
+        { className: "bt-rail-sec", "data-sec-id": section.id },
+        h(
+          "div",
+          { className: "bt-rail-sec-div", title: section.name, onClick: toggle },
+          h("span", {
+            className: "bt-rail-sec-pill",
+            style: section.color ? { background: inkFill(section.color) } : undefined,
+          }),
+        ),
+        h(
+          "button",
+          {
+            type: "button",
+            className: "bt-rail-folder",
+            "aria-label": section.name,
+            title: `${section.name} (${visibleEntries.length})`,
+            "aria-current": activeEntry ? "page" : undefined,
+            onClick: toggle,
+            onContextMenu: (event) => {
+              event.preventDefault();
+              openSecMenu("section", event.clientX, event.clientY);
+            },
+          },
+          botsInSec.length > 0
+            ? h(RoomAvatar, { room: folderRoom, roster, size: 38 })
+            : h(FolderIcon),
+          statusKind
+            ? h("span", {
+                className: `bt-dot${statusKind === "alert" ? " bt-dot-wait" : ""}`,
+                style: statusKind === "working" ? { background: "var(--bt-green)" } : undefined,
+                "aria-hidden": true,
+              })
+            : null,
+        ),
+      );
     }
-    return h(Fragment, null,
-      h('div', { className: 'bt-rail-sec-div', 'data-sec-id': section.id, title: section.name, onClick: toggle },
-        h('span', { className: 'bt-rail-sec-pill', style: section.color ? { background: inkFill(section.color) } : undefined })),
-      entries.map(entry => renderSidebarEntry(entry, rowProps, markedUnread)))
+    return h(
+      Fragment,
+      null,
+      h(
+        "div",
+        {
+          className: "bt-rail-sec-div",
+          "data-sec-id": section.id,
+          title: section.name,
+          onClick: toggle,
+        },
+        h("span", {
+          className: "bt-rail-sec-pill",
+          style: section.color ? { background: inkFill(section.color) } : undefined,
+        }),
+      ),
+      entries.map((entry) => renderSidebarEntry(entry, rowProps, markedUnread)),
+    );
   }
   const commitRename = (keep) => {
-    const value = input.current?.value ?? ''
-    actions.endSectionRename()
-    if (!keep || value.trim() === '' || value.trim() === section.name) return
-    void Promise.resolve(actions.saveSection({ id: section.id, name: value.trim() })).catch(error => actions.reportError(error, 'section-rename'))
-  }
-  const bodyEntries = section.collapsed && activeEntry ? entries.filter(entry => entry !== activeEntry) : entries
-  return h('div', {
-    className: 'bt-sec',
-    'data-sec-id': section.id,
-    'data-collapsed': section.collapsed ? 'true' : 'false',
-    'data-drop': dropTarget === section.id ? 'true' : undefined,
-    onDragOver: onDragOverSec ? event => onDragOverSec(event, section.id) : undefined,
-    onDrop: onDropSec ? event => onDropSec(event, section.id) : undefined,
-  },
-  renaming
-    ? h('div', { className: 'bt-sec-edit' },
-        h('input', {
-          ref: input, defaultValue: section.name, maxLength: 32, 'aria-label': t('Rename section'),
-          onKeyDown: (event) => {
-            if (event.nativeEvent.isComposing) return
-            if (event.key === 'Enter') commitRename(true)
-            else if (event.key === 'Escape') commitRename(false)
-          },
-          onBlur: () => commitRename(true),
-        }))
-    : h('div', { className: 'bt-sec-head-wrap' },
-        h('button', {
-          type: 'button', className: 'bt-sec-head', 'aria-expanded': !section.collapsed,
-          onClick: toggle,
-          onDoubleClick: (event) => { event.stopPropagation(); actions.beginSectionRename(section.id) },
-          onContextMenu: (event) => { event.preventDefault(); event.stopPropagation(); openSecMenu('section', event.clientX, event.clientY) },
-        },
-        h('span', { className: 'bt-sec-chev', 'aria-hidden': true }, h(ChevronRightIcon)),
-        section.color ? h('span', { className: 'bt-sec-dot', style: { background: inkFill(section.color) }, 'aria-hidden': true }) : null,
-        h('span', { className: 'bt-sec-title' }, section.name),
-        h('span', { className: `bt-sec-count${!section.collapsed ? ' bt-sec-count-hide' : ''}` }, visibleEntries.length),
-        h('span', { className: 'bt-sec-tail' },
-          section.collapsed && botsInSec.length > 0
-            ? h('span', { className: 'bt-sec-pile', 'aria-hidden': true },
-                botsInSec.slice(0, 3).map(bot => h('span', { key: bot.id, className: 'bt-sec-pile-item' }, h(BotMark, { bot, size: 18 }))),
-                botsInSec.length > 3 ? h('span', { className: 'bt-sec-pile-more' }, `+${botsInSec.length - 3}`) : null)
-            : null,
-          section.collapsed && statusKind
-            ? h('span', { className: 'bt-sec-status', 'data-kind': statusKind, 'aria-hidden': true }, statusKind === 'alert' ? '?' : null)
-            : null)),
-        h('span', { className: 'bt-sec-acts' },
-          h('button', {
-            type: 'button', className: 'bt-sec-act', 'aria-label': t('Add to {name}', { name: section.name }), title: t('Add to {name}', { name: section.name }),
-            onClick: (event) => {
-              event.stopPropagation()
-              const rect = event.currentTarget.getBoundingClientRect()
-              openSecMenu('section-add', rect.left, rect.bottom + 4)
+    const value = input.current?.value ?? "";
+    actions.endSectionRename();
+    if (!keep || value.trim() === "" || value.trim() === section.name) return;
+    void Promise.resolve(actions.saveSection({ id: section.id, name: value.trim() })).catch(
+      (error) => actions.reportError(error, "section-rename"),
+    );
+  };
+  const bodyEntries =
+    section.collapsed && activeEntry ? entries.filter((entry) => entry !== activeEntry) : entries;
+  return h(
+    "div",
+    {
+      className: "bt-sec",
+      "data-sec-id": section.id,
+      "data-collapsed": section.collapsed ? "true" : "false",
+      "data-drop": dropTarget === section.id ? "true" : undefined,
+      onDragOver: onDragOverSec ? (event) => onDragOverSec(event, section.id) : undefined,
+      onDrop: onDropSec ? (event) => onDropSec(event, section.id) : undefined,
+    },
+    renaming
+      ? h(
+          "div",
+          { className: "bt-sec-edit" },
+          h("input", {
+            ref: input,
+            defaultValue: section.name,
+            maxLength: 32,
+            "aria-label": t("Rename section"),
+            onKeyDown: (event) => {
+              if (event.nativeEvent.isComposing) return;
+              if (event.key === "Enter") commitRename(true);
+              else if (event.key === "Escape") commitRename(false);
             },
-          }, h(PlusIcon)),
-          h('button', {
-            type: 'button', className: 'bt-sec-act', 'aria-label': t('{name} actions', { name: section.name }), title: t('{name} actions', { name: section.name }),
-            onClick: (event) => {
-              event.stopPropagation()
-              const rect = event.currentTarget.getBoundingClientRect()
-              openSecMenu('section', rect.left, rect.bottom + 4)
+            onBlur: () => commitRename(true),
+          }),
+        )
+      : h(
+          "div",
+          { className: "bt-sec-head-wrap" },
+          h(
+            "button",
+            {
+              type: "button",
+              className: "bt-sec-head",
+              "aria-expanded": !section.collapsed,
+              onClick: toggle,
+              onDoubleClick: (event) => {
+                event.stopPropagation();
+                actions.beginSectionRename(section.id);
+              },
+              onContextMenu: (event) => {
+                event.preventDefault();
+                event.stopPropagation();
+                openSecMenu("section", event.clientX, event.clientY);
+              },
             },
-          }, h(DotsIcon)))),
-  h('div', {
-    className: 'bt-sec-body',
-    inert: section.collapsed ? true : undefined,
-    'aria-hidden': section.collapsed ? true : undefined,
-  },
-    h('div', { className: 'bt-sec-body-in' },
-      bodyEntries.map(entry => renderSidebarEntry(entry, rowProps, markedUnread, onDragStart)))),
-  section.collapsed && activeEntry
-    ? h('div', { className: 'bt-sec-peek' }, renderSidebarEntry(activeEntry, rowProps, markedUnread, onDragStart))
-    : null)
+            h("span", { className: "bt-sec-chev", "aria-hidden": true }, h(ChevronRightIcon)),
+            section.color
+              ? h("span", {
+                  className: "bt-sec-dot",
+                  style: { background: inkFill(section.color) },
+                  "aria-hidden": true,
+                })
+              : null,
+            h("span", { className: "bt-sec-title" }, section.name),
+            h(
+              "span",
+              { className: `bt-sec-count${!section.collapsed ? " bt-sec-count-hide" : ""}` },
+              visibleEntries.length,
+            ),
+            h(
+              "span",
+              { className: "bt-sec-tail" },
+              section.collapsed && botsInSec.length > 0
+                ? h(
+                    "span",
+                    { className: "bt-sec-pile", "aria-hidden": true },
+                    botsInSec
+                      .slice(0, 3)
+                      .map((bot) =>
+                        h(
+                          "span",
+                          { key: bot.id, className: "bt-sec-pile-item" },
+                          h(BotMark, { bot, size: 18 }),
+                        ),
+                      ),
+                    botsInSec.length > 3
+                      ? h("span", { className: "bt-sec-pile-more" }, `+${botsInSec.length - 3}`)
+                      : null,
+                  )
+                : null,
+              section.collapsed && statusKind
+                ? h(
+                    "span",
+                    { className: "bt-sec-status", "data-kind": statusKind, "aria-hidden": true },
+                    statusKind === "alert" ? "?" : null,
+                  )
+                : null,
+            ),
+          ),
+          h(
+            "span",
+            { className: "bt-sec-acts" },
+            h(
+              "button",
+              {
+                type: "button",
+                className: "bt-sec-act",
+                "aria-label": t("Add to {name}", { name: section.name }),
+                title: t("Add to {name}", { name: section.name }),
+                onClick: (event) => {
+                  event.stopPropagation();
+                  const rect = event.currentTarget.getBoundingClientRect();
+                  openSecMenu("section-add", rect.left, rect.bottom + 4);
+                },
+              },
+              h(PlusIcon),
+            ),
+            h(
+              "button",
+              {
+                type: "button",
+                className: "bt-sec-act",
+                "aria-label": t("{name} actions", { name: section.name }),
+                title: t("{name} actions", { name: section.name }),
+                onClick: (event) => {
+                  event.stopPropagation();
+                  const rect = event.currentTarget.getBoundingClientRect();
+                  openSecMenu("section", rect.left, rect.bottom + 4);
+                },
+              },
+              h(DotsIcon),
+            ),
+          ),
+        ),
+    h(
+      "div",
+      {
+        className: "bt-sec-body",
+        inert: section.collapsed ? true : undefined,
+        "aria-hidden": section.collapsed ? true : undefined,
+      },
+      h(
+        "div",
+        { className: "bt-sec-body-in" },
+        bodyEntries.map((entry) => renderSidebarEntry(entry, rowProps, markedUnread, onDragStart)),
+      ),
+    ),
+    section.collapsed && activeEntry
+      ? h(
+          "div",
+          { className: "bt-sec-peek" },
+          renderSidebarEntry(activeEntry, rowProps, markedUnread, onDragStart),
+        )
+      : null,
+  );
 }
 
 function useListGlide(listRef, layout, key) {
-  const tops = useRef({ layout, map: new Map() })
+  const tops = useRef({ layout, map: new Map() });
   useLayoutEffect(() => {
-    const list = listRef.current
-    if (!list) return
-    const next = new Map()
-    const still = reducedMotion() || tops.current.layout !== layout
-    for (const row of list.querySelectorAll('[data-bot-id],[data-room-id],[data-agent-id],[data-sec-id]')) {
-      if (row.closest?.('[aria-hidden="true"]')) continue
-      const id = row.dataset.secId ? `sec:${row.dataset.secId}` : (row.dataset.botId ?? row.dataset.roomId ?? row.dataset.agentId)
+    const list = listRef.current;
+    if (!list) return;
+    const next = new Map();
+    const still = reducedMotion() || tops.current.layout !== layout;
+    for (const row of list.querySelectorAll(
+      "[data-bot-id],[data-room-id],[data-agent-id],[data-sec-id]",
+    )) {
+      if (row.closest?.('[aria-hidden="true"]')) continue;
+      const id = row.dataset.secId
+        ? `sec:${row.dataset.secId}`
+        : (row.dataset.botId ?? row.dataset.roomId ?? row.dataset.agentId);
       // offsetTop ignores transforms, so a glide in flight does not skew the next one.
-      const top = row.offsetTop
-      next.set(id, top)
-      const before = tops.current.map.get(id)
+      const top = row.offsetTop;
+      next.set(id, top);
+      const before = tops.current.map.get(id);
       if (!still && before !== undefined && Math.abs(before - top) > 0.5) {
-        row.animate([{ transform: `translateY(${before - top}px)` }, { transform: 'none' }], SPRING_GLIDE)
+        row.animate(
+          [{ transform: `translateY(${before - top}px)` }, { transform: "none" }],
+          SPRING_GLIDE,
+        );
       }
     }
-    tops.current = { layout, map: next }
-  }, [layout, key])
+    tops.current = { layout, map: next };
+  }, [layout, key]);
 }
 
 // In the Bot view the left column is ours, drawn on <body> over the shell's
@@ -457,9 +967,28 @@ function useListGlide(listRef, layout, key) {
 // over, the drawer floats above it. Its right edge drags the open width, and
 // down to the rail.
 function LeftColumn({ mode, width, onGrip, leaving, children }) {
-  return createPortal(h('div', { className: 'bt-leftcol', 'data-left': mode, 'data-leaving': leaving || undefined, 'aria-hidden': leaving || undefined, style: { width: `${width}px` } },
-    children,
-    h('div', { className: 'bt-leftcol-grip', role: 'separator', 'aria-orientation': 'vertical', 'aria-label': t('Resize sidebar'), title: t('Resize sidebar'), onPointerDown: onGrip })), document.body)
+  return createPortal(
+    h(
+      "div",
+      {
+        className: "bt-leftcol",
+        "data-left": mode,
+        "data-leaving": leaving || undefined,
+        "aria-hidden": leaving || undefined,
+        style: { width: `${width}px` },
+      },
+      children,
+      h("div", {
+        className: "bt-leftcol-grip",
+        role: "separator",
+        "aria-orientation": "vertical",
+        "aria-label": t("Resize sidebar"),
+        title: t("Resize sidebar"),
+        onPointerDown: onGrip,
+      }),
+    ),
+    document.body,
+  );
 }
 
 // The top-left switch hides the whole column and brings it back. Under a
@@ -467,13 +996,24 @@ function LeftColumn({ mode, width, onGrip, leaving, children }) {
 // it shows only while the column is hidden, since the column's own top row
 // carries it otherwise.
 function TitleToggle({ hidden, onToggle }) {
-  if (typeof document === 'undefined') return null
-  const titlebar = document.documentElement.hasAttribute('data-windows-titlebar')
-  if (!titlebar && !hidden) return null
-  const label = t(hidden ? 'Expand sidebar' : 'Collapse sidebar')
-  return createPortal(h('button', {
-    type: 'button', className: titlebar ? 'bt-title-toggle' : 'bt-round bt-title-toggle', 'aria-label': label, title: label, onClick: onToggle,
-  }, h(SidebarIcon)), document.body)
+  if (typeof document === "undefined") return null;
+  const titlebar = document.documentElement.hasAttribute("data-windows-titlebar");
+  if (!titlebar && !hidden) return null;
+  const label = t(hidden ? "Expand sidebar" : "Collapse sidebar");
+  return createPortal(
+    h(
+      "button",
+      {
+        type: "button",
+        className: titlebar ? "bt-title-toggle" : "bt-round bt-title-toggle",
+        "aria-label": label,
+        title: label,
+        onClick: onToggle,
+      },
+      h(SidebarIcon),
+    ),
+    document.body,
+  );
 }
 
 // The Bot-API-down hint cannot send the user to Settings → Feedback: its
@@ -481,136 +1021,176 @@ function TitleToggle({ hidden, onToggle }) {
 // the last error this window recorded, and the engine's own startup output —
 // its console, or the app's startup error box (#516).
 const bootHint = () => {
-  const last = clientErrors().at(-1)?.text
+  const last = clientErrors().at(-1)?.text;
   return last === undefined
-    ? t('The Bot team could not start. The engine’s startup output — its console, or the app’s startup error box — has the cause.')
-    : t('The Bot team could not start. {error}. The engine’s startup output — its console, or the app’s startup error box — has the cause.', { error: last })
-}
+    ? t(
+        "The Bot team could not start. The engine’s startup output — its console, or the app’s startup error box — has the cause.",
+      )
+    : t(
+        "The Bot team could not start. {error}. The engine’s startup output — its console, or the app’s startup error box — has the cause.",
+        { error: last },
+      );
+};
 
 export function TeamSidebar(props) {
-  const { wide, useRoster, useUi, useSessions, actions } = props
-  const listRef = useRef(null)
-  const roster = useRoster(value => value)
-  const markedUnread = useUi(value => value.unread)
-  const leftDrawer = useUi(value => value.leftDrawer === true)
-  const details = useUi(value => value.details ?? null)
-  const view = useUi(value => value.view ?? 'details')
-  const panelYield = useUi(value => value.panelYield === true)
-  const bootFailed = useUi(value => value.bootFailed === true)
-  const renameSection = useUi(value => value.renameSection)
-  props.useRegistry(value => value)
-  const frameSnap = props.useFrame ? props.useFrame(value => value) : { viewport: typeof window === 'undefined' ? 0 : window.innerWidth, sidebarWidth: FALLBACK_SIDEBAR_WIDTH, collapsedWidth: 0 }
-  const pref = props.useSidebarPref ? props.useSidebarPref(value => value) : 'open'
+  const { wide, useRoster, useUi, useSessions, actions } = props;
+  const listRef = useRef(null);
+  const roster = useRoster((value) => value);
+  const markedUnread = useUi((value) => value.unread);
+  const leftDrawer = useUi((value) => value.leftDrawer === true);
+  const details = useUi((value) => value.details ?? null);
+  const view = useUi((value) => value.view ?? "details");
+  const panelYield = useUi((value) => value.panelYield === true);
+  const bootFailed = useUi((value) => value.bootFailed === true);
+  const renameSection = useUi((value) => value.renameSection);
+  props.useRegistry((value) => value);
+  const frameSnap = props.useFrame
+    ? props.useFrame((value) => value)
+    : {
+        viewport: typeof window === "undefined" ? 0 : window.innerWidth,
+        sidebarWidth: FALLBACK_SIDEBAR_WIDTH,
+        collapsedWidth: 0,
+      };
+  const pref = props.useSidebarPref ? props.useSidebarPref((value) => value) : "open";
   const layout = frameLayout({
-    viewport: frameSnap.viewport, sidebarWidth: frameSnap.sidebarWidth,
-    pref, drawer: leftDrawer,
+    viewport: frameSnap.viewport,
+    sidebarWidth: frameSnap.sidebarWidth,
+    pref,
+    drawer: leftDrawer,
     panel: details ? { view, yielded: panelYield } : null,
-  })
+  });
   // A drag of the column's edge shows where it would land, live.
-  const [drag, setDrag] = useState(null)
-  const mode = drag?.left ?? layout.left
+  const [drag, setDrag] = useState(null);
+  const mode = drag?.left ?? layout.left;
   // A hidden column stays mounted for its slide out; `shown` is the mode it last had.
-  const [held, leaving] = useLinger(mode === 'hidden' ? null : mode, SPRING_SHAPE.duration)
-  const shown = held ?? mode
-  const wideContent = shown !== 'rail'
-  const updated = useSessions(list => {
-    const stamps = {}
-    for (const id of list.ids) stamps[id] = list.byId[id]?.updatedAt ?? 0
-    return JSON.stringify(stamps)
-  })
+  const [held, leaving] = useLinger(mode === "hidden" ? null : mode, SPRING_SHAPE.duration);
+  const shown = held ?? mode;
+  const wideContent = shown !== "rail";
+  const updated = useSessions((list) => {
+    const stamps = {};
+    for (const id of list.ids) stamps[id] = list.byId[id]?.updatedAt ?? 0;
+    return JSON.stringify(stamps);
+  });
   const order = useMemo(() => {
-    const stamps = JSON.parse(updated)
+    const stamps = JSON.parse(updated);
     const entries = [
-      ...roster.bots.filter(bot => bot.id !== roster.mainBotId).map(bot => ({ kind: 'bot', item: bot, at: stamps[currentPart(bot)] ?? bot.createdAt })),
-      ...roster.rooms.map(room => ({ kind: 'room', item: room, at: stamps[room.id] ?? room.createdAt })),
+      ...roster.bots
+        .filter((bot) => bot.id !== roster.mainBotId)
+        .map((bot) => ({ kind: "bot", item: bot, at: stamps[currentPart(bot)] ?? bot.createdAt })),
+      ...roster.rooms.map((room) => ({
+        kind: "room",
+        item: room,
+        at: stamps[room.id] ?? room.createdAt,
+      })),
       // The Agent sorts by its most recent Session, falling back to when it was added.
-      ...(roster.agents ?? []).map(agent => ({ kind: 'agent', item: agent, at: Math.max(0, ...agent.sessions.map(id => stamps[id] ?? 0)) || agent.createdAt })),
-    ]
-    return entries.sort((a, b) => Number(Boolean(b.item.pinned)) - Number(Boolean(a.item.pinned)) || Number(a.item.order ?? Number.MAX_SAFE_INTEGER) - Number(b.item.order ?? Number.MAX_SAFE_INTEGER) || b.at - a.at)
-  }, [roster, updated])
-  const sections = roster.sections ?? []
-  const sectionSet = useMemo(() => new Set(sections.map(sec => sec.id)), [sections])
+      ...(roster.agents ?? []).map((agent) => ({
+        kind: "agent",
+        item: agent,
+        at: Math.max(0, ...agent.sessions.map((id) => stamps[id] ?? 0)) || agent.createdAt,
+      })),
+    ];
+    return entries.sort(
+      (a, b) =>
+        Number(Boolean(b.item.pinned)) - Number(Boolean(a.item.pinned)) ||
+        Number(a.item.order ?? Number.MAX_SAFE_INTEGER) -
+          Number(b.item.order ?? Number.MAX_SAFE_INTEGER) ||
+        b.at - a.at,
+    );
+  }, [roster, updated]);
+  const sections = roster.sections ?? [];
+  const sectionSet = useMemo(() => new Set(sections.map((sec) => sec.id)), [sections]);
   const ungrouped = useMemo(
-    () => order.filter(entry => !entry.item.sectionId || !sectionSet.has(entry.item.sectionId)),
+    () => order.filter((entry) => !entry.item.sectionId || !sectionSet.has(entry.item.sectionId)),
     [order, sectionSet],
-  )
-  const main = roster.byId[roster.mainBotId]
+  );
+  const main = roster.byId[roster.mainBotId];
   const glideKey = useMemo(
-    () => `${sections.map(s => `${s.id}:${s.collapsed ? 1 : 0}`).join(',')}|${order.map(entry => `${entry.item.id}:${entry.item.sectionId ?? ''}`).join(',')}`,
+    () =>
+      `${sections.map((s) => `${s.id}:${s.collapsed ? 1 : 0}`).join(",")}|${order.map((entry) => `${entry.item.id}:${entry.item.sectionId ?? ""}`).join(",")}`,
     [sections, order],
-  )
-  useListGlide(listRef, wideContent, glideKey)
-  useLandOnMainBot(roster, useSessions, actions)
-  useReportReady(roster.ready, roster)
-  const [dragId, setDragId] = useState(null)
-  const [dropTarget, setDropTarget] = useState(null)
+  );
+  useListGlide(listRef, wideContent, glideKey);
+  useLandOnMainBot(roster, useSessions, actions);
+  useReportReady(roster.ready, roster);
+  const [dragId, setDragId] = useState(null);
+  const [dropTarget, setDropTarget] = useState(null);
   const onDragStart = (event, id) => {
-    setDragId(id)
-    event.dataTransfer?.setData?.('text/plain', id)
-    if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move'
-  }
+    setDragId(id);
+    event.dataTransfer?.setData?.("text/plain", id);
+    if (event.dataTransfer) event.dataTransfer.effectAllowed = "move";
+  };
   // [Reactor 本地定制] 同一分组内的行拖拽排序：把被拖的行插到目标行之前，
   // 再把整组按 10 递增写回本地 flags。分组之间的拖拽仍由 SectionBlock 的
   // onDragOverSec/onDropSec 处理（拖到分组标题上即改 sectionId）。
   const onDragOverRow = (event, id) => {
-    if (!dragId || dragId === id) return
-    event.preventDefault()
-    event.stopPropagation()
-    if (dropTarget !== `row:${id}`) setDropTarget(`row:${id}`)
-  }
+    if (!dragId || dragId === id) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (dropTarget !== `row:${id}`) setDropTarget(`row:${id}`);
+  };
   const onDropRow = (event, id) => {
-    event.preventDefault()
-    event.stopPropagation()
-    const source = dragId
-    setDragId(null)
-    setDropTarget(null)
-    if (!source || source === id) return
-    const sourceEntry = order.find(entry => entry.item.id === source)
-    const targetEntry = order.find(entry => entry.item.id === id)
-    if (!sourceEntry || !targetEntry) return
-    const sourceSection = sourceEntry.item.sectionId ?? null
-    if (sourceSection !== (targetEntry.item.sectionId ?? null)) return
-    const scope = order.filter(entry => (entry.item.sectionId ?? null) === sourceSection)
-    const next = scope.filter(entry => entry.item.id !== source)
-    const insertAt = next.findIndex(entry => entry.item.id === id)
-    if (insertAt < 0) return
-    next.splice(insertAt, 0, sourceEntry)
-    void Promise.resolve(actions.reorder(next.map((entry, index) => ({ id: entry.item.id, order: (index + 1) * 10 }))))
-      .catch(error => actions.reportError(error, 'section'))
-  }
+    event.preventDefault();
+    event.stopPropagation();
+    const source = dragId;
+    setDragId(null);
+    setDropTarget(null);
+    if (!source || source === id) return;
+    const sourceEntry = order.find((entry) => entry.item.id === source);
+    const targetEntry = order.find((entry) => entry.item.id === id);
+    if (!sourceEntry || !targetEntry) return;
+    const sourceSection = sourceEntry.item.sectionId ?? null;
+    if (sourceSection !== (targetEntry.item.sectionId ?? null)) return;
+    const scope = order.filter((entry) => (entry.item.sectionId ?? null) === sourceSection);
+    const next = scope.filter((entry) => entry.item.id !== source);
+    const insertAt = next.findIndex((entry) => entry.item.id === id);
+    if (insertAt < 0) return;
+    next.splice(insertAt, 0, sourceEntry);
+    void Promise.resolve(
+      actions.reorder(next.map((entry, index) => ({ id: entry.item.id, order: (index + 1) * 10 }))),
+    ).catch((error) => actions.reportError(error, "section"));
+  };
   const onDragOverSec = (event, secId) => {
-    if (!dragId) return
-    event.preventDefault()
-    if (dropTarget !== secId) setDropTarget(secId)
-  }
+    if (!dragId) return;
+    event.preventDefault();
+    if (dropTarget !== secId) setDropTarget(secId);
+  };
   const onDropSec = (event, secId) => {
-    event.preventDefault()
-    const id = dragId
-    setDragId(null)
-    setDropTarget(null)
-    if (!id) return
-    void Promise.resolve(actions.setFlags(id, { sectionId: secId })).catch(error => actions.reportError(error, 'section'))
-    if (secId && sections.find(s => s.id === secId)?.collapsed) {
-      void Promise.resolve(actions.saveSection({ id: secId, collapsed: false })).catch(() => {})
+    event.preventDefault();
+    const id = dragId;
+    setDragId(null);
+    setDropTarget(null);
+    if (!id) return;
+    void Promise.resolve(actions.setFlags(id, { sectionId: secId })).catch((error) =>
+      actions.reportError(error, "section"),
+    );
+    if (secId && sections.find((s) => s.id === secId)?.collapsed) {
+      void Promise.resolve(actions.saveSection({ id: secId, collapsed: false })).catch(() => {});
     }
-  }
+  };
   const createNewSection = () => {
     void Promise.resolve(actions.saveSection({}))
-      .then((sec) => { if (sec?.id) actions.beginSectionRename(sec.id) })
-      .catch(error => actions.reportError(error, 'section'))
-  }
+      .then((sec) => {
+        if (sec?.id) actions.beginSectionRename(sec.id);
+      })
+      .catch((error) => actions.reportError(error, "section"));
+  };
 
   // Our column pushes the conversation over by what it takes beyond the shell's
   // collapsed track; a drawer floats over the rail's place, so it pushes as much
   // as the rail and the chat stays put when it opens or closes.
-  const openWidth = drag?.width ?? frameSnap.sidebarWidth
-  const ourWidth = shown === 'rail' ? RAIL_WIDTH : openWidth
-  const pushed = mode === 'open' ? openWidth : mode === 'hidden' ? 0 : RAIL_WIDTH
+  const openWidth = drag?.width ?? frameSnap.sidebarWidth;
+  const ourWidth = shown === "rail" ? RAIL_WIDTH : openWidth;
+  const pushed = mode === "open" ? openWidth : mode === "hidden" ? 0 : RAIL_WIDTH;
   useLayoutEffect(() => {
-    if (typeof document === 'undefined') return
-    chatRoom.setLeft(Math.max(0, pushed - (frameSnap.collapsedWidth ?? 0)))
-  }, [pushed, frameSnap.collapsedWidth])
-  useEffect(() => () => { if (typeof document !== 'undefined') chatRoom.setLeft(null) }, [])
+    if (typeof document === "undefined") return;
+    chatRoom.setLeft(Math.max(0, pushed - (frameSnap.collapsedWidth ?? 0)));
+  }, [pushed, frameSnap.collapsedWidth]);
+  useEffect(
+    () => () => {
+      if (typeof document !== "undefined") chatRoom.setLeft(null);
+    },
+    [],
+  );
 
   // The edge drag: live while the pointer moves, the column's new state on release.
   // Per frame the drag writes the column's own inline style and each conversation
@@ -619,259 +1199,438 @@ export function TeamSidebar(props) {
   // when the drag crosses the rail's snap line, and the spring (`data-folding`)
   // rides that switch alone: it comes off when the switch settles, so a drag that
   // keeps going afterwards follows the cursor frame by frame again.
-  const settleTimer = useRef(0)
-  const springTimer = useRef(0)
+  const settleTimer = useRef(0);
+  const springTimer = useRef(0);
   const startDrag = (event) => {
-    if (event.button !== 0) return
-    event.preventDefault()
-    clearTimeout(settleTimer.current)
-    clearTimeout(springTimer.current)
-    const grip = event.currentTarget
-    const column = grip.parentElement
+    if (event.button !== 0) return;
+    event.preventDefault();
+    clearTimeout(settleTimer.current);
+    clearTimeout(springTimer.current);
+    const grip = event.currentTarget;
+    const column = grip.parentElement;
     // A re-grab can land while a previous spring still stands: the new drag owns
     // the column from here, so its fold state starts clean.
-    delete column.dataset.folding
-    grip.setPointerCapture?.(event.pointerId)
-    chatRoom.hold(true)
-    const columns = chatRoom.columns()
-    for (const col of columns) col.style.setProperty('transition', 'none', 'important')
-    const panes = [...document.querySelectorAll('.bt-pane')]
-    const offLeft = frameSnap.collapsedWidth ?? 0
-    let last = null
-    let liveLeft = mode
-    let done = false
+    delete column.dataset.folding;
+    grip.setPointerCapture?.(event.pointerId);
+    chatRoom.hold(true);
+    const columns = chatRoom.columns();
+    for (const col of columns) col.style.setProperty("transition", "none", "important");
+    const panes = [...document.querySelectorAll(".bt-pane")];
+    const offLeft = frameSnap.collapsedWidth ?? 0;
+    let last = null;
+    let liveLeft = mode;
+    let done = false;
     const write = (at) => {
-      const width = at.left === 'rail' ? RAIL_WIDTH : at.width
-      column.style.width = `${width}px`
-      column.style.setProperty('--bt-lc-w', `${width}px`)
-      const occupied = at.left === 'open' ? width : RAIL_WIDTH
-      const push = Math.max(0, occupied - offLeft)
-      for (const col of columns) col.style.setProperty('margin-left', `${push}px`, 'important')
-      for (const pane of panes) pane.style.left = `${occupied}px`
-    }
+      const width = at.left === "rail" ? RAIL_WIDTH : at.width;
+      column.style.width = `${width}px`;
+      column.style.setProperty("--bt-lc-w", `${width}px`);
+      const occupied = at.left === "open" ? width : RAIL_WIDTH;
+      const push = Math.max(0, occupied - offLeft);
+      for (const col of columns) col.style.setProperty("margin-left", `${push}px`, "important");
+      for (const pane of panes) pane.style.left = `${occupied}px`;
+    };
     // A snap crossing arms the spring for the switch's glide; the timer takes it
     // back off once the switch has had its duration.
-    let springUntil = 0
+    let springUntil = 0;
     const springOff = () => {
-      springUntil = 0
-      delete column.dataset.folding
-      for (const col of columns) col.style.setProperty('transition', 'none', 'important')
-    }
+      springUntil = 0;
+      delete column.dataset.folding;
+      for (const col of columns) col.style.setProperty("transition", "none", "important");
+    };
     const springOn = () => {
-      column.dataset.folding = ''
-      for (const col of columns) col.style.setProperty('transition', `margin-left ${SPRING_SHAPE.duration}ms ${SPRING_SHAPE.easing}`, 'important')
-      springUntil = performance.now() + SPRING_SHAPE.duration
-      clearTimeout(springTimer.current)
-      springTimer.current = setTimeout(springOff, SPRING_SHAPE.duration)
-    }
+      column.dataset.folding = "";
+      for (const col of columns)
+        col.style.setProperty(
+          "transition",
+          `margin-left ${SPRING_SHAPE.duration}ms ${SPRING_SHAPE.easing}`,
+          "important",
+        );
+      springUntil = performance.now() + SPRING_SHAPE.duration;
+      clearTimeout(springTimer.current);
+      springTimer.current = setTimeout(springOff, SPRING_SHAPE.duration);
+    };
     const track = (x) => {
-      last = dragColumn(x, window.innerWidth)
+      last = dragColumn(x, window.innerWidth);
       if (last.left !== liveLeft) {
-        liveLeft = last.left
-        if (!reducedMotion()) springOn()
-        setDrag(last)
+        liveLeft = last.left;
+        if (!reducedMotion()) springOn();
+        setDrag(last);
       }
-      write(last)
-    }
-    const onMove = (move) => track(move.clientX)
+      write(last);
+    };
+    const onMove = (move) => track(move.clientX);
     // The rules and props take the landed geometry back over; while the fold's
     // spring still runs this waits it out so the landing does not snap. The
     // inline `width` stays: it is the landed geometry, and React writes its width
     // prop only when the value changes, so removing it would leave the edge at
     // its CSS fallback (57px on the rail).
     const finish = () => {
-      clearTimeout(springTimer.current)
-      if (column.isConnected && last !== null) chatRoom.setLeft(Math.max(0, (last.left === 'open' ? last.width : RAIL_WIDTH) - offLeft))
-      for (const col of columns) { col.style.removeProperty('margin-left'); col.style.removeProperty('transition') }
-      column.style.removeProperty('--bt-lc-w')
-      delete column.dataset.folding
-      chatRoom.hold(false)
-    }
-    const ends = ['pointerup', 'pointercancel', 'lostpointercapture']
-    const onEnd = (end) => {
-      if (done) return
-      done = true
-      if (end.type === 'pointerup') track(end.clientX)
-      grip.removeEventListener('pointermove', onMove)
-      for (const name of ends) grip.removeEventListener(name, onEnd)
-      setDrag(null)
-      if (last === null) { finish(); return }
-      // The drag is the latest explicit gesture: it takes back a yielded panel's room.
-      actions.setPanelYield?.(false)
-      if (last.left === 'rail') { actions.setLeftDrawer?.(false); actions.setSidebarPref?.('rail') }
-      else {
-        actions.setSidebarWidth?.(last.width)
-        actions.setSidebarPref?.('open')
-        actions.setLeftDrawer?.(last.left === 'drawer')
+      clearTimeout(springTimer.current);
+      if (column.isConnected && last !== null)
+        chatRoom.setLeft(Math.max(0, (last.left === "open" ? last.width : RAIL_WIDTH) - offLeft));
+      for (const col of columns) {
+        col.style.removeProperty("margin-left");
+        col.style.removeProperty("transition");
       }
-      if (springUntil === 0) finish()
-      else settleTimer.current = setTimeout(finish, Math.max(0, springUntil - performance.now()) + 60)
-    }
-    grip.addEventListener('pointermove', onMove)
-    for (const name of ends) grip.addEventListener(name, onEnd)
-  }
+      column.style.removeProperty("--bt-lc-w");
+      delete column.dataset.folding;
+      chatRoom.hold(false);
+    };
+    const ends = ["pointerup", "pointercancel", "lostpointercapture"];
+    const onEnd = (end) => {
+      if (done) return;
+      done = true;
+      if (end.type === "pointerup") track(end.clientX);
+      grip.removeEventListener("pointermove", onMove);
+      for (const name of ends) grip.removeEventListener(name, onEnd);
+      setDrag(null);
+      if (last === null) {
+        finish();
+        return;
+      }
+      // The drag is the latest explicit gesture: it takes back a yielded panel's room.
+      actions.setPanelYield?.(false);
+      if (last.left === "rail") {
+        actions.setLeftDrawer?.(false);
+        actions.setSidebarPref?.("rail");
+      } else {
+        actions.setSidebarWidth?.(last.width);
+        actions.setSidebarPref?.("open");
+        actions.setLeftDrawer?.(last.left === "drawer");
+      }
+      if (springUntil === 0) finish();
+      else
+        settleTimer.current = setTimeout(finish, Math.max(0, springUntil - performance.now()) + 60);
+    };
+    grip.addEventListener("pointermove", onMove);
+    for (const name of ends) grip.addEventListener(name, onEnd);
+  };
 
   // In the Bot view the shell's own sidebar stays collapsed under our column. A
   // flip we did not ask for is the user's own switch gesture (the shell's button
   // or shortcut where it still reaches), unless the width just crossed the
   // shell's auto-collapse line, which re-applies the shell's own rule.
-  const dsh = useRef(null)
-  const requested = useRef(false)
+  const dsh = useRef(null);
+  const requested = useRef(false);
   // The request mark always lapses on its own: a re-render before the shell's
   // flip must not leave it set, or the user's next switch would read as ours.
   // A lapse checks the shell again, since our flip and another one landing in
   // the same frame cancel out and no flip arrives to settle it.
-  const requestLapse = useRef(0)
-  const [lapsed, setLapsed] = useState(0)
-  useEffect(() => () => clearTimeout(requestLapse.current), [])
+  const requestLapse = useRef(0);
+  const [lapsed, setLapsed] = useState(0);
+  useEffect(() => () => clearTimeout(requestLapse.current), []);
   // The window's own resize event lands before the shell's next-frame measure,
   // so it dates a width change even while our frame source still holds the old one.
-  const resizedAt = useRef(0)
+  const resizedAt = useRef(0);
   useEffect(() => {
-    const onResize = () => { resizedAt.current = performance.now() }
-    window.addEventListener('resize', onResize)
-    return () => window.removeEventListener('resize', onResize)
-  }, [])
+    const onResize = () => {
+      resizedAt.current = performance.now();
+    };
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
   const quiet = (on) => {
     // Our own collapse of the shell's sidebar lands at once: its slide would drag
     // the conversation across under our column.
-    if (on) document.documentElement.setAttribute('data-bt-collapsing', '')
-    else document.documentElement.removeAttribute('data-bt-collapsing')
-  }
-  useEffect(() => () => quiet(false), [])
+    if (on) document.documentElement.setAttribute("data-bt-collapsing", "");
+    else document.documentElement.removeAttribute("data-bt-collapsing");
+  };
+  useEffect(() => () => quiet(false), []);
   useLayoutEffect(() => {
-    if (typeof document === 'undefined' || typeof actions.toggleSidebar !== 'function') return undefined
-    const collapsed = dshCollapsed() ?? !wide
-    const prev = dsh.current
-    const viewport = window.innerWidth
-    dsh.current = { collapsed, viewport }
+    if (typeof document === "undefined" || typeof actions.toggleSidebar !== "function")
+      return undefined;
+    const collapsed = dshCollapsed() ?? !wide;
+    const prev = dsh.current;
+    const viewport = window.innerWidth;
+    dsh.current = { collapsed, viewport };
     if (prev !== null && collapsed !== prev.collapsed) {
-      if (requested.current) requested.current = false
-      else if (!collapsed && userSidebarToggle({ before: prev, after: { collapsed, viewport }, sinceResize: performance.now() - resizedAt.current })) {
-        toggleRef.current()
+      if (requested.current) requested.current = false;
+      else if (
+        !collapsed &&
+        userSidebarToggle({
+          before: prev,
+          after: { collapsed, viewport },
+          sinceResize: performance.now() - resizedAt.current,
+        })
+      ) {
+        toggleRef.current();
       }
     }
-    if (collapsed) { requested.current = false; quiet(false); return undefined }
-    if (requested.current) return undefined
-    requested.current = true
-    quiet(true)
-    actions.toggleSidebar()
-    clearTimeout(requestLapse.current)
-    requestLapse.current = setTimeout(() => { requested.current = false; quiet(false); setLapsed(value => value + 1) }, 300)
-    return undefined
-  }, [wide, frameSnap.viewport, lapsed])
+    if (collapsed) {
+      requested.current = false;
+      quiet(false);
+      return undefined;
+    }
+    if (requested.current) return undefined;
+    requested.current = true;
+    quiet(true);
+    actions.toggleSidebar();
+    clearTimeout(requestLapse.current);
+    requestLapse.current = setTimeout(() => {
+      requested.current = false;
+      quiet(false);
+      setLapsed((value) => value + 1);
+    }, 300);
+    return undefined;
+  }, [wide, frameSnap.viewport, lapsed]);
 
   // The drawer closes on a row pick, on Escape and on a press outside it.
   useEffect(() => {
-    if (mode !== 'drawer') return undefined
+    if (mode !== "drawer") return undefined;
     const onDown = (event) => {
-      if (event.target instanceof Element && event.target.closest('.bt-leftcol')) return
-      actions.setLeftDrawer?.(false)
-    }
+      if (event.target instanceof Element && event.target.closest(".bt-leftcol")) return;
+      actions.setLeftDrawer?.(false);
+    };
     const onKey = (event) => {
-      if (event.key !== 'Escape') return
-      event.stopPropagation()
-      actions.setLeftDrawer?.(false)
-    }
-    window.addEventListener('mousedown', onDown)
-    window.addEventListener('keydown', onKey, true)
-    return () => { window.removeEventListener('mousedown', onDown); window.removeEventListener('keydown', onKey, true) }
-  }, [mode])
+      if (event.key !== "Escape") return;
+      event.stopPropagation();
+      actions.setLeftDrawer?.(false);
+    };
+    window.addEventListener("mousedown", onDown);
+    window.addEventListener("keydown", onKey, true);
+    return () => {
+      window.removeEventListener("mousedown", onDown);
+      window.removeEventListener("keydown", onKey, true);
+    };
+  }, [mode]);
 
   const navigate = (open, id) => {
-    const result = open(id)
-    if (leftDrawer) actions.setLeftDrawer?.(false)
-    return result
-  }
+    const result = open(id);
+    if (leftDrawer) actions.setLeftDrawer?.(false);
+    return result;
+  };
   const rowActions = {
     ...actions,
-    openSession: id => navigate(actions.openSession, id),
-    openAgent: id => navigate(actions.openAgent, id),
-    openAgentSession: id => navigate(actions.openAgentSession, id),
-    newAgentSession: id => navigate(actions.newAgentSession, id),
-  }
-  const rowProps = { roster, actions: rowActions, useSessions, useUi, useSessionStatus: props.useSessionStatus, useSessionRetainInfo: props.useSessionRetainInfo, useActivity: props.useActivity, useWork: props.useWork, wide: wideContent, onDragOverRow, onDropRow }
+    openSession: (id) => navigate(actions.openSession, id),
+    openAgent: (id) => navigate(actions.openAgent, id),
+    openAgentSession: (id) => navigate(actions.openAgentSession, id),
+    newAgentSession: (id) => navigate(actions.newAgentSession, id),
+  };
+  const rowProps = {
+    roster,
+    actions: rowActions,
+    useSessions,
+    useUi,
+    useSessionStatus: props.useSessionStatus,
+    useSessionRetainInfo: props.useSessionRetainInfo,
+    useActivity: props.useActivity,
+    useWork: props.useWork,
+    wide: wideContent,
+    onDragOverRow,
+    onDropRow,
+  };
   // Typing while the sidebar has focus starts a search.
   const typeToSearch = (event) => {
-    if (event.defaultPrevented || event.key.length !== 1 || event.key === ' ' || event.metaKey || event.ctrlKey || event.altKey || event.nativeEvent.isComposing) return
-    if (event.target instanceof Element && event.target.closest('input,textarea,[contenteditable]')) return
-    event.preventDefault()
-    actions.openPalette(event.key)
-  }
+    if (
+      event.defaultPrevented ||
+      event.key.length !== 1 ||
+      event.key === " " ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.altKey ||
+      event.nativeEvent.isComposing
+    )
+      return;
+    if (event.target instanceof Element && event.target.closest("input,textarea,[contenteditable]"))
+      return;
+    event.preventDefault();
+    actions.openPalette(event.key);
+  };
   // The switch (top-left button, the shortcut) hides the whole column or brings
   // back the one it hid.
-  const onToggle = () => actions.toggleLeftHidden?.()
+  const onToggle = () => actions.toggleLeftHidden?.();
   // The shell's sidebar shortcut is caught on its way down, before the shell's
   // own listener on window sees it: left to the shell, it would expand the shell's
   // sidebar first and our sync would pull it back, a visible flash.
-  const toggleRef = useRef(onToggle)
-  toggleRef.current = onToggle
+  const toggleRef = useRef(onToggle);
+  toggleRef.current = onToggle;
   useEffect(() => {
     const onKey = (event) => {
-      if (event.defaultPrevented || event.isComposing || !pressesShellShortcut(event, 'sidebar.left.toggle')) return
-      if (event.target instanceof Element && event.target.closest('.xterm')) return
-      if (document.querySelector('[aria-modal="true"]')) return
-      event.preventDefault()
-      event.stopPropagation()
-      toggleRef.current()
-    }
-    document.addEventListener('keydown', onKey, true)
-    return () => document.removeEventListener('keydown', onKey, true)
-  }, [])
+      if (
+        event.defaultPrevented ||
+        event.isComposing ||
+        !pressesShellShortcut(event, "sidebar.left.toggle")
+      )
+        return;
+      if (event.target instanceof Element && event.target.closest(".xterm")) return;
+      if (document.querySelector('[aria-modal="true"]')) return;
+      event.preventDefault();
+      event.stopPropagation();
+      toggleRef.current();
+    };
+    document.addEventListener("keydown", onKey, true);
+    return () => document.removeEventListener("keydown", onKey, true);
+  }, []);
   const top = wideContent
-    ? h('div', { className: 'bt-side-top' },
-        h('span', { className: 'bt-brand' }, h(BrandName)),
+    ? h(
+        "div",
+        { className: "bt-side-top" },
+        h("span", { className: "bt-brand" }, h(BrandName)),
         h(UpdateButton, { useUpdate: props.useUpdate, actions }),
-        h('button', { type: 'button', className: 'bt-round', 'aria-label': t('New section'), title: t('New section'), onClick: createNewSection }, h(FolderIcon)),
-        h('button', { type: 'button', className: 'bt-round', 'aria-label': t('Search'), title: t('Search'), onClick: () => actions.openPalette() }, h(SearchIcon)),
-        h('button', { type: 'button', className: 'bt-round', 'aria-label': t('New…'), title: t('New…'), onClick: () => actions.openNewChat('new') }, h(PlusIcon)),
-        h('button', { type: 'button', className: 'bt-round bt-side-collapse', 'aria-label': t('Collapse sidebar'), title: t('Collapse sidebar'), onClick: onToggle }, h(SidebarIcon)))
-    : h('div', { className: 'bt-rail-top' },
+        h(
+          "button",
+          {
+            type: "button",
+            className: "bt-round",
+            "aria-label": t("New section"),
+            title: t("New section"),
+            onClick: createNewSection,
+          },
+          h(FolderIcon),
+        ),
+        h(
+          "button",
+          {
+            type: "button",
+            className: "bt-round",
+            "aria-label": t("Search"),
+            title: t("Search"),
+            onClick: () => actions.openPalette(),
+          },
+          h(SearchIcon),
+        ),
+        h(
+          "button",
+          {
+            type: "button",
+            className: "bt-round",
+            "aria-label": t("New…"),
+            title: t("New…"),
+            onClick: () => actions.openNewChat("new"),
+          },
+          h(PlusIcon),
+        ),
+        h(
+          "button",
+          {
+            type: "button",
+            className: "bt-round bt-side-collapse",
+            "aria-label": t("Collapse sidebar"),
+            title: t("Collapse sidebar"),
+            onClick: onToggle,
+          },
+          h(SidebarIcon),
+        ),
+      )
+    : h(
+        "div",
+        { className: "bt-rail-top" },
         h(UpdateButton, { useUpdate: props.useUpdate, actions }),
-        h('button', { type: 'button', className: 'bt-round bt-side-collapse', 'aria-label': t('Collapse sidebar'), title: t('Collapse sidebar'), onClick: onToggle }, h(SidebarIcon)),
-        main ? h(BotRow, { ...rowProps, bot: main, marked: markedUnread[main.id] === true }) : roster.ready ? null : h('div', { className: 'bt-hint' }, bootFailed ? bootHint() : t('Setting up your Main Bot…')),
-        h('span', { className: 'bt-rail-sep', 'aria-hidden': true }))
+        h(
+          "button",
+          {
+            type: "button",
+            className: "bt-round bt-side-collapse",
+            "aria-label": t("Collapse sidebar"),
+            title: t("Collapse sidebar"),
+            onClick: onToggle,
+          },
+          h(SidebarIcon),
+        ),
+        main
+          ? h(BotRow, { ...rowProps, bot: main, marked: markedUnread[main.id] === true })
+          : roster.ready
+            ? null
+            : h(
+                "div",
+                { className: "bt-hint" },
+                bootFailed ? bootHint() : t("Setting up your Main Bot…"),
+              ),
+        h("span", { className: "bt-rail-sep", "aria-hidden": true }),
+      );
   // The foot stands in for the shell's hidden footer: the account avatar, and on
   // the rail the new-chat button above it.
   const foot = wideContent
-    ? h('div', { className: 'bt-leftcol-foot' }, h(AccountLauncher, { seat: false, actions }))
-    : h('div', { className: 'bt-leftcol-foot bt-leftcol-foot-rail' },
-        h('button', { type: 'button', className: 'bt-round', 'aria-label': t('New…'), title: t('New…'), onClick: () => actions.openNewChat('new') }, h(PlusIcon)),
-        h(AccountLauncher, { seat: false, actions }))
-  const content = h('div', { className: wideContent ? 'bt-side' : 'bt-side bt-rail', onKeyDown: typeToSearch },
+    ? h("div", { className: "bt-leftcol-foot" }, h(AccountLauncher, { seat: false, actions }))
+    : h(
+        "div",
+        { className: "bt-leftcol-foot bt-leftcol-foot-rail" },
+        h(
+          "button",
+          {
+            type: "button",
+            className: "bt-round",
+            "aria-label": t("New…"),
+            title: t("New…"),
+            onClick: () => actions.openNewChat("new"),
+          },
+          h(PlusIcon),
+        ),
+        h(AccountLauncher, { seat: false, actions }),
+      );
+  const content = h(
+    "div",
+    { className: wideContent ? "bt-side" : "bt-side bt-rail", onKeyDown: typeToSearch },
     top,
-    wideContent && roster.readOnly ? h('div', { className: 'bt-hint bt-read-only', role: 'status' }, hostText(roster.readOnly)) : null,
-    h('div', {
-      ref: listRef, className: 'bt-list', role: 'region', 'aria-label': t('Bot list'),
-      onDragEnd: () => { setDragId(null); setDropTarget(null) },
-      onDragLeave: (event) => { if (!event.currentTarget.contains(event.relatedTarget)) setDropTarget(null) },
-    },
-      wideContent ? (main ? h(BotRow, { ...rowProps, bot: main, marked: markedUnread[main.id] === true }) : roster.ready ? null : h('div', { className: 'bt-hint' }, bootFailed ? bootHint() : t('Setting up your Main Bot…'))) : null,
+    wideContent && roster.readOnly
+      ? h("div", { className: "bt-hint bt-read-only", role: "status" }, hostText(roster.readOnly))
+      : null,
+    h(
+      "div",
+      {
+        ref: listRef,
+        className: "bt-list",
+        role: "region",
+        "aria-label": t("Bot list"),
+        onDragEnd: () => {
+          setDragId(null);
+          setDropTarget(null);
+        },
+        onDragLeave: (event) => {
+          if (!event.currentTarget.contains(event.relatedTarget)) setDropTarget(null);
+        },
+      },
+      wideContent
+        ? main
+          ? h(BotRow, { ...rowProps, bot: main, marked: markedUnread[main.id] === true })
+          : roster.ready
+            ? null
+            : h(
+                "div",
+                { className: "bt-hint" },
+                bootFailed ? bootHint() : t("Setting up your Main Bot…"),
+              )
+        : null,
       sections.length > 0 && wideContent
-        ? h('div', {
-            className: 'bt-sec-ungrouped',
-            'data-dragging': dragId ? 'true' : undefined,
-            'data-drop': dropTarget === '__none__' ? 'true' : undefined,
-            onDragOver: event => onDragOverSec(event, '__none__'),
-            onDrop: event => onDropSec(event, null),
-          }, ungrouped.map(entry => renderSidebarEntry(entry, rowProps, markedUnread, onDragStart)))
-        : ungrouped.map(entry => renderSidebarEntry(entry, rowProps, markedUnread, onDragStart)),
-      sections.map(section => h(SectionBlock, {
-        key: section.id,
-        section,
-        entries: order.filter(entry => entry.item.sectionId === section.id),
-        rowProps,
-        markedUnread,
-        renaming: renameSection === section.id,
-        dropTarget,
-        onDragStart,
-        onDragOverSec,
-        onDropSec,
-      }))),
-    foot)
-  return h(Fragment, null,
-    h(TitleToggle, { hidden: mode === 'hidden', onToggle }),
-    shown === 'hidden' ? null : h(LeftColumn, { mode: shown, width: ourWidth, onGrip: startDrag, leaving }, content))
+        ? h(
+            "div",
+            {
+              className: "bt-sec-ungrouped",
+              "data-dragging": dragId ? "true" : undefined,
+              "data-drop": dropTarget === "__none__" ? "true" : undefined,
+              onDragOver: (event) => onDragOverSec(event, "__none__"),
+              onDrop: (event) => onDropSec(event, null),
+            },
+            ungrouped.map((entry) =>
+              renderSidebarEntry(entry, rowProps, markedUnread, onDragStart),
+            ),
+          )
+        : ungrouped.map((entry) => renderSidebarEntry(entry, rowProps, markedUnread, onDragStart)),
+      sections.map((section) =>
+        h(SectionBlock, {
+          key: section.id,
+          section,
+          entries: order.filter((entry) => entry.item.sectionId === section.id),
+          rowProps,
+          markedUnread,
+          renaming: renameSection === section.id,
+          dropTarget,
+          onDragStart,
+          onDragOverSec,
+          onDropSec,
+        }),
+      ),
+    ),
+    foot,
+  );
+  return h(
+    Fragment,
+    null,
+    h(TitleToggle, { hidden: mode === "hidden", onToggle }),
+    shown === "hidden"
+      ? null
+      : h(LeftColumn, { mode: shown, width: ourWidth, onGrip: startDrag, leaving }, content),
+  );
 }
 
 // The update button at the sidebar's top right: a cloud while a newer DS Bot —
@@ -879,119 +1638,305 @@ export function TeamSidebar(props) {
 // result. Its card has one row each for the bot and DSH, with their versions,
 // the release notes link, and each row's own button.
 function UpdateButton({ useUpdate, actions }) {
-  const update = useUpdate(value => value)
-  const [open, setOpen] = useState(false)
-  const [shown, leaving] = useLinger(open, 120)
-  const [box, setBox] = useState(null)
-  const [error, setError] = useState('')
-  const [dshError, setDshError] = useState('')
-  const button = useRef(null)
+  const update = useUpdate((value) => value);
+  const [open, setOpen] = useState(false);
+  const [shown, leaving] = useLinger(open, 120);
+  const [box, setBox] = useState(null);
+  const [error, setError] = useState("");
+  const [dshError, setDshError] = useState("");
+  const button = useRef(null);
   useEffect(() => {
-    if (!open) return undefined
+    if (!open) return undefined;
     const onDown = (event) => {
-      if (event.target instanceof Element && (event.target.closest('.bt-update-pop') || button.current?.contains(event.target))) return
-      setOpen(false)
-    }
-    const onKey = (event) => { if (event.key === 'Escape') { event.stopPropagation(); setOpen(false); button.current?.focus() } }
-    window.addEventListener('mousedown', onDown)
-    window.addEventListener('keydown', onKey, true)
-    return () => { window.removeEventListener('mousedown', onDown); window.removeEventListener('keydown', onKey, true) }
-  }, [open])
-  const phase = update?.phase ?? 'idle'
-  const dsh = update?.dsh
-  const dshPhase = dsh?.phase ?? 'idle'
-  const dshRow = showsDshRow(dsh, update?.app)
+      if (
+        event.target instanceof Element &&
+        (event.target.closest(".bt-update-pop") || button.current?.contains(event.target))
+      )
+        return;
+      setOpen(false);
+    };
+    const onKey = (event) => {
+      if (event.key === "Escape") {
+        event.stopPropagation();
+        setOpen(false);
+        button.current?.focus();
+      }
+    };
+    window.addEventListener("mousedown", onDown);
+    window.addEventListener("keydown", onKey, true);
+    return () => {
+      window.removeEventListener("mousedown", onDown);
+      window.removeEventListener("keydown", onKey, true);
+    };
+  }, [open]);
+  const phase = update?.phase ?? "idle";
+  const dsh = update?.dsh;
+  const dshPhase = dsh?.phase ?? "idle";
+  const dshRow = showsDshRow(dsh, update?.app);
   // Hooks first: an update that turns visible after the sidebar mounted would
   // otherwise add hooks on a later render and crash the slot.
-  const tick = useViewport()
+  const tick = useViewport();
   useLayoutEffect(() => {
-    if (!open) return
-    const rect = button.current?.getBoundingClientRect()
-    if (rect) setBox({ left: Math.max(8, Math.min(rect.left, window.innerWidth - 288)), top: rect.bottom + 6 })
-  }, [open, tick])
-  if (!update?.available && !dshRow && phase === 'idle' && dshPhase === 'idle') return null
-  const cloudPhase = phase === 'installing' || dshPhase === 'installing' ? 'installing' : phase !== 'idle' ? phase : dshPhase
-  const toggle = () => setOpen(value => !value)
+    if (!open) return;
+    const rect = button.current?.getBoundingClientRect();
+    if (rect)
+      setBox({
+        left: Math.max(8, Math.min(rect.left, window.innerWidth - 288)),
+        top: rect.bottom + 6,
+      });
+  }, [open, tick]);
+  if (!update?.available && !dshRow && phase === "idle" && dshPhase === "idle") return null;
+  const cloudPhase =
+    phase === "installing" || dshPhase === "installing"
+      ? "installing"
+      : phase !== "idle"
+        ? phase
+        : dshPhase;
+  const toggle = () => setOpen((value) => !value);
   const start = () => {
-    setError('')
-    void actions.installUpdate().catch(failure => setError(hostText(failure?.message ?? String(failure))))
-  }
+    setError("");
+    void actions
+      .installUpdate()
+      .catch((failure) => setError(hostText(failure?.message ?? String(failure))));
+  };
   const startDsh = () => {
-    setDshError('')
-    void actions.installDshUpdate().catch(failure => setDshError(hostText(failure?.message ?? String(failure))))
-  }
-  const label = phase === 'installing' ? t('Updating DS Bot…')
-    : dshPhase === 'installing' ? t('Updating DSH…')
-      : phase === 'installed' ? t('DS Bot {version} is installed. Restart DSH to use it.', { version: update.installed ?? update.latest })
-        : phase === 'updated' ? t('DS Bot {version} is installed.', { version: update.installed ?? update.latest })
-        : dshPhase === 'installed' ? t('Restart DSH to start using DSH {version}.', { version: dsh.installed ?? dsh.verified })
-          : update?.available ? t('DS Bot {version} is available', { version: update.latest })
-            : t('DSH {version} is available', { version: dsh?.verified })
-  const message = error || (phase === 'failed' ? update.error : '')
-  const dshMessage = dshError || (dshPhase === 'failed' ? dsh?.error : '')
-  const dshText = dshPhase === 'installed'
-    ? t('Restart DSH to start using DSH {version}.', { version: dsh.installed ?? dsh.verified })
-    : dsh?.available === false && dsh?.blockedBy
-      ? t('Update DS Bot {version} first.', { version: dsh.blockedBy })
-      : t('You have {version}.', { version: dsh?.current })
-  return h(Fragment, null,
-    h('button', {
-      ref: button, type: 'button', className: 'bt-round bt-update', 'data-phase': cloudPhase, 'aria-label': label, title: label,
-      'aria-haspopup': 'dialog', 'aria-expanded': open, onClick: toggle,
-    }, h(CloudDownloadIcon, { done: phase === 'installed' || phase === 'updated' }), phase === 'failed' || dshPhase === 'failed' ? h('span', { className: 'bt-update-dot', 'aria-hidden': true }) : null),
-    shown && box ? createPortal(h('div', { className: 'bt-update-pop', role: 'dialog', 'aria-label': update?.available || phase !== 'idle' ? t('DS Bot update') : t('DSH update'), style: box, 'data-leaving': leaving || undefined },
-      update?.available || phase !== 'idle' ? h(Fragment, null,
-        h('div', { className: 'bt-update-title' }, phase === 'installed' || phase === 'updated' ? t('Update installed') : t('DS Bot {version}', { version: update.latest })),
-        h('div', { className: 'bt-update-text' }, phase === 'installed'
-          ? t('Restart DSH to start using DS Bot {version}.', { version: update.installed ?? update.latest })
-          : phase === 'updated' ? t('DS Bot {version} is installed.', { version: update.installed ?? update.latest })
-            : t('You have {version}.', { version: update.current })),
-        message ? h('div', { className: 'bt-update-error', role: 'alert' }, t('The update did not finish: {reason}', { reason: message })) : null,
-        h('div', { className: 'bt-update-actions' },
-          update.notesUrl ? h('a', { className: 'bt-update-notes', href: update.notesUrl, target: '_blank', rel: 'noopener noreferrer' }, t("What's new")) : null,
-          phase === 'installed' || phase === 'updated' ? null : h('button', {
-            type: 'button', className: 'bt-update-go', disabled: phase === 'installing', onClick: start,
-          }, phase === 'installing' ? t('Updating…') : phase === 'failed' ? t('Try again') : t('Update')))) : null,
-      dshRow ? h('div', { className: 'bt-update-dsh' },
-        h('div', { className: 'bt-update-title' }, t('DSH {version}', { version: dsh.verified })),
-        h('div', { className: 'bt-update-text' }, dshText),
-        dshMessage ? h('div', { className: 'bt-update-error', role: 'alert' }, t('The update did not finish: {reason}', { reason: dshMessage })) : null,
-        h('div', { className: 'bt-update-actions' },
-          dsh.kind === 'app' ? (dsh.available
-            ? h('button', { type: 'button', className: 'bt-update-go', onClick: () => void actions.openAppUpdates(dsh.verified).catch(() => {}) }, t('Open updates'))
-            : null)
-            : !dsh.available && dshPhase === 'idle' ? null
-              : dshPhase === 'installed' ? null
-                : h('button', {
-                  type: 'button', className: 'bt-update-go', disabled: dshPhase === 'installing', onClick: startDsh,
-                }, dshPhase === 'installing' ? t('Updating…') : dshPhase === 'failed' ? t('Try again') : t('Update')))) : null), document.body) : null)
+    setDshError("");
+    void actions
+      .installDshUpdate()
+      .catch((failure) => setDshError(hostText(failure?.message ?? String(failure))));
+  };
+  const label =
+    phase === "installing"
+      ? t("Updating DS Bot…")
+      : dshPhase === "installing"
+        ? t("Updating DSH…")
+        : phase === "installed"
+          ? t("DS Bot {version} is installed. Restart DSH to use it.", {
+              version: update.installed ?? update.latest,
+            })
+          : phase === "updated"
+            ? t("DS Bot {version} is installed.", { version: update.installed ?? update.latest })
+            : dshPhase === "installed"
+              ? t("Restart DSH to start using DSH {version}.", {
+                  version: dsh.installed ?? dsh.verified,
+                })
+              : update?.available
+                ? t("DS Bot {version} is available", { version: update.latest })
+                : t("DSH {version} is available", { version: dsh?.verified });
+  const message = error || (phase === "failed" ? update.error : "");
+  const dshMessage = dshError || (dshPhase === "failed" ? dsh?.error : "");
+  const dshText =
+    dshPhase === "installed"
+      ? t("Restart DSH to start using DSH {version}.", { version: dsh.installed ?? dsh.verified })
+      : dsh?.available === false && dsh?.blockedBy
+        ? t("Update DS Bot {version} first.", { version: dsh.blockedBy })
+        : t("You have {version}.", { version: dsh?.current });
+  return h(
+    Fragment,
+    null,
+    h(
+      "button",
+      {
+        ref: button,
+        type: "button",
+        className: "bt-round bt-update",
+        "data-phase": cloudPhase,
+        "aria-label": label,
+        title: label,
+        "aria-haspopup": "dialog",
+        "aria-expanded": open,
+        onClick: toggle,
+      },
+      h(CloudDownloadIcon, { done: phase === "installed" || phase === "updated" }),
+      phase === "failed" || dshPhase === "failed"
+        ? h("span", { className: "bt-update-dot", "aria-hidden": true })
+        : null,
+    ),
+    shown && box
+      ? createPortal(
+          h(
+            "div",
+            {
+              className: "bt-update-pop",
+              role: "dialog",
+              "aria-label":
+                update?.available || phase !== "idle" ? t("DS Bot update") : t("DSH update"),
+              style: box,
+              "data-leaving": leaving || undefined,
+            },
+            update?.available || phase !== "idle"
+              ? h(
+                  Fragment,
+                  null,
+                  h(
+                    "div",
+                    { className: "bt-update-title" },
+                    phase === "installed" || phase === "updated"
+                      ? t("Update installed")
+                      : t("DS Bot {version}", { version: update.latest }),
+                  ),
+                  h(
+                    "div",
+                    { className: "bt-update-text" },
+                    phase === "installed"
+                      ? t("Restart DSH to start using DS Bot {version}.", {
+                          version: update.installed ?? update.latest,
+                        })
+                      : phase === "updated"
+                        ? t("DS Bot {version} is installed.", {
+                            version: update.installed ?? update.latest,
+                          })
+                        : t("You have {version}.", { version: update.current }),
+                  ),
+                  message
+                    ? h(
+                        "div",
+                        { className: "bt-update-error", role: "alert" },
+                        t("The update did not finish: {reason}", { reason: message }),
+                      )
+                    : null,
+                  h(
+                    "div",
+                    { className: "bt-update-actions" },
+                    update.notesUrl
+                      ? h(
+                          "a",
+                          {
+                            className: "bt-update-notes",
+                            href: update.notesUrl,
+                            target: "_blank",
+                            rel: "noopener noreferrer",
+                          },
+                          t("What's new"),
+                        )
+                      : null,
+                    phase === "installed" || phase === "updated"
+                      ? null
+                      : h(
+                          "button",
+                          {
+                            type: "button",
+                            className: "bt-update-go",
+                            disabled: phase === "installing",
+                            onClick: start,
+                          },
+                          phase === "installing"
+                            ? t("Updating…")
+                            : phase === "failed"
+                              ? t("Try again")
+                              : t("Update"),
+                        ),
+                  ),
+                )
+              : null,
+            dshRow
+              ? h(
+                  "div",
+                  { className: "bt-update-dsh" },
+                  h(
+                    "div",
+                    { className: "bt-update-title" },
+                    t("DSH {version}", { version: dsh.verified }),
+                  ),
+                  h("div", { className: "bt-update-text" }, dshText),
+                  dshMessage
+                    ? h(
+                        "div",
+                        { className: "bt-update-error", role: "alert" },
+                        t("The update did not finish: {reason}", { reason: dshMessage }),
+                      )
+                    : null,
+                  h(
+                    "div",
+                    { className: "bt-update-actions" },
+                    dsh.kind === "app"
+                      ? dsh.available
+                        ? h(
+                            "button",
+                            {
+                              type: "button",
+                              className: "bt-update-go",
+                              onClick: () =>
+                                void actions.openAppUpdates(dsh.verified).catch(() => {}),
+                            },
+                            t("Open updates"),
+                          )
+                        : null
+                      : !dsh.available && dshPhase === "idle"
+                        ? null
+                        : dshPhase === "installed"
+                          ? null
+                          : h(
+                              "button",
+                              {
+                                type: "button",
+                                className: "bt-update-go",
+                                disabled: dshPhase === "installing",
+                                onClick: startDsh,
+                              },
+                              dshPhase === "installing"
+                                ? t("Updating…")
+                                : dshPhase === "failed"
+                                  ? t("Try again")
+                                  : t("Update"),
+                            ),
+                  ),
+                )
+              : null,
+          ),
+          document.body,
+        )
+      : null,
+  );
 }
 
 // Account seat of the Settings trigger: the visible label stays for assistive tech only.
 export function YouAvatar() {
-  return h('span', { className: 'bt-you-wrap' },
-    h('span', { className: 'bt-you', 'aria-hidden': true }, h(GearIcon)),
-    h('span', { style: { position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)' } }, t('Settings')))
+  return h(
+    "span",
+    { className: "bt-you-wrap" },
+    h("span", { className: "bt-you", "aria-hidden": true }, h(GearIcon)),
+    h(
+      "span",
+      {
+        style: {
+          position: "absolute",
+          width: 1,
+          height: 1,
+          overflow: "hidden",
+          clip: "rect(0 0 0 0)",
+        },
+      },
+      t("Settings"),
+    ),
+  );
 }
 
-let shellShortcuts = null
+let shellShortcuts = null;
 
 export function holdShellShortcuts(shortcuts) {
-  shellShortcuts = shortcuts
-  return () => { if (shellShortcuts === shortcuts) shellShortcuts = null }
+  shellShortcuts = shortcuts;
+  return () => {
+    if (shellShortcuts === shortcuts) shellShortcuts = null;
+  };
 }
 
 // Whether a key press is the shell's current binding for one of its shortcuts.
 function pressesShellShortcut(event, id) {
-  const binding = shellShortcuts?.catalog.getSnapshot().find(row => row.id === id)?.binding
-  if (!binding) return false
-  const held = new Set(binding.modifiers)
-  return event.code === binding.code && event.ctrlKey === held.has('control') && event.altKey === held.has('alt')
-    && event.shiftKey === held.has('shift') && event.metaKey === held.has('meta')
+  const binding = shellShortcuts?.catalog.getSnapshot().find((row) => row.id === id)?.binding;
+  if (!binding) return false;
+  const held = new Set(binding.modifiers);
+  return (
+    event.code === binding.code &&
+    event.ctrlKey === held.has("control") &&
+    event.altKey === held.has("alt") &&
+    event.shiftKey === held.has("shift") &&
+    event.metaKey === held.has("meta")
+  );
 }
 
-const NO_SUBSCRIBE = () => () => {}
-const NO_SNAPSHOT = () => null
+const NO_SUBSCRIBE = () => () => {};
+const NO_SNAPSHOT = () => null;
 
 // The footer avatar opens an account menu above itself, with Bot settings as one
 // entry. Shell panels hidden from the Bot sidebar (plugins, automation) live here too.
@@ -999,107 +1944,225 @@ const NO_SNAPSHOT = () => null
 // over a shell account plugin's own launcher (the Desktop's "··· More"), which comes
 // back in Agent mode; FooterAccount stands in while no seat exists at all.
 export function AccountLauncher({ seat = true, settingsOpen, actions }) {
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useState(false);
   useLayoutEffect(() => {
-    if (!seat) return undefined
-    actions.seatAccount(true)
-    return () => actions.seatAccount(false)
-  }, [seat])
-  const [box, setBox] = useState(null)
-  const button = useRef(null)
-  const menuRef = useRef(null)
-  useEffect(() => { if (settingsOpen) setOpen(false) }, [settingsOpen])
+    if (!seat) return undefined;
+    actions.seatAccount(true);
+    return () => actions.seatAccount(false);
+  }, [seat]);
+  const [box, setBox] = useState(null);
+  const button = useRef(null);
+  const menuRef = useRef(null);
   useEffect(() => {
-    if (!open) return undefined
+    if (settingsOpen) setOpen(false);
+  }, [settingsOpen]);
+  useEffect(() => {
+    if (!open) return undefined;
     const onDown = (event) => {
-      if (event.target instanceof Element && (event.target.closest('.bt-account-menu') || button.current?.contains(event.target))) return
-      setOpen(false)
-    }
+      if (
+        event.target instanceof Element &&
+        (event.target.closest(".bt-account-menu") || button.current?.contains(event.target))
+      )
+        return;
+      setOpen(false);
+    };
     const onKey = (event) => {
-      if (stepMenuFocus(menuRef.current, event, button.current)) return
-      if (event.key === 'Escape') { event.stopPropagation(); setOpen(false); button.current?.focus() }
-    }
-    window.addEventListener('mousedown', onDown)
-    window.addEventListener('keydown', onKey, true)
-    return () => { window.removeEventListener('mousedown', onDown); window.removeEventListener('keydown', onKey, true) }
-  }, [open])
+      if (stepMenuFocus(menuRef.current, event, button.current)) return;
+      if (event.key === "Escape") {
+        event.stopPropagation();
+        setOpen(false);
+        button.current?.focus();
+      }
+    };
+    window.addEventListener("mousedown", onDown);
+    window.addEventListener("keydown", onKey, true);
+    return () => {
+      window.removeEventListener("mousedown", onDown);
+      window.removeEventListener("keydown", onKey, true);
+    };
+  }, [open]);
   // The shell's account plugin lends its sign-out operation; the item shows only
   // when the plugin's entry is there and its account snapshot says signed in. The
   // entry can arrive after this mounts, so its operations follow the entry.
-  const signIn = actions.signInEntry?.() ?? null
-  const ops = useMemo(() => signIn?.inject?.() ?? {}, [signIn])
-  const accountSource = ops.hooks?.account
-  const account = useSyncExternalStore(accountSource?.subscribe ?? NO_SUBSCRIBE, accountSource ? () => accountSource.getSnapshot() : NO_SNAPSHOT)
-  const signedIn = signIn !== null && typeof ops.signOut === 'function' && account?.view?.status === 'credential-stored'
-  const signedOut = signIn !== null && typeof actions.signIn === 'function' && account?.view?.status === 'signed-out'
-  const accountT = actions.accountT?.() ?? (key => key)
-  const [confirm, setConfirm] = useState(null)
-  const [busy, setBusy] = useState(false)
-  const [signOutError, setSignOutError] = useState('')
+  const signIn = actions.signInEntry?.() ?? null;
+  const ops = useMemo(() => signIn?.inject?.() ?? {}, [signIn]);
+  const accountSource = ops.hooks?.account;
+  const account = useSyncExternalStore(
+    accountSource?.subscribe ?? NO_SUBSCRIBE,
+    accountSource ? () => accountSource.getSnapshot() : NO_SNAPSHOT,
+  );
+  const signedIn =
+    signIn !== null &&
+    typeof ops.signOut === "function" &&
+    account?.view?.status === "credential-stored";
+  const signedOut =
+    signIn !== null &&
+    typeof actions.signIn === "function" &&
+    account?.view?.status === "signed-out";
+  const accountT = actions.accountT?.() ?? ((key) => key);
+  const [confirm, setConfirm] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [signOutError, setSignOutError] = useState("");
   const askSignOut = async () => {
-    setSignOutError('')
-    let state = 'none'
+    setSignOutError("");
+    let state = "none";
     try {
-      if (await ops.hasRunningAccountTasks?.()) state = 'running'
-    } catch { state = 'unknown' }
-    setConfirm(state)
-  }
-  const cancelSignOut = () => { setConfirm(null); setSignOutError('') }
-  const runSignOut = async () => {
-    setBusy(true)
-    setSignOutError('')
-    try {
-      await ops.signOut()
-      setConfirm(null)
-      setOpen(false)
-    } catch (error) {
-      setSignOutError(String(error?.message ?? error))
-    } finally {
-      setBusy(false)
+      if (await ops.hasRunningAccountTasks?.()) state = "running";
+    } catch {
+      state = "unknown";
     }
-  }
-  const tick = useViewport()
+    setConfirm(state);
+  };
+  const cancelSignOut = () => {
+    setConfirm(null);
+    setSignOutError("");
+  };
+  const runSignOut = async () => {
+    setBusy(true);
+    setSignOutError("");
+    try {
+      await ops.signOut();
+      setConfirm(null);
+      setOpen(false);
+    } catch (error) {
+      setSignOutError(String(error?.message ?? error));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const tick = useViewport();
   const anchor = () => {
-    const rect = button.current?.getBoundingClientRect()
-    if (rect) setBox({ left: rect.left, bottom: viewBottom() - rect.top + 5 })
-  }
-  useLayoutEffect(() => { if (open) anchor() }, [open, tick])
-  const toggle = () => { if (!open) anchor(); setOpen(value => !value) }
+    const rect = button.current?.getBoundingClientRect();
+    if (rect) setBox({ left: rect.left, bottom: viewBottom() - rect.top + 5 });
+  };
+  useLayoutEffect(() => {
+    if (open) anchor();
+  }, [open, tick]);
+  const toggle = () => {
+    if (!open) anchor();
+    setOpen((value) => !value);
+  };
   // Closing the menu drops a half-finished sign-out confirm with it.
   useEffect(() => {
-    if (open) return
-    setConfirm(null)
-    setSignOutError('')
-    setBusy(false)
-  }, [open])
-  const openModels = actions.openModels
+    if (open) return;
+    setConfirm(null);
+    setSignOutError("");
+    setBusy(false);
+  }, [open]);
+  const openModels = actions.openModels;
   const groups = [
     [
-      [t('Usage'), GaugeIcon, () => actions.openSettings('usage')],
-      openModels ? [t('Models and API keys'), SlidersIcon, () => openModels()] : null,
-      [t('Connectors'), ConnectorIcon, () => actions.openConnectors()],
-      [t('Automation tasks'), ClockIcon, () => actions.selectPanel('schedules')],
-      [t('Settings'), GearIcon, () => actions.openSettings('general')],
+      [t("Usage"), GaugeIcon, () => actions.openSettings("usage")],
+      openModels ? [t("Models and API keys"), SlidersIcon, () => openModels()] : null,
+      [t("Connectors"), ConnectorIcon, () => actions.openConnectors()],
+      [t("Automation tasks"), ClockIcon, () => actions.selectPanel("schedules")],
+      [t("Settings"), GearIcon, () => actions.openSettings("general")],
     ].filter(Boolean),
-  ]
-  if (signedIn) groups.push([[accountT('signOut'), SignOutIcon, askSignOut, undefined, true]])
-  else if (signedOut) groups.push([[t('Sign in to DeepSeek'), SignInIcon, () => actions.signIn()]])
-  return h(Fragment, null,
-    h('button', { ref: button, type: 'button', className: 'bt-account', 'aria-label': t('Account'), 'aria-haspopup': 'menu', 'aria-expanded': open, onClick: toggle },
-      h('span', { className: 'bt-you', 'aria-hidden': true }, h(GearIcon))),
-    open && box ? createPortal(h('div', { ref: menuRef, className: 'bt-menu bt-menu-up bt-account-menu', role: 'menu', 'aria-label': t('Account'), style: box },
-      confirm !== null ? h('div', { className: 'bt-confirm', role: 'alertdialog', 'aria-label': accountT('signOut') },
-        h('p', { className: 'bt-confirm-text' }, accountT(confirm === 'running' ? 'signOutRunningDescription' : confirm === 'unknown' ? 'signOutUnknownDescription' : 'signOutDescription')),
-        signOutError !== '' ? h('p', { className: 'bt-confirm-error', role: 'alert' }, signOutError) : null,
-        h('div', { className: 'bt-confirm-row' },
-          h('button', { type: 'button', className: 'bt-soft bt-soft-sm', onClick: cancelSignOut }, t('Cancel')),
-          h('button', { type: 'button', className: 'bt-confirm-go', disabled: busy, onClick: () => { void runSignOut() } }, accountT('signOut'))))
-        : groups.map((group, index) => h(Fragment, { key: index },
-          index > 0 ? h('div', { className: 'bt-menu-sep', role: 'separator' }) : null,
-          group.map(([label, Icon, run, hint, stay]) => h('button', {
-            key: label, type: 'button', role: 'menuitem',
-            onClick: () => { if (stay !== true) setOpen(false); void Promise.resolve(run()).catch(error => actions.reportError(error, 'menu')) },
-          }, h(Icon), h('span', { className: 'bt-menu-label' }, label), hint ? h('span', { className: 'bt-menu-hint' }, hint) : null))))), document.body) : null)
+  ];
+  if (signedIn) groups.push([[accountT("signOut"), SignOutIcon, askSignOut, undefined, true]]);
+  else if (signedOut) groups.push([[t("Sign in to DeepSeek"), SignInIcon, () => actions.signIn()]]);
+  return h(
+    Fragment,
+    null,
+    h(
+      "button",
+      {
+        ref: button,
+        type: "button",
+        className: "bt-account",
+        "aria-label": t("Account"),
+        "aria-haspopup": "menu",
+        "aria-expanded": open,
+        onClick: toggle,
+      },
+      h("span", { className: "bt-you", "aria-hidden": true }, h(GearIcon)),
+    ),
+    open && box
+      ? createPortal(
+          h(
+            "div",
+            {
+              ref: menuRef,
+              className: "bt-menu bt-menu-up bt-account-menu",
+              role: "menu",
+              "aria-label": t("Account"),
+              style: box,
+            },
+            confirm !== null
+              ? h(
+                  "div",
+                  {
+                    className: "bt-confirm",
+                    role: "alertdialog",
+                    "aria-label": accountT("signOut"),
+                  },
+                  h(
+                    "p",
+                    { className: "bt-confirm-text" },
+                    accountT(
+                      confirm === "running"
+                        ? "signOutRunningDescription"
+                        : confirm === "unknown"
+                          ? "signOutUnknownDescription"
+                          : "signOutDescription",
+                    ),
+                  ),
+                  signOutError !== ""
+                    ? h("p", { className: "bt-confirm-error", role: "alert" }, signOutError)
+                    : null,
+                  h(
+                    "div",
+                    { className: "bt-confirm-row" },
+                    h(
+                      "button",
+                      { type: "button", className: "bt-soft bt-soft-sm", onClick: cancelSignOut },
+                      t("Cancel"),
+                    ),
+                    h(
+                      "button",
+                      {
+                        type: "button",
+                        className: "bt-confirm-go",
+                        disabled: busy,
+                        onClick: () => {
+                          void runSignOut();
+                        },
+                      },
+                      accountT("signOut"),
+                    ),
+                  ),
+                )
+              : groups.map((group, index) =>
+                  h(
+                    Fragment,
+                    { key: index },
+                    index > 0 ? h("div", { className: "bt-menu-sep", role: "separator" }) : null,
+                    group.map(([label, Icon, run, hint, stay]) =>
+                      h(
+                        "button",
+                        {
+                          key: label,
+                          type: "button",
+                          role: "menuitem",
+                          onClick: () => {
+                            if (stay !== true) setOpen(false);
+                            void Promise.resolve(run()).catch((error) =>
+                              actions.reportError(error, "menu"),
+                            );
+                          },
+                        },
+                        h(Icon),
+                        h("span", { className: "bt-menu-label" }, label),
+                        hint ? h("span", { className: "bt-menu-hint" }, hint) : null,
+                      ),
+                    ),
+                  ),
+                ),
+          ),
+          document.body,
+        )
+      : null,
+  );
 }
 
 // The desktop app keeps its main window hidden until the team interface has drawn
@@ -1107,44 +2170,63 @@ export function AccountLauncher({ seat = true, settingsOpen, actions }) {
 // says where the Main Bot's avatar is when it wears the start window's whale: the
 // start window hands that whale over at the top of its jump, and it glides onto
 // the avatar here.
-let readyReported = false
+let readyReported = false;
 function useReportReady(drawn, roster) {
   useEffect(() => {
-    if (!drawn || readyReported) return
-    readyReported = true
-    void Promise.resolve().then(() => {
-      const app = globalThis.dsBotApp
-      if (typeof app?.ready !== 'function') return undefined
-      // The place is a nicety: whatever goes wrong measuring it, the report still goes.
-      let place
-      try { place = mainAvatarPlace(roster) } catch { place = undefined }
-      if (place === undefined) return app.ready()
-      const mainId = roster.mainBotId
-      app.onHandoff?.((from) => { try { glideOnto(mainMarkOf(mainId), from) } catch (error) { quietly('handoff')(error) } })
-      return app.ready(place)
-    }).catch(quietly('app ready'))
-  }, [drawn])
+    if (!drawn || readyReported) return;
+    readyReported = true;
+    void Promise.resolve()
+      .then(() => {
+        const app = globalThis.dsBotApp;
+        if (typeof app?.ready !== "function") return undefined;
+        // The place is a nicety: whatever goes wrong measuring it, the report still goes.
+        let place;
+        try {
+          place = mainAvatarPlace(roster);
+        } catch {
+          place = undefined;
+        }
+        if (place === undefined) return app.ready();
+        const mainId = roster.mainBotId;
+        app.onHandoff?.((from) => {
+          try {
+            glideOnto(mainMarkOf(mainId), from);
+          } catch (error) {
+            quietly("handoff")(error);
+          }
+        });
+        return app.ready(place);
+      })
+      .catch(quietly("app ready"));
+  }, [drawn]);
 }
 
 function mainMarkOf(id) {
-  if (typeof document === 'undefined') return null
-  const key = typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(id) : id
-  return document.querySelector(`.bt-side [data-bot-id="${key}"] .bt-mark`)
+  if (typeof document === "undefined") return null;
+  const key = typeof CSS !== "undefined" && CSS.escape ? CSS.escape(id) : id;
+  return document.querySelector(`.bt-side [data-bot-id="${key}"] .bt-mark`);
 }
 
 // The Main Bot's avatar in the team column, in CSS px of the page, with the page's size.
 // Only the default look: a photo or another character would not match the start window's whale.
 function mainAvatarPlace(roster) {
-  const main = roster?.byId?.[roster.mainBotId]
-  if (main === undefined || main.avatar?.image || typeof document === 'undefined') return undefined
-  const look = lookOf(main)
-  if (look.shape !== MAIN_LOOK.shape || look.color !== MAIN_LOOK.color) return undefined
-  const mark = mainMarkOf(main.id)
+  const main = roster?.byId?.[roster.mainBotId];
+  if (main === undefined || main.avatar?.image || typeof document === "undefined") return undefined;
+  const look = lookOf(main);
+  if (look.shape !== MAIN_LOOK.shape || look.color !== MAIN_LOOK.color) return undefined;
+  const mark = mainMarkOf(main.id);
   // Not the opacity: the column fades in as it first draws, which is when this is measured.
-  if (!mark || mark.checkVisibility?.({ visibilityProperty: true }) === false) return undefined
-  const box = restingBox(mark)
-  const view = document.documentElement
-  return { x: box.left, y: box.top, width: box.width, height: box.height, viewportWidth: globalThis.innerWidth ?? view.clientWidth, viewportHeight: globalThis.innerHeight ?? view.clientHeight }
+  if (!mark || mark.checkVisibility?.({ visibilityProperty: true }) === false) return undefined;
+  const box = restingBox(mark);
+  const view = document.documentElement;
+  return {
+    x: box.left,
+    y: box.top,
+    width: box.width,
+    height: box.height,
+    viewportWidth: globalThis.innerWidth ?? view.clientWidth,
+    viewportHeight: globalThis.innerHeight ?? view.clientHeight,
+  };
 }
 
 // The avatar's box where the team column comes to rest. The column also slides in as it first
@@ -1152,13 +2234,13 @@ function mainAvatarPlace(roster) {
 // outside the page and the whale would have nowhere to land; offsetLeft and offsetTop leave the
 // slide's transform out.
 function restingBox(mark) {
-  const box = mark.getBoundingClientRect()
-  const column = mark.closest?.('.bt-leftcol')
-  if (!column) return box
-  const now = column.getBoundingClientRect()
-  const dx = column.offsetLeft - now.left
-  const dy = column.offsetTop - now.top
-  return { left: box.left + dx, top: box.top + dy, width: box.width, height: box.height }
+  const box = mark.getBoundingClientRect();
+  const column = mark.closest?.(".bt-leftcol");
+  if (!column) return box;
+  const now = column.getBoundingClientRect();
+  const dx = column.offsetLeft - now.left;
+  const dy = column.offsetTop - now.top;
+  return { left: box.left + dx, top: box.top + dy, width: box.width, height: box.height };
 }
 
 // The whale the start window hands over (app/src/start-window.mjs): `from` is where it is on
@@ -1168,38 +2250,61 @@ function restingBox(mark) {
 // bows upward; the avatar itself is hidden until the copy is on it, then gives a small bounce.
 // Hidden by opacity, not visibility: the copy draws through the avatar's own masks (same ids),
 // which a hidden avatar would stop drawing.
-const GLIDE_MS = 460
+const GLIDE_MS = 460;
 function glideOnto(mark, from) {
-  if (!mark || reducedMotion()) return
-  const box = restingBox(mark)
-  if (!box.width) return
-  const outer = document.createElement('div')
-  const inner = document.createElement('div')
-  const copy = mark.cloneNode(true)
-  copy.removeAttribute('data-live')
-  Object.assign(outer.style, { position: 'fixed', left: `${box.left}px`, top: `${box.top}px`, width: `${box.width}px`, height: `${box.height}px`, zIndex: '2147483647', pointerEvents: 'none' })
-  Object.assign(inner.style, { width: '100%', height: '100%', transformOrigin: '0 0' })
-  Object.assign(copy.style, { width: '100%', height: '100%' })
-  copy.style.setProperty('--bt-ink-deepseek', getComputedStyle(mark).getPropertyValue('--bt-ink-deepseek'))
-  inner.append(copy)
-  outer.append(inner)
-  outer.setAttribute('aria-hidden', 'true')
-  document.body.append(outer)
-  mark.style.opacity = '0'
-  const timing = { delay: Math.max(0, Number(from.hold) || 0), duration: GLIDE_MS, fill: 'both' }
-  outer.animate([{ transform: `translateX(${from.x - box.left}px)` }, { transform: 'none' }], { ...timing, easing: 'cubic-bezier(.45,0,.25,1)' })
-  const glide = inner.animate([{ transform: `translateY(${from.y - box.top}px) scale(${from.size / box.width})` }, { transform: 'none' }], { ...timing, easing: 'cubic-bezier(.2,.65,.3,1)' })
-  let landed = false
+  if (!mark || reducedMotion()) return;
+  const box = restingBox(mark);
+  if (!box.width) return;
+  const outer = document.createElement("div");
+  const inner = document.createElement("div");
+  const copy = mark.cloneNode(true);
+  copy.removeAttribute("data-live");
+  Object.assign(outer.style, {
+    position: "fixed",
+    left: `${box.left}px`,
+    top: `${box.top}px`,
+    width: `${box.width}px`,
+    height: `${box.height}px`,
+    zIndex: "2147483647",
+    pointerEvents: "none",
+  });
+  Object.assign(inner.style, { width: "100%", height: "100%", transformOrigin: "0 0" });
+  Object.assign(copy.style, { width: "100%", height: "100%" });
+  copy.style.setProperty(
+    "--bt-ink-deepseek",
+    getComputedStyle(mark).getPropertyValue("--bt-ink-deepseek"),
+  );
+  inner.append(copy);
+  outer.append(inner);
+  outer.setAttribute("aria-hidden", "true");
+  document.body.append(outer);
+  mark.style.opacity = "0";
+  const timing = { delay: Math.max(0, Number(from.hold) || 0), duration: GLIDE_MS, fill: "both" };
+  outer.animate([{ transform: `translateX(${from.x - box.left}px)` }, { transform: "none" }], {
+    ...timing,
+    easing: "cubic-bezier(.45,0,.25,1)",
+  });
+  const glide = inner.animate(
+    [
+      { transform: `translateY(${from.y - box.top}px) scale(${from.size / box.width})` },
+      { transform: "none" },
+    ],
+    { ...timing, easing: "cubic-bezier(.2,.65,.3,1)" },
+  );
+  let landed = false;
   const land = () => {
-    if (landed) return
-    landed = true
-    outer.remove()
-    mark.style.opacity = ''
-    mark.animate([{ transform: 'scale(1.08, .92)' }, { transform: 'none' }], { duration: SPRING_POP.duration, easing: SPRING_POP.easing })
-  }
-  glide.finished.then(land, land)
+    if (landed) return;
+    landed = true;
+    outer.remove();
+    mark.style.opacity = "";
+    mark.animate([{ transform: "scale(1.08, .92)" }, { transform: "none" }], {
+      duration: SPRING_POP.duration,
+      easing: SPRING_POP.easing,
+    });
+  };
+  glide.finished.then(land, land);
   // A hidden page stops ticking animations: the avatar comes back regardless.
-  setTimeout(land, timing.delay + GLIDE_MS + 500)
+  setTimeout(land, timing.delay + GLIDE_MS + 500);
 }
 
 // Opens the Main Bot whenever the main view holds no Bot conversation, the way
@@ -1208,55 +2313,69 @@ function glideOnto(mark, from) {
 // it archived; the chat then goes on in the Bot's current part instead.
 function useLandOnMainBot(roster, useSessions, actions) {
   const mainView = useSessions((list) => {
-    const row = Object.values(list.byId).find(session => (session?.retainedBy?.mainView ?? 0) > 0)
-    return row ? `${row.id}|${row.blank ? 1 : 0}` : ''
-  })
-  const lastBot = useRef(null)
+    const row = Object.values(list.byId).find(
+      (session) => (session?.retainedBy?.mainView ?? 0) > 0,
+    );
+    return row ? `${row.id}|${row.blank ? 1 : 0}` : "";
+  });
+  const lastBot = useRef(null);
   useEffect(() => {
-    if (!roster.ready || !roster.mainBotId) return undefined
-    const [id, blank] = mainView.split('|')
-    const bot = id === '' ? undefined : roster.byId[id]
+    if (!roster.ready || !roster.mainBotId) return undefined;
+    const [id, blank] = mainView.split("|");
+    const bot = id === "" ? undefined : roster.byId[id];
     if (bot !== undefined) {
-      lastBot.current = { botId: bot.id, sessionId: id }
-      if (currentPart(bot) !== id) actions.landOn(bot.id)
-      return undefined
+      lastBot.current = { botId: bot.id, sessionId: id };
+      if (currentPart(bot) !== id) actions.landOn(bot.id);
+      return undefined;
     }
     // The group's own Session moves on like a Bot's chat does: the part it archived
     // is cleared, and the view goes on in the fresh one.
-    const room = id === '' ? undefined : roster.roomsById[id]
+    const room = id === "" ? undefined : roster.roomsById[id];
     if (room !== undefined) {
-      lastBot.current = null
-      if ((room.sessionId ?? room.id) !== id) actions.openSession(room.id)
-      return undefined
+      lastBot.current = null;
+      if ((room.sessionId ?? room.id) !== id) actions.openSession(room.id);
+      return undefined;
     }
     // A DSH Agent Session, blank or not, is a real destination: it stays.
-    if (id !== '' && ((actions.isAgentSession?.(id) ?? roster.agentOf[id] !== undefined) || blank !== '1')) {
-      lastBot.current = null
-      return undefined
+    if (
+      id !== "" &&
+      ((actions.isAgentSession?.(id) ?? roster.agentOf[id] !== undefined) || blank !== "1")
+    ) {
+      lastBot.current = null;
+      return undefined;
     }
-    const last = lastBot.current
-    const timer = setTimeout(() => actions.landOn(roster.mainBotId, last), last ? 0 : 400)
-    return () => clearTimeout(timer)
-  }, [mainView, roster])
+    const last = lastBot.current;
+    const timer = setTimeout(() => actions.landOn(roster.mainBotId, last), last ? 0 : 400);
+    return () => clearTimeout(timer);
+  }, [mainView, roster]);
 }
 
 export function FooterAccount(props) {
-  const seated = props.useUi(value => value.accountSeated === true)
-  if (seated) return null
-  return h('span', { className: 'bt-foot-account' }, h(AccountLauncher, { ...props, seat: false }))
+  const seated = props.useUi((value) => value.accountSeated === true);
+  if (seated) return null;
+  return h("span", { className: "bt-foot-account" }, h(AccountLauncher, { ...props, seat: false }));
 }
 
 // The only entry registered in every mode: in Agent mode the whole Bot surface is
 // withdrawn, and this button in the shell's own footer is the way back.
 export function BotReturn({ wide, useSurface, useRoster, actions }) {
-  const mode = useSurface(value => value.mode)
-  const ready = useRoster(value => value.ready)
+  const mode = useSurface((value) => value.mode);
+  const ready = useRoster((value) => value.ready);
   // Agent mode draws no team sidebar; there this button is the team interface.
-  useReportReady(mode === 'agent' && ready)
-  if (mode !== 'agent') return null
-  return h('button', { type: 'button', className: 'bt-return', 'aria-label': t('DS Bot'), title: t('DS Bot'), onClick: () => actions.setSurface('bot') },
+  useReportReady(mode === "agent" && ready);
+  if (mode !== "agent") return null;
+  return h(
+    "button",
+    {
+      type: "button",
+      className: "bt-return",
+      "aria-label": t("DS Bot"),
+      title: t("DS Bot"),
+      onClick: () => actions.setSurface("bot"),
+    },
     h(BotMark, { look: MAIN_LOOK, size: 20 }),
-    wide ? h('span', { className: 'bt-return-name' }, t('DS Bot')) : null)
+    wide ? h("span", { className: "bt-return-name" }, t("DS Bot")) : null,
+  );
 }
 
 // Agent mode has none of the shell-group styles, so the return button carries its own.
@@ -1269,13 +2388,13 @@ export const RETURN_CSS = `
 /* Shell styles carry --bt-ink-deepseek and Agent mode withdraws them; pin it here. */
 .bt-return .bt-mark{--bt-ink-deepseek:#4D6BFE}
 .bt-return-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-`
+`;
 
 export function BrandMark({ size = 24 }) {
-  return h('span', { className: 'bt-brand-whale' }, h(BotMark, { look: MAIN_LOOK, size }))
+  return h("span", { className: "bt-brand-whale" }, h(BotMark, { look: MAIN_LOOK, size }));
 }
 export function BrandName() {
-  return h('span', { style: { fontWeight: 600, fontSize: 14 } }, 'DS Bot')
+  return h("span", { style: { fontWeight: 600, fontSize: 14 } }, "DS Bot");
 }
 
 // With the whale holding the settings seat, the Bot row is just the account menu;
@@ -1415,4 +2534,4 @@ export const SIDEBAR_CSS = `
 .bt-sec-add-menu{max-width:260px}
 .bt-sec-add-list{display:flex;flex-direction:column;gap:2px;max-height:240px;overflow-y:auto}
 @media (prefers-reduced-motion:reduce){.bt-sec-body,.bt-sec-chev,.bt-sec-act,.bt-rail-folder{transition:none}.bt-sec-pile{animation:none}}
-`
+`;

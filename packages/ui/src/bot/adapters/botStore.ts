@@ -31,6 +31,8 @@ import { mergeRoomItems } from "./botChatGroups.js";
 import { createAvatarGroups } from "./avatarLibrary.js";
 import { createCatalogGroups } from "./botCatalogGroups.js";
 import { createRoomGroups } from "./botRoomGroups.js";
+// [本地定制] 后台任务端点（上游 0.3.9 #783）
+import { createBotTaskGroups } from "./botTasks.js";
 import {
   createStatusGroups,
   type DsBotAutomation,
@@ -502,6 +504,15 @@ export function createBotStore(deps: BotStoreDeps) {
         emit("hello", {});
       },
     ),
+    // [本地定制] 后台任务（上游 0.3.9 #783）：三个端点都转发到 Reactor 既有的
+    // 任务能力，不新建任务存储（见 botTasks.ts）。
+    ...createBotTaskGroups({
+      readEarlier: (input: { taskId: string; cursor?: string }) =>
+        deps.readEarlier(input),
+      sendMessage: (input: { taskId: string; text: string }) =>
+        deps.sendMessage(input),
+      stopGeneration: (input: { taskId: string }) => deps.stopGeneration(input),
+    }),
     subscribe(listener: FeedListener) {
       listeners.add(listener);
       return () => {

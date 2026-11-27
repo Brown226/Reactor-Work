@@ -93,7 +93,7 @@ html[data-mac] .dsb-frame .dsb-side{padding-top:var(--dsb-band)}
 .dsb-pending .bt-ububble{opacity:.6}
 
 .dsb-composer-root{display:flex;flex-direction:column;align-items:center;padding:0 11px 13px 16px}
-.dsb-composer-wrap{width:100%;max-width:min(992px,100%)}
+.dsb-composer-wrap{position:relative;width:100%;max-width:min(992px,100%)}
 .dsb-composer{position:relative}
 .dsb-composer[data-multiline]{border-radius:18px!important}
 .dsb-composer-tools{order:1;display:flex;flex:none;align-self:flex-end}
@@ -109,6 +109,47 @@ html[data-mac] .dsb-frame .dsb-side{padding-top:var(--dsb-band)}
 [data-composer-card]:has(.dsb-send:disabled) .bt-voice{display:inline-grid}
 body[data-bt-room] [data-composer-card]:has(.dsb-send:disabled) .bt-mic:not([aria-pressed=true]){background:var(--bt-accent);color:var(--bt-accent-ink,#fff)}
 .dsb-composer-error{margin:0 0 6px 4px;font-size:12px;line-height:16px;color:var(--bt-danger)}
+
+/* [本地定制] 长粘贴卡片（移植自上游 0.3.8 paste-card.js） */
+.dsb-paste-dock{display:flex;flex-direction:column;gap:6px;margin:0 0 6px}
+.dsb-paste-card{box-sizing:border-box;display:flex;align-items:center;gap:8px;min-height:36px;padding:4px 5px 4px 10px;border:.5px solid var(--bt-line-2);border-radius:12px;background:var(--bt-main);color:var(--bt-ink);font-size:13px;line-height:18px}
+.dsb-paste-icon{flex:none;display:inline-flex;width:16px;height:16px;color:var(--bt-ink-3)}
+.dsb-paste-label{min-width:0;flex:auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dsb-paste-put{flex:none;border:0;border-radius:8px;background:none;color:var(--bt-accent);font:inherit;font-size:13px;line-height:18px;padding:4px 6px;cursor:pointer}
+.dsb-paste-put:hover{background:color-mix(in srgb,var(--bt-accent) 10%,transparent)}
+.dsb-paste-x{position:relative;flex:none;display:grid;place-items:center;width:24px;height:24px;border:0;border-radius:8px;background:none;color:var(--bt-ink-3);font:inherit;font-size:15px;line-height:1;cursor:pointer}
+.dsb-paste-x::after{content:"";position:absolute;inset:-4px}
+.dsb-paste-x:hover{background:color-mix(in srgb,var(--bt-ink) 8%,transparent);color:var(--bt-ink)}
+
+/* [本地定制] 选中标注（移植自上游 0.3.8 text-annotation.js） */
+.dsb-selection-actions{position:fixed;z-index:40;display:inline-flex;align-items:stretch;transform:translate(-50%,-100%);overflow:hidden;border-radius:10px;background:var(--bt-card);border:1px solid var(--bt-line-2);box-shadow:var(--bt-glass-shadow);animation:dsb-pill-in .18s cubic-bezier(.3,.7,.4,1)}
+.dsb-selection-action{display:inline-flex;align-items:center;height:30px;border:0;border-radius:0;margin:0;padding:0 12px;background:transparent;color:var(--bt-ink);font:500 13px/18px var(--bt-font);cursor:pointer;white-space:nowrap;touch-action:manipulation;transition:background-color .12s ease}
+.dsb-selection-action:focus-visible{outline:2px solid var(--bt-accent);outline-offset:-2px}
+.dsb-selection-action+.dsb-selection-action{border-left:1px solid var(--bt-line)}
+.dsb-selection-action:focus-visible,.dsb-selection-action:hover{background:var(--bt-hover)}
+.dsb-annotation{position:fixed;z-index:40;display:flex;flex-direction:column;gap:8px;width:min(360px,calc(100vw - 32px));box-sizing:border-box;padding:12px;background:var(--bt-card);border:.5px solid var(--bt-line-2);border-radius:12px;box-shadow:var(--bt-glass-shadow);color:var(--bt-ink);font:13px/18px var(--bt-font);animation:dsb-annotation-in .18s cubic-bezier(.3,.7,.4,1)}
+.dsb-annotation[data-leaving]{animation:dsb-annotation-out .16s cubic-bezier(.22,1,.36,1) forwards;pointer-events:none}
+.dsb-annotation-label{font:500 12px/16px var(--bt-font);color:var(--bt-ink-2)}
+.dsb-annotation-quote{margin:0;padding:6px 10px;border-left:2px solid var(--bt-accent);border-radius:6px;background:var(--bt-tag-bg);color:var(--bt-ink-2);font:12px/16px var(--bt-font);white-space:pre-wrap;overflow-wrap:anywhere;max-height:96px;overflow:auto}
+.dsb-annotation textarea{display:block;resize:vertical;width:100%;min-height:84px;max-height:180px;box-sizing:border-box;padding:8px 10px;border:1px solid var(--bt-line);border-radius:8px;outline:none;background:var(--bt-main);color:var(--bt-ink);font:14px/22px var(--bt-font)}
+.dsb-annotation textarea:focus{border-color:var(--bt-accent);box-shadow:0 0 0 2px var(--bt-accent-soft)}
+.dsb-annotation textarea::placeholder{color:var(--bt-ink-3)}
+.dsb-annotation-actions{display:flex;justify-content:flex-end;gap:8px}
+.dsb-annotation-actions button{height:28px;border:1px solid var(--bt-line-2);border-radius:999px;padding:0 12px;background:var(--bt-main);color:var(--bt-ink);font:12px/16px var(--bt-font);cursor:pointer;touch-action:manipulation}
+.dsb-annotation-actions button:hover{background:var(--bt-hover)}
+.dsb-annotation-actions .dsb-annotation-add{background:var(--bt-accent);border-color:var(--bt-accent);color:var(--bt-accent-ink,#fff)}
+.dsb-annotation-actions .dsb-annotation-add:hover{filter:brightness(1.06)}
+@keyframes dsb-annotation-in{from{opacity:0;transform:translateY(3px) scale(.98)}to{opacity:1;transform:none}}
+@keyframes dsb-pill-in{from{opacity:0;transform:translate(-50%,-100%) translateY(3px) scale(.98)}to{opacity:1;transform:translate(-50%,-100%)}}
+@keyframes dsb-annotation-out{from{opacity:1}to{opacity:0}}
+@media (prefers-reduced-motion:reduce){.dsb-selection-actions,.dsb-annotation,.dsb-annotation[data-leaving]{animation:none}}
+
+/* [本地定制] `/` 命令补全（移植自上游 0.3.8 command-actions.js） */
+.dsb-slash-menu{position:absolute;left:0;right:0;bottom:calc(100% + 6px);z-index:20;display:flex;flex-direction:column;max-height:min(320px,40vh);overflow-y:auto;padding:6px;box-sizing:border-box;border:.5px solid var(--bt-line-2);border-radius:12px;background:var(--bt-card);box-shadow:var(--bt-glass-shadow)}
+.dsb-slash-row{display:flex;align-items:baseline;gap:10px;width:100%;border:0;border-radius:8px;padding:6px 10px;background:none;color:var(--bt-ink);font:inherit;font-size:13px;line-height:18px;text-align:left;cursor:pointer}
+.dsb-slash-row[aria-selected=true],.dsb-slash-row:hover{background:var(--bt-hover)}
+.dsb-slash-name{flex:none;font-family:var(--bt-mono,ui-monospace,monospace);color:var(--bt-accent)}
+.dsb-slash-hint{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--bt-ink-3);font-size:12px}
 
 /* Markdown in the bubbles (primitives.js). */
 .md_markdown{overflow-wrap:anywhere}

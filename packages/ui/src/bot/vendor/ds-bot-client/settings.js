@@ -2,7 +2,7 @@ import { Component, createElement as h, useCallback, useEffect, useRef, useState
 import { ACCENT_INKS, INKS } from './inks.js'
 import { isMainOf } from './sources.js'
 import { MESSAGE_WIDTH, allThemes, flatWidthOf, layoutOf, thinkingShown, widthOf } from './themes.js'
-import { CloseIcon, ChevronLeftIcon, ChevronRightIcon, ChatsIcon, ClockIcon, ConnectorIcon, GlobeIcon, InfoIcon, MonitorIcon, PlugIcon, PlusIcon, SlidersIcon, TerminalIcon, SETTINGS_ICONS } from './icons.js'
+import { CloseIcon, ChevronLeftIcon, ChevronRightIcon, ChatsIcon, ClockIcon, ConnectorIcon, GlobeIcon, InfoIcon, MonitorIcon, PlugIcon, PlusIcon, SearchIcon, SlidersIcon, TerminalIcon, SETTINGS_ICONS } from './icons.js'
 import { IconAgentPresetOutlineMedium, IconArchiveOutlineMedium, IconPersonalizationOutlineMedium, IconSettingsOutlineMedium, IconUserOutlineMedium } from '../../adapters/primitives.js'
 import { AdminStar, BotAvatar, RoomAvatar } from './mark.js'
 import { useEscape } from './overlay-hooks.js'
@@ -28,6 +28,12 @@ import { ModelMenu } from './model-menu.js'
 import { isLocalRoute } from './agent-routes.js'
 import { t } from './i18n.js'
 
+// [Reactor 本地定制] 设置台改造（上游 0.3.10 #2006/#2028）：分组导航 + Overview 首页 +
+// ⌘K 搜索。本宿主的可用页集合由 REACTOR_HIDDEN_PAGES 决定，分组据此裁剪。
+import { SettingsOverview, SettingsPalette, installPaletteShortcut, isMac, navGroups } from '../../adapters/settingsConsole.js'
+// [Reactor 本地定制] 批量改模型（上游 0.3.9 #1029）
+import { BOT_MODELS_CSS, BotModelsPage } from './bot-models-page.js'
+
 const capitalize = word => word[0].toUpperCase() + word.slice(1)
 
 // Settings dialog: a 198px page list beside the page. Bots and group chats each list
@@ -36,7 +42,6 @@ const capitalize = word => word[0].toUpperCase() + word.slice(1)
 // (`settings.section`), then Feedback and About. DSH's General rows join General, and
 // its Models page opens from DS Bot's Models page as the advanced settings.
 const SETTINGS_PAGES = [['general', 'General'], ['models', 'Models'], ['local-agents', 'Local agents'], ['bots', 'Bots'], ['groups', 'Group chats'], ['connectors', 'Connectors'], ['im', 'IM'], ['capabilities', 'Capabilities'], ['browser', 'Browser'], ['computer', 'Computer use'], ['schedules', 'Scheduled tasks'], ['usage', 'Usage'], ['secrets', 'Secrets'], ['feedback', 'Feedback'], ['about', 'About DS Bot']]
-const LAST_PAGES = new Set(['feedback', 'about'])
 // [Reactor 本地定制] Web 宿主不提供的设置页（见上方 pages 过滤处的说明）。
 const REACTOR_HIDDEN_PAGES = new Set([
   // 'groups' 已开放：群聊由 Reactor 的 TaskGroupService 承载（见 adapters/botStore.ts
@@ -51,7 +56,11 @@ const DSH_ICONS = { account: IconUserOutlineMedium, 'agent-presets': IconAgentPr
 export const dshPages = dsh => (dsh?.sections ?? []).filter(row => row.id !== '' && !MERGED_SECTIONS.has(row.id))
 const hasSection = (dsh, id) => (dsh?.sections ?? []).some(row => row.id === id)
 const dshItem = (dsh, id) => h('div', { key: id, className: 'bt-dsh-item', 'data-item': id }, dsh.renderSlot('settings.general.item', {}, { only: id }))
-const PAGE_ICONS = { ...SETTINGS_ICONS, models: SlidersIcon, 'local-agents': TerminalIcon, connectors: ConnectorIcon, im: ChatsIcon, capabilities: PlugIcon, browser: GlobeIcon, computer: MonitorIcon, schedules: ClockIcon, secrets: KeyIcon, feedback: FeedbackIcon, about: InfoIcon }
+const PAGE_ICONS = { ...SETTINGS_ICONS, models: SlidersIcon, 'local-agents': TerminalIcon, connectors: ConnectorIcon, im: ChatsIcon, capabilities: PlugIcon, browser: GlobeIcon, computer: MonitorIcon, schedules: ClockIcon, secrets: KeyIcon, feedback: FeedbackIcon, about: InfoIcon, 'bot-models': SlidersIcon, overview: InfoIcon, appearance: SlidersIcon }
+// [Reactor 本地定制] 图标兜底。分组导航的组 id 可能没有对应图标（`overview` /
+// `appearance` / `bot-models` 是 0.3.10 新增的组），直接 `h(undefined)` 会抛
+// React #130 并让整个设置浮层被 OverlayBoundary 关掉——用户表现为「点设置没反应」。
+const iconOf = key => PAGE_ICONS[key] ?? InfoIcon
 
 // What each MEMORY.md holds by default, in characters of entry text.
 const MEMORY_SIZES = [
@@ -306,8 +315,15 @@ class PageBoundary extends Component {
 // While `leaving`, the dialog plays its exit and takes no input.
 export function SettingsDialog({ page, id, roster, actions, useUpdate, leaving = false, dsh }) {
   const [error, setError] = useState('')
+  const [searching, setSearching] = useState(false)
   const close = useCallback(() => actions.closeSettings(), [])
   useEscape(close)
+  // [Reactor 本地定制] ⌘K / Ctrl+K 打开搜索面板（上游 0.3.10 #2028）。
+  // 只在本对话框挂载期间生效，不抢外层快捷键。
+  useEffect(() => {
+    if (leaving) return undefined
+    return installPaletteShortcut(() => setSearching(true))
+  }, [leaving])
   const run = promise => Promise.resolve(promise)
     .then(() => { setError(''); return true })
     .catch(failure => { setError(failure?.message ?? String(failure)); return false })
@@ -322,14 +338,29 @@ export function SettingsDialog({ page, id, roster, actions, useUpdate, leaving =
   const pages = SETTINGS_PAGES.filter(
     ([key]) => !REACTOR_HIDDEN_PAGES.has(key) && (key !== 'models' || actions.providers !== undefined),
   )
+  // [Reactor 本地定制] 分组导航：按本宿主可用页裁剪（见 adapters/settingsConsole.js）。
+  // 'appearance' 与 'bot-models' 是 0.3.10 新增的页 id；Reactor 里它们分别落在
+  // General（外观行）与 Models（Bot 模型批量设置）里，不单独成页。
+  const groups = navGroups(new Set([...REACTOR_HIDDEN_PAGES, 'appearance', 'bot-models']))
+  const overviewPage = page === 'overview' || page === 'guide'
   const extra = dshPages(dsh)
   // A DSH page is `dsh` with its section id; one no longer registered falls back to General.
   const section = page === 'dsh' ? extra.find(row => row.id === id) : undefined
   // DSH's Models page, one level into Models.
   const advanced = page === 'models' && id === 'advanced' && hasSection(dsh, 'models')
-  const shown = section ? 'dsh' : pages.some(([key]) => key === page) ? page : 'general'
+  // [Reactor 本地定制] Overview 是独立页（不在 SETTINGS_PAGES 里）。
+  // [Reactor 本地定制] `bot-models` 是分组导航里的独立页（不在 SETTINGS_PAGES 里）。
+  const shown = overviewPage
+    ? 'overview'
+    : page === 'bot-models'
+      ? 'bot-models'
+      : section
+        ? 'dsh'
+        : pages.some(([key]) => key === page)
+          ? page
+          : 'general'
   const usageFocus = shown === 'usage' && id ? id : null
-  const label = section ? section.label : advanced ? t('Advanced settings') : t(pages.find(([key]) => key === shown)[1])
+  const label = overviewPage ? t('Overview') : shown === 'bot-models' ? t('Bot models') : section ? section.label : advanced ? t('Advanced settings') : t(pages.find(([key]) => key === shown)[1])
   const back = bot ? t('Back to Bots') : room ? t('Back to group chats') : usageFocus ? t('All usage') : advanced ? t('Back to models') : null
   const nav = useGlide(section ? `dsh:${section.id}` : shown, { axis: 'y' })
   // A page enters from the right when it is one level in, from the left when it comes
@@ -347,24 +378,44 @@ export function SettingsDialog({ page, id, roster, actions, useUpdate, leaving =
   const [usageOpened, setUsageOpened] = useState(shown === 'usage')
   if (shown === 'usage' && !usageOpened) setUsageOpened(true)
   const errorLine = error ? h('div', { className: 'bt-error', role: 'alert', style: { padding: 0 } }, error) : null
-  const pageButton = (key, text) => h('button', {
-    key, type: 'button', className: 'bt-settings-item', 'aria-current': shown === key ? 'page' : undefined, onClick: () => actions.openSettings(key),
-  }, h(PAGE_ICONS[key]), t(text))
+  // [Reactor 本地定制] 分组导航（上游 0.3.10 #2006）：每组一个标题，其下是该组的页。
+  // 只有一页的组把那一页的图标当组图标；多页的组用组自己的图标。
+  const groupIcon = (group) => {
+    if (group.pages.length === 1) return h(iconOf(group.pages[0][0] ?? group.id))
+    return h(iconOf(group.id))
+  }
+  // [Reactor 本地定制] 分组导航取代了原来的扁平页按钮；`pageButton` 已随之上移到
+  // groupButton / childButton（见下方）。这里保留 PAGE_ICONS 供两者共用。
+  const groupButton = (group) => h('button', {
+    key: `group:${group.id}`, type: 'button', className: 'bt-settings-item bt-settings-group',
+    'aria-current': group.pages.length === 1 && shown === group.pages[0][0] ? 'page' : undefined,
+    onClick: () => actions.openSettings(group.pages[0][0]),
+  }, groupIcon(group), t(group.label))
+  // 分组内的子页（多于 1 页时显示在组标题下，缩进）。
+  const childButton = (group, [key, text]) => h('button', {
+    key: `child:${key}`, type: 'button', className: 'bt-settings-item bt-settings-child',
+    'aria-current': shown === key ? 'page' : undefined, onClick: () => actions.openSettings(key),
+  }, t(text))
   return h('div', { className: 'bt-settings-layer', 'data-leaving': leaving || undefined },
+    searching ? h(SettingsPalette, { groups, roster, actions, onClose: () => setSearching(false) }) : null,
     h('div', { className: 'bt-scrim', onMouseDown: close }),
     h('div', { className: 'bt-settings', role: 'dialog', 'aria-modal': true, 'aria-label': t('Settings'), 'data-shortcut-modal': 'settings' },
       h('nav', { ref: nav.box, className: 'bt-settings-nav', 'aria-label': t('Settings pages') },
         h('span', { ref: nav.thumb, className: 'bt-thumb', 'aria-hidden': true }),
-        pages.filter(([key]) => !LAST_PAGES.has(key)).map(([key, text]) => pageButton(key, text)),
+        h('button', {
+          type: 'button', className: 'bt-settings-search', title: t('Search settings'),
+          onClick: () => setSearching(true),
+        }, h(SearchIcon), h('span', null, t('Search')), h('kbd', null, isMac() ? '⌘K' : 'Ctrl+K')),
+        groups.map(group => h('div', { key: group.id, className: 'bt-settings-group-block' },
+          groupButton(group),
+          group.pages.length > 1 ? group.pages.map(page => childButton(group, page)) : null)),
         extra.length > 0 ? h('span', { className: 'bt-settings-rule', 'aria-hidden': true }) : null,
         extra.map(row => h('button', {
           key: `dsh:${row.id}`, type: 'button', className: 'bt-settings-item', 'aria-current': section?.id === row.id ? 'page' : undefined,
           onClick: () => actions.openSettings('dsh', row.id),
         }, h('span', { className: 'bt-settings-icon', 'aria-hidden': true }, dsh.renderSlot('settings.section.icon', { size: 16, active: section?.id === row.id }, {
           only: row.id, fallback: h(DSH_ICONS[row.id] ?? IconSettingsOutlineMedium, { size: 16 }),
-        })), row.label)),
-        h('span', { className: 'bt-settings-rule', 'aria-hidden': true }),
-        pages.filter(([key]) => LAST_PAGES.has(key)).map(([key, text]) => pageButton(key, text))),
+        })), row.label))),
       h('div', { className: 'bt-settings-main' },
         h('div', { className: 'bt-settings-head' },
           back ? h('button', { type: 'button', className: 'bt-icon-btn', 'aria-label': back, title: back, onClick: () => actions.openSettings(shown) }, h(ChevronLeftIcon)) : null,
@@ -374,6 +425,10 @@ export function SettingsDialog({ page, id, roster, actions, useUpdate, leaving =
           errorLine,
           h(PageBoundary, null,
           shown === 'computer' ? h(ComputerPage, { roster, actions, run, Section: SetSection, Row: SetRow, Switch }) : null,
+          // [Reactor 本地定制] Overview 首页（上游 0.3.10 #2006）
+          shown === 'overview' ? h(SettingsOverview, { roster, actions }) : null,
+          // [Reactor 本地定制] 批量改模型（上游 0.3.9 #1029）
+          shown === 'bot-models' ? h(BotModelsPage, { roster, actions, run, Section: SetSection }) : null,
           shown === 'general' ? h(GeneralPage, { roster, actions, run, dsh }) : null,
           shown === 'models' && !advanced ? h(ProvidersPage, { actions, run, Section: SetSection, advanced: hasSection(dsh, 'models') ? () => actions.openSettings('models', 'advanced') : null }) : null,
           advanced ? h('div', { className: 'bt-dsh-section' }, dsh.renderSlot('settings.section', { close }, { only: 'models' })) : null,

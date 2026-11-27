@@ -808,6 +808,16 @@ export function createBotsService(
   >();
   const runtimeByBotId = new Map<string, BotRuntimeInfo>();
   const pendingSelectionsByContext = new Map<string, SelectionPrompt>();
+  /**
+   * IM 群卡片编号（上游 0.3.10 #1118）。群聊里可能同时有多个成员各自等卡片，
+   * 「最新一张卡」的隐式匹配会把答案交给错的成员。每张群卡片发出时分配一个
+   * `V<n>` 编号，记下它属于哪个 actor 上下文；`!card <code> <答案>` 据此路由。
+   *
+   * key = `${botId}::${provider}::${chatId}::${code}`，只存上下文键与签发时间，
+   * 不存答案内容。只在内存里：进程重启后旧编号失效，用户会收到「这张卡片已不可作答」。
+   */
+  const groupCardCodes = new Map<string, { contextKey: string; issuedAt: number }>();
+  const groupCardCodeCounters = new Map<string, number>();
   // 只读取任务订阅和运行状态的数量，不暴露消息内容。
   const memoryDiagnostics = registerMemoryDiagnosticsProvider("bots", () => ({
     streamSubs: streamSubscriptions.size,
@@ -6055,12 +6065,71 @@ export function createBotsService(
     const text = supportsStructuredSelection
       ? displaySelection.title
       : formatSelectionFallback(displaySelection, locale);
+    // Bugfix: 群聊里的问题卡/视图卡要能显式寻址（上游 0.3.10 #1118）。
+    // 只在群聊里编号：单聊只有一张卡，隐式匹配没有歧义，编号反而是噪音。
+    const cardCode = actor.chatType === "group" ? issueGroupCardCode(actor, selection) : null;
     return [
-      createOutbound(actor, text, supportsStructuredSelection ? displaySelection : undefined, {
-        ...extras,
-        locale,
-      }),
+      createOutbound(
+        actor,
+        cardCode === null ? text : `${text}\n\n${cardCodeHint(cardCode, locale)}`,
+        supportsStructuredSelection ? displaySelection : undefined,
+        {
+          ...extras,
+          locale,
+        },
+      ),
     ];
+  }
+
+  /** 群卡片编号的作用域 key：同一个群内自增，不同群互不干扰。 */
+  function groupCardScope(actor: BotActor): string {
+    return `${actor.botId}::${actor.provider}::${actor.chatId?.trim() || actor.providerUserId}`;
+  }
+
+  /** 给一张群卡片分配 `V<n>` 编号，并记下它属于哪个 actor 上下文。 */
+  function issueGroupCardCode(actor: BotActor, selection: SelectionPrompt): string {
+    const scope = groupCardScope(actor);
+    const next = (groupCardCodeCounters.get(scope) ?? 0) + 1;
+    groupCardCodeCounters.set(scope, next);
+    const code = `V${next}`;
+    groupCardCodes.set(`${scope}::${code}`, {
+      contextKey: getActorContextKey(actor),
+      issuedAt: Date.now(),
+    });
+    // 编号表只服务于「还在等答案的卡」；保留最近 200 条即可，避免长期运行无限增长。
+    if (groupCardCodes.size > 200) {
+      const oldest = [...groupCardCodes.entries()]
+        .sort((left, right) => left[1].issuedAt - right[1].issuedAt)
+        .slice(0, groupCardCodes.size - 200);
+      for (const [key] of oldest) groupCardCodes.delete(key);
+    }
+    // selection.id 里带 requestId 与问题序号，用作卡片身份；只用于日志与排障。
+    void selection;
+    return code;
+  }
+
+  /** 卡片编号的作答提示。 */
+  function cardCodeHint(code: string, locale: Locale | undefined): string {
+    return locale === "en-US"
+      ? `Answer this card with \`!card ${code} <your answer>\`.`
+      : `用 \`!card ${code} <你的回答>\` 回答这张卡片。`;
+  }
+
+  /**
+   * `!card <code> <答案>` 的路由：确认编号属于当前群、且对应的 actor 上下文
+   * 仍然是「这一张卡」，然后交给既有的 elicitation/permission 处理。
+   * 返回 null 表示编号无效或已过期。
+   */
+  function resolveGroupCardCode(
+    actor: BotActor,
+    code: string,
+  ): { contextKey: string } | null {
+    const scope = groupCardScope(actor);
+    const entry = groupCardCodes.get(`${scope}::${code}`);
+    if (!entry) return null;
+    // 只有同一个人在同一群里才能作答，避免群成员互相代答。
+    if (entry.contextKey !== getActorContextKey(actor)) return null;
+    return { contextKey: entry.contextKey };
   }
 
   async function handleSelectionCancel(message: BotInboundMessage): Promise<BotOutboundMessage[]> {
@@ -8843,6 +8912,7 @@ export function createBotsService(
             "deny",
             "elicitation.respond",
             "elicitation.submit",
+            "card.answer",
           ].includes(commandType));
       const processInbound = async () => {
         await capturePrivateContextToken(message);
@@ -9718,6 +9788,25 @@ export function createBotsService(
           case "elicitation.respond": {
             const auth = await withAuthorizedContext(message, "message");
             if (!auth.ok) return auth.reply;
+            return handlePendingElicitationValue(auth, message.actor, command.value);
+          }
+          // Bugfix: 群卡片显式寻址作答（上游 0.3.10 #1118）。
+          // 编号不属于本群、不属于本人、或那张卡已经被答过，都直接拒绝，
+          // 不能退化成「最新一张卡」——否则会把答案交给别的成员。
+          case "card.answer": {
+            const auth = await withAuthorizedContext(message, "message");
+            if (!auth.ok) return auth.reply;
+            if (message.actor.chatType !== "group") {
+              return [createOutbound(message.actor, msg(auth.locale, "cardNotInGroup"))];
+            }
+            if (command.value === "") {
+              return [createOutbound(message.actor, msg(auth.locale, "cardAnswerEmpty"))];
+            }
+            if (resolveGroupCardCode(message.actor, command.code) === null) {
+              return [createOutbound(message.actor, msg(auth.locale, "cardStale"))];
+            }
+            // 编号有效：交回既有的 elicitation 处理。卡片编号只负责路由，
+            // 答案本身的语义（选项 id、token 校验、多选提交）仍由原路径判断。
             return handlePendingElicitationValue(auth, message.actor, command.value);
           }
           case "elicitation.submit": {

@@ -22,6 +22,23 @@ import { t } from "@/bot/vendor/ds-bot-client/i18n.js";
 import { ArrowUpIcon } from "@/bot/vendor/ds-bot-client/icons.js";
 import { ModelChoiceDock } from "@/bot/vendor/ds-bot-client/model-menu.js";
 import { PendingQuestion } from "@/bot/vendor/ds-bot-client/questions.js";
+// [本地定制] 长粘贴卡片（移植自上游 0.3.8 paste-card.js，改写为本地折叠）
+import { PasteDock, pastedTextOf, withPastes } from "@/bot/adapters/pasteCard.js";
+// [本地定制] 选中标注（移植自上游 0.3.8 text-annotation.js，改写为本地选区监听）
+import {
+  SelectionAnnotator,
+  registerComposer,
+} from "@/bot/adapters/textAnnotation.js";
+// [本地定制] 草稿跟随会话（移植自上游 0.3.8 draft-keep.js，只保留文本一半）
+import { keepDraft, readDraft } from "@/bot/adapters/draftKeep.js";
+import { currentWorkspaceScope } from "@/bot/adapters/workspaceScope.js";
+// [本地定制] `/` 命令补全（移植自上游 0.3.8 command-actions.js）
+import {
+  SlashMenu,
+  commandText,
+  matchCommands,
+  slashPrefix,
+} from "@/bot/adapters/slashCommands.js";
 
 // The chat follows its end while the user is this close to it.
 const FOLLOW_PX = 80;
@@ -220,6 +237,8 @@ function Composer({
 }) {
   const [text, setText] = useState("");
   const [error, setError] = useState(null);
+  // [本地定制] 长粘贴卡片：文本不进 textarea，先挂在输入框上方；发送时拼到前面。
+  const [pastes, setPastes] = useState([]);
   const field = useRef(null);
   const inputActions = useInput(field, setText);
   const enterToSend = useRoster((state) => sendsOnEnter(state.prefs));
@@ -231,24 +250,79 @@ function Composer({
   useEffect(() => {
     if (!disabled) field.current?.focus();
   }, [sessionId, disabled]);
+  // [本地定制] 草稿跟随会话（上游 0.3.8 #1248）：切走时存、切回时取。
+  // 只在 sessionId 变化时取回，避免每次按键都读 localStorage。
+  const scopeRef = useRef(currentWorkspaceScope());
+  useEffect(() => {
+    scopeRef.current = currentWorkspaceScope();
+    setPastes([]);
+    setText(readDraft(scopeRef.current, sessionId));
+  }, [sessionId]);
+  useEffect(() => {
+    keepDraft(scopeRef.current, sessionId, text);
+  }, [text, sessionId]);
+  const putBack = (block) => {
+    setText((current) => current + block.text);
+    setPastes((list) => list.filter((item) => item.id !== block.id));
+  };
+  const dropPaste = (block) => {
+    setPastes((list) => list.filter((item) => item.id !== block.id));
+  };
+  const onPaste = (event) => {
+    const kept = pastedTextOf(event);
+    if (kept === null) return;
+    event.preventDefault();
+    setPastes((list) => [
+      ...list,
+      { id: `p${Date.now()}${Math.random().toString(36).slice(2, 6)}`, text: kept },
+    ]);
+  };
   const submit = async () => {
-    const value = text.trim();
+    const value = withPastes(pastes, text);
     if (value === "" || disabled) return;
     setError(null);
     setText("");
+    setPastes([]);
     try {
       await onSend(value);
     } catch (failure) {
-      setText((current) => (current === "" ? value : current));
+      setText((current) => (current === "" ? text : current));
+      setPastes((current) => (current.length === 0 ? pastes : current));
       setError(failure.message);
     }
   };
+  const canSend = !disabled && (text.trim() !== "" || pastes.length > 0);
+  // [本地定制] `/` 命令补全（移植自上游 0.3.8 command-actions.js）：只在输入恰好是
+  // 「一个 `/` 词」时出现，选中后替换成命令模板。纯本地，不发端点。
+  const slash = slashPrefix(text);
+  const slashEntries = useMemo(() => matchCommands(slash), [slash]);
+  const [slashActive, setSlashActive] = useState(0);
+  useEffect(() => {
+    setSlashActive(0);
+  }, [slash]);
+  const pickSlash = (entry) => {
+    setText(commandText(entry));
+    requestAnimationFrame(() => field.current?.focus());
+  };
+  // [本地定制] 选中标注：把「引用插入」登记到按会话索引的注册表，
+  // 由 SelectionAnnotator 调用（见 adapters/textAnnotation.js）。
+  useEffect(
+    () => registerComposer(sessionId, (value) => setText((current) => current + value)),
+    [sessionId],
+  );
   return h(
     "div",
     { className: "dsb-composer-wrap" },
     error
       ? h("p", { className: "dsb-composer-error", role: "alert" }, error)
       : null,
+    h(PasteDock, { blocks: pastes, onPutBack: putBack, onRemove: dropPaste }),
+    h(SlashMenu, {
+      entries: slashEntries,
+      active: slashActive,
+      onPick: pickSlash,
+      onHover: setSlashActive,
+    }),
     h(
       "div",
       {
@@ -273,7 +347,36 @@ function Composer({
           "aria-label": placeholder,
           "data-composer-input": "",
           onChange: (event) => setText(event.target.value),
+          onPaste,
           onKeyDown: (event) => {
+            // [本地定制] `/` 补全打开时先吃掉方向键、Enter 与 Escape。
+            if (slashEntries.length > 0) {
+              if (event.key === "ArrowDown") {
+                event.preventDefault();
+                setSlashActive((index) => (index + 1) % slashEntries.length);
+                return;
+              }
+              if (event.key === "ArrowUp") {
+                event.preventDefault();
+                setSlashActive(
+                  (index) => (index - 1 + slashEntries.length) % slashEntries.length,
+                );
+                return;
+              }
+              if (event.key === "Escape") {
+                event.preventDefault();
+                setText("");
+                return;
+              }
+              if (event.key === "Enter" && !event.nativeEvent.isComposing) {
+                const entry = slashEntries[slashActive];
+                if (entry) {
+                  event.preventDefault();
+                  pickSlash(entry);
+                  return;
+                }
+              }
+            }
             if (
               event.key === "Enter" &&
               enterToSend &&
@@ -301,7 +404,7 @@ function Composer({
           {
             type: "button",
             className: "dsb-send",
-            disabled: disabled || text.trim() === "",
+            disabled: !canSend,
             "aria-label": t("Send message"),
             title: t("Send message"),
             onClick: () => {
@@ -396,6 +499,7 @@ export function Chat({ sessionId, team }) {
     feed,
   );
   const scroller = useRef(null);
+  const flow = useRef(null);
   const follow = useRef(true);
   const question = roster.questions?.[liveSessionId];
   const running = hooks.useSessionStatus(
@@ -468,6 +572,7 @@ export function Chat({ sessionId, team }) {
           "div",
           {
             className: "dsb-flow",
+            ref: flow,
             "data-chat-flow": "",
             role: "feed",
             "aria-label": name,
@@ -540,5 +645,7 @@ export function Chat({ sessionId, team }) {
         useRoster: hooks.useRoster,
       }),
     ),
+    // [本地定制] 选中标注入口：只监听聊天流内的选区，不抢输入框。
+    h(SelectionAnnotator, { sessionId, flowRef: flow }),
   );
 }

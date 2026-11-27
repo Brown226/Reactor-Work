@@ -162,6 +162,13 @@ export const botStore = {
     requireStore().botNewPart(payload ?? null),
   earlier: (payload: Parameters<BotStore["earlier"]>[0]) =>
     requireStore().earlier(payload),
+  // [本地定制] 后台任务（上游 0.3.9 #783）
+  readTask: (payload?: { botId?: string; taskId?: string; cursor?: string } | null) =>
+    requireStore().readTask(payload ?? null),
+  sendTask: (payload?: { botId?: string; taskId?: string; text?: string } | null) =>
+    requireStore().sendTask(payload ?? null),
+  stopTask: (payload?: { botId?: string; taskId?: string } | null) =>
+    requireStore().stopTask(payload ?? null),
   avatarLibrary: (payload?: { offset?: number; limit?: number } | null) =>
     requireStore().avatarLibrary(payload ?? null),
   avatarImport: (

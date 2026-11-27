@@ -1664,11 +1664,31 @@ export function installLocale(locale) {
   if (!locale || typeof locale.register !== 'function' || typeof locale.bind !== 'function') return () => {}
   service = locale
   bound = locale.bind(NAMESPACE)
-  const off = locale.register(NAMESPACE, 'zh', ZH)
+  // [Reactor 本地定制] 多语言包（上游 0.3.5 #1315）：除 zh 外再注册五种，
+  // 字典来自 ./locales/，纯数据、不依赖 DSH 运行时。
+  // 上游把字典也放在这里；Reactor 用动态 import 让未用到的语言不进行首屏包。
+  const offs = [locale.register(NAMESPACE, 'zh', ZH)]
+  for (const [tag, load] of Object.entries(EXTRA_LOCALES)) {
+    void load().then((dictionary) => {
+      // 注册是幂等的；语言在字典到达前切换会短暂回退到 key，与上游一致。
+      if (service === locale) offs.push(locale.register(NAMESPACE, tag, dictionary))
+    }).catch(() => { /* 缺字典时保持英文，不阻塞界面 */ })
+  }
   return () => {
     if (service === locale) { service = null; bound = null }
-    if (typeof off === 'function') off()
+    for (const off of offs) if (typeof off === 'function') off()
   }
+}
+
+/** 语言标签 → 字典加载器。键与 `language()` 可能返回的 active 值一致。 */
+const EXTRA_LOCALES = {
+  // zh-tw 是简体字典的转换器（上游同样做法），不是独立字典文件。
+  'zh-tw': () => import('./locales/zh-tw.js').then((m) => m.convertDict(ZH)),
+  ja: () => import('./locales/ja.js').then((m) => m.JA),
+  ko: () => import('./locales/ko.js').then((m) => m.KO),
+  es: () => import('./locales/es.js').then((m) => m.ES),
+  fr: () => import('./locales/fr.js').then((m) => m.FR),
+  de: () => import('./locales/de.js').then((m) => m.DE),
 }
 
 export function t(key, params) {

@@ -18,6 +18,8 @@ declare module "@/bot/shell/app.js" {
 declare module "@/bot/shell/locale.js" {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   export const createLocale: any;
+  // [本地定制] 语言标签归一化（多语言包，上游 0.3.5 #1315）
+  export function normalizeLocale(tag: unknown): string;
 }
 
 declare module "@/bot/vendor/ds-bot-client/i18n.js" {
@@ -92,4 +94,22 @@ declare module "@/bot/vendor/ds-bot-client/sidebar.js" {
 declare module "@/bot/vendor/ds-bot-client/usage-page.js" {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   export const USAGE_CSS: any;
+}
+
+// [本地定制] 批量改模型页（上游 0.3.9 #1029）
+declare module "@/bot/vendor/ds-bot-client/bot-models-page.js" {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  export const BOT_MODELS_CSS: any;
+}
+
+// [本地定制] 后台任务岛（上游 0.3.9 #783）
+declare module "@/bot/vendor/ds-bot-client/bot-tasks.js" {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  export const TASKS_CSS: any;
+}
+
+// [本地定制] 新 adapter 用 TS 写，需要 i18n 的 t() 类型
+declare module "@/bot/vendor/ds-bot-client/i18n.js" {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  export const t: any;
 }
