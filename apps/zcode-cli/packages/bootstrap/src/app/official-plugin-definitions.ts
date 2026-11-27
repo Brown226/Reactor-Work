@@ -72,6 +72,21 @@ const OFFICIAL_PLUGIN_ASSETS_BASE_URL = "https://cdn-zcode.z.ai/zcode/official-p
 export const OFFICIAL_NODE_REPL_HOST_REQUIRED_SEED_PATHS = ["dist/mcp/server.js"] as const;
 const NODE_REPL_HOST_BUILD_IDENTITY_PATH = "dist/build-identity.json";
 
+/**
+ * 文档插件（documents / pdf / presentations / spreadsheets）的统一 LibreOffice 调用边界。
+ * 插件脚本不直接调 soffice：`zcode_libreoffice.py` 负责选预装版本或系统版本、注入 profile
+ * 模板（含 RecalculateAndSave 宏）并返回结构化结果，见 docs/preinstalled-tools/libreoffice.md。
+ */
+export const OFFICIAL_OFFICE_INVOCATION_PATHS = [
+  "scripts/zcode_libreoffice.py",
+  "scripts/libreoffice-profile/user/registrymodifications.xcu",
+  "scripts/libreoffice-profile/user/basic/script.xlc",
+  "scripts/libreoffice-profile/user/basic/dialog.xlc",
+  "scripts/libreoffice-profile/user/basic/Standard/script.xlb",
+  "scripts/libreoffice-profile/user/basic/Standard/dialog.xlb",
+  "scripts/libreoffice-profile/user/basic/Standard/ZCode.xba",
+] as const;
+
 /** 文档插件（documents / pdf / presentations / spreadsheets）查看面板的构建产物。 */
 export const OFFICIAL_OFFICE_VIEWER_RUNTIME_PATHS = [
   "dist/server.mjs",
@@ -263,10 +278,12 @@ export const OFFICIAL_PLUGIN_DEFINITIONS: readonly OfficialPluginDefinition[] = 
     [
       // 版本按插件各自升，换新缓存目录：pdf 0.2.1 起面板带中日韩字体回退；0.2.1（pdf 0.2.2）起
       // server 由工作区内各 session 共享，旧缓存的 server 不区分 session，不能沿用。
-      ["documents", "docx", "Documents", "Word文档", "0.2.2"],
-      ["pdf", "pdf", "PDF", "PDF", "0.2.3"],
-      ["presentations", "pptx", "Presentations", "演示文档", "0.2.2"],
-      ["spreadsheets", "xlsx", "Spreadsheets", "电子表格", "0.2.2"],
+      // 本次各升一个次版本：requiredSeedPaths 新增 OFFICIAL_OFFICE_INVOCATION_PATHS
+      // （scripts/ 下的 LibreOffice 统一入口与 profile 模板），旧缓存没有这些文件。
+      ["documents", "docx", "Documents", "Word文档", "0.2.3"],
+      ["pdf", "pdf", "PDF", "PDF", "0.2.4"],
+      ["presentations", "pptx", "Presentations", "演示文档", "0.2.3"],
+      ["spreadsheets", "xlsx", "Spreadsheets", "电子表格", "0.2.3"],
     ] as const
   ).map(
     ([name, skill, displayName, chineseName, version]): OfficialPluginDefinition => ({
@@ -288,6 +305,9 @@ export const OFFICIAL_PLUGIN_DEFINITIONS: readonly OfficialPluginDefinition[] = 
         "agents/visual-judge.md",
         `skills/${skill}/SKILL.md`,
         `skills/${skill}-viewer/SKILL.md`,
+        // 统一 LibreOffice 调用边界：缺脚本或缺 profile 模板时，转换会退化成直接调
+        // soffice（拿不到 RecalculateAndSave 宏，公式缓存不更新）。
+        ...OFFICIAL_OFFICE_INVOCATION_PATHS,
         ...OFFICIAL_OFFICE_VIEWER_RUNTIME_PATHS,
       ],
       rootCandidates: [
