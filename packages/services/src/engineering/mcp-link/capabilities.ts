@@ -29,6 +29,8 @@ export interface EngineeringCapability {
   functionCount: number;
   skillDir?: string;
   hint?: string;
+  /** 已知限制或使用前提；详情弹层据此说明「为什么连不上」。 */
+  note?: string;
 }
 
 /** 桥接方式的中文标签，与 registry 里 FACTORIES 用的是同一套措辞。 */
@@ -54,6 +56,8 @@ interface CapabilityInput {
   rootEnvVars?: string[];
   skillDir?: string;
   hint?: string;
+  /** 已知限制或使用前提，随能力一起下发。 */
+  note?: string;
 }
 
 /**
@@ -112,6 +116,7 @@ async function capabilityOf(input: CapabilityInput): Promise<EngineeringCapabili
     functionCount,
     skillDir: (catalogPath ? skillDirOfCatalogPath(catalogPath) : undefined) ?? input.skillDir,
     hint: input.hint,
+    note: input.note,
   };
 }
 
@@ -134,6 +139,7 @@ export async function listCapabilities(): Promise<EngineeringCapability[]> {
       rootEnvVars: spec.rootEnvVars,
       skillDir: spec.skillDir,
       hint: spec.hint,
+      note: spec.note,
     }),
   );
 
@@ -149,6 +155,7 @@ export async function listCapabilities(): Promise<EngineeringCapability[]> {
       exeEnvVars: spec.exeEnvVars,
       rootEnvVars: spec.rootEnvVars,
       hint: spec.hint,
+      note: spec.note,
     }),
   );
 

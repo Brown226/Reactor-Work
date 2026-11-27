@@ -52,6 +52,13 @@ export interface EngineeringCapability {
   skillDir?: string;
   /** 一句示例用法，帮助用户知道怎么开口。 */
   hint?: string;
+  /**
+   * 已知限制或使用前提（连接方式、是否需要软件已打开、配置在哪）。
+   *
+   * registry 里一直有这个字段，但此前没投影到能力总览；连接器详情弹层需要它来
+   * 如实说明「为什么连不上」，而不是让用户自己猜。
+   */
+  note?: string;
 }
 
 /** 环境自检报告；与 services 侧 DiagnosticReport 字段一一对应。 */

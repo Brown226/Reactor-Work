@@ -272,6 +272,8 @@ export interface WorkspaceShellLayoutProps extends Omit<AppProps, "baseFeedbackS
   marketIntent: MarketIntent | null;
   /** 子智能体表单「管理模型」跳设置·模型分区（App 持有 intent+打开逻辑）。 */
   onOpenModelProviderSettings: () => void;
+  /** 连接器视图「自定义连接器」跳设置·MCP 分区；缺省时不渲染该入口。 */
+  onOpenMcpSettings?: () => void;
   workspaceShellZCodeState: WorkspaceShellZCodeState;
   theme: Theme;
   isMacFullscreen: boolean;

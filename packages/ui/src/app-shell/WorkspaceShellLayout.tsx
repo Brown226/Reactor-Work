@@ -330,6 +330,7 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
   onOpenBot,
   marketIntent,
   onOpenModelProviderSettings,
+  onOpenMcpSettings,
   onOpenMySpace,
   onOpenKnowledge,
   onConnectRemote,
@@ -3209,6 +3210,7 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
                                       onOpenPluginStore={handleOpenPluginStore}
                                       marketIntent={marketIntent}
                                       onOpenModelProviderSettings={onOpenModelProviderSettings}
+                                      onOpenMcpSettings={onOpenMcpSettings}
                                     />
                                   </div>
                                 </div>

@@ -975,6 +975,11 @@ export function App({
     setPendingSettingsSection("modelProvider");
     openSettingsTab();
   }, [openSettingsTab]);
+  const handleOpenMcpSettingsFromMarket = useCallback(() => {
+    // 连接器「自定义连接器」→ 设置·MCP 分区（自定义 MCP server 就是在那里加的）。
+    setPendingSettingsSection("mcp");
+    openSettingsTab();
+  }, [openSettingsTab]);
   const handleOpenAutomationConsumed = useCallback(() => {
     setOpenAutomationId(null);
     setOpenAutomationTab(null);
@@ -1436,6 +1441,7 @@ export function App({
             // [本地定制] 知识库主视图（src/knowledge/）。与 my-space 同为 Web 专属。
             onOpenKnowledge={knowledgeEnabled ? handleOpenKnowledge : undefined}
             onOpenModelProviderSettings={handleManageModelsFromMarket}
+            onOpenMcpSettings={handleOpenMcpSettingsFromMarket}
             handleOpenWorkspaceFiles={handleOpenWorkspaceFiles}
           />
         </ExtensionViewsProvider>

@@ -27,6 +27,7 @@ import { useServerAgentSync } from "@/hooks/useServerAgentSync.js";
 import { useServerSkillMarket } from "@/hooks/useServerSkillMarket.js";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 import { buildSkillUsePrefill, shouldShowSkillUseAction } from "@/marketplace/skillUsage.js";
+import { ConnectorDetailDialog } from "@/marketplace/ConnectorDetailDialog.js";
 import { ExpertDetailDialog } from "@/marketplace/ExpertDetailDialog.js";
 import { SkillBundleDialog } from "@/marketplace/SkillBundleDialog.js";
 import { SkillDetailDialog } from "@/marketplace/SkillDetailDialog.js";
@@ -45,6 +46,12 @@ export interface MarketPageProps {
   marketIntent?: MarketIntent | null;
   /** 子智能体表单「管理模型」跳设置·模型分区（由 Shell 提供）。 */
   onOpenModelProviderSettings?: () => void;
+  /**
+   * 连接器视图的「自定义连接器」入口：跳设置·MCP 分区。
+   *
+   * 缺省时按钮不渲染——Web / 手机远控没有设置页，给了也是个死按钮。
+   */
+  onOpenMcpSettings?: () => void;
 }
 
 type MarketView = "expert" | "skill" | "connector";
@@ -258,14 +265,21 @@ function LoginGate({ titleId, bodyId }: { titleId: string; bodyId: string }) {
  * - 无端口（Web / 手机远控）→ 说明仅桌面端可用
  * - 有端口但还在探测 → 加载提示
  * - 就绪 → 卡片墙；空数组才是真的没检测到软件
+ *
+ * 搜索为空结果（「没有匹配的连接器」）与「本机未检测到工程软件」必须是两种文案：
+ * 前者是过滤结果为空，后者是本机真没装，混用会让用户以为软件消失了。
  */
 function ConnectorView({
   hasPort,
   state,
+  query,
+  onOpen,
   t,
 }: {
   hasPort: boolean;
   state: ConnectorState;
+  query: string;
+  onOpen: (capability: EngineeringCapability) => void;
   t: (id: string, values?: Record<string, string | number>) => string;
 }) {
   if (!hasPort) {
@@ -296,15 +310,48 @@ function ConnectorView({
       </p>
     );
   }
+  const filtered = filterCapabilities(state.capabilities, query);
+  if (filtered.length === 0) {
+    return (
+      <p className="py-8 text-center text-ui-base text-foreground-subtle">
+        {t("marketplace.connector.noMatch")}
+      </p>
+    );
+  }
   return (
     <div
       data-testid="marketplace-connector-grid"
-      className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4"
+      className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3"
     >
-      {state.capabilities.map((capability) => (
-        <EngineeringCapabilityCard key={capability.server} capability={capability} t={t} />
+      {filtered.map((capability) => (
+        <EngineeringCapabilityCard
+          key={capability.server}
+          capability={capability}
+          variant="full"
+          onOpen={onOpen}
+          t={t}
+        />
       ))}
     </div>
+  );
+}
+
+/**
+ * 连接器搜索：按产品名 / 接口 / 技能包做大小写不敏感子串匹配。
+ *
+ * 不搜 `exePath`：安装路径是详情层信息，用它命中会让「搜 AutoCAD 却列出别的软件」
+ * （同一个共享目录下的产品会互相命中）。
+ */
+function filterCapabilities(
+  capabilities: readonly EngineeringCapability[],
+  query: string,
+): readonly EngineeringCapability[] {
+  const needle = query.trim().toLowerCase();
+  if (!needle) return capabilities;
+  return capabilities.filter((capability) =>
+    [capability.productName, capability.bridge, capability.skillDir ?? ""].some((field) =>
+      field.toLowerCase().includes(needle),
+    ),
   );
 }
 
@@ -315,6 +362,7 @@ export function MarketPage({
   onOpenPluginStore,
   marketIntent,
   onOpenModelProviderSettings,
+  onOpenMcpSettings,
 }: MarketPageProps) {
   const { intl } = useZCodeIntl();
   const reactor = useReactorServer();
@@ -342,6 +390,8 @@ export function MarketPage({
   const platform = usePlatform();
   const engineeringDiagnose = platform.engineering?.diagnose;
   const [connectorState, setConnectorState] = useState<ConnectorState>({ status: "idle" });
+  // 连接器详情：存 server 名而不是整条能力对象，避免诊断刷新后弹层显示陈旧数据。
+  const [connectorOpenServer, setConnectorOpenServer] = useState<string | null>(null);
 
   const statusLoaded = reactor.status !== null;
   const loggedIn = reactor.status?.loggedIn ?? false;
@@ -489,6 +539,11 @@ export function MarketPage({
   const skillSelected =
     (skillOpenName ? skillsMarket.catalog.find((item) => item.name === skillOpenName) : null) ??
     null;
+  // 连接器详情从最新诊断结果里按 server 名解析：诊断刷新后弹层跟着更新，不留陈旧快照。
+  const connectorSelected =
+    (connectorOpenServer && connectorState.status === "ready"
+      ? connectorState.capabilities.find((item) => item.server === connectorOpenServer)
+      : null) ?? null;
 
   const handleExpertStarter = useCallback(
     (agent: ServerAgentDefinition, prompt: string) => {
@@ -517,6 +572,25 @@ export function MarketPage({
       const mention = buildSkillUsePrefill(item.name, item.title);
       onCreateTask({
         initialPrompt: mention.markdown,
+        initialPromptMention: mention,
+      });
+    },
+    [onCreateTask],
+  );
+
+  /**
+   * 连接器「在对话里使用」：预填 `$工程技能名` mention + 该软件的示例用法。
+   *
+   * 与技能使用同源（只写草稿、绝不自动发送）。技能名来自 `skillDir`
+   * （如 `Tekla-Link`），它是随包内置技能的目录名，与 `$` 面板里的名字一致。
+   */
+  const handleConnectorUse = useCallback(
+    (capability: EngineeringCapability, prompt: string) => {
+      if (!onCreateTask || !capability.skillDir) return;
+      const mention = buildSkillUsePrefill(capability.skillDir, capability.productName);
+      const trimmed = prompt.trim();
+      onCreateTask({
+        initialPrompt: trimmed ? `${mention.markdown} ${trimmed}` : mention.markdown,
         initialPromptMention: mention,
       });
     },
@@ -778,7 +852,31 @@ export function MarketPage({
               ))}
             </div>
           ) : null}
-          {/* 连接器是只读能力总览：没有「我的」概念，也没有可搜索的目录。 */}
+          {/* 连接器没有「我的」概念，但有搜索（按产品名/接口/技能包过滤）。 */}
+          {view === "connector" ? (
+            <>
+              <Input
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder={intl.formatMessage({ id: "marketplace.connector.searchPlaceholder" })}
+                aria-label={intl.formatMessage({ id: "marketplace.connector.searchPlaceholder" })}
+                className="h-8 w-full sm:w-56"
+              />
+              {/* 自定义连接器 = 设置·MCP 分区；宿主没有设置页时整块隐藏。 */}
+              {onOpenMcpSettings ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  data-testid="marketplace-connector-custom"
+                  onClick={onOpenMcpSettings}
+                >
+                  <Plug className="size-4" aria-hidden="true" />
+                  {intl.formatMessage({ id: "marketplace.connector.custom" })}
+                </Button>
+              ) : null}
+            </>
+          ) : null}
           {view === "connector" ? null : (
             <>
               <Button
@@ -820,6 +918,8 @@ export function MarketPage({
         <ConnectorView
           hasPort={Boolean(engineeringDiagnose)}
           state={connectorState}
+          query={query}
+          onOpen={(capability) => setConnectorOpenServer(capability.server)}
           t={(id, values) => intl.formatMessage({ id }, values as never)}
         />
       ) : mode === "market" ? (
@@ -994,6 +1094,12 @@ export function MarketPage({
         onClose={() => setBundleOpenId(null)}
         detailLoader={skillsGetBundleDetail}
         onInstall={handleBundleInstall}
+      />
+      <ConnectorDetailDialog
+        capability={connectorSelected}
+        onClose={() => setConnectorOpenServer(null)}
+        // 传了通道不代表按钮一定出现：弹层自己再判「已安装 + 有技能包」。
+        onUse={onCreateTask ? handleConnectorUse : undefined}
       />
     </div>
   );
