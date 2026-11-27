@@ -2212,7 +2212,10 @@ exceptions:
       - apps/zcode-cli/packages/adapters/src/mcp/resource-subscriptions.ts
       - apps/zcode-cli/packages/adapters/src/mcp/transport-errors.ts
       - apps/zcode-cli/packages/adapters/src/mcp/tool-catalog-cache.ts
-    reason: 按上游 v4 对齐 MCP 适配层的三个可独立文件——资源订阅登记表（serverName → uri → subscriberKey，唯一 owner）、传输错误分类（把 ECONNREFUSED 等传输码与连接失败分类分开）与进程级工具目录缓存（docs/mcp/mcp-async-tool-catalog-cache.md 的 McpToolCatalogPort 实现）。三者与同目录既有文件同属未受管的 zcode-cli，接管 adapters/mcp 目录需要单独的模块边界整理；本轮不改变 runtime 的 MCP 接线，缓存尚未接入启动快路径。
+      - apps/zcode-cli/packages/adapters/src/mcp/config-source.ts
+      - apps/zcode-cli/packages/adapters/src/mcp/config-loader.ts
+      - apps/zcode-cli/packages/bootstrap/src/app/dynamic-mcp-config.ts
+    reason: 按上游 v4 对齐 MCP 适配层——资源订阅登记表（serverName → uri → subscriberKey，唯一 owner）、传输错误分类（把 ECONNREFUSED 等传输码与连接失败分类分开）、进程级工具目录缓存（docs/mcp/mcp-async-tool-catalog-cache.md 的 McpToolCatalogPort 实现）、配置热更新的 McpConfigurationSource 与配置装配（docs/mcp/mcp-session-and-wait-tool.md）。六个文件与同目录既有文件同属未受管的 zcode-cli；上游 v4 已把 adapters/src/mcp 与 bootstrap/src/app 收进 mcp 模块，本地接管这两个目录需要单独的模块边界整理，本轮不改变 runtime 的 MCP 接线范围。
   - id: workflow-unrecognized-code-cap-unmanaged-edit
     rule: unmanaged-new-file
     paths: [ apps/zcode-cli/packages/adapters/src/model/workflow-model-failure-policy.ts ]

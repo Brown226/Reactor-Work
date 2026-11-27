@@ -8,7 +8,16 @@
     "lib": ["es2025", "dom"],
     "types": ["node", "electron"]
   },
-  "include": ["src/main", "src/shared", "src/scheduler", "src/extension-host"],
+  // preinstalled-tools 是 main 的依赖子目录（预装工具进程、catalog 与随包归档查找），
+  // 与上游 v4 一致列入 include：漏掉会报 TS6307「未列入项目文件列表」。
+  "include": [
+    "src/main",
+    "src/shared",
+    "src/scheduler",
+    "src/extension-host",
+    "src/preinstalled-tools",
+    "src/preinstalled-tools/catalog.json"
+  ],
   // main 直接依赖 shared 和 services；把引用补齐后，desktop 子工程也能稳定复用上游声明产物。
   "references": [
     { "path": "../shared" },

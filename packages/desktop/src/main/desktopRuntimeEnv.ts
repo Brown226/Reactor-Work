@@ -38,7 +38,9 @@ import {
   type ResolveRemoteCdnOptions,
 } from "./remoteCdn.js";
 import { getElectronAppPath, isElectronAppPackaged } from "./desktopElectronApp.js";
-import { BUNDLED_PREINSTALLED_TOOLS_DIR } from "@desktop/preinstalled-tools/bundledArchive.js";
+// 用相对路径而不是 @desktop 别名：本文件也被 tsconfig.remote-main.json 单独编译，
+// 那个工程没有 @desktop/* 的 paths 映射（上游同文件也不引别名）。
+import { BUNDLED_PREINSTALLED_TOOLS_DIR } from "../preinstalled-tools/bundledArchive.js";
 
 declare const __ZCODE_PACKAGED_AGENT_TELEMETRY_ENV__: Readonly<Record<string, string>> | undefined;
 
