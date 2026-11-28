@@ -447,7 +447,7 @@ export function createServerSkillSyncService(options: {
     return errors.length > 0 ? { ...refreshed, errors } : refreshed;
   }
 
-  // M2 市场出口：详情/套件只读不进串行队列，installBundle 经 enqueueInstall 进队列（包装在 access 内）。
+  // M2 市场出口：详情只读不进串行队列（Reactor：技能套件已并入技能 pack 形态）。
   return {
     sync: () => enqueue(runSync),
     syncCatalog: () => enqueue(runSyncCatalog),
@@ -457,6 +457,6 @@ export function createServerSkillSyncService(options: {
     setFavorite: (name: string, favorited: boolean) =>
       enqueue(() => runSetFavorite(name, favorited)),
     getCatalog: async () => lastCatalog,
-    ...createServerSkillMarketAccess({ client, resolveSession, runSync, enqueueInstall: enqueue }),
+    ...createServerSkillMarketAccess({ client, resolveSession }),
   };
 }

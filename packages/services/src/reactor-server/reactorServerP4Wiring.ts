@@ -86,7 +86,7 @@ export interface ReactorServerP4Wiring {
   /** 登出/未登录：清空策略缓存（未登录不同步、不强制）。 */
   clearPolicy: () => Promise<void>;
   /**
-   * 托管 MCP relay 短期令牌与其基地址（治理平面 P0，spec 见 docs/未完成-MCP治理平面-spec-v1.md）。
+   * 托管 MCP relay 短期令牌与其基地址（治理平面 P0，spec 见 docs/未完成/未完成-MCP治理平面-spec-v1.md）。
    * 进程内缓存到过期前 10 分钟；未登录 / 老服务端 / 拉取失败 → null（调用方不注入托管服务）。
    */
   getManagedMcpRelayAuth: () => Promise<{

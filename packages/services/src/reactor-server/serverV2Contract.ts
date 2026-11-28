@@ -1,0 +1,102 @@
+import type { ICredentialService } from "../credential/credential.js";
+import type { IProviderSettingsService } from "../model-provider/providerFacadeServices.js";
+import type { AuditBatchRequest, AuditBatchResponse } from "./auditContract.js";
+import type { BehaviorAuditFact, ModelCallUsageDelta } from "./auditEventMapping.js";
+import type { IReactorServerService, ReactorServerUserInfo } from "./reactorServer.js";
+import type { loginServerV2WithLoopback } from "./serverV2Auth.js";
+import type {
+  ServerV2BillingAccount,
+  ServerV2BillingEntry,
+  ServerV2Client,
+} from "./serverV2Client.js";
+
+export const SERVER_V2_CREDENTIAL_KEYS = {
+  serverUrl: "reactor:v2:serverUrl",
+  tokens: "reactor:v2:tokens",
+  user: "reactor:v2:user",
+  modelApiKey: "reactor:v2:modelApiKey",
+  mcpApiKey: "reactor:v2:mcpApiKey",
+  gatewayBaseUrl: "reactor:v2:gatewayBaseUrl",
+} as const;
+
+export interface ServerV2ResourceSession {
+  readonly serverUrl: string;
+  readonly accessToken: string;
+  readonly client: ServerV2Client;
+}
+
+export interface ServerV2BillingSnapshot {
+  readonly account: ServerV2BillingAccount;
+  readonly entries: readonly ServerV2BillingEntry[];
+  readonly total: number;
+}
+
+export interface IServerV2ReactorServerService extends IReactorServerService {
+  /** 底层 V2 client，供 skills/experts/bundles sync 复用；调用前仍需取得会话。 */
+  getClient(): Promise<ServerV2Client>;
+  /** 当前 host 会话；token 过期时走单飞 refresh。 */
+  getServerSession(): Promise<ServerV2ResourceSession | null>;
+  /** 统一的“取有效会话 + 执行 client 调用”入口，避免 sync 另造鉴权路径。 */
+  withSession<T>(operation: (session: ServerV2ResourceSession) => Promise<T>): Promise<T>;
+  /** 重读 /api/v1/me 并更新本地用户缓存。 */
+  refreshProfile(): Promise<ReactorServerUserInfo>;
+  /** 模型调用 401 后由运行时调用：轮换或重建 model:invoke key。 */
+  rotateModelApiKey(): Promise<void>;
+  /** 协议拆分后，按模型返回承载它的企业 provider id。 */
+  getProviderForModel(modelId: string): Promise<string | null>;
+  /** V2 connectors 网关的 mcp:invoke 凭据；无托管 MCP 时按需创建。 */
+  getManagedMcpConnection(): Promise<{ serverUrl: string; apiKey: string } | null>;
+  /** V2 账单事实；旧 UsageOverview 的 token 字段没有等价值，不在这里冒充。 */
+  getBillingSnapshot(): Promise<ServerV2BillingSnapshot>;
+  /** 打开服务端网页改密页；V2 改密要求浏览器会话 + CSRF，无 Bearer 等价接口。 */
+  openChangePasswordPage(): Promise<void>;
+  /** 供 P4 outbox 使用的审计出口；按 V2 单批 200 条切片。 */
+  postAuditBatch(request: AuditBatchRequest): Promise<AuditBatchResponse>;
+}
+
+export interface CreateServerV2ServiceOptions {
+  readonly credentials: ICredentialService;
+  readonly providerSettings: IProviderSettingsService;
+  readonly openExternal: (url: string) => Promise<void> | void;
+  readonly fetchImpl?: typeof fetch;
+  readonly now?: () => number;
+  readonly clientId?: string;
+  readonly scopes?: readonly string[];
+  readonly loginTimeoutMs?: number;
+  /** 仅测试注入；生产缺省就是 loginServerV2WithLoopback。 */
+  readonly loginWithLoopback?: typeof loginServerV2WithLoopback;
+  readonly modelApiKeyName?: string;
+  readonly policyFilePath?: string;
+  readonly auditOutboxPath?: string;
+  /**
+   * 启动时补拉策略/补传积压；默认关闭便于单测，生产 node.ts 显式打开。
+   */
+  readonly bootstrapOnStart?: boolean;
+  readonly subscribeUsageDelta?: (listener: (delta: ModelCallUsageDelta) => void) => () => void;
+  readonly subscribeAuditFacts?: (listener: (fact: BehaviorAuditFact) => void) => () => void;
+  readonly auditFlushDebounceMs?: number;
+  readonly auditFlushIntervalMs?: number;
+  readonly onLoginSuccess?: () => unknown;
+  readonly onLogout?: () => unknown;
+}
+
+export class ServerV2ReauthenticationRequiredError extends Error {
+  constructor(message: string, options?: ErrorOptions) {
+    super(message, options);
+    this.name = "ServerV2ReauthenticationRequiredError";
+  }
+}
+
+export class ServerV2UnsupportedError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "ServerV2UnsupportedError";
+  }
+}
+
+export class ServerV2PasswordChangeRequiredError extends Error {
+  constructor(message = "账号必须先完成密码修改，请前往服务端网页修改后重新登录") {
+    super(message);
+    this.name = "ServerV2PasswordChangeRequiredError";
+  }
+}

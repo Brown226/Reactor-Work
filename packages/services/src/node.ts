@@ -578,13 +578,51 @@ import {
 // 企业服务端接入（Reactor Server）：工厂从实现文件直接导入（根 index 只导出 descriptor/类型，
 // 原因是根 index 会被 renderer 拉进浏览器包，见 services/index.ts 的注释）。
 import { createReactorServerService } from "./reactor-server/reactorServerService.js";
-import { IReactorServerService } from "./reactor-server/reactorServer.js";
+import {
+  createServerV2Service,
+  type IServerV2ReactorServerService,
+} from "./reactor-server/serverV2Service.js";
+import { openExternalUrl } from "./reactor-server/openExternal.js";
+import {
+  IReactorServerService,
+  REACTOR_SERVER_CREDENTIAL_KEYS,
+} from "./reactor-server/reactorServer.js";
+import type { BehaviorAuditFact, ModelCallUsageDelta } from "./reactor-server/auditEventMapping.js";
+export {
+  createServerV2Client,
+  ServerV2ApiError,
+  type ServerV2ApiKey,
+  type ServerV2BillingAccount,
+  type ServerV2BillingEntry,
+  type ServerV2Client,
+  type ServerV2CreatedApiKey,
+  type ServerV2DesktopPolicy,
+  type ServerV2Model,
+  type ServerV2ModelCatalog,
+  type ServerV2ResolvedResources,
+  type ServerV2Tokens,
+  type ServerV2User,
+} from "./reactor-server/serverV2Client.js";
+export {
+  buildServerV2AuthorizeUrl,
+  createServerV2PkcePair,
+  exchangeServerV2Code,
+  loginServerV2WithLoopback,
+  refreshServerV2Tokens,
+  revokeServerV2Token,
+  ServerV2OAuthError,
+  type ServerV2AuthorizeUrlInput,
+  type ServerV2LoopbackLoginOptions,
+  type ServerV2PkcePair,
+} from "./reactor-server/serverV2Auth.js";
 // 企业服务端技能同步：工厂从实现文件直接导入（根 index 只导出 descriptor/类型，同上）。
 import { createServerSkillSyncService } from "./server-skills/serverSkillSyncService.js";
 import { IServerSkillSyncService } from "./server-skills/serverSkillSync.js";
 // 企业服务端 Agent 同步：工厂同上（根 index 只导出 descriptor/类型）。
 import { createServerAgentSyncService } from "./server-agents/serverAgentSyncService.js";
+import { createServerV2AgentSyncService } from "./server-agents/serverV2AgentSyncService.js";
 import { IServerAgentSyncService } from "./server-agents/serverAgentSync.js";
+import { createServerV2SkillSyncService } from "./server-skills/serverV2SkillSyncService.js";
 // 知识缓存同步：工厂同上（根 index 只导出 descriptor/类型，避免 renderer 包拉进 node:fs）。
 import { createKnowledgeSyncService } from "./knowledge/knowledgeSyncService.js";
 import type { IKnowledgeSyncService } from "./knowledge/knowledgeSyncService.js";
@@ -1314,6 +1352,8 @@ export function createLocalServices(options: {
   >["prepareLegacyAccountConnections"];
   /** 注入后由 ServiceCollection 接管释放，并供 Host 其它 app-managed 下载复用。 */
   hostApiNetworkTransport?: HostApiNetworkTransport;
+  /** 打开企业 OAuth 授权页；Desktop 可注入 Main 的实现，缺省用系统默认浏览器。 */
+  reactorServerOpenExternal?: (url: string) => Promise<void> | void;
   /** Desktop Host 注入 Main 推送的实时界面语言，供 ZCode endpoint 的 X-Client-Language；远端 server 不注入。 */
   resolveClientLanguage?: () => string | undefined;
   /** Desktop Host 注入 Main 推送的 Agent 回复语言（null 为未设置）；远端与 Web 不注入，CLI 读到 null。 */
@@ -2384,10 +2424,11 @@ export function createLocalServices(options: {
   // 行为审计事实源（洞②）：与用量源同一套 late-bind 理由与同一回填点。
   let auditFactSourceHolder: Pick<IZCodeAgentService, "onDynamicAuditFact"> | null = null;
   const reactorServerWiringLog = createServiceLogger("reactor-server-wiring");
-  const reactorServerService = createReactorServerService({
-    apiClient,
-    credentials: credentialService,
-    providerSettings: providerRuntime.providerSettings,
+  // 默认切到 Server-V2 原生 OAuth + API Key；仅显式 legacy 时保留旧 JWT 链路。
+  // 旧链路只用于迁移回退，不能在同一用户会话里自动降级。
+  const useLegacyReactorServer =
+    process.env.ZCODE_REACTOR_SERVER_API?.trim().toLowerCase() === "legacy";
+  const reactorServerHooks = {
     onLoginSuccess: () => {
       void serverAgentSyncHolder?.sync();
       // 登录后台补齐审查知识缓存：审查端（CLI 工具）只读本地缓存，这里不补就等于自检没有依据。
@@ -2397,7 +2438,7 @@ export function createLocalServices(options: {
     onLogout: () => serverAgentSyncHolder?.clearLocal(),
     // 用量事实源：CLI 的 `usage.delta`（含 providerId/modelId/token 分项）。只做字段搬运，
     // 是否入库（登录态 / 企业 provider / 有有效 token）由 Reporter 与 service 判定。
-    subscribeUsageDelta: (listener) => {
+    subscribeUsageDelta: (listener: (delta: ModelCallUsageDelta) => void) => {
       const source = usageFactSourceHolder;
       if (!source) {
         // 只会出现在"agent 服务尚未构造"的异常装配顺序下：宁可漏订阅也不抛进会话热路径。
@@ -2425,7 +2466,7 @@ export function createLocalServices(options: {
     },
     // 行为审计事实源（洞②）：透传原始 fact，过滤与映射在上报桥（buildBehaviorAuditEvent）做，
     // 与用量链路「Host 只搬运、门禁在 Reporter」的分工一致。
-    subscribeAuditFacts: (listener) => {
+    subscribeAuditFacts: (listener: (fact: BehaviorAuditFact) => void) => {
       const source = auditFactSourceHolder;
       if (!source) {
         reactorServerWiringLog.warn(
@@ -2437,23 +2478,48 @@ export function createLocalServices(options: {
       const disposable = source.onDynamicAuditFact()((fact) => listener(fact));
       return () => disposable.dispose();
     },
-  });
+  };
+  const serverV2Service: IServerV2ReactorServerService | null = useLegacyReactorServer
+    ? null
+    : createServerV2Service({
+        credentials: credentialService,
+        providerSettings: providerRuntime.providerSettings,
+        openExternal: options?.reactorServerOpenExternal ?? openExternalUrl,
+        bootstrapOnStart: true,
+        ...reactorServerHooks,
+      });
+  const reactorServerService: IReactorServerService =
+    serverV2Service ??
+    createReactorServerService({
+      apiClient,
+      credentials: credentialService,
+      providerSettings: providerRuntime.providerSettings,
+      ...reactorServerHooks,
+    });
 
   // 企业服务端技能同步：server-skills 目录的唯一写者。只读登录态与凭据库里的
   // reactor:* 令牌，不碰 provider；HTTP 复用 reactorServerClient（见 docs/已完成/已完成-server-skill-sync.md §5）。
-  const serverSkillSyncService = createServerSkillSyncService({
-    apiClient,
-    credentials: credentialService,
-    reactorServer: reactorServerService,
-  });
+  const serverSkillSyncService = serverV2Service
+    ? createServerV2SkillSyncService({ reactorServer: serverV2Service })
+    : createServerSkillSyncService({
+        apiClient,
+        credentials: credentialService,
+        reactorServer: reactorServerService,
+      });
 
   // 企业服务端 Agent 同步：server-agents 目录的唯一写者（docs/已完成/已完成-服务端接线-P3-Agent下发.md）。
   // 只物化 installed && installEnabled；发现层（GUI/CLI）只读，启停不落本地第二套状态。
-  const serverAgentSyncService = createServerAgentSyncService({
-    apiClient,
-    credentials: credentialService,
-    reactorServer: reactorServerService,
-  });
+  const serverAgentSyncService = serverV2Service
+    ? createServerV2AgentSyncService({
+        reactorServer: serverV2Service,
+        credentials: credentialService,
+        getProviderForModel: (modelId) => serverV2Service.getProviderForModel(modelId),
+      })
+    : createServerAgentSyncService({
+        apiClient,
+        credentials: credentialService,
+        reactorServer: reactorServerService,
+      });
   serverAgentSyncHolder = serverAgentSyncService;
 
   // 知识缓存同步（文件审查）：标准清单 / 术语白名单 / 规范库 → 用户数据目录 knowledge/。
@@ -2462,6 +2528,12 @@ export function createLocalServices(options: {
     apiClient,
     credentials: credentialService,
     reactorServer: reactorServerService,
+    ...(serverV2Service
+      ? {
+          session: () => serverV2Service.getServerSession(),
+          apiBasePath: "/api/v1",
+        }
+      : {}),
   });
   knowledgeSyncHolder = knowledgeSyncService;
   // 启动补一次：已登录则后台同步（与 server-agents 同口径，失败保留上一份可用缓存）。
@@ -2663,7 +2735,7 @@ export function createLocalServices(options: {
       ? { accountProviderConfigSource: agentAccountProviderConfigSource }
       : {}),
     accountRequestAuthService,
-    // 企业服务端 provider 的鉴权材料由这里现场解析（见 docs/未完成-服务端接线-方案-v1.md §4.2）。
+    // 企业服务端 provider 的鉴权材料由这里现场解析（见 docs/未完成/未完成-服务端接线-方案-v1.md §4.2）。
     reactorServerAuth: reactorServerService,
     readRequestVerificationConfig: () =>
       codingPlanSubscriptionService.getRequestVerificationConfig(),
@@ -2951,6 +3023,17 @@ export function createLocalServices(options: {
       const servers =
         policyView.policy?.managedMcp.servers.filter((server) => server.enabled) ?? [];
       if (servers.length === 0) return [];
+      if (serverV2Service) {
+        const connection = await serverV2Service.getManagedMcpConnection();
+        if (!connection) return [];
+        const base = connection.serverUrl.replace(/\/+$/, "");
+        return servers.map((server) => ({
+          name: server.name,
+          type: "http" as const,
+          url: `${base}/mcp/connectors/${encodeURIComponent(server.id)}`,
+          headers: [{ name: "authorization", value: `Bearer ${connection.apiKey}` }],
+        }));
+      }
       const relayAuth = await reactorServerService.getManagedMcpRelayAuth();
       if (!relayAuth) return [];
       const base = relayAuth.serverUrl.replace(/\/+$/, "");
@@ -3578,6 +3661,12 @@ export function createLocalServices(options: {
           const status = await reactorServerService.getStatus();
           if (!status.serverUrl) return undefined;
           return `${status.serverUrl.replace(/\/+$/, "")}/api/v1`;
+        },
+        getEnterpriseAccessToken: async () => {
+          if (serverV2Service) {
+            return (await serverV2Service.getServerSession())?.accessToken ?? null;
+          }
+          return credentialService.load(REACTOR_SERVER_CREDENTIAL_KEYS.accessToken);
         },
       }),
     )

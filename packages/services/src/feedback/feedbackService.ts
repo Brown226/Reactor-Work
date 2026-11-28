@@ -43,6 +43,8 @@ export interface CreateFeedbackServiceOptions {
    * 返回 undefined 回落到官方后端。
    */
   getApiBaseUrl?: () => Promise<string | undefined>;
+  /** Server-V2 的 OAuth access token；未注入时读旧企业 JWT 凭据。 */
+  getEnterpriseAccessToken?: () => Promise<string | null | undefined>;
   createFullLogArchive?: (
     sourceDir: string,
     options?: {
@@ -113,7 +115,9 @@ export function createFeedbackService(options: CreateFeedbackServiceOptions): IF
     // 企业登录态优先：自建服务端只认 identity 签的 JWT（claims 里带姓名与部门，
     // 服务端据此写 reporter_display/reporter_dept），官方 zcodejwttoken 它验不过、
     // 只会退化成匿名提交 —— 所以两条链路的令牌不能混着优先级发。
-    const enterpriseToken = await loadCredential(REACTOR_SERVER_CREDENTIAL_KEYS.accessToken);
+    const enterpriseToken = options.getEnterpriseAccessToken
+      ? await options.getEnterpriseAccessToken().catch(() => null)
+      : await loadCredential(REACTOR_SERVER_CREDENTIAL_KEYS.accessToken);
     if (enterpriseToken) {
       return userRequestAuth(enterpriseToken);
     }

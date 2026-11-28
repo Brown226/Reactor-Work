@@ -1,12 +1,12 @@
 /**
  * 用量事件映射（纯函数）：`task_token_usage_delta` → `model_call` 审计事件。
  * 洞②（审计补全）追加行为事实映射：`tool.lifecycle` / `permission.lifecycle` →
- * `tool_call` / `approval` / `policy_block`，规则见 docs/未完成-审计补全-方案-v1.md §2.3。
+ * `tool_call` / `approval` / `policy_block`，规则见 docs/未完成/未完成-审计补全-方案-v1.md §2.3。
  *
  * 纯函数、不碰 IO、不读时钟以外的一切：单测直接把输入喂进来断言输出，
  * 接线的部分（订阅流、flush、落盘）在 `auditOutbox.ts` / `auditReporter.ts`。
  *
- * 语言见 docs/未完成-服务端接线-P4-用量上报与策略.md §4.1；红线见 `auditContract.ts` 注释。
+ * 语言见 docs/未完成/未完成-服务端接线-P4-用量上报与策略.md §4.1；红线见 `auditContract.ts` 注释。
  */
 import { createHash } from "node:crypto";
 import type { ConversationTelemetryFact } from "@zcode/shared/zcode-protocol-v4";
@@ -117,7 +117,7 @@ export function buildModelCallAuditEvent(
   };
 }
 
-/* ── 行为事实 → 审计事件（洞②，规则见 docs/未完成-审计补全-方案-v1.md §2.3） ── */
+/* ── 行为事实 → 审计事件（洞②，规则见 docs/未完成/未完成-审计补全-方案-v1.md §2.3） ── */
 
 /** 权限层拒绝的稳定错误码（CLI `CoreErrorType.PermissionDenied`）。 */
 const PERMISSION_DENIED_CODE = "permission_denied";

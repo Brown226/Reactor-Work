@@ -1,5 +1,5 @@
 /**
- * 知识缓存同步服务（文件审查板块，docs/未完成-审查板块-方案-v1.md §4.4.3）。
+ * 知识缓存同步服务（文件审查板块，docs/未完成/未完成-审查板块-方案-v1.md §4.4.3）。
  *
  * ## 为什么需要它
  *
@@ -91,11 +91,16 @@ export function createKnowledgeSyncService(options: {
   apiClient: ApiClient;
   credentials: ICredentialService;
   reactorServer: IReactorServerService;
+  /** Server-V2：由 host 会话直接给出仍在有效期内的 access token。 */
+  session?: () => Promise<{ serverUrl: string; accessToken: string } | null>;
+  /** 旧服务端为 /v1，Server-V2 为 /api/v1。 */
+  apiBasePath?: string;
   /** 注入时钟便于测试（缺省 `Date.now`）。 */
   now?: () => number;
 }): IKnowledgeSyncService {
   const cacheDir = resolveKnowledgeCacheRoot();
   const now = options.now ?? Date.now;
+  const apiBasePath = (options.apiBasePath ?? "/v1").replace(/\/+$/, "");
   // 串行：登录钩子、启动补一次、手动刷新可能同时触发，并发会交叉写同一批文件。
   let queue: Promise<unknown> = Promise.resolve();
 
@@ -106,6 +111,9 @@ export function createKnowledgeSyncService(options: {
   }
 
   async function resolveSession(): Promise<{ serverUrl: string; accessToken: string } | null> {
+    if (options.session) {
+      return options.session().catch(() => null);
+    }
     let status;
     try {
       status = await options.reactorServer.getStatus();
@@ -149,9 +157,11 @@ export function createKnowledgeSyncService(options: {
         // 令牌过期是最常见的失败原因（应用重启后凭据库里的 access 往往已过期）。
         // 会话层负责刷新并回写凭据库；刷新后重试一次，避免"要用户手动重登一次才行"。
         await options.reactorServer.getStatus().catch(() => undefined);
-        const refreshed = await options.credentials
-          .load(REACTOR_SERVER_CREDENTIAL_KEYS.accessToken)
-          .catch(() => null);
+        const refreshed = options.session
+          ? (await options.session().catch(() => null))?.accessToken
+          : await options.credentials
+              .load(REACTOR_SERVER_CREDENTIAL_KEYS.accessToken)
+              .catch(() => null);
         if (refreshed && refreshed !== session.accessToken) {
           const retried = await options.apiClient.request(`${session.serverUrl}${path}`, {
             method: "GET",
@@ -182,11 +192,11 @@ export function createKnowledgeSyncService(options: {
   ): Promise<"updated" | "skipped" | "failed"> {
     const path = join(cacheDir, fileName);
     const existing = await readEnvelope(path);
-    const fetched = await fetchJson<{ items?: unknown[]; maxUpdatedAt?: string | null; total?: number }>(
-      session,
-      endpoint,
-      existing?.maxUpdatedAt ?? null,
-    );
+    const fetched = await fetchJson<{
+      items?: unknown[];
+      maxUpdatedAt?: string | null;
+      total?: number;
+    }>(session, endpoint, existing?.maxUpdatedAt ?? null);
     if (!fetched) return existing ? "skipped" : "failed";
     const items = Array.isArray(fetched.data?.items) ? fetched.data.items : [];
     await writeAtomic(path, {
@@ -206,9 +216,13 @@ export function createKnowledgeSyncService(options: {
     const existing = await readEnvelope(path);
     const list = await fetchJson<{ items?: { id?: number; name?: string; status?: string }[] }>(
       session,
-      "/v1/rule-libraries",
+      `${apiBasePath}/rule-libraries`,
     );
-    if (!list) return existing ? "skipped" : "failed";
+    if (!list) {
+      // Reactor：服务端未提供规则库（V2 已下线该模块）或 404 均属正常态，
+      // 与「库未发布」同样处理——不标记 failed，避免每次同步报错。
+      return "skipped";
+    }
     const libraries = (list.data?.items ?? []).filter(
       (library) => typeof library.id === "number" && library.status === "published",
     );
@@ -217,12 +231,16 @@ export function createKnowledgeSyncService(options: {
     let itemCount = 0;
     let anyUpdated = false;
     for (const library of libraries) {
-      const cached = (existing?.items as Record<string, { maxUpdatedAt?: string | null }> | undefined)?.[
-        String(library.id)
-      ];
-      const detail = await fetchJson<{ library?: unknown; items?: unknown[]; maxUpdatedAt?: string | null }>(
+      const cached = (
+        existing?.items as Record<string, { maxUpdatedAt?: string | null }> | undefined
+      )?.[String(library.id)];
+      const detail = await fetchJson<{
+        library?: unknown;
+        items?: unknown[];
+        maxUpdatedAt?: string | null;
+      }>(
         session,
-        `/v1/rule-libraries/${library.id}/items`,
+        `${apiBasePath}/rule-libraries/${library.id}/items`,
         cached?.maxUpdatedAt ?? null,
       );
       if (!detail) {
@@ -266,13 +284,15 @@ export function createKnowledgeSyncService(options: {
         cacheDir,
       };
     }
-    const standards = await syncOne(session, KNOWLEDGE_CACHE_FILES.standards, "/v1/standards/index").catch(
-      () => "failed" as const,
-    );
+    const standards = await syncOne(
+      session,
+      KNOWLEDGE_CACHE_FILES.standards,
+      `${apiBasePath}/standards/index`,
+    ).catch(() => "failed" as const);
     const terminology = await syncOne(
       session,
       KNOWLEDGE_CACHE_FILES.terminology,
-      "/v1/terminology/index",
+      `${apiBasePath}/terminology/index`,
     ).catch(() => "failed" as const);
     const ruleLibraries = await syncRuleLibraries(session).catch(() => "failed" as const);
     const ok = [standards, terminology, ruleLibraries].every((state) => state !== "failed");

@@ -422,7 +422,7 @@ export function createReactorServerService(
        * 2026-10-13 前这里传的是空对象 `{}`，注释称"由 provider 侧推荐配置补齐"，
        * 但网关 provider 并没有这些元数据 —— 结果桌面端只能兜底推断，表现为
        * 上下文/最大输出与管理台不同步、管理台标了多模态端侧不认、打开思考就 400。
-       * 见 docs/未完成-网关模型能力同步桌面端-方案-v1.md。
+       * 见 docs/已完成/已完成-网关模型能力同步桌面端-方案-v1.md。
        */
       await providerSettings.addPersonalModel(
         providerId as ProviderId,

@@ -1,0 +1,253 @@
+import type { ReactorServerModelInfo } from "./reactorServerClient.js";
+import type {
+  ServerV2Client,
+  ServerV2Model,
+  ServerV2ModelCatalog,
+  ServerV2User,
+} from "./serverV2Client.js";
+import type { ReactorServerUserInfo } from "./reactorServer.js";
+import type { AuditBatchResponse } from "./auditContract.js";
+import { ServerV2ApiError } from "./serverV2Client.js";
+import { ServerV2OAuthError } from "./serverV2Auth.js";
+
+export interface StoredTokens {
+  readonly accessToken: string;
+  readonly refreshToken: string;
+  readonly accessExpiresAt: number;
+  readonly tokenType: string;
+  readonly scope: string;
+  readonly grantId?: string;
+}
+
+export interface StoredModelApiKey {
+  readonly id: string;
+  readonly apiKey: string;
+  readonly name: string;
+  readonly scopes: readonly string[];
+  readonly expiresAt: string;
+}
+
+export function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+export function normalizeServerUrl(value: string): string {
+  const trimmed = value.trim().replace(/\/+$/, "");
+  if (!trimmed) throw new Error("Server-V2 地址不能为空");
+  const withScheme = /^https?:\/\//i.test(trimmed) ? trimmed : `http://${trimmed}`;
+  try {
+    return new URL(withScheme).toString().replace(/\/+$/, "");
+  } catch {
+    throw new Error(`Server-V2 地址无法解析：${value}`);
+  }
+}
+
+/** Server-V2 `/api/v1/models` 的分页上限（服务端 resource.PageParams 默认 100）。 */
+const SERVER_V2_MODEL_PAGE_SIZE = 100;
+
+export async function fetchAllServerV2Models(
+  client: ServerV2Client,
+  accessToken: string,
+): Promise<ServerV2ModelCatalog> {
+  // Server-V2 的 /api/v1/models 走 resource.PageParams，page_size 上限是 100；
+  // 之前这里请求 200，服务端直接 400「page_size 无效」，整次模型目录同步失败，
+  // 桌面端表现为"服务端暂未下发可用的对话模型"。
+  const first = await client.models(accessToken, { page: 1, pageSize: SERVER_V2_MODEL_PAGE_SIZE });
+  const allModels = [...first.models];
+  const pageSize = first.page_size > 0 ? first.page_size : SERVER_V2_MODEL_PAGE_SIZE;
+  const maxPages = Math.max(1, Math.ceil(first.total_count / pageSize));
+  for (let page = 2; page <= maxPages && allModels.length < first.total_count; page += 1) {
+    const next = await client.models(accessToken, { page, pageSize });
+    if (next.models.length === 0) break;
+    allModels.push(...next.models);
+  }
+  return { ...first, models: allModels };
+}
+
+export function readJwtExpiryMs(token: string): number {
+  try {
+    const payload = token.split(".")[1];
+    if (!payload) return 0;
+    const json = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as {
+      exp?: unknown;
+    };
+    return typeof json.exp === "number" ? json.exp * 1000 : 0;
+  } catch {
+    return 0;
+  }
+}
+
+export function parseStoredTokens(raw: string | null): StoredTokens | null {
+  if (!raw) return null;
+  try {
+    const value = JSON.parse(raw) as Partial<StoredTokens>;
+    if (
+      typeof value.accessToken !== "string" ||
+      typeof value.refreshToken !== "string" ||
+      typeof value.accessExpiresAt !== "number"
+    ) {
+      return null;
+    }
+    return {
+      accessToken: value.accessToken,
+      refreshToken: value.refreshToken,
+      accessExpiresAt: value.accessExpiresAt,
+      tokenType: typeof value.tokenType === "string" ? value.tokenType : "Bearer",
+      scope: typeof value.scope === "string" ? value.scope : "",
+      ...(typeof value.grantId === "string" ? { grantId: value.grantId } : {}),
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function parseStoredUser(raw: string | null): ReactorServerUserInfo | null {
+  if (!raw) return null;
+  try {
+    const value = JSON.parse(raw) as Partial<ReactorServerUserInfo>;
+    if (typeof value.uid !== "string" || typeof value.name !== "string") return null;
+    return {
+      uid: value.uid,
+      name: value.name,
+      role: typeof value.role === "string" ? value.role : "user",
+      deptId: typeof value.deptId === "number" ? value.deptId : null,
+      deptPath: typeof value.deptPath === "string" ? value.deptPath : null,
+      mustChangePassword: value.mustChangePassword === true,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function parseStoredModelApiKey(raw: string | null): StoredModelApiKey | null {
+  if (!raw) return null;
+  try {
+    const value = JSON.parse(raw) as Partial<StoredModelApiKey>;
+    if (
+      typeof value.id !== "string" ||
+      typeof value.apiKey !== "string" ||
+      typeof value.expiresAt !== "string"
+    ) {
+      return null;
+    }
+    return {
+      id: value.id,
+      apiKey: value.apiKey,
+      name: typeof value.name === "string" ? value.name : "Reactor Desktop",
+      scopes: Array.isArray(value.scopes)
+        ? value.scopes.filter((item): item is string => typeof item === "string")
+        : ["model:invoke"],
+      expiresAt: value.expiresAt,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function toUserInfo(user: ServerV2User): ReactorServerUserInfo {
+  return {
+    uid: user.id,
+    name: user.name,
+    role: user.role,
+    deptId: null,
+    deptPath: null,
+    mustChangePassword: user["must_change_password"] === true,
+  };
+}
+
+export function isUnauthorized(error: unknown): boolean {
+  return (
+    (error instanceof ServerV2ApiError && error.status === 401) ||
+    (error instanceof ServerV2OAuthError && error.code === "invalid_grant")
+  );
+}
+
+function isChatKind(value: unknown): boolean {
+  if (typeof value !== "string") return true;
+  const kind = value.trim().toLowerCase();
+  return kind === "" || kind === "text" || kind === "chat";
+}
+
+function positiveIntOrNull(value: unknown): number | null {
+  return typeof value === "number" && Number.isInteger(value) && value > 0 ? value : null;
+}
+
+function stringArrayOrNull(value: unknown): readonly string[] | null {
+  if (!Array.isArray(value)) return null;
+  const items = value
+    .filter((entry): entry is string => typeof entry === "string" && entry.trim().length > 0)
+    .map((entry) => entry.trim());
+  return items.length > 0 ? [...new Set(items)] : null;
+}
+
+export function mapCatalogModel(model: ServerV2Model): ReactorServerModelInfo | null {
+  if (!isChatKind(model.kind)) return null;
+  const id = model.model?.trim() || model.id?.trim() || "";
+  if (!id) return null;
+  const raw = model as unknown as Record<string, unknown>;
+  return {
+    id,
+    modelType: "chat",
+    protocol: typeof model.protocol === "string" ? model.protocol : null,
+    displayName: typeof model.display_name === "string" ? model.display_name : null,
+    contextWindow: positiveIntOrNull(model.context_window_tokens),
+    maxOutputTokens: positiveIntOrNull(model.max_output_tokens),
+    supportsTools: raw.supports_tools === true,
+    supportsReasoning: model.supports_reasoning === true,
+    supportsVision: model.supports_vision === true,
+    supportsVideo: raw.supports_video === true,
+    supportsAudio: raw.supports_audio === true,
+    supportsPdf: raw.supports_pdf === true,
+    supportsJsonSchemaOutput:
+      raw.supports_json_schema_output === true || raw.supports_json_schema === true,
+    supportsNativeWebSearch: raw.supports_native_web_search === true,
+    supportsMidConversationSystem: raw.supports_mid_conversation_system === true,
+    reasoningLevels: stringArrayOrNull(raw.reasoning_levels),
+    reasoningMap: typeof raw.reasoning_map === "string" ? raw.reasoning_map : null,
+    // Reactor：直连模式——仅服务端开启 direct_enabled 的会话模型非空；
+    // 桌面端按 direct_base_url 分组建直连 provider，出口 IP 为用户本机。
+    directBaseUrl:
+      typeof raw.direct_base_url === "string" && raw.direct_base_url ? raw.direct_base_url : null,
+    directApiKey:
+      typeof raw.direct_api_key === "string" && raw.direct_api_key ? raw.direct_api_key : null,
+    providerName:
+      typeof raw.provider_name === "string" && raw.provider_name ? raw.provider_name : null,
+  };
+}
+
+export function resolveGatewayBaseUrl(
+  catalog: ServerV2ModelCatalog,
+  serverUrl: string,
+): string | null {
+  const raw = catalog.model_gateway?.base_url?.trim();
+  if (!raw) return null;
+  try {
+    const resolved = new URL(raw, `${serverUrl.replace(/\/+$/, "")}/`);
+    if (resolved.protocol !== "http:" && resolved.protocol !== "https:") return null;
+    return resolved.toString().replace(/\/+$/, "");
+  } catch {
+    return null;
+  }
+}
+
+function nonNegativeNumber(value: unknown): number {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : 0;
+}
+
+export function normalizeAuditResponse(payload: Record<string, unknown>): AuditBatchResponse {
+  const rejected = Array.isArray(payload.rejected)
+    ? payload.rejected
+        .filter(
+          (entry): entry is Record<string, unknown> => typeof entry === "object" && entry !== null,
+        )
+        .map((entry) => ({
+          eventId: typeof entry.eventId === "string" ? entry.eventId : "(missing)",
+          reason: typeof entry.reason === "string" ? entry.reason : "rejected",
+        }))
+    : [];
+  return {
+    accepted: nonNegativeNumber(payload.accepted),
+    duplicates: nonNegativeNumber(payload.duplicates),
+    rejected,
+  };
+}

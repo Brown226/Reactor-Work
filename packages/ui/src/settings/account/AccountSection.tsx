@@ -40,6 +40,7 @@ export function AccountSection() {
     syncModels,
     refreshUsage,
     changePassword,
+    openChangePasswordPage,
   } = useReactorServer();
   const [activeTab, setActiveTab] = useState<AccountTab>("profile");
 
@@ -131,6 +132,7 @@ export function AccountSection() {
           onSyncModels={handleSyncModels}
           onLogout={() => void handleLogout()}
           onChangePassword={(oldPassword, newPassword) => changePassword(oldPassword, newPassword)}
+          openChangePasswordPage={openChangePasswordPage}
         />
       ) : (
         <AccountOrgPanel

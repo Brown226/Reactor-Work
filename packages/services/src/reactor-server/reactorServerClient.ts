@@ -80,6 +80,8 @@ export interface ReactorServerGatewayTokenResult {
 export interface ReactorServerModelInfo {
   readonly id: string;
   readonly modelType: string | null;
+  /** Server-V2 上游协议；旧服务端不返回时按 OpenAI chat 处理。 */
+  readonly protocol?: string | null;
   readonly displayName: string | null;
   /** 上下文窗口（网关 `context_length`）；null = 上游/管理台未给，端侧走既有兜底 */
   readonly contextWindow: number | null;
@@ -351,7 +353,7 @@ export function createReactorServerClient(apiClient: ApiClient) {
           displayName: typeof item.display_name === "string" ? item.display_name : null,
           // 2026-10-13：以下字段网关早已下发，此前接收段整段丢弃，导致桌面端只能用兜底值
           // （上下文/最大输出不同步、多模态标识丢失、推理档位推不出来）。见
-          // docs/未完成-网关模型能力同步桌面端-方案-v1.md
+          // docs/已完成/已完成-网关模型能力同步桌面端-方案-v1.md
           contextWindow: positiveIntOrNull(item.context_length),
           maxOutputTokens: positiveIntOrNull(item.max_completion_tokens),
           supportsTools: item.supports_tools === true,

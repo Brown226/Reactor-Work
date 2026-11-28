@@ -33,15 +33,20 @@ const MODEL_CHIP_LIMIT = 12;
  * 与阻断式弹窗的分工：弹窗只在 mustChangePassword 时出现（强制），
  * 这张卡是日常自助改密的常规路径。校验口径与弹窗、服务端完全一致
  * （共用 `passwordStrength`），避免三处规则漂移。
+ *
+ * V2 模式（openChangePasswordPage 非空）改密必须在服务端网页完成
+ * （浏览器会话 + CSRF），此时卡片退化为一个跳网页按钮，不渲染内嵌表单。
  */
 function ChangePasswordCard({
   busy,
   error,
   onChangePassword,
+  openChangePasswordPage,
 }: {
   busy: boolean;
   error: string | null;
   onChangePassword: (oldPassword: string, newPassword: string) => Promise<boolean>;
+  openChangePasswordPage?: (() => Promise<boolean>) | null;
 }) {
   const { intl } = useZCodeIntl();
   const [open, setOpen] = useState(false);
@@ -88,6 +93,25 @@ function ChangePasswordCard({
   return (
     <SettingsGroupCard>
       <AccountCardHeader titleId="settings.account.security.title" />
+      {openChangePasswordPage ? (
+        <SettingsRow
+          label={intl.formatMessage({ id: "settings.account.security.changePassword" })}
+          description={intl.formatMessage({ id: "settings.account.security.changePasswordWebHint" })}
+          control={
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              data-testid="account-change-password-web"
+              disabled={busy}
+              onClick={() => void openChangePasswordPage()}
+            >
+              {busy ? <Loader2 className="size-4 animate-spin" /> : null}
+              {intl.formatMessage({ id: "settings.account.security.changePasswordWeb" })}
+            </Button>
+          }
+        />
+      ) : (
       <SettingsRow
         label={intl.formatMessage({ id: "settings.account.security.changePassword" })}
         description={intl.formatMessage({ id: "settings.account.security.changePasswordHint" })}
@@ -152,6 +176,7 @@ function ChangePasswordCard({
           ) : null
         }
       />
+      )}
     </SettingsGroupCard>
   );
 }
@@ -162,12 +187,14 @@ export function AccountProfilePanel({
   onSyncModels,
   onLogout,
   onChangePassword,
+  openChangePasswordPage,
 }: {
   status: ReactorServerStatus;
   busy: ReactorServerAction | null;
   onSyncModels: () => void;
   onLogout: () => void;
   onChangePassword: (oldPassword: string, newPassword: string) => Promise<boolean>;
+  openChangePasswordPage?: (() => Promise<boolean>) | null;
 }) {
   const { intl } = useZCodeIntl();
   const isBusy = busy !== null;
@@ -230,6 +257,7 @@ export function AccountProfilePanel({
         busy={busy === "changePassword"}
         error={status.lastError}
         onChangePassword={onChangePassword}
+        openChangePasswordPage={openChangePasswordPage}
       />
 
       {/* 连接卡：地址是排障第一现场，保持等宽字体便于核对。 */}

@@ -39,6 +39,11 @@ export interface UseReactorServerResult {
   logout: () => Promise<boolean>;
   /** 自助修改密码（设置页与强制改密弹窗共用）；成功后 mustChangePassword 被清掉。 */
   changePassword: (oldPassword: string, newPassword: string) => Promise<boolean>;
+  /**
+   * 打开服务端网页改密页。仅 Server-V2 适配器提供（改密要求浏览器会话 + CSRF，
+   * 无 Bearer 等价接口）；旧 JWT 服务端为 `null`，UI 据此选择表单或网页跳转。
+   */
+  openChangePasswordPage: (() => Promise<boolean>) | null;
   syncModels: () => Promise<boolean>;
   refreshUsage: () => Promise<boolean>;
 }
@@ -176,6 +181,21 @@ export function useReactorServer(): UseReactorServerResult {
         : Promise.resolve(false),
     [reactorServer, runAction],
   );
+  // V2 适配器独有：改密走服务端网页（浏览器会话 + CSRF）。旧服务端没有该方法，
+  // 用 `in` 探测而不是类型断言，避免两种服务端的接口漂移在编译期耦合。
+  const openChangePasswordPage = useCallback(
+    () =>
+      reactorServer && "openChangePasswordPage" in reactorServer
+        ? runAction("changePassword", () =>
+            (
+              reactorServer as {
+                openChangePasswordPage: () => Promise<void>;
+              }
+            ).openChangePasswordPage().then(() => true),
+          )
+        : Promise.resolve(false),
+    [reactorServer, runAction],
+  );
 
   return {
     status,
@@ -187,6 +207,7 @@ export function useReactorServer(): UseReactorServerResult {
     login,
     logout,
     changePassword,
+    openChangePasswordPage,
     syncModels,
     refreshUsage,
   };

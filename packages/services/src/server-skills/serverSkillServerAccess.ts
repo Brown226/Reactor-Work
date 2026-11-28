@@ -7,16 +7,11 @@
  * 主同步器注入 runSync，不出现第二套会话解析或第二套写盘逻辑。
  */
 import { isServerSkillNameFileSafe } from "@zcode/shared";
-import type {
-  ServerSkillBundleDetail,
-  ServerSkillBundleSummary,
-  ServerSkillDetail,
-} from "@zcode/shared";
+import type { ServerSkillDetail } from "@zcode/shared";
 import type { ICredentialService } from "../credential/credential.js";
 import type { IReactorServerService } from "../reactor-server/reactorServer.js";
 import { REACTOR_SERVER_CREDENTIAL_KEYS } from "../reactor-server/reactorServer.js";
 import type { ReactorServerClient } from "../reactor-server/reactorServerClient.js";
-import type { ServerSkillSyncResult } from "./serverSkillSync.js";
 
 export interface ServerSession {
   readonly serverUrl: string;
@@ -53,14 +48,10 @@ export interface ServerSkillMarketAccessOptions {
   client: ReactorServerClient;
   /** 与主同步器同源的会话解析。 */
   resolveSession: () => Promise<ServerSession | null>;
-  /** 整套安装后的落盘 reconcile：复用主同步器 runSync（单一写盘所有者）。 */
-  runSync: () => Promise<ServerSkillSyncResult>;
-  /** 安装动作的串行队列（防与「全量对齐删目录」交叉执行）；只读方法不经队列。 */
-  enqueueInstall: <T>(task: () => Promise<T>) => Promise<T>;
 }
 
 export function createServerSkillMarketAccess(options: ServerSkillMarketAccessOptions) {
-  const { client, resolveSession, runSync, enqueueInstall } = options;
+  const { client, resolveSession } = options;
 
   async function requireSession(action: string): Promise<ServerSession> {
     const session = await resolveSession();
@@ -75,29 +66,7 @@ export function createServerSkillMarketAccess(options: ServerSkillMarketAccessOp
     return client.skillDetail(session.serverUrl, session.accessToken, name);
   }
 
-  async function listBundles(): Promise<readonly ServerSkillBundleSummary[]> {
-    const session = await requireSession("读取技能套件");
-    return client.skillBundles(session.serverUrl, session.accessToken);
-  }
-
-  async function getBundleDetail(id: number): Promise<ServerSkillBundleDetail> {
-    if (!Number.isInteger(id) || id <= 0) throw new Error(`非法套件 id: ${id}`);
-    const session = await requireSession("读取套件详情");
-    return client.skillBundleDetail(session.serverUrl, session.accessToken, id);
-  }
-
-  async function installBundle(id: number): Promise<ServerSkillSyncResult> {
-    if (!Number.isInteger(id) || id <= 0) throw new Error(`非法套件 id: ${id}`);
-    const session = await requireSession("安装技能套件");
-    await client.installSkillBundle(session.serverUrl, session.accessToken, id);
-    // 写后 re-GET + 落盘 reconcile：成员安装关系以服务端为准（与单技能安装同口径 D3）。
-    return runSync();
-  }
-
   return {
     getDetail,
-    listBundles,
-    getBundleDetail,
-    installBundle: (id: number) => enqueueInstall(() => installBundle(id)),
   };
 }

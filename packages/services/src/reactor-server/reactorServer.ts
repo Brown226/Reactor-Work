@@ -11,7 +11,7 @@ import type { ReactorMyQuota } from "./reactorServerP4Endpoints.js";
  *  2. 企业 provider 条目：经 `IProviderSettingsService` 写 personal overlay，不另起配置文件；
  *  3. 网关请求鉴权材料：内存缓存短期网关令牌，供模型请求**每次现场解析**（见 §设计文档 4.2）。
  *
- * 设计依据：`docs/未完成-服务端接线-方案-v1.md`。
+ * 设计依据：`docs/未完成/未完成-服务端接线-方案-v1.md`。
  */
 
 /** 企业服务端地址（身份进程，形如 `http://10.0.0.5:8791`）。网关默认取同主机 `:8790`。 */
@@ -40,6 +40,11 @@ export interface ReactorServerStatus {
   readonly configured: boolean;
   /** 是否处于已登录且令牌有效状态。 */
   readonly loggedIn: boolean;
+  /**
+   * 凭据采集方式。旧服务端缺省为账号密码；Server-V2 返回 oauth，
+   * Renderer 据此改为打开系统浏览器完成登录，不能继续收集密码。
+   */
+  readonly loginMode?: "oauth";
   readonly serverUrl: string | null;
   /** 网关基址（无尾斜杠），形如 `http://10.0.0.5:8790/v1`。 */
   readonly gatewayBaseUrl: string | null;
@@ -143,6 +148,8 @@ export interface IReactorServerService {
    * （调用方继续走原有链路 —— 绝不能在这里静默降级成直连上游）。
    */
   resolveGatewayAuth(providerId: string, modelId: string): Promise<ReactorServerRequestAuth | null>;
+  /** 运行时收到模型 401 后轮换/重建网关 Key；旧服务端不实现。 */
+  rotateGatewayAuth?(): Promise<void>;
   /**
    * 该 provider 是否为企业服务端托管的哨兵条目（`isReactorServerManagedApiKey` 判定，
    * 以 Host 的 provider 配置与 `reactor:providerId` 为唯一事实）。供用量上报过滤使用。
@@ -159,7 +166,7 @@ export interface IReactorServerService {
   /** 设置页用量简报（服务端月度累计 + 策略额度 + 本地积压）。 */
   getUsageOverview(): Promise<ReactorServerUsageOverview>;
   /**
-   * 托管 MCP relay 短期令牌与其基地址（治理平面 P0，spec 见 docs/未完成-MCP治理平面-spec-v1.md）。
+   * 托管 MCP relay 短期令牌与其基地址（治理平面 P0，spec 见 docs/未完成/未完成-MCP治理平面-spec-v1.md）。
    * 未登录 / 老服务端 / 拉取失败 → null（调用方不注入托管条目；凭据永不出服务端）。
    */
   getManagedMcpRelayAuth(): Promise<{

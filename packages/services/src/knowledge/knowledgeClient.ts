@@ -1,7 +1,7 @@
 /**
  * 知识库 sidecar 进程管理与 RPC 客户端。
  *
- * 设计与协议见 `docs/未完成-知识库-sidecar-与检索链路-spec-v1.md` §4。
+ * 设计与协议见 `docs/未完成/未完成-知识库-sidecar-与检索链路-spec-v1.md` §4。
  *
  * 与 `dwg-tools` 的一次性 spawn 不同，这里是**常驻进程**：知识库检索是高频操作
  * （每轮对话可能多次触发），Python 解释器启动 + SQLite 打开约 300-800ms，
