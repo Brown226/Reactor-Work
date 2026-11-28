@@ -1,0 +1,140 @@
+export const rolesOpsEnUS = {
+  refresh: "Refresh",
+  loading: "Loading…",
+  passwordChange: {
+    title: "Change your initial password",
+    loading: "Checking account security state…",
+    loadFailed: "Failed to load account security state. Try again.",
+    notSet: "This account has no editable password. Contact an administrator.",
+  },
+  roleLabels: {
+    admin: "Platform administrator",
+    group_admin: "Group administrator",
+    user: "Standard user",
+  },
+  roles: {
+    title: "Roles and permissions",
+    description:
+      "Three fixed roles with group-scoped data. Changes only affect permission grants, not user identity.",
+    searchPlaceholder: "Search permission, description, or path",
+    permissionCount: "{{count}} permissions",
+    unsaved: "Unsaved",
+    revision: "Revision {{revision}}",
+    saving: "Saving…",
+    saveRole: "Save this role",
+    matrixTitle: "Permission matrix ({{count}})",
+    matrixDescription:
+      "Rows are permissions and columns are fixed roles. Use the role card to submit all changes.",
+    permission: "Permission",
+    saved: "{{role}} permissions saved.",
+    adminLockout:
+      "The platform administrator must retain permission read and update access.",
+    loadFailed: "Failed to load role permissions",
+  },
+  platform: {
+    title: "Platform operations",
+    description:
+      "Desktop, web, and untagged activity composition, trends, hourly heatmaps, and session details.",
+    ranges: {
+      "24h": "Last 24 hours",
+      "7d": "Last 7 days",
+      "30d": "Last 30 days",
+    },
+    metrics: {
+      active: "Active users",
+      requests: "Requests",
+      tokens: "Tokens",
+    },
+    intervals: {
+      hour: "Hourly",
+      day: "Daily",
+    },
+    successRate: "Success {{rate}}",
+    activeUsers: "Active users",
+    credits: "Credits",
+    trendTitle: "Cross-platform trend",
+    trendDescription:
+      "Aggregated in the analytics time zone; untagged data is shown separately.",
+    bucket: "Bucket",
+    desktop: "Desktop",
+    web: "Web",
+    untagged: "Untagged",
+    total: "Total",
+    noData: "No data in this range.",
+    presenceTitle: "Activity snapshot",
+    presenceDescription:
+      "Approximate activity in the last {{minutes}} minutes, not a live connection count.",
+    presenceApprox:
+      "Desktop uses endpoint heartbeats or live sessions; web uses login and audit activity.",
+    coverageSince: "Coverage since",
+    untaggedRatio: "Untagged ratio",
+    heatmapTitle: "24×7 usage heatmap",
+    heatmapDescription:
+      "Model requests by weekday and hour, only for rows with platform attribution.",
+    detailsTitle: "Operations details",
+    detailsDescription:
+      "Sessions, models, and users; filtering and pagination run on the server.",
+    allPlatforms: "All platforms",
+    searchSessionUser: "Filter sessions by user ID",
+    searchUser: "Search name or email",
+    sessionsTab: "Sessions",
+    modelsTab: "Models",
+    usersTab: "Users",
+    sessionUser: "User",
+    platform: "Platform",
+    lastSeen: "Last seen",
+    sessionId: "Session ID",
+    model: "Model",
+    successRateLabel: "Success rate",
+    user: "User",
+    lastActive: "Last active",
+  },
+  usage: {
+    title: "Combined usage report",
+    description:
+      "Review requests, tokens, and settled credits by group, model, user, or date. Dates are aggregated in {{timeZone}}.",
+    groupBasis:
+      "Users in multiple groups are counted once under their earliest active primary group; users without an active group appear as Ungrouped.",
+    exportCurrentPage: "Export current page CSV",
+    groupBy: "Group by",
+    range: "Date range",
+    fromDate: "Start date",
+    toDate: "End date",
+    clearDates: "Use preset range",
+    search: "Search",
+    searchPlaceholder: "Group, model, user, email, or date",
+    selectBothDates: "Select both a start date and an end date.",
+    thresholdTitle: "Quota warnings and blocking",
+    thresholdDescription:
+      "Reuses the existing quota alert rules and billing accounts; the report does not keep a second set of thresholds.",
+    manageWarnings: "Manage alert rules",
+    manageQuota: "View billing quotas",
+    warnThresholds: "Enabled warn thresholds",
+    thresholdUnavailable:
+      "Warn thresholds are temporarily unavailable. Open the alert rules page to review them.",
+    noWarnThresholds: "No warn threshold configured",
+    blockHint:
+      "Blocking is controlled by billing accounts and quotas; calls are rejected when available credits are insufficient.",
+    groups: {
+      group: "Group",
+      model: "Model",
+      user: "User",
+      date: "Date",
+    },
+    columns: {
+      group: "Group",
+      date: "Date",
+      detail: "Detail",
+      requests: "Requests",
+      tokens: "Tokens",
+      settledCredits: "Settled credits",
+      activeUsers: "Active users",
+      successRate: "Success rate",
+      lastActivity: "Last activity",
+    },
+    ungrouped: "Ungrouped",
+    emptyTitle: "No usage in this range",
+    emptyDescription:
+      "Adjust the date range, platform, or search filters and try again. New model calls appear here automatically.",
+  },
+}
