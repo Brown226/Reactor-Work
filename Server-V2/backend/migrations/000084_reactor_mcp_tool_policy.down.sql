@@ -1,0 +1,3 @@
+BEGIN;
+DROP TABLE IF EXISTS mcp_tool_policy;
+COMMIT;

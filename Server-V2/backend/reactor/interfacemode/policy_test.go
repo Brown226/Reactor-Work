@@ -1,0 +1,171 @@
+package reactorinterfacemode
+
+import (
+	"net/http/httptest"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/go-chi/chi/v5"
+)
+
+const testUserID = "11111111-1111-1111-1111-111111111111"
+const testGroupID = "22222222-2222-2222-2222-222222222222"
+
+func TestNormalizePolicy(t *testing.T) {
+	policy, err := normalizePolicy(policyInput{
+		Kind: scopeRole, Roles: []string{" user ", "group_admin", "user"}, GroupIDs: []string{testGroupID},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(policy.Roles, []string{"group_admin", "user"}) {
+		t.Fatalf("roles=%v", policy.Roles)
+	}
+	if len(policy.GroupIDs) != 0 || len(policy.UIDs) != 0 {
+		t.Fatalf("非当前 kind 的受众应清空: %+v", policy)
+	}
+
+	policy, err = normalizePolicy(policyInput{
+		Kind: scopeGroup, GroupIDsSnake: []string{testGroupID, testGroupID},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(policy.GroupIDs, []string{testGroupID}) {
+		t.Fatalf("groupIds=%v", policy.GroupIDs)
+	}
+
+	policy, err = normalizePolicy(policyInput{
+		ScopeKind: scopeGroup, ScopeGroupIDs: []string{testGroupID},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(policy.GroupIDs, []string{testGroupID}) {
+		t.Fatalf("scope_group_ids=%v", policy.GroupIDs)
+	}
+
+	policy, err = normalizePolicy(policyInput{
+		ScopeKind: scopeRole, ScopeRoles: []string{"user"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(policy.Roles, []string{"user"}) {
+		t.Fatalf("scope_roles=%v", policy.Roles)
+	}
+
+	policy, err = normalizePolicy(policyInput{
+		Kind: scopeUser, UIDs: []string{testUserID}, Roles: []string{"user"}, GroupIDs: []string{testGroupID},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(policy.UIDs, []string{testUserID}) || len(policy.Roles) != 0 || len(policy.GroupIDs) != 0 {
+		t.Fatalf("user 策略残留其它受众: %+v", policy)
+	}
+
+	for _, input := range []policyInput{
+		{Kind: "invalid"},
+		{Kind: scopeRole},
+		{Kind: scopeRole, Roles: []string{"platform_admin"}},
+		{Kind: scopeGroup},
+		{Kind: scopeGroup, GroupIDs: []string{"not-a-uuid"}},
+		{Kind: scopeUser},
+		{Kind: scopeUser, UIDs: []string{"not-a-uuid"}},
+	} {
+		if _, err := normalizePolicy(input); err == nil {
+			t.Fatalf("非法策略未拒绝: %+v", input)
+		}
+	}
+}
+
+func TestCodingAllowed(t *testing.T) {
+	cases := []struct {
+		name   string
+		policy Policy
+		viewer Viewer
+		want   bool
+	}{
+		{"管理员 off 恒可用", Policy{Kind: scopeOff}, Viewer{Role: RoleAdmin}, true},
+		{"普通用户 off", Policy{Kind: scopeOff}, Viewer{Role: RoleUser}, false},
+		{"all", Policy{Kind: scopeAll}, Viewer{Role: RoleUser}, true},
+		{"role 命中", Policy{Kind: scopeRole, Roles: []string{RoleGroupAdmin}}, Viewer{Role: RoleGroupAdmin}, true},
+		{"role 未命中", Policy{Kind: scopeRole, Roles: []string{RoleAdmin}}, Viewer{Role: RoleUser}, false},
+		{"group 命中", Policy{Kind: scopeGroup, GroupIDs: []string{testGroupID}}, Viewer{Role: RoleUser, GroupIDs: []string{testGroupID}}, true},
+		{"group 未命中", Policy{Kind: scopeGroup, GroupIDs: []string{testGroupID}}, Viewer{Role: RoleUser, GroupIDs: []string{}}, false},
+		{"user 命中", Policy{Kind: scopeUser, UIDs: []string{testUserID}}, Viewer{UserID: testUserID, Role: RoleUser}, true},
+		{"user 未命中", Policy{Kind: scopeUser, UIDs: []string{testUserID}}, Viewer{UserID: "33333333-3333-3333-3333-333333333333", Role: RoleUser}, false},
+		{"脏 kind fail closed", Policy{Kind: "dept"}, Viewer{Role: RoleUser}, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := CodingAllowed(tc.policy, tc.viewer); got != tc.want {
+				t.Fatalf("CodingAllowed=%v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestAllowedModes(t *testing.T) {
+	if got := allowedModes(true); !slices.Equal(got, []string{"office", "coding", "review"}) {
+		t.Fatalf("全部模式=%v", got)
+	}
+	if got := allowedModes(false); !slices.Equal(got, []string{"office", "review"}) {
+		t.Fatalf("收敛模式=%v", got)
+	}
+	modes := allowedModes(true)
+	modes[0] = "changed"
+	if allowedModes(true)[0] != "office" {
+		t.Fatal("模式列表不应共享可变底层数组")
+	}
+}
+
+func TestEffectiveRoleAndUUID(t *testing.T) {
+	if got := effectiveRole("", false); got != RoleUser {
+		t.Fatalf("空角色=%s", got)
+	}
+	if got := effectiveRole(RoleUser, true); got != RoleGroupAdmin {
+		t.Fatalf("主管角色=%s", got)
+	}
+	if got := effectiveRole(RoleAdmin, true); got != RoleAdmin {
+		t.Fatalf("管理员角色=%s", got)
+	}
+	if !validUUID("AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE") {
+		t.Fatal("大写 UUID 应合法")
+	}
+	for _, value := range []string{"", "1111", "11111111-1111-1111-1111-11111111111z", "11111111x1111-1111-1111-111111111111"} {
+		if validUUID(value) {
+			t.Fatalf("非法 UUID 被接受: %q", value)
+		}
+	}
+}
+
+func TestRoutesRegistered(t *testing.T) {
+	router := chi.NewRouter()
+	New().registerAdmin(router)
+	New().registerAgent(router)
+	for _, tc := range []struct{ method, path string }{
+		{"GET", "/interface-mode-policy"},
+		{"PUT", "/interface-mode-policy"},
+		{"GET", "/interface-mode"},
+	} {
+		if !router.Match(chi.NewRouteContext(), tc.method, tc.path) {
+			t.Fatalf("路由未注册: %s %s", tc.method, tc.path)
+		}
+	}
+}
+
+func TestPolicyValidationDoesNotRequireDatabase(t *testing.T) {
+	router := chi.NewRouter()
+	New().registerAdmin(router)
+	for _, body := range []string{`{}`, `{"kind":"dept"}`, `{"kind":"role"}`, `{"kind":"group","groupIds":["bad"]}`} {
+		request := httptest.NewRequest("PUT", "/interface-mode-policy", strings.NewReader(body))
+		recorder := httptest.NewRecorder()
+		router.ServeHTTP(recorder, request)
+		if recorder.Code != 400 {
+			t.Fatalf("body=%s status=%d %s", body, recorder.Code, recorder.Body.String())
+		}
+	}
+}
