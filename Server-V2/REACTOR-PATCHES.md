@@ -1,0 +1,165 @@
+# Reactor 对上游核心文件的补丁登记
+
+原则：**能不改正本就不改正本**。优先用 `extension.Module`、`server.Run`、`MemberWriters`、
+`AdminRegistrar` 等扩展缝；必须改核心文件时在此登记，说明原因、影响面和回归方式。
+
+状态图例：`planned`（仅设计） / `applied`（已改） / `upstreamed`（已反馈上游） / `obsolete`（不再需要）。
+
+| # | 文件 | 改动 | 原因 | 状态 |
+| --- | --- | --- | --- | --- |
+| 1 | `backend/cmd/server/main.go`、`backend/reactor/member/writer.go` | `cmd/server` 改用 `app.NewWithMembers` 注入 `reactormember.NewWriters`；新增 `UserWriter` / `GroupWriter` 的 SQL 实现（初始管理员、用户 CRUD、邮箱注册、OAuth 身份、分组增删/移动） | 空库无法创建初始管理员，管理台创建用户/分组返回 `member_writer_unavailable` | applied |
+| 2 | `backend/internal/config/config.go`、`backend/internal/identity/password.go`、`backend/internal/identity/service.go`、`backend/reactor/ldap/*`、`backend/migrations/000063_reactor_ldap.*` | 增加 LDAP/AD 登录回退、`users.auth_source/login_name`、组织同步、同步日志与管理 API；本地密码仍优先 | 保留现有域账号，避免 807 个本地账号全部重置 | applied |
+| 3 | `backend/internal/proxy/proxy.go`、`backend/internal/app/execution.go` | User-Agent 门禁改为 `MONKEYAI_GATEWAY_USER_AGENTS` 允许列表，默认 `ohmyagent,Reactor,ZCode,zcode`；保持大小写敏感匹配 | 当前非 ohmyagent 客户端一律 401，Reactor 无法走模型网关 | applied |
+| 4 | `backend/internal/secret/*`、`backend/internal/model/postgres.go`、`backend/internal/app/app.go` | 模型 `api_key` 落库 AES-256-GCM 信封加密（`enc:v1:`），启动时迁移旧明文；读取时解密 | 上游明文落库，低于 Reactor 现有安全基线 | applied（仅模型密钥；MCP 凭据待接） |
+| 5 | `backend/internal/identity/service.go` | 可选：注册 `reactor-desktop` OAuth client（loopback redirect）；若复用 `monkeyai-desktop` 的 `http://127.0.0.1:<port>/oauth/callback` 则无需改 | 品牌与授权页文案；复用现成 client 可把改动降为零 | planned |
+| 6 | `backend/internal/app/app.go` | 显式注册 Reactor 扩展模块：`updates`、`desktop-policy`、`standards`、`terminology`、`interface-mode`、`ldap-sync-logs` | 这些是 Reactor 生产功能，上游没有对应模块 | planned |
+| 7 | `backend/Dockerfile`、`web/Dockerfile*` | 私有基础镜像替换为公共/内网镜像；构建参数化 | 当前 `chaitin-registry...` 在内网/离线环境不可获取 | planned |
+| 8 | 新迁移 `000063_reactor_legacy_mapping` 等 | 增加 `legacy_uid` / `legacy_dept_id` 映射表，保留旧库主键关联 | 旧库用户 id 非 UUID，直接迁移会丢失外键语义 | planned |
+| 9 | `backend/internal/kb/importkey.go` | Windows 跳过目录 `fsync` 与 POSIX 0600 权限位检查（文件内容仍 `Sync`） | Windows 上 `dir.Sync()` 返回 `Access is denied`，服务启动即退出 | applied |
+| 10 | `web/src/App.tsx`、删除 `web/src/pages/landing-page.tsx`、`client-downloads.tsx`、`enterprise-features.tsx` | 根路径 `/` 直接重定向 `/login`，删除产品营销落地页 | 管理台只承担登录/管理，不需要对外介绍页 | applied |
+| 11 | `backend/internal/identity/query.sql`、`backend/internal/identity/sqlc/query.sql.go`（生成镜像手工同步，重跑 `sqlc generate` 时以 query.sql 为准）、`backend/internal/identity/password.go`、`web/src/components/email-auth-form.tsx`、`web/src/i18n/locales/*.ts`（新增 `login.identifier`） | 密码登录同时匹配 `lower(email)` 与 `lower(login_name)`；登录表单密码模式改为 text 输入（标签「邮箱 / 账号」），验证码模式保持 email 输入 | AD/LDAP 账号需按账号名（uid/sAMAccountName）登录；本地管理员也需要账号名登录形式 | applied |
+| 12 | `backend/cmd/server/main.go` | control 进程注入 `reactorstandards`、`reactorterminology`、`reactorrulelibraries`、`reactorinterfacemode` 四个 `extension.Module`；proxy 不注册治理模块 | 旧管理台的标准清单、术语白名单、规范库、界面模式权限需要在新版落地 | applied |
+| 13 | `backend/migrations/000064_reactor_standards.*`、`000065_reactor_terminology.*`、`000066_reactor_rule_libraries.*`、`000067_reactor_interface_mode.*`；`backend/reactor/{standards,terminology,rulelibraries,interfacemode}`；`backend/migrations/upgrade_test.go` | 新增 Reactor 治理数据表、管理/Agent API 与迁移顺序检查 | 补齐旧版治理能力；备份/回滚按迁移只追加原则执行 | applied |
+| 14 | `web/src/App.tsx`、`web/src/lib/routes.ts`、`web/src/components/app-sidebar.tsx`、`web/src/lib/reactor-governance-api.ts`、`web/src/pages/admin/{standards,terminology,rule-libraries,interface-mode,sync-logs}-page.tsx`、`web/src/i18n/locales/{zh-CN,en-US,governance-zh-CN,governance-en-US}.ts` | 新增治理与同步日志页面；仅 admin 可见 | 管理台补齐旧版页面；group_admin 不显示治理菜单 | applied |
+| 15 | `backend/migrations/000068_reactor_updates.*`、`000069_reactor_desktop_policy.*`、`000070_reactor_desktop_audit.*`；`backend/reactor/{updates,desktoppolicy,desktopaudit}`；`backend/cmd/server/main.go`；`web/src/pages/admin/{software-updates,desktop-policy,desktop-audit}-page.tsx`、`web/src/lib/reactor-batch2-api.ts`、路由/侧边栏/i18n | 新增软件更新、桌面策略、桌面审计模块与管理页；control 进程注册三个扩展模块 | 旧版已有更新/策略/审计能力；更新产物落 `REACTOR_UPDATE_FILE_DIR`，审计不重复计费 | applied |
+| 16 | `backend/migrations/000071_reactor_skill_market.*`、`000072_reactor_feedback_messages.*`、`000073_reactor_quota_alerts.*`；`backend/reactor/{skillmarket,feedbackthread,quotaalert}`；`backend/cmd/server/main.go`；`web/src/pages/admin/{skill-bundles,quota-alerts}-page.tsx`、`feedback-page.tsx`、`web/src/lib/reactor-batch3-api.ts`、路由/侧边栏/i18n | 新增技能/专家用户态、技能套件、反馈消息线程、额度预警规则/事件与后台评估；control 注册三个扩展模块 | 补齐旧版技能市场、工单回复和额度告警能力 | applied |
+| 17 | `backend/go.mod`、`backend/go.sum`、`backend/reactor/standards/excel.go`、`admin.go`、`service.go`、`web/src/lib/reactor-governance-api.ts`、`standards-page.tsx` | 引入 `excelize/v2`，新增标准 Excel 模板/导入/导出 | 旧管理台标准清单支持 Excel 导入导出 | applied |
+| 18 | `backend/cmd/server/main.go`、`backend/reactor/gatewaycompat/*` | control 注册模型网关兼容模块，新增 `GET /v1/models`；rerank 明确返回 501。embeddings 的 501 占位已由 #19 替换，rerank 占位已由 #26 替换 | 旧版网关和 OpenAI SDK 依赖 `/v1/models`；不能伪造未实现的向量/重排成功 | applied（embeddings/rerank 占位已替换） |
+| 19 | `backend/internal/proxy/{proxy.go,embeddings.go,usage.go,estimate.go}`、`backend/internal/app/{app.go,plane.go,billing.go}`、`backend/internal/billing/transaction.go`、`backend/logging/safe.go`、`backend/reactor/gatewaycompat/{service.go,routes_test.go,README.md}`、`web/nginx.conf`、`docs/design/embeddings-gateway.md` | 新增真实 `POST /v1/embeddings`：复用 `model:invoke`、UA、模型可见性、协议校验、网络策略、计费与调用记录；支持 OpenAI 常见批量 input；无输出模型按输入上界预留、按上游 usage 结算；入口分流到 proxy；删除 gatewaycompat 的 embeddings 占位 | 旧知识库切流的 P0 前置；旧实现仅 501，无法执行批量向量请求 | applied |
+| 20 | `backend/migrations/000074_reactor_role_permissions.*`、`000075_reactor_platform_ops_indexes.*`；`backend/reactor/{rolepermissions,platformops}`；`backend/cmd/server/main.go`；`web/src/pages/admin/{role-permissions-page,platform-ops-page}.tsx`、路由/侧边栏/i18n | 新增固定角色权限矩阵与双平台运营只读聚合；control 注册两个扩展模块；管理台增加矩阵、趋势/热力图/明细页 | 补齐旧版角色页、平台运营页；权限表当前只提供策略与读取，不改现有身份中间件 | applied |
+| 21 | `backend/migrations/000081_reactor_password_change_state.*`、`backend/internal/identity/{passwordstate.go,middleware.go,admin.go,profile.go,email.go,postgres.go}`、`web/src/pages/password-change-required-page.tsx`、`web/src/components/change-password-dialog.tsx` | 新建/重置账号首次登录强制改密；管理台改密门禁页 | 复刻旧版 `must_change_password` 安全语义 | applied |
+| 22 | `backend/internal/mcp/{secret.go,service.go,registration.go,credential.go,save.go,oauth.go,tools.go}`、`backend/internal/app/app.go`、`docs/未完成/未完成-Server-V2-MCP凭据加密-spec-v1.md` | MCP 客户端密钥、认证 Header、OAuth access/refresh token 接入 AES-256-GCM；启动幂等迁移历史明文 | 补齐 P4 未完成的 MCP 凭据加密，避免明文落库 | applied |
+| 23 | `backend/migrations/000079_reactor_feedback_compat_schema.*`、`000080_reactor_feedback_compat_backfill.*`；`backend/reactor/feedbackthread/compat_*`；`backend/reactor/updates/{download.go,service.go}`；`backend/internal/feedback/{feedback.go,query.sql,admin.go,sqlc/*}`；`backend/internal/app/app.go`；`backend/schema/schema.sql`；`docs/specs/2026-11-28-feedback-legacy-compat-and-download.md` | 旧版反馈 9 态/匿名提交/历史/附件/事件/审计兼容；旧 `/api/admin/feedback/*` 路由别名；公开 `/download` 页面复用 releases 查询。核心仅做匿名 user_id 放宽、空用户过滤、查询投影 coalesce 和附件下载扩展名修正 | 旧版反馈工单与公开下载页在 Server-V2 缺失；匿名工单无法满足 `feedbacks.user_id NOT NULL` | applied |
+| 24 | `backend/migrations/000082_reactor_expert_preset.*`、`000083_reactor_skill_curation.*`；`backend/internal/expert/*`、`backend/internal/agentconfig/*`、`backend/reactor/skillmarket/*`；`web/src/pages/admin/{experts-page,skills-page}.tsx`、`web/src/lib/skill-curation-api.ts`、`web/src/lib/resources.ts`、i18n | 专家预设独立表（默认模型/会话类型/权限模式/思考等级/开场白/官方作者分类上架）与技能市场策展独立表（推荐/权重/默认安装/分类/作者/版本/图标）；管理 API、Agent catalog/manifest 双向下发，`featured` 与用户收藏分离 | 补齐旧版 Agent 预设与技能市场策展元数据，不改上游专家/技能核心 SQL 和用户收藏语义 | applied |
+| 25 | `backend/migrations/000084_reactor_mcp_tool_policy.*`；`backend/internal/mcp/{policy.go,policy_test.go,managed.go,tools.go,gateway.go,transport.go,service.go,query.sql,sqlc/*}`；`backend/reactor/desktoppolicy/{agent.go,policy.go,policy_test.go}`；`web/src/pages/admin/tools-page.tsx`、`web/src/i18n/locales/{zh-CN,en-US}.ts`；`docs/specs/2026-11-28-mcp-tool-policy-managed-mcp.md` | 新增逐工具三档策略表与管理 API；网关目录/调用执行 block/problem；桌面策略下发按 viewer 计算的 `managedMcp`；管理台工具页增加策略编辑。旧 relay 数据面未实现，明确由新桌面走 `/mcp/connectors/{id}` 网关 | 旧版 MCP 治理面已在管理台/下发契约中，V2 缺策略会丢失企业治理意图；relay 的 JWT/SSE 面需单独安全设计 | applied |
+| 26 | `backend/migrations/000086_reactor_rerank_model.*`；`backend/internal/model/{model.go,rerank.go,service.go,postgres.go,probe.go,rerank_test.go}`；`backend/internal/proxy/{proxy.go,rerank.go,rerank_test.go,usage.go,estimate.go}`；`backend/internal/app/{billing.go,plane.go,plane_test.go,rerank_test.go}`；`backend/reactor/gatewaycompat/{service.go,models.go,routes_test.go,README.md}`；`web/nginx.conf`；`web/src/pages/admin/models-page.tsx`、`web/src/i18n/locales/*`；`docs/design/{rerank-gateway,model-gateway-p1-gaps}.md` | 新增真实 `POST /v1/rerank`：`kind=rerank` / `protocol=cohere_rerank`，管理台创建/检测/启停/授权，转发到 `{base_url}/rerank`，复用 `model:invoke`、UA、可见性、网络代理、TLS、计费和 usage；无输出模型按 query/documents 输入上界预留、按上游 usage 或本地 tokenizer 结算；入口分流到 proxy，删除 gatewaycompat 的 rerank 501 | 旧版知识库重排依赖 `/v1/rerank`；V2 仅有 501，无法执行真实重排 | applied |
+| 27 | `backend/migrations/000077_reactor_kb_collab_publications.*`、`000078_reactor_kb_collab_applications.*`；`backend/reactor/kbcollab/*`；`backend/cmd/server/main.go`；`web/src/pages/admin/kb-collaboration-page.tsx`、`web/src/lib/reactor-kb-collab-api.ts`、路由/侧边栏/i18n | 新增知识库广场、发布/下架审核、加入申请、成员增删与审核 API；权限只写 `resource_access_grants`；管理台增加协作审核页 | 旧版数据集广场与申请工作流在 V2 缺失，不能只用资源授权替代 | applied |
+| 28 | `backend/reactor/platformops/{admin,input,model,postgres,postgres_test,input_test,routes_test}.go`；`web/src/pages/admin/usage-page.tsx`、`web/src/lib/reactor-roles-ops-api.ts`、路由/侧边栏/i18n；`docs/specs/2026-11-28-usage-combined-report.md` | 新增只读组合用量报表 API 与管理台页面：四种分组、自定义日期、平台/搜索/分页、当前页 CSV、额度预警链接 | 补齐旧版 Usage 组合报表；不新增事实表或迁移，多分组用户按确定性的单一主分组归属避免重复计费 | applied |
+| 29 | `backend/migrations/000088_reactor_model_identity_key.*`、`backend/internal/model/{admin,bulk,postgres,query.sql,service,sqlc}`、`backend/internal/audit/{middleware.go,routes_test.go}`、`web/src/pages/admin/models-page.tsx`、`web/src/components/model-bulk-actions.tsx`、`docs/specs/2026-11-28-model-bulk-import-patch.md` | 新增批量导入 `POST /models/import`、批量浅更新 `PATCH /models/bulk` 和管理台导入/批量修改/逐条结果 UI；按 `model_id+protocol+base_url` 建系统模型唯一索引并复用现有创建/更新校验、密钥加密、授权和审计 | 旧版模型批量导入/修改能力在 V2 缺失；唯一索引防止并发导入产生重复系统模型 | applied |
+| 30 | `backend/migrations/000090_reactor_model_fallback.*`、`backend/internal/model/{model,service,postgres,admin,query.sql,sqlc}`、`backend/internal/proxy/{proxy,usage,billing,failover}.go`、`backend/internal/billing/{transaction,query.sql,sqlc}`、`backend/internal/app/{app,billing,execution}.go`、`backend/api/admin.yaml`、`web/src/pages/admin/models-page.tsx`、`web/src/i18n/locales/{zh-CN,en-US}.ts`、`docs/specs/2026-11-28-model-gateway-explicit-fallback.md`、`docs/design/model-gateway-p1-gaps.md` | 新增显式 `fallback_model_id` 与同协议/kind/计费倍率校验；主模型 429/5xx 且未向客户端输出时最多切换一次；切换前用同一调用者重新校验可见性，切换后同一计费事务更新实际执行模型、价格快照、`usage.executed_model_id`、`model_calls` 和账本元数据，并写入审计 | 旧版网关有自动 failover，V2 只有单模型；不做跨协议半转换，避免越权、错价、错账 | applied |
+| 31 | `backend/internal/proxy/{proxy,usage,convert,convert_response,convert_stream,convert_proxy}.go`、`backend/internal/proxy/{convert,convert_proxy}_test.go`、`docs/specs/2026-11-28-gateway-cross-protocol-conversion.md` | 新增 OpenAI Chat Completions ↔ Anthropic Messages 的请求、非流式回执、流式 SSE 转换；按 `Target.Protocol` 自动选择上游路径与请求体形态，回执转回客户端协议；usage 仍由上游协议解析，不支持字段 400，转换失败明确 502/SSE error | 旧版网关支持跨协议请求转换，V2 此前协议不一致直接 400；只转请求不转回执会造成半转换 | applied |
+| 32 | `backend/migrations/000091_reactor_expert_enabled.*`、`backend/reactor/skillmarket/{agent,model,postgres,routes_test}.go`、`backend/schema/schema.sql` | 专家用户态增加 `enabled`，新增 `PUT/DELETE /api/v1/experts/{id}/enabled`；安装默认启用，停用不删除安装关系 | 旧版专家支持安装后启停；V2 只有 install/uninstall，桌面端 `installEnabled` 无法等价映射 | applied |
+| 33 | `backend/reactor/rolepermissions/{catalog,routes_middleware,routes_middleware_test}.go`、`backend/internal/app/app.go` | 角色权限矩阵按权限目录的 Method/Path 在 admin/共享管理读取链路上运行时执法；未登记路由保留原中间件语义 | 此前矩阵“可编辑但不生效”，与旧版固定角色语义不一致 | applied |
+| 34 | `backend/migrations/000092_reactor_skill_dismissal.*`、`backend/reactor/skillmarket/{model,postgres,postgres_test}.go` | `user_skill_state` 增加 `dismissed_at`；卸载写入 dismissal、显式安装清除；目录状态下发 `dismissed`，供客户端 autoInstall 尊重用户选择 | 只下发 `auto_install` 会让用户卸载后每次同步又被装回 | applied |
+| 35 | `backend/reactor/desktopaudit/{admin,postgres,postgres_test}.go`、`backend/internal/identity/profile.go`、`web/src/lib/{reactor-batch2-api,profile}.ts`、`web/src/pages/admin/desktop-audit-page.tsx`、`web/src/components/account-settings-dialog.tsx`、i18n | 桌面审计新增 `?stats=1` 动作/结果/用户三组聚合与统计卡；个人资料下发 `groups`、`auth_source`、`last_sync_at`，账号设置展示角色/分组/最近登录/账号来源/最近同步 | 旧版审计页有统计卡、个人中心有部门与同步信息；V2 缺展示层，治理人员无法快速判断分布 | applied |
+| 36 | `backend/migrations/000093_reactor_kb_document_tags.*`、`000094_reactor_kb_conversations.*`；`backend/internal/kb/{tags,copy,conversation,conversation_test}.go`、`agent.go`、`admin.go`、`dto.go`、`service.go`；`backend/internal/app/{kbchat.go,app.go}`；`web/src/pages/admin/{kb-chat-page.tsx,kb-detail-page.tsx}`、`App.tsx`、i18n | 补齐旧版知识库协作能力：`GET /kb/storage` 存储用量、文档级标签（单文档覆盖/批量追加/库内标签列表）、跨库复制（含文件夹子树与标签、重新排队学习）、库内 RAG 对话（会话/消息/删除/提问，检索命中片段注入系统提示，答案与 token 用量落库）；管理台详情页加标签编辑、批量复制、对话入口与独立对话页 | 旧版 `/v1/kb/storage`、文档标签、`batch-copy`、`/ai-datasets/:id/chat` 在 V2 缺失，知识库切流后无法保持同等体验 | applied |
+| 37 | `backend/internal/config/{config.go,config_test.go}`、`backend/member/member.go`、`backend/reactor/member/writer.go`、`backend/internal/identity/password.go`、`backend/internal/app/app.go`、`.env.example`、`web/src/components/email-auth-form.tsx`、`web/src/i18n/locales/*.ts`（`login.identifier`→`login.account`） | 初始管理员内置默认 `admin`/`Admin@12345`：新增 `MONKEYAI_INITIAL_ADMIN_LOGIN_NAME`（默认 `admin`），邮箱/密码默认 `admin@reactor.local`/`Admin@12345`，空库首启自动建号并写入 `login_name`；密码下限 12→8 位并输出默认密码 WARN；登录表单只保留「账号 + 密码」，移除邮箱验证码登录/重置 UI，标识符改 text 输入（后端仍兼容按邮箱串匹配存量无账号名用户） | 企业内网统一账号模式登录；内置默认管理员让空库零配置可登录 | applied |
+| 38 | `web/src/components/app-sidebar.tsx`、`web/src/lib/routes.ts`、`web/src/i18n/locales/*.ts`（sections 块：`usageRecords` 改值、新增 `monitoring/access/desktop`） | 管理台侧边栏按领域重划为 9 组：**总览**直达；**监控与用量**（实时状态/平台运营/组合用量/额度预警）；**记录与分析**（任务历史/会话历史/成员/任务/客户端/AI 行为分析）；**AI 赇源**（模型/知识库/知识库协作/技能/技能套件/专家/工具/规则/资源导入）；**治理**；**权限与审计**（成员分组/角色权限/操作日志/同步日志）；**桌面管理**（软件更新/桌面策略/桌面审计）；**计费**；**系统**（安全/其他设置/云主机/反馈工单）；全部页面 `sectionKey/sectionPath` 同步归组，页头面包屑一致 | 原分组按开发批次堆叠：系统设置 11 项、资源管理 10 项混入云主机、数据分析 9 项混三类语义，超出折叠导航每组 3–6 项的舒适区 | applied |
+| 39 | `backend/reactor/usagesummary/*`（新模块）、`backend/migrations/000096_reactor_skill_installed_at.*`、`backend/reactor/skillmarket/{model,postgres}.go`、`backend/cmd/server/main.go` | 桌面端适配缺口收口：① 新增 `GET /api/v1/desktop/usage/summary`（对齐旧桌面契约，按 `models.model_id` 聚合 `model_calls`，响应形状同旧 `ReactorUsageSummary`）；② `user_skill_state` 增加 `installed_at`，安装/重装/套件写入，`/skills/*` 响应增加 `state.installedAt` 与 `contentUpdatedAt`（`skills.updated_at`），供桌面端计算技能「有更新」徽标（重装即归位，等效旧 /refresh） | 旧桌面端「本月用量」依赖 `/desktop/usage/summary`+`/desktop/quota/me`（V2 缺失导致显示为空）；技能 `hasUpdate` 在 V2 恒 false | applied |
+| 40 | `backend/migrations/000097_reactor_model_direct.*`、`backend/internal/model/{model,service,admin,postgres}.go`、`web/src/pages/admin/models-page.tsx`、`web/src/i18n/locales/{zh-CN,en-US}.ts`、桌面端 `serverV2{Client,Mapping,Service,Provider}.ts` | **恢复直连模式**：`models.direct_enabled` 开关（迁移 000097）+ `PATCH /models/{id}/direct` 行级切换；开启的会话模型在 `/api/v1/models` 下发 `direct_base_url`（自身上游地址）/`direct_api_key`（解密后）/`provider_name`；桌面端复刻旧版直连语义——按 (直连地址,协议族) 分组建直连 provider（同名模型直连优先）、直连密钥进凭据库（`reactor:v2:directApiKey:*`，登出清理）、`resolveGatewayAuth` 直连分支、失效自动回收 | 内网本地部署上游并发受限（如并发上限 4），统一走网关会把服务端出口 IP 的并发打满；需要"表面服务端管控、实际用户 IP 直连上游" | applied |
+| 41 | `backend/cmd/server/main.go`、删除 `backend/reactor/rulelibraries/`、`web/src/{App.tsx,lib/routes.ts,components/app-sidebar.tsx}`、删除 `web/src/pages/admin/{cloud-hosts,rule-libraries}-page.tsx`、`packages/services/src/knowledge/knowledgeSyncService.ts`、`web/src/i18n/locales/*.ts` | 功能精简与侧边栏合并：云主机仅下线管理台入口（后端 environments 路由保留不动）；规则库模块整体删除（000066 表保留可回滚，桌面知识同步对 404 降级 skipped）；侧边栏 9 组并为 **7 组**（计费并入监控与用量→「运营与计费」，桌面管理并入系统→「系统运维」） | 内网部署不需要云主机；规则库实际未用；组合并响应"左侧栏分得太粗"的反馈 | applied |
+| 42 | `backend/internal/identity/{admin.go,import_users.go}`、`web/src/components/members/bulk-add-members-form.tsx`、`web/src/lib/bulk-members.ts`、`web/src/i18n/locales/{zh-CN,en-US}.ts` | 成员 Excel 批量导入：`GET /users/import/template`（xlsx 模板：姓名/邮箱/分组）+ `POST /users/import`（文件解析、≤500 行、逐行结果，初始密码服务端生成并强制首改，分组按名称解析）；批量添加表单支持「姓名⇥邮箱」两列 Excel 粘贴并附模板下载 | 旧版与 V2 均无成员批量导入；807 员工迁移需要批量通道 | applied |
+| 43 | `web/src/pages/admin/platform-ops-page.tsx`、`web/src/{App.tsx,lib/routes.ts,components/app-sidebar.tsx}` | 客户端分析页并入平台运营：明细 Tabs 增加第四个「客户端分析」Tab（复用原 ClientAnalysisPage，自带筛选/列配置），共享分页仅在其它 Tab 显示；侧边栏「记录与分析」移除客户端项；旧 `/admin/statistics/clients` 重定向到平台运营 | 平台运营（双平台聚合+在线态+会话明细）与客户端分析主题高度重叠，独立入口冗余 | applied |
+| 44 | `backend/internal/model/{model,service,admin,postgres}.go`、`web/src/pages/admin/models-page.tsx`、`web/src/components/model-provider-panel.tsx`、`web/src/pages/admin/engine-hosts-page.tsx`、`web/src/i18n/locales/{zh-CN,en-US}.ts` | **添加模型与供应商融合**：添加/编辑对话框新增「供应商」选择（继承并行会话 #95 的 model_providers 实体）——选中后 base_url 自动预填、api_key 可留空（服务端从供应商解密继承，密钥不出服务端）、`provider_ref` 随模型落库；新增 `POST /model-providers/{id}/import-models`（发现→批量创建，默认上下文 128k/输出 8192、全员授权可调）+ 对话框内「从供应商拉取模型」chips 多选导入；修复供应商面板 body 未 JSON.stringify、engine-hosts 云主机死链 | 原对话框每个模型都要重填 Base URL/密钥，供应商面板形同虚设；用户要求"配一次供应商，加模型只选供应商+填模型名" | applied |
+| 45 | `backend/migrations/000098_reactor_skill_pack.*`、`backend/internal/skill/{package,service,query.sql} + sqlc/*`、`backend/reactor/skillmarket/*`、`web/src/pages/admin/{skills-page.tsx}`、删除 `skill-bundles-page.tsx`、`web/src/lib/skill-package.ts`、`packages/{shared,services,ui}` 桌面端同步链路 | **技能与技能套件合并为「技能」**：技能新增 `package_kind`（single/pack）与 `package_contents`（包内子技能清单）；pack 包 = 一个 ZIP 内含多个子技能目录（顶层 `<dir>/SKILL.md`），服务端 `ParsePack` 校验目录名与元信息 name 一致；**客户端解包后平铺到本地技能根目录**（CLI 技能扫描只认根目录与一层子目录的 SKILL.md，嵌套会不可见）；删除 skill_bundle/skill_bundle_item 表与全部套件路由/管理台页/桌面市场「套件」分段 | 用户判断：套件与技能语义重复，希望"一个技能概念，套件用压缩包形式上传分发"，避免两套分发路径与两套客户端同步逻辑 | applied |
+
+## 已知上游问题
+
+- `internal/identity/authorization_test.go` 的 `TestEnvironmentScopesAreExplicitAndUnavailableToRuntime`
+  在上游基线即失败：`parseScopes` 未阻止 runtime 客户端申请 `environment:manage`（测试声明的不变式
+  与实现不一致）。与 Reactor 补丁无关，暂不擅自改上游 OAuth 授权策略，待与上游确认。
+
+## 变更记录
+
+- 2026-11-27：创建本表；源码基线导入，尚未应用任何补丁。
+- 2026-11-27：应用 #1（成员写入）与 #9（Windows 启动修复）；本地验证见 `README.md` §6。
+- 2026-11-27：应用 #2（LDAP 登录/同步）、#3（UA 允许列表）、#4（模型密钥加密）；MCP 凭据加密仍待接。
+- 2026-11-27：应用 #11（账号形式登录）；管理员账号名 `admin`（邮箱 admin@reactor.local）由管理员
+  直接落库设置（11 位密码低于 12 位启动校验线，`.env.local` 保留 ≥12 位占位值，真实密码以库为准）；
+  API 与无头浏览器验证均通过。同时登记上游已知失败测试（见「已知上游问题」）。
+- 2026-11-28：应用 #12–#14（治理模块第一批）；新增迁移 000064–000067 与标准/术语/规范库/界面模式
+  管理 API、Agent 只读索引、管理台页面和 LDAP 同步日志页；静态构建、vet、受影响测试通过，
+  真实 PG 迁移与浏览器 CRUD 待本地数据库可用后补验。
+- 2026-11-28：应用 #15（更新/桌面策略/桌面审计）；迁移 000068–000070 在本机 PostgreSQL
+  实际执行；治理模块与同步日志页、软件更新草稿 CRUD、桌面策略/审计页完成浏览器验收。
+- 2026-11-28：应用 #16（技能市场/套件、反馈工单消息、额度预警）与 #17（标准 Excel）；
+  迁移 000071–000073 在本机 PostgreSQL 实际执行；套件 CRUD、管理员反馈回复、额度规则 CRUD
+  完成浏览器验收；标准 Excel 模板/导出/导入由 Go 单元测试覆盖。
+- 2026-11-28：应用 #18（模型网关兼容）；control 注册 `/v1/models`，embeddings/rerank
+  保留明确的 501 能力缺失响应，避免旧客户端误判成功。
+- 2026-11-28：应用 #19（embeddings 执行链路）；`/v1/embeddings` 分流到 proxy，
+  gatewaycompat 仅保留 `/v1/models` 与 rerank 501。计费对无输出 token 的模型使用
+  输入上界预留、按 prompt/total usage 结算，不要求 `context_window_tokens` 或
+  `max_output_tokens`；未新增迁移。
+- 2026-11-28：应用 #23（旧版反馈兼容与公开下载页）；新增迁移 000079–000080，
+  旧 `/api/admin/feedback/*` 与 `/download` 可用；匿名提交通道、9 态映射、附件
+  log/image/other、事件和旧历史回填由 Go/PostgreSQL 测试覆盖。`schema/schema.sql`
+  与 `internal/feedback/sqlc` 已用 `tools/sqlcschema` + `sqlc generate` 重新生成，
+  `sqlcschema -check` 与 `sqlc diff` 通过。
+- 2026-11-28：应用 #24（专家预设与技能策展）；新增迁移 000082–000083，专家页/技能页可维护
+  预设与策展字段，技能收藏不再影响后台推荐位；Go 定向测试、`go build ./...`、
+  `go vet ./...` 与 Web typecheck/ESLint 通过。
+- 2026-11-28：应用 #25（托管 MCP 三档策略与 managedMcp）；新增迁移 000084，管理 API 支持
+  整体替换连接器工具策略，网关目录/调用执行 block/problem，桌面策略按 viewer 下发
+  `managedMcp`，工具页增加策略选择；旧 relay 数据面明确分阶段，不伪造可用端点。
+  Go 定向测试、`go build ./...`、`go vet ./...`、Web typecheck/ESLint 通过。
+- 2026-11-28：应用 #26（真实 rerank 网关）；新增迁移 000086，模型类型/协议
+  `rerank`/`cohere_rerank`，管理台可创建/探测/启停/授权，`/v1/rerank` 转发到
+  `{base_url}/rerank` 并复用 model:invoke、UA、可见性、网络代理、TLS、计费和
+  usage；无输出模型按输入上界预留、按上游 usage 或本地估算结算；gatewaycompat
+  删除 rerank 501。跨协议回执转换、备用模型 failover 与 `/v1/models` 直连字段
+  未在本轮实现，设计边界见 `docs/design/model-gateway-p1-gaps.md`。
+- 2026-11-28：应用 #28（组合用量报表）；新增 `/api/admin/v1/metrics/usage` 与
+  `/admin/statistics/usage`，四维聚合、自定义日期、平台/搜索/分页、当前页 CSV 和额度预警链接；
+  不新增迁移。Go 定向测试（含真实 PostgreSQL 隔离 schema）、Web typecheck/定向 ESLint 通过；
+  `pnpm build` 被既有 `experts-page.tsx` 类型错误阻断。
+- 2026-11-28：应用 #30（模型网关显式 fallback）；新增迁移 000090，只允许系统模型配置
+  同协议、同 kind、同计费倍率的备用模型；429/5xx 在写出前最多切一次，流式已输出不切。
+  同一计费预留事务记录实际执行模型，`model_calls`/账本/审计不记到主模型；跨协议转换仍拒绝。
+  验证：`go build ./...`、`go vet ./...`、model/proxy/audit/migrations 定向测试、真实
+  PostgreSQL 的计费与审计集成测试、000090 down→up、Web build/typecheck/定向 ESLint 通过。
+  `pnpm test` 的 ja-JP skills 词条缺失和 `test:browser:models` 的既有 16000/16384 断言
+  仍未通过，与本任务无关。
+- 2026-11-28：应用 #31（模型网关跨协议转换）；`/v1/chat/completions` 与 `/v1/messages`
+  在 `Target.Protocol` 不一致时自动转换请求、非流式回执和流式 SSE；上游路径、鉴权、
+  模型名仍走 `Target`，usage 仍按上游协议解析。不支持字段在打上游前 400，非流式转换
+  失败 502，流式失败输出客户端协议 error 事件并结束。fallback 仍保持同协议。
+  验证：`go test ./internal/proxy`、`go build ./...`、`go vet ./internal/proxy` 通过。
+- 2026-11-28：应用 #32/#33（专家启停、权限矩阵运行时执法）；迁移 000091 已在本机
+  PostgreSQL 实际执行到 version=91。真实 OAuth + 技能 ZIP/专家 manifest 同步、
+  OpenAI chat/responses/Anthropic messages 网关与跨协议转换 E2E 通过；角色权限、
+  skillmarket、desktopaudit 定向 Go 测试与 `go build ./...` 通过。
+- 2026-11-28：应用 #34（技能 dismissal/autoInstall）；迁移 000092 已实际执行到
+  version=92。真实 OAuth 下验证 autoInstall 首次自动安装、用户卸载后不再装回、
+  显式重装清除 dismissal；同时验证 `mcp:invoke` Key + `/mcp/connectors/{id}`
+  初始化成功。
+- 2026-11-28：应用 #35（审计统计卡与账户来源展示）；`?stats=1` 聚合在真实
+  PostgreSQL 隔离 schema 测试与浏览器验收通过，账号设置弹窗展示角色/分组/
+  最近登录/账号来源。Go `build`/`vet`、Web typecheck/定向 ESLint/build 通过；
+  主链路 OAuth/权限/网关/反馈 E2E 无回归。
+- 2026-11-28：应用 #36（知识库存储/标签/复制/对话）；迁移 000093–000094 已实际
+  执行到 version=94。真实 OAuth 下验证：标签覆盖+追加+去重、跨库复制保留文件夹
+  子树与标签、RAG 对话命中分块并把片段注入系统提示、会话消息顺序与 token 用量落库、
+  对话删除 204；管理台对话页浏览器验收通过。Go `build`/`vet`、`internal/kb`
+  定向测试、Web typecheck/定向 ESLint/build 通过；OAuth/权限/网关/资源 E2E 无回归。
+- 2026-11-28：应用 #37（账号模式登录 + 内置默认管理员）；一次性测试库（迁移至 000095）
+  空库首启自动创建 `admin`（`login_name=admin`）并用 `Admin@12345` 登录 200；
+  管理台账号模式表单（无验证码入口）浏览器实测通过；现存库 admin 密码已按内置默认重置
+  （此前被并行会话 E2E 改写）。
+- 2026-11-28：应用 #38（侧边栏 9 组重划）；无头浏览器验证：9 组渲染与折叠、记录与分析
+  6 子项合并、桌面策略页手风琴自动展开到桌面管理组、页头面包屑一致；web typecheck 与
+  定向 ESLint 通过。
+- 2026-11-28：应用 #39（桌面适配缺口收口）；迁移 000096 已实际执行到 version=96。
+  注入一次性 OAuth token 实测 `/api/v1/desktop/usage/summary` 返回真实聚合、
+  `/api/v1/skills/installed` 200、electron manifest 非法平台 400；测试 token 已清理。
+  桌面侧：`getUsageOverview` 接入月度聚合（myQuota 保持 null，不冒充积分）、
+  `openChangePasswordPage` + 账号设置页网页改密按钮、技能 `hasUpdate` 按
+  installedAt/contentUpdatedAt 计算并在重写后归位。workspace typecheck 通过
+  （desktop 包遗留 TS6305 陈旧产物与并行改动隐式 any 为基线问题）、改动文件
+  Oxlint 干净（serverV2Service.ts 的 max-lines>800 为并行会话建文件时既超）。
+- 2026-11-28：应用 #40–#42；迁移 000097 已实际执行到 version=97。直连模式全链路
+  实测：行菜单开启直连 200 → 注入 token 的 `/api/v1/models` 下发
+  `direct_base_url/direct_api_key/provider_name`（真实上游地址与解密密钥）→
+  非直连模型不带字段；模型行菜单含「开启/关闭客户端直连」。成员导入模板下载
+  200（6182B xlsx）。侧边栏浏览器验收 7 组（总览/运营与计费/记录与分析/资源管理/
+  治理/权限与审计/系统运维），AI 资源子项无规则库。max-lines 三处（1224/849/3081）
+  为既有超大文件基线，非本次引入。
+- 2026-11-29：应用 #43（客户端分析并入平台运营）、#44（添加模型与供应商融合）、
+  #45（技能与套件合并）。迁移 000098 已执行到 version=98。pack 上传端到端实测：
+  双子技能 ZIP 上传 200，`package_kind=pack`、`package_contents` 记录 2 个子技能、
+  库内确认。**踩坑记录**：① 技能 CRUD 的 SQL 是 sqlc 生成的静态列清单，新增列
+  必须同步 `internal/skill/query.sql` 并 `sqlc generate`（否则字段静默丢失、落默认值）；
+  ② 上传处理器在 validate 前自行 `Parse` 会拒绝 pack 包，已改为 `ParseAny`；
+  ③ `Server-V2/web` 的 `pnpm typecheck` 因根 tsconfig 是 solution 模式而**空跑**，
+  真实检查必须 `npx tsc --noEmit -p tsconfig.app.json`（本轮据此发现并修复了
+  JSX 结构损坏）。桌面端 shared/services/ui 三包 tsc 均通过。
