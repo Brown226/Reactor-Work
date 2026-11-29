@@ -789,7 +789,7 @@ export function PluginMarketPage() {
                     </span>
                   </div>
                 )}
-                <div className="grid gap-4 sm:grid-cols-2">
+                <div className="grid gap-4 sm:grid-cols-3">
                   <Field>
                     <FieldLabel htmlFor="plugin-display-name">
                       {t("pages.batch3.pluginMarket.displayName")}
@@ -817,21 +817,6 @@ export function PluginMarketPage() {
                       }
                     />
                   </Field>
-                </div>
-                <Field>
-                  <FieldLabel htmlFor="plugin-description">
-                    {t("pages.batch3.pluginMarket.description")}
-                  </FieldLabel>
-                  <Textarea
-                    id="plugin-description"
-                    className="min-h-24"
-                    value={form.description}
-                    onChange={(event) =>
-                      setForm({ ...form, description: event.target.value })
-                    }
-                  />
-                </Field>
-                <div className="grid gap-4 sm:grid-cols-2">
                   <Field>
                     <FieldLabel htmlFor="plugin-author">
                       {t("pages.batch3.pluginMarket.author")}
@@ -844,60 +829,74 @@ export function PluginMarketPage() {
                       }
                     />
                   </Field>
-                  <Field>
-                    <FieldLabel htmlFor="plugin-icon">
-                      {t("pages.batch3.pluginMarket.icon")}
-                    </FieldLabel>
-                    <div className="flex items-center gap-3">
-                      <PluginIconPreview
-                        src={iconPreview ?? (clearIcon ? "" : (editingPlugin?.icon ?? ""))}
-                        name={form.displayName || editingPlugin?.name || ""}
-                      />
-                      <div className="flex flex-wrap items-center gap-2">
-                        <label className="inline-flex">
-                          <input
-                            ref={iconInputRef}
-                            id="plugin-icon"
-                            className="sr-only"
-                            type="file"
-                            accept="image/png,image/jpeg,image/webp,image/svg+xml"
-                            disabled={busy}
-                            onChange={(event) => {
-                              const picked = event.target.files?.[0] ?? null
-                              handleIconFile(picked)
-                            }}
-                          />
-                          <Button
-                            type="button"
-                            size="xs"
-                            variant="outline"
-                            disabled={busy}
-                            render={<span />}
-                          >
-                            {iconPreview || (editingPlugin?.icon && !clearIcon)
-                              ? t("pages.batch3.pluginMarket.iconReplace")
-                              : t("pages.batch3.pluginMarket.iconUpload")}
-                          </Button>
-                        </label>
-                        {(iconPreview || (editingPlugin?.icon && !clearIcon)) && (
-                          <Button
-                            type="button"
-                            size="xs"
-                            variant="ghost"
-                            disabled={busy}
-                            onClick={removeIcon}
-                          >
-                            {t("pages.batch3.pluginMarket.iconRemove")}
-                          </Button>
-                        )}
-                      </div>
-                    </div>
-                    <FieldDescription>
-                      {t("pages.batch3.pluginMarket.iconHint")}
-                    </FieldDescription>
-                  </Field>
                 </div>
+                <Field>
+                  <FieldLabel htmlFor="plugin-description">
+                    {t("pages.batch3.pluginMarket.fieldDescription")}
+                  </FieldLabel>
+                  <Textarea
+                    id="plugin-description"
+                    className="min-h-20"
+                    value={form.description}
+                    onChange={(event) =>
+                      setForm({ ...form, description: event.target.value })
+                    }
+                  />
+                </Field>
+                <Field>
+                  <FieldLabel htmlFor="plugin-icon">
+                    {t("pages.batch3.pluginMarket.icon")}
+                  </FieldLabel>
+                  <div className="flex items-center gap-3">
+                    <PluginIconPreview
+                      src={iconPreview ?? (clearIcon ? "" : (editingPlugin?.icon ?? ""))}
+                      name={form.displayName || editingPlugin?.name || ""}
+                    />
+                    <div className="flex flex-wrap items-center gap-2">
+                      <label className="inline-flex">
+                        <input
+                          ref={iconInputRef}
+                          id="plugin-icon"
+                          className="sr-only"
+                          type="file"
+                          accept="image/png,image/jpeg,image/webp,image/svg+xml"
+                          disabled={busy}
+                          onChange={(event) => {
+                            const picked = event.target.files?.[0] ?? null
+                            handleIconFile(picked)
+                          }}
+                        />
+                        <Button
+                          type="button"
+                          size="xs"
+                          variant="outline"
+                          disabled={busy}
+                          render={<span />}
+                        >
+                          {iconPreview || (editingPlugin?.icon && !clearIcon)
+                            ? t("pages.batch3.pluginMarket.iconReplace")
+                            : t("pages.batch3.pluginMarket.iconUpload")}
+                        </Button>
+                      </label>
+                      {(iconPreview || (editingPlugin?.icon && !clearIcon)) && (
+                        <Button
+                          type="button"
+                          size="xs"
+                          variant="ghost"
+                          disabled={busy}
+                          onClick={removeIcon}
+                        >
+                          {t("pages.batch3.pluginMarket.iconRemove")}
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                  <FieldDescription>
+                    {t("pages.batch3.pluginMarket.iconHint")}
+                  </FieldDescription>
+                </Field>
               </FieldGroup>
+
               <DialogFooter>
                 <Button
                   type="button"
