@@ -26,7 +26,9 @@ type createPluginFields struct {
 	DisplayName     string
 	Category        string
 	Author          string
-	Icon            string
+	IconS3Key       string
+	IconContentType string
+	IconSize        int64
 	Keywords        []string
 	PackageS3Key    string
 	PackageFileName string
@@ -43,7 +45,6 @@ type pluginPatch struct {
 	DisplayName *string
 	Category    *string
 	Author      *string
-	Icon        *string
 	Keywords    *[]string
 	Published   *bool
 	SortWeight  *int
@@ -52,6 +53,10 @@ type pluginPatch struct {
 	PackageFileName *string
 	PackageSize     *int64
 	PackageSHA256   *string
+	// 设置/清除图标：三者必须同时出现（清除时都是空/0）。
+	IconS3Key       *string
+	IconContentType *string
+	IconSize        *int64
 }
 
 // listFilter 是管理台列表的筛选条件。
@@ -78,7 +83,8 @@ type postgresStore struct {
 }
 
 // pluginColumns 与 scanPlugin 的扫描顺序一一对应。
-const pluginColumns = `id, name, version, description, display_name, category, author, icon,
+const pluginColumns = `id, name, version, description, display_name, category, author,
+	icon_s3_key, icon_content_type, icon_size_bytes,
 	keywords, package_s3_key, package_file_name, package_size_bytes, package_sha256,
 	published, sort_weight, download_count, revision, created_at, updated_at`
 
@@ -92,7 +98,9 @@ func scanPlugin(row pgx.Row) (*plugin, error) {
 		&value.DisplayName,
 		&value.Category,
 		&value.Author,
-		&value.Icon,
+		&value.IconS3Key,
+		&value.IconContentType,
+		&value.IconSize,
 		&value.Keywords,
 		&value.PackageS3Key,
 		&value.PackageFileName,
@@ -112,13 +120,15 @@ func scanPlugin(row pgx.Row) (*plugin, error) {
 
 func (s *postgresStore) Create(ctx context.Context, in createPluginFields) (*plugin, error) {
 	row := s.pool.QueryRow(ctx, `INSERT INTO plugin_marketplace (
-			name, version, description, display_name, category, author, icon, keywords,
+			name, version, description, display_name, category, author,
+			icon_s3_key, icon_content_type, icon_size_bytes, keywords,
 			package_s3_key, package_file_name, package_size_bytes, package_sha256,
 			published, sort_weight, created_by)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)
 		RETURNING `+pluginColumns,
-		in.Name, in.Version, in.Description, in.DisplayName, in.Category, in.Author, in.Icon,
-		keywordArray(in.Keywords), in.PackageS3Key, in.PackageFileName, in.PackageSize,
+		in.Name, in.Version, in.Description, in.DisplayName, in.Category, in.Author,
+		in.IconS3Key, in.IconContentType, in.IconSize, keywordArray(in.Keywords),
+		in.PackageS3Key, in.PackageFileName, in.PackageSize,
 		in.PackageSHA256, in.Published, in.SortWeight, nullableUUID(in.CreatedBy))
 	value, err := scanPlugin(row)
 	if err != nil {
@@ -204,9 +214,6 @@ func (s *postgresStore) Update(ctx context.Context, id string, revision int64, p
 	if patch.Author != nil {
 		set("author", *patch.Author)
 	}
-	if patch.Icon != nil {
-		set("icon", *patch.Icon)
-	}
 	if patch.Keywords != nil {
 		set("keywords", keywordArray(*patch.Keywords))
 	}
@@ -221,6 +228,11 @@ func (s *postgresStore) Update(ctx context.Context, id string, revision int64, p
 		set("package_file_name", *patch.PackageFileName)
 		set("package_size_bytes", *patch.PackageSize)
 		set("package_sha256", *patch.PackageSHA256)
+	}
+	if patch.IconS3Key != nil && patch.IconContentType != nil && patch.IconSize != nil {
+		set("icon_s3_key", *patch.IconS3Key)
+		set("icon_content_type", *patch.IconContentType)
+		set("icon_size_bytes", *patch.IconSize)
 	}
 	if len(assignments) == 0 {
 		// 无字段变更：仍然做一次存在性+版本校验，返回当前行，避免管理台误判成功。

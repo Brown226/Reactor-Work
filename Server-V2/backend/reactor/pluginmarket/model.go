@@ -1,6 +1,9 @@
 package reactorpluginmarket
 
-import "time"
+import (
+	"strconv"
+	"time"
+)
 
 // plugin 是 plugin_marketplace 的一行。
 type plugin struct {
@@ -11,7 +14,9 @@ type plugin struct {
 	DisplayName     string
 	Category        string
 	Author          string
-	Icon            string
+	IconS3Key       string
+	IconContentType string
+	IconSize        int64
 	Keywords        []string
 	PackageS3Key    string
 	PackageFileName string
@@ -35,6 +40,8 @@ type adminPlugin struct {
 	Category        string   `json:"category"`
 	Author          string   `json:"author"`
 	Icon            string   `json:"icon"`
+	IconContentType string   `json:"icon_content_type"`
+	IconSize        int64    `json:"icon_size_bytes"`
 	Keywords        []string `json:"keywords"`
 	PackageFileName string   `json:"package_file_name"`
 	PackageSize     int64    `json:"package_size_bytes"`
@@ -47,7 +54,7 @@ type adminPlugin struct {
 	Revision        int64    `json:"revision"`
 }
 
-func serializeAdminPlugin(value *plugin) adminPlugin {
+func serializeAdminPlugin(value *plugin, publicURL string) adminPlugin {
 	keywords := value.Keywords
 	if keywords == nil {
 		keywords = []string{}
@@ -60,7 +67,9 @@ func serializeAdminPlugin(value *plugin) adminPlugin {
 		DisplayName:     value.DisplayName,
 		Category:        value.Category,
 		Author:          value.Author,
-		Icon:            value.Icon,
+		Icon:            iconURLFor(publicURL, value),
+		IconContentType: value.IconContentType,
+		IconSize:        value.IconSize,
 		Keywords:        keywords,
 		PackageFileName: value.PackageFileName,
 		PackageSize:     value.PackageSize,
@@ -72,6 +81,19 @@ func serializeAdminPlugin(value *plugin) adminPlugin {
 		UpdatedAt:       value.UpdatedAt.UTC().Format(time.RFC3339),
 		Revision:        value.Revision,
 	}
+}
+
+// iconURLFor 计算客户端可用的图标地址。
+//
+// 在读路径上按当前 PublicURL 现算，而不是落库时固化：换域名/上 TLS 后
+// 所有插件图标应立刻跟着变，不需要逐条重写数据库。
+// 带 ?v=revision 让换图后浏览器不会复用旧缓存。
+func iconURLFor(publicURL string, value *plugin) string {
+	if value.IconS3Key == "" {
+		return ""
+	}
+	return publicURL + "/api/v1/plugin-marketplace/icons/" + value.ID +
+		"?v=" + strconv.FormatInt(value.Revision, 10)
 }
 
 // marketplaceManifest 是客户端读取的市场 JSON（PluginMarketplaceManifest）。

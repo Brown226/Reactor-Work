@@ -1,6 +1,7 @@
 package reactorpluginmarket
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -55,7 +56,7 @@ func (s *Service) adminListPlugins(w http.ResponseWriter, r *http.Request) {
 	}
 	result := make([]adminPlugin, 0, len(items))
 	for _, item := range items {
-		result = append(result, serializeAdminPlugin(item))
+		result = append(result, serializeAdminPlugin(item, s.publicURL))
 	}
 	resource.JSON(r.Context(), w, http.StatusOK, map[string]any{
 		"items": result, "total": total, "page": page.Page, "pageSize": page.PageSize,
@@ -100,7 +101,7 @@ func (s *Service) adminGetPlugin(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("ETag", fmt.Sprintf(`"%d"`, value.Revision))
 	w.Header().Set("Cache-Control", "private, no-cache")
-	resource.JSON(r.Context(), w, http.StatusOK, serializeAdminPlugin(value))
+	resource.JSON(r.Context(), w, http.StatusOK, serializeAdminPlugin(value, s.publicURL))
 }
 
 // adminUploadPlugin 接收插件 ZIP，解析元数据后落库并写对象存储。
@@ -151,17 +152,6 @@ func (s *Service) adminUploadPlugin(w http.ResponseWriter, r *http.Request) {
 		resource.Fail(r.Context(), w, resource.Invalid(err.Error()))
 		return
 	}
-	icon, err := optionalText(r.FormValue("icon"), maxLongText, "icon")
-	if err != nil {
-		resource.Fail(r.Context(), w, resource.Invalid(err.Error()))
-		return
-	}
-	if icon != "" && !strings.HasPrefix(icon, "https://") {
-		// 客户端只渲染 https 图标（packages/ui/src/lib/trustedImageUrl.ts），
-		// 其它协议会被静默丢弃，不如在这里直接拒绝。
-		resource.Fail(r.Context(), w, resource.InvalidCode("plugin_icon_invalid", "图标地址必须以 https:// 开头"))
-		return
-	}
 	description, err := optionalText(r.FormValue("description"), maxLongText, "description")
 	if err != nil {
 		resource.Fail(r.Context(), w, resource.Invalid(err.Error()))
@@ -182,11 +172,28 @@ func (s *Service) adminUploadPlugin(w http.ResponseWriter, r *http.Request) {
 		author = pkg.Author
 	}
 
+	// 图标是可选上传文件；不传就没有图标，客户端回退首字母头像。
+	icon, iconErr := readIconFormFile(r)
+	if iconErr != nil {
+		resource.Fail(r.Context(), w, iconErr)
+		return
+	}
+
 	// 对象键带随机段，避免同名同版本重传覆盖旧字节。
 	key := fmt.Sprintf("plugins/%s/%s/%s/plugin.zip", pkg.Name, pkg.Version, resource.ID())
 	if err := s.storage.Put(r.Context(), key, pkg.Bytes, "application/zip"); err != nil {
 		resource.Fail(r.Context(), w, err)
 		return
+	}
+	iconKey, iconSize := "", int64(0)
+	if icon != nil {
+		var putErr error
+		iconKey, iconSize, putErr = s.storeIcon(r.Context(), pkg.Name, icon)
+		if putErr != nil {
+			s.discardObject(r.Context(), key)
+			resource.Fail(r.Context(), w, putErr)
+			return
+		}
 	}
 
 	actor := ""
@@ -204,7 +211,9 @@ func (s *Service) adminUploadPlugin(w http.ResponseWriter, r *http.Request) {
 		DisplayName:     displayName,
 		Category:        category,
 		Author:          author,
-		Icon:            icon,
+		IconS3Key:       iconKey,
+		IconContentType: iconTypeOf(icon),
+		IconSize:        iconSize,
 		Keywords:        pkg.Keywords,
 		PackageS3Key:    key,
 		PackageFileName: fileName,
@@ -216,14 +225,13 @@ func (s *Service) adminUploadPlugin(w http.ResponseWriter, r *http.Request) {
 	})
 	if err != nil {
 		// 落库失败时回收刚写入的对象，避免存储里堆孤儿包。
-		if deleteErr := s.storage.Delete(r.Context(), key); deleteErr != nil {
-			slog.WarnContext(r.Context(), "回收未落库的插件包失败", "module", "pluginmarket", "key", key, "error", deleteErr)
-		}
+		s.discardObject(r.Context(), key)
+		s.discardObject(r.Context(), iconKey)
 		failStore(r.Context(), w, err)
 		return
 	}
 	w.Header().Set("ETag", fmt.Sprintf(`"%d"`, value.Revision))
-	resource.JSON(r.Context(), w, http.StatusCreated, serializeAdminPlugin(value))
+	resource.JSON(r.Context(), w, http.StatusCreated, serializeAdminPlugin(value, s.publicURL))
 }
 
 // adminUpdatePlugin 更新展示元数据，可选替换插件包。
@@ -267,7 +275,6 @@ func (s *Service) adminUpdatePlugin(w http.ResponseWriter, r *http.Request) {
 			DisplayName *string   `json:"display_name"`
 			Category    *string   `json:"category"`
 			Author      *string   `json:"author"`
-			Icon        *string   `json:"icon"`
 			Keywords    *[]string `json:"keywords"`
 			Published   *bool     `json:"published"`
 			SortWeight  *int      `json:"sort_weight"`
@@ -276,7 +283,7 @@ func (s *Service) adminUpdatePlugin(w http.ResponseWriter, r *http.Request) {
 			resource.Fail(r.Context(), w, err)
 			return
 		}
-		if patch, err = buildPatch(input.Description, input.DisplayName, input.Category, input.Author, input.Icon, input.Keywords, input.Published, input.SortWeight); err != nil {
+		if patch, err = buildPatch(input.Description, input.DisplayName, input.Category, input.Author, input.Keywords, input.Published, input.SortWeight); err != nil {
 			resource.Fail(r.Context(), w, resource.Invalid(err.Error()))
 			return
 		}
@@ -287,7 +294,7 @@ func (s *Service) adminUpdatePlugin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("ETag", fmt.Sprintf(`"%d"`, value.Revision))
-	resource.JSON(r.Context(), w, http.StatusOK, serializeAdminPlugin(value))
+	resource.JSON(r.Context(), w, http.StatusOK, serializeAdminPlugin(value, s.publicURL))
 }
 
 // patchFromMultipart 从 multipart 表单构造 patch；带 package 时同时替换插件包。
@@ -319,16 +326,15 @@ func (s *Service) patchFromMultipart(r *http.Request, current *plugin) (pluginPa
 	if err != nil {
 		return pluginPatch{}, resource.Invalid(err.Error())
 	}
-	icon, err := readOptional("icon", maxLongText)
-	if err != nil {
-		return pluginPatch{}, resource.Invalid(err.Error())
-	}
-	if icon != nil && *icon != "" && !strings.HasPrefix(*icon, "https://") {
-		return pluginPatch{}, resource.InvalidCode("plugin_icon_invalid", "图标地址必须以 https:// 开头")
-	}
+	// 图标不再接受手填 URL：它由「上传图标文件 / 清除图标」两个独立操作维护，
+	// 见 adminUploadIcon / adminDeleteIcon。这里只允许显式清空。
 	patch := pluginPatch{
 		Description: description, DisplayName: displayName, Category: category,
-		Author: author, Icon: icon,
+		Author: author,
+	}
+	if _, ok := r.MultipartForm.Value["clear_icon"]; ok {
+		empty, zero := "", int64(0)
+		patch.IconS3Key, patch.IconContentType, patch.IconSize = &empty, &empty, &zero
 	}
 
 	file, header, fileErr := r.FormFile("package")
@@ -374,7 +380,7 @@ func (s *Service) patchFromMultipart(r *http.Request, current *plugin) (pluginPa
 	return patch, nil
 }
 
-func buildPatch(description, displayName, category, author, icon *string, keywords *[]string, published *bool, sortWeight *int) (pluginPatch, error) {
+func buildPatch(description, displayName, category, author *string, keywords *[]string, published *bool, sortWeight *int) (pluginPatch, error) {
 	patch := pluginPatch{Published: published, SortWeight: sortWeight}
 	if description != nil {
 		value, err := optionalText(*description, maxLongText, "description")
@@ -404,16 +410,6 @@ func buildPatch(description, displayName, category, author, icon *string, keywor
 		}
 		patch.Author = &value
 	}
-	if icon != nil {
-		value, err := optionalText(*icon, maxLongText, "icon")
-		if err != nil {
-			return pluginPatch{}, err
-		}
-		if value != "" && !strings.HasPrefix(value, "https://") {
-			return pluginPatch{}, errors.New("图标地址必须以 https:// 开头")
-		}
-		patch.Icon = &value
-	}
 	if keywords != nil {
 		values := normalizeKeywords(*keywords)
 		if len(values) > maxKeywordCount {
@@ -422,6 +418,148 @@ func buildPatch(description, displayName, category, author, icon *string, keywor
 		patch.Keywords = &values
 	}
 	return patch, nil
+}
+
+// adminUploadIcon 替换插件图标。图标是独立资源：换图标不该要求重传插件包。
+func (s *Service) adminUploadIcon(w http.ResponseWriter, r *http.Request) {
+	if !s.ready(w, r) {
+		return
+	}
+	revision, err := parseIfMatch(r.Header.Get("If-Match"))
+	if err != nil {
+		resource.Fail(r.Context(), w, resource.InvalidCode("invalid_if_match", err.Error()))
+		return
+	}
+	current, err := s.store.Get(r.Context(), chi.URLParam(r, "id"))
+	if err != nil {
+		failStore(r.Context(), w, err)
+		return
+	}
+	// 图标最多 1 MiB，留 64 KiB 表单余量。
+	r.Body = http.MaxBytesReader(w, r.Body, MaxIconBytes+(64<<10))
+	if err := r.ParseMultipartForm(64 << 10); err != nil {
+		resource.Fail(r.Context(), w, resource.InvalidCode("plugin_icon_invalid", "图标上传无效或超限"))
+		return
+	}
+	defer func() {
+		if err := r.MultipartForm.RemoveAll(); err != nil {
+			slog.WarnContext(r.Context(), "清理图标上传临时文件失败", "module", "pluginmarket", "error", err)
+		}
+	}()
+	icon, iconErr := readIconFormFile(r)
+	if iconErr != nil {
+		resource.Fail(r.Context(), w, iconErr)
+		return
+	}
+	if icon == nil {
+		resource.Fail(r.Context(), w, resource.InvalidCode("plugin_icon_required", "缺少 icon 文件"))
+		return
+	}
+	key, size, putErr := s.storeIcon(r.Context(), current.Name, icon)
+	if putErr != nil {
+		resource.Fail(r.Context(), w, putErr)
+		return
+	}
+	contentType := icon.ContentType
+	value, err := s.store.Update(r.Context(), current.ID, revision, pluginPatch{
+		IconS3Key: &key, IconContentType: &contentType, IconSize: &size,
+	})
+	if err != nil {
+		s.discardObject(r.Context(), key)
+		failStore(r.Context(), w, err)
+		return
+	}
+	// 换图成功后回收旧对象；失败只记日志，不影响本次结果。
+	if current.IconS3Key != "" && current.IconS3Key != key {
+		s.discardObject(r.Context(), current.IconS3Key)
+	}
+	w.Header().Set("ETag", fmt.Sprintf(`"%d"`, value.Revision))
+	resource.JSON(r.Context(), w, http.StatusOK, serializeAdminPlugin(value, s.publicURL))
+}
+
+// adminDeleteIcon 清除图标，客户端回退首字母头像。
+func (s *Service) adminDeleteIcon(w http.ResponseWriter, r *http.Request) {
+	if !s.ready(w, r) {
+		return
+	}
+	revision, err := parseIfMatch(r.Header.Get("If-Match"))
+	if err != nil {
+		resource.Fail(r.Context(), w, resource.InvalidCode("invalid_if_match", err.Error()))
+		return
+	}
+	current, err := s.store.Get(r.Context(), chi.URLParam(r, "id"))
+	if err != nil {
+		failStore(r.Context(), w, err)
+		return
+	}
+	empty, zero := "", int64(0)
+	value, err := s.store.Update(r.Context(), current.ID, revision, pluginPatch{
+		IconS3Key: &empty, IconContentType: &empty, IconSize: &zero,
+	})
+	if err != nil {
+		failStore(r.Context(), w, err)
+		return
+	}
+	if current.IconS3Key != "" {
+		s.discardObject(r.Context(), current.IconS3Key)
+	}
+	w.Header().Set("ETag", fmt.Sprintf(`"%d"`, value.Revision))
+	resource.JSON(r.Context(), w, http.StatusOK, serializeAdminPlugin(value, s.publicURL))
+}
+
+// readIconFormFile 读取可选的 icon 文件字段并校验。返回 nil 表示没有上传。
+func readIconFormFile(r *http.Request) (*iconImage, error) {
+	file, _, err := r.FormFile("icon")
+	if err != nil {
+		if errors.Is(err, http.ErrMissingFile) {
+			return nil, nil
+		}
+		return nil, resource.InvalidCode("plugin_icon_invalid", "图标文件读取失败")
+	}
+	defer func() {
+		if err := file.Close(); err != nil {
+			slog.WarnContext(r.Context(), "关闭图标上传文件失败", "module", "pluginmarket", "error", err)
+		}
+	}()
+	data, err := io.ReadAll(io.LimitReader(file, MaxIconBytes+1))
+	if err != nil {
+		return nil, err
+	}
+	icon, err := sniffIcon(data)
+	if err != nil {
+		return nil, resource.InvalidCode("plugin_icon_invalid", err.Error())
+	}
+	return &icon, nil
+}
+
+// storeIcon 把图标写入对象存储并返回键、客户端可用地址与字节数。
+//
+// 键带随机段：换图会产生新对象，旧对象在更新成功后由调用方回收，
+// 避免同键覆盖导致客户端/CDN 缓存了旧图。
+func (s *Service) storeIcon(ctx context.Context, pluginName string, icon *iconImage) (string, int64, error) {
+	key := fmt.Sprintf("plugins/%s/icons/%s.%s", pluginName, resource.ID(), icon.Extension)
+	if err := s.storage.Put(ctx, key, icon.Bytes, icon.ContentType); err != nil {
+		return "", 0, err
+	}
+	return key, int64(len(icon.Bytes)), nil
+}
+
+// discardObject 尽力回收对象；失败只记日志，不影响主流程结果。
+func (s *Service) discardObject(ctx context.Context, key string) {
+	if key == "" {
+		return
+	}
+	if err := s.storage.Delete(ctx, key); err != nil {
+		slog.WarnContext(ctx, "回收对象存储文件失败", "module", "pluginmarket", "key", key, "error", err)
+	}
+}
+
+// iconTypeOf 返回图标的 Content-Type，nil 安全。
+func iconTypeOf(icon *iconImage) string {
+	if icon == nil {
+		return ""
+	}
+	return icon.ContentType
 }
 
 // adminSetPublished 上下架。
@@ -451,7 +589,7 @@ func (s *Service) adminSetPublished(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("ETag", fmt.Sprintf(`"%d"`, value.Revision))
-	resource.JSON(r.Context(), w, http.StatusOK, serializeAdminPlugin(value))
+	resource.JSON(r.Context(), w, http.StatusOK, serializeAdminPlugin(value, s.publicURL))
 }
 
 // adminDeletePlugin 软删插件记录。对象存储里的包不立刻删除：

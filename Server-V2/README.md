@@ -1,9 +1,9 @@
 # Reactor Server V2
 
 本目录是 Reactor 的新服务端源码基线，来源于 MonkeyAI（MonkeyCode 仓库的 `monkeyai/` 子项目）。
-当前状态：**源码基线已导入，Reactor 适配已完成 47 项补丁（成员写入、LDAP、模型网关 UA/密钥加密、
+当前状态：**源码基线已导入，Reactor 适配已完成 48 项补丁（成员写入、LDAP、模型网关 UA/密钥加密、
 embeddings/rerank/跨协议转换/fallback、治理模块、软件更新、桌面策略与审计、技能市场、反馈兼容、
-知识库协作、MCP 凭据加密与工具策略、服务端托管插件市场等），迁移执行到 `version=99`；桌面端 P5
+知识库协作、MCP 凭据加密与工具策略、服务端托管插件市场等），迁移执行到 `version=100`；桌面端 P5
 核心链路已默认装配 `serverV2Service`（OAuth + API Key，显式 `legacy` 才回退）**，收口项见
 `docs/未完成/未完成-Server-V2桌面端P5迁移-方案-v1.md` §9。
 
@@ -167,9 +167,11 @@ pnpm dev
 - 2026-11-29：服务端托管插件市场（#47，迁移 000099）：管理台上传插件 ZIP（`.zcode-plugin/plugin.json`
   或 claude/codex 同名清单）→ 免登录对外提供 `marketplace.json` 与插件包下载，客户端在
   「设置 → 插件市场 → 添加」填入 `{MONKEYAI_PUBLIC_URL}/api/v1/plugin-marketplace/marketplace.json`
-  即可浏览安装。**部署要求**：客户端只接受 HTTPS 或 loopback HTTP 的 zip 源，内网须给反向代理配 TLS，
-  并让客户端以 `ZCODE_AGENT_CA_CERT` 信任内部 CA；管理台插件页会显示当前市场地址与协议告警。
-  `scripts/verify-functions.sh` 扩到 67 项断言全通过。
+  即可浏览安装。插件图标同样是上传文件（PNG/JPEG/WebP/SVG ≤1 MiB），由服务端托管并下发本服务地址，
+  不上传时客户端显示名称首字母。**部署要求**：客户端只接受 HTTPS 或 loopback HTTP 的 zip 源，内网须给
+  反向代理配 TLS，并让客户端以 `ZCODE_AGENT_CA_CERT` 信任内部 CA；管理台插件页会显示当前市场地址与
+  协议告警。入口在「资源管理 → 插件市场」（仅管理员可见）。`scripts/verify-functions.sh` 扩到
+  75 项断言全通过。
 - 已知：control 启动时有一次周分区锁竞争（自动重试成功）；Windows 目录 fsync 由
   `internal/kb/importkey.go` 补丁跳过（见 `REACTOR-PATCHES.md` #9）。
 

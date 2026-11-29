@@ -67,6 +67,9 @@ func (s *Service) RegisterAdmin(router chi.Router) {
 	router.Post("/plugins", s.adminUploadPlugin)
 	router.Get("/plugins/{id}", s.adminGetPlugin)
 	router.Put("/plugins/{id}", s.adminUpdatePlugin)
+	// 图标是独立资源：换图不该要求重传插件包，所以单独给上传/清除端点。
+	router.Put("/plugins/{id}/icon", s.adminUploadIcon)
+	router.Delete("/plugins/{id}/icon", s.adminDeleteIcon)
 	router.Patch("/plugins/{id}/published", s.adminSetPublished)
 	router.Delete("/plugins/{id}", s.adminDeletePlugin)
 	// 管理台顶部展示"客户端该填哪个地址"，避免管理员自己拼 URL 拼错。
@@ -77,6 +80,9 @@ func (s *Service) RegisterAdmin(router chi.Router) {
 func (s *Service) RegisterPublic(router chi.Router) {
 	router.Get("/api/v1/plugin-marketplace/marketplace.json", s.publicMarketplace)
 	router.Get("/api/v1/plugin-marketplace/plugins/{name}/{version}/plugin.zip", s.publicPluginPackage)
+	// 图标同样免登录：客户端加载图片时不会带 Authorization，
+	// 且客户端只接受 https:// 地址（trustedImageUrl.ts），必须是本服务自己的地址。
+	router.Get("/api/v1/plugin-marketplace/icons/{id}", s.publicIcon)
 }
 
 func (s *Service) RegisterAgent(chi.Router) {}

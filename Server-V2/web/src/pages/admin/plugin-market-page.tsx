@@ -10,6 +10,7 @@ import { useTranslation } from "react-i18next"
 
 import { useAppToast } from "@/components/animated-toast-provider"
 import { TableLoadError } from "@/components/table-load-error"
+import { getCreatorInitial } from "@/lib/utils"
 import { TableLoading } from "@/components/table-loading"
 import {
   AlertDialog,
@@ -49,12 +50,14 @@ import {
 } from "@/components/ui/table"
 import { Textarea } from "@/components/ui/textarea"
 import {
+  clearPluginIcon,
   deletePlugin,
   getPluginMarketplaceURL,
   listPlugins,
   setPluginPublished,
   updatePlugin,
   uploadPlugin,
+  uploadPluginIcon,
   type AdminPlugin,
   type PluginMarketplaceURL,
 } from "@/lib/plugin-market-api"
@@ -71,7 +74,6 @@ type PluginForm = {
   category: string
   description: string
   author: string
-  icon: string
 }
 
 type DialogState = { mode: "create" } | { mode: "edit"; plugin: AdminPlugin }
@@ -81,11 +83,57 @@ const EMPTY_FORM: PluginForm = {
   category: "",
   description: "",
   author: "",
-  icon: "",
 }
 
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
+}
+
+/**
+ * 插件图标：有图就显示图，没有（或加载失败）回退到首字母。
+ *
+ * 与客户端 PluginIcon 的行为对齐——客户端在 icon 为空或图片加载失败时
+ * 也会退回占位图标。管理台提前展示同样的回退效果，管理员才能判断
+ * 「不传图标」在客户端长什么样。
+ */
+function PluginIconPreview({
+  src,
+  name,
+  size = "size-12",
+}: {
+  src: string
+  name: string
+  size?: string
+}) {
+  const [failed, setFailed] = useState(false)
+  // src 变化（换图/清除）后要重置失败态，否则新图也会被当成坏的。
+  const [lastSrc, setLastSrc] = useState(src)
+  if (src !== lastSrc) {
+    setLastSrc(src)
+    setFailed(false)
+  }
+  const initial = getCreatorInitial(name || "?")
+  const showImage = Boolean(src) && !failed
+  return (
+    <span
+      aria-hidden="true"
+      className={`flex shrink-0 items-center justify-center overflow-hidden rounded-xl border bg-muted ${size}`}
+    >
+      {showImage ? (
+        <img
+          src={src}
+          alt=""
+          draggable={false}
+          className="size-full object-contain"
+          onError={() => setFailed(true)}
+        />
+      ) : (
+        <span className="text-sm font-semibold text-muted-foreground">
+          {initial}
+        </span>
+      )}
+    </span>
+  )
 }
 
 function formatBytes(value: number, formatter: Intl.NumberFormat): string {
@@ -136,10 +184,15 @@ export function PluginMarketPage() {
   const [file, setFile] = useState<File | null>(null)
   const [analysis, setAnalysis] = useState<PluginPackageAnalysis | null>(null)
   const [analyzing, setAnalyzing] = useState(false)
+  // 图标：新选的文件、本地预览地址、以及「清除现有图标」标记。
+  const [iconFile, setIconFile] = useState<File | null>(null)
+  const [iconPreview, setIconPreview] = useState<string | null>(null)
+  const [clearIcon, setClearIcon] = useState(false)
   const [busy, setBusy] = useState(false)
   const [publishingId, setPublishingId] = useState<string | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<AdminPlugin | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const iconInputRef = useRef<HTMLInputElement>(null)
 
   const requestKey = `${revision}:${page}:${search}`
   const loading = response?.key !== requestKey
@@ -192,6 +245,9 @@ export function PluginMarketPage() {
     setForm(EMPTY_FORM)
     setFile(null)
     setAnalysis(null)
+    setIconFile(null)
+    setIconPreview(null)
+    setClearIcon(false)
   }
 
   const openEdit = (plugin: AdminPlugin) => {
@@ -201,10 +257,12 @@ export function PluginMarketPage() {
       category: plugin.category,
       description: plugin.description,
       author: plugin.author,
-      icon: plugin.icon,
     })
     setFile(null)
     setAnalysis(null)
+    setIconFile(null)
+    setIconPreview(null)
+    setClearIcon(false)
   }
 
   const closeDialog = () => {
@@ -212,6 +270,9 @@ export function PluginMarketPage() {
     setDialog(null)
     setFile(null)
     setAnalysis(null)
+    setIconFile(null)
+    setIconPreview(null)
+    setClearIcon(false)
   }
 
   /** 选包后立即预检：把包结构问题挡在上传之前。 */
@@ -244,6 +305,45 @@ export function PluginMarketPage() {
     }
   }
 
+  /** 选择图标文件：本地生成预览地址，提交时才真正上传。 */
+  const handleIconFile = (picked: File | null) => {
+    if (iconPreview) URL.revokeObjectURL(iconPreview)
+    if (!picked) {
+      setIconFile(null)
+      setIconPreview(null)
+      return
+    }
+    // 与后端同口径的类型/大小预检，避免上传后才报错。
+    if (!/^image\/(png|jpeg|webp|svg\+xml)$/.test(picked.type)) {
+      showToast({
+        status: "error",
+        title: t("pages.batch3.pluginMarket.iconTypeInvalid"),
+      })
+      if (iconInputRef.current) iconInputRef.current.value = ""
+      return
+    }
+    if (picked.size > 1024 * 1024) {
+      showToast({
+        status: "error",
+        title: t("pages.batch3.pluginMarket.iconTooLarge"),
+      })
+      if (iconInputRef.current) iconInputRef.current.value = ""
+      return
+    }
+    setIconFile(picked)
+    setIconPreview(URL.createObjectURL(picked))
+    setClearIcon(false)
+  }
+
+  const removeIcon = () => {
+    if (iconPreview) URL.revokeObjectURL(iconPreview)
+    setIconFile(null)
+    setIconPreview(null)
+    if (iconInputRef.current) iconInputRef.current.value = ""
+    // 新建时没有既有图标，删掉选择即可；编辑时标记为清除。
+    setClearIcon(dialog?.mode === "edit")
+  }
+
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     if (!dialog) return
@@ -254,13 +354,6 @@ export function PluginMarketPage() {
       })
       return
     }
-    if (form.icon.trim() && !form.icon.trim().startsWith("https://")) {
-      showToast({
-        status: "error",
-        title: t("pages.batch3.pluginMarket.iconHint"),
-      })
-      return
-    }
     setBusy(true)
     try {
       const metadata = {
@@ -268,16 +361,29 @@ export function PluginMarketPage() {
         category: form.category.trim(),
         description: form.description.trim(),
         author: form.author.trim(),
-        icon: form.icon.trim(),
       }
       if (dialog.mode === "create" && file) {
-        await uploadPlugin(file, metadata)
+        await uploadPlugin(file, metadata, iconFile)
         showToast({
           status: "success",
           title: t("pages.batch3.pluginMarket.uploadSuccess"),
         })
       } else if (dialog.mode === "edit") {
-        await updatePlugin(dialog.plugin, metadata, file ?? undefined)
+        // 换图标是独立端点：只改图时不推进包版本，也不要求重传 ZIP。
+        let current = dialog.plugin
+        if (clearIcon) {
+          current = await clearPluginIcon(current)
+        } else if (iconFile) {
+          current = await uploadPluginIcon(current, iconFile)
+        }
+        const hasMetadata =
+          metadata.displayName !== current.displayName ||
+          metadata.category !== current.category ||
+          metadata.description !== current.description ||
+          metadata.author !== current.author
+        if (file || hasMetadata) {
+          await updatePlugin(current, metadata, file ?? undefined)
+        }
         showToast({
           status: "success",
           title: t("pages.batch3.pluginMarket.updateSuccess"),
@@ -286,6 +392,9 @@ export function PluginMarketPage() {
       setDialog(null)
       setFile(null)
       setAnalysis(null)
+      setIconFile(null)
+      setIconPreview(null)
+      setClearIcon(false)
       reload()
     } catch (reason) {
       showToast({ status: "error", title: messageOf(reason) })
@@ -464,23 +573,32 @@ export function PluginMarketPage() {
                     return (
                       <TableRow key={plugin.id}>
                         <TableCell className="ps-[var(--card-spacing)] align-top">
-                          <p
-                            className="max-w-64 truncate font-medium"
-                            title={plugin.displayName || plugin.name}
-                          >
-                            {plugin.displayName || plugin.name}
-                          </p>
-                          <p className="font-mono text-xs text-muted-foreground">
-                            {plugin.name}
-                          </p>
-                          {plugin.description && (
-                            <p
-                              className="mt-1 max-w-72 truncate text-xs text-muted-foreground"
-                              title={plugin.description}
-                            >
-                              {plugin.description}
-                            </p>
-                          )}
+                          <div className="flex items-start gap-3">
+                            <PluginIconPreview
+                              src={plugin.icon}
+                              name={plugin.displayName || plugin.name}
+                              size="size-9"
+                            />
+                            <div className="min-w-0">
+                              <p
+                                className="max-w-64 truncate font-medium"
+                                title={plugin.displayName || plugin.name}
+                              >
+                                {plugin.displayName || plugin.name}
+                              </p>
+                              <p className="font-mono text-xs text-muted-foreground">
+                                {plugin.name}
+                              </p>
+                              {plugin.description && (
+                                <p
+                                  className="mt-1 max-w-72 truncate text-xs text-muted-foreground"
+                                  title={plugin.description}
+                                >
+                                  {plugin.description}
+                                </p>
+                              )}
+                            </div>
+                          </div>
                         </TableCell>
                         <TableCell className="align-top font-mono text-xs">
                           {plugin.version}
@@ -730,14 +848,50 @@ export function PluginMarketPage() {
                     <FieldLabel htmlFor="plugin-icon">
                       {t("pages.batch3.pluginMarket.icon")}
                     </FieldLabel>
-                    <Input
-                      id="plugin-icon"
-                      value={form.icon}
-                      placeholder="https://"
-                      onChange={(event) =>
-                        setForm({ ...form, icon: event.target.value })
-                      }
-                    />
+                    <div className="flex items-center gap-3">
+                      <PluginIconPreview
+                        src={iconPreview ?? (clearIcon ? "" : (editingPlugin?.icon ?? ""))}
+                        name={form.displayName || editingPlugin?.name || ""}
+                      />
+                      <div className="flex flex-wrap items-center gap-2">
+                        <label className="inline-flex">
+                          <input
+                            ref={iconInputRef}
+                            id="plugin-icon"
+                            className="sr-only"
+                            type="file"
+                            accept="image/png,image/jpeg,image/webp,image/svg+xml"
+                            disabled={busy}
+                            onChange={(event) => {
+                              const picked = event.target.files?.[0] ?? null
+                              handleIconFile(picked)
+                            }}
+                          />
+                          <Button
+                            type="button"
+                            size="xs"
+                            variant="outline"
+                            disabled={busy}
+                            render={<span />}
+                          >
+                            {iconPreview || (editingPlugin?.icon && !clearIcon)
+                              ? t("pages.batch3.pluginMarket.iconReplace")
+                              : t("pages.batch3.pluginMarket.iconUpload")}
+                          </Button>
+                        </label>
+                        {(iconPreview || (editingPlugin?.icon && !clearIcon)) && (
+                          <Button
+                            type="button"
+                            size="xs"
+                            variant="ghost"
+                            disabled={busy}
+                            onClick={removeIcon}
+                          >
+                            {t("pages.batch3.pluginMarket.iconRemove")}
+                          </Button>
+                        )}
+                      </div>
+                    </div>
                     <FieldDescription>
                       {t("pages.batch3.pluginMarket.iconHint")}
                     </FieldDescription>

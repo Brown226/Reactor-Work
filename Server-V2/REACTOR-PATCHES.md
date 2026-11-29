@@ -53,7 +53,9 @@
 | 44 | `backend/internal/model/{model,service,admin,postgres}.go`、`web/src/pages/admin/models-page.tsx`、`web/src/components/model-provider-panel.tsx`、`web/src/pages/admin/engine-hosts-page.tsx`、`web/src/i18n/locales/{zh-CN,en-US}.ts` | **添加模型与供应商融合**：添加/编辑对话框新增「供应商」选择（继承并行会话 #95 的 model_providers 实体）——选中后 base_url 自动预填、api_key 可留空（服务端从供应商解密继承，密钥不出服务端）、`provider_ref` 随模型落库；新增 `POST /model-providers/{id}/import-models`（发现→批量创建，默认上下文 128k/输出 8192、全员授权可调）+ 对话框内「从供应商拉取模型」chips 多选导入；修复供应商面板 body 未 JSON.stringify、engine-hosts 云主机死链 | 原对话框每个模型都要重填 Base URL/密钥，供应商面板形同虚设；用户要求"配一次供应商，加模型只选供应商+填模型名" | applied |
 | 45 | `backend/migrations/000098_reactor_skill_pack.*`、`backend/internal/skill/{package,service,query.sql} + sqlc/*`、`backend/reactor/skillmarket/*`、`web/src/pages/admin/{skills-page.tsx}`、删除 `skill-bundles-page.tsx`、`web/src/lib/skill-package.ts`、`packages/{shared,services,ui}` 桌面端同步链路 | **技能与技能套件合并为「技能」**：技能新增 `package_kind`（single/pack）与 `package_contents`（包内子技能清单）；pack 包 = 一个 ZIP 内含多个子技能目录（顶层 `<dir>/SKILL.md`），服务端 `ParsePack` 校验目录名与元信息 name 一致；**客户端解包后平铺到本地技能根目录**（CLI 技能扫描只认根目录与一层子目录的 SKILL.md，嵌套会不可见）；删除 skill_bundle/skill_bundle_item 表与全部套件路由/管理台页/桌面市场「套件」分段 | 用户判断：套件与技能语义重复，希望"一个技能概念，套件用压缩包形式上传分发"，避免两套分发路径与两套客户端同步逻辑 | applied |
 | 46 | `backend/internal/skill/service.go`、`backend/scripts/verify-functions.sh`（新增） | 修复 pack 技能下载 502：`ServePackage` 原用单技能 `read`（内部 `Parse`）校验，pack 包无单一根 SKILL.md 必然失败；改为 `readVerified`（只校验大小与 SHA-256，不解析结构）。`manifest` 对 pack 返回资源自身名称/描述与包内清单（content 留空）。新增 54 项端到端验证脚本 `scripts/verify-functions.sh` | 逐项功能验证时发现：pack 技能上传成功但下载/清单 502，桌面端无法落盘 | applied |
-| 47 | `backend/migrations/000099_reactor_plugin_marketplace.*`（新增）、`backend/reactor/pluginmarket/*`（新模块）、`backend/cmd/server/main.go`、`backend/reactor/rolepermissions/catalog.go`、`web/src/{App.tsx,lib/routes.ts,components/app-sidebar.tsx}`、`web/src/pages/admin/plugin-market-page.tsx`（新增）、`web/src/lib/{plugin-market-api,plugin-package}.ts`（新增）、`web/src/i18n/locales/batch3-*.ts`、`backend/scripts/verify-functions.sh` | **服务端托管插件市场**：新增 `plugin_marketplace` 表与 `reactor/pluginmarket` 模块；管理台上传插件 ZIP（解析 `.zcode-plugin/plugin.json` 或 claude/codex 同名清单，校验路径安全/大小/名称正则）→ 落对象存储 → 对外免登录提供 `GET /api/v1/plugin-marketplace/marketplace.json`（客户端 `PluginMarketplaceManifest` 契约，条目为 `{source:"url", type:"zip", url, sha256}`）与 `GET /api/v1/plugin-marketplace/plugins/{name}/{version}/plugin.zip`（校验大小与 SHA-256、`immutable` 缓存、下载计数）；管理台新增「系统运维 → 插件市场」页（列表/搜索/分页/上传预检/编辑元数据/换包/上下架/删除，页面顶部展示客户端应填的市场地址并提示 HTTPS 要求）；`catalog.go` 顺带把 `admin:skill-market:*` 的陈旧路径从已删除的 `skill-bundles` 改为 `/skills*`，新增 `admin:plugin-market:read/update` | 内网部署下客户端插件源硬编码官方 CDN（`packages/shared/src/plugin-marketplaces.ts:52`）不可达，插件商店为空；客户端「添加插件市场」本就接受任意市场 JSON 且条目支持私有 zip 分发（`zip-source.ts`），服务端只需托管这两样产物，无需改客户端 | applied |
+| 47 | `backend/migrations/000099_reactor_plugin_marketplace.*`（新增）、`backend/reactor/pluginmarket/*`（新模块）、`backend/cmd/server/main.go`、`backend/reactor/rolepermissions/catalog.go`、`web/src/{App.tsx,lib/routes.ts,components/app-sidebar.tsx}`、`web/src/pages/admin/plugin-market-page.tsx`（新增）、`web/src/lib/{plugin-market-api,plugin-package}.ts`（新增）、`web/src/i18n/locales/batch3-*.ts`、`backend/scripts/verify-functions.sh` | **服务端托管插件市场**：新增 `plugin_marketplace` 表与 `reactor/pluginmarket` 模块；管理台上传插件 ZIP（解析 `.zcode-plugin/plugin.json` 或 claude/codex 同名清单，校验路径安全/大小/名称正则）→ 落对象存储 → 对外免登录提供 `GET /api/v1/plugin-marketplace/marketplace.json`（客户端 `PluginMarketplaceManifest` 契约，条目为 `{source:"url", type:"zip", url, sha256}`）与 `GET /api/v1/plugin-marketplace/plugins/{name}/{version}/plugin.zip`（校验大小与 SHA-256、`immutable` 缓存、下载计数）；管理台新增「资源管理 → 插件市场」页（列表/搜索/分页/上传预检/编辑元数据/换包/上下架/删除，页面顶部展示客户端应填的市场地址并提示 HTTPS 要求；入口仅管理员可见，group_admin 无对应权限）；`catalog.go` 顺带把 `admin:skill-market:*` 的陈旧路径从已删除的 `skill-bundles` 改为 `/skills*`，新增 `admin:plugin-market:read/update` | 内网部署下客户端插件源硬编码官方 CDN（`packages/shared/src/plugin-marketplaces.ts:52`）不可达，插件商店为空；客户端「添加插件市场」本就接受任意市场 JSON 且条目支持私有 zip 分发（`zip-source.ts`），服务端只需托管这两样产物，无需改客户端 | applied |
+
+| 48 | `backend/migrations/000100_reactor_plugin_icon_file.*`（新增）、`backend/reactor/pluginmarket/{icon.go,icon_test.go,model.go,store.go,admin.go,public.go,service.go,package_test.go}`、`web/src/lib/{plugin-market-api.ts}`、`web/src/pages/admin/plugin-market-page.tsx`、`web/src/{lib/routes.ts,components/app-sidebar.tsx}`、`web/src/i18n/locales/batch3-*.ts`、`backend/scripts/verify-functions.sh` | **插件图标改为上传文件**：删除 `icon` 地址列，新增 `icon_s3_key/icon_content_type/icon_size_bytes`；`icon.go` 按文件魔数识别 PNG/JPEG/WebP/SVG（拒绝 GIF/ICO/任意文件，≤1 MiB），新增 `PUT/DELETE /api/admin/v1/plugins/{id}/icon` 与免登录 `GET /api/v1/plugin-marketplace/icons/{id}`（`immutable` 缓存、`nosniff`、CSP sandbox、未上架或无图标返回 404）；图标地址在读路径按 `PublicURL` 现算并带 `?v=revision`，换域名/上 TLS 后自动生效；市场 JSON 无图标时省略 `icon` 键，客户端回退首字母头像。管理台把图标地址输入框换成「上传/更换/移除」控件 + 实时预览（无图时显示名称首字母），列表首列加图标；插件市场入口从「系统运维」移到「资源管理」 | 客户端只渲染 `https://` 远端图片（`trustedImageUrl.ts`），内网部署下让管理员手填图标 URL 基本不可用——既要有 https 图床又要能过内网；上传文件由服务端托管后，下发的就是本服务自己的地址。管理台控件同时消除了"填了 http 地址却静默不显示"的困惑 | applied |
 
 ## 已知上游问题
 
@@ -197,3 +199,19 @@
   ⑥ Vite dev 的 `/api` 代理默认指向 `https://work.chaitin.net`，本地验收必须用
   `MONKEYAI_DEV_API_URL` / `MONKEYAI_DEV_BACKEND_URL` 指向 `http://127.0.0.1:8800`，
   否则页面拿到的是线上后端的登录方式配置（表现为只剩 OAuth 按钮）。
+- 2026-11-29：应用 #48（插件图标改为上传文件）+ 入口迁到资源管理。迁移 000100 在本机 PostgreSQL
+  实际执行；`go build ./...`、`go vet`、`go test ./reactor/pluginmarket/` 通过（新增图标魔数识别、
+  地址拼装、SVG 窗口判定等 8 组单测）；`npx tsc --noEmit -p tsconfig.app.json` 通过；管理台浏览器验收
+  覆盖「资源管理 → 插件市场」入口与面包屑、上传对话框的图标控件（无图时首字母回退）、列表图标渲染
+  （有图/无图两种）。`scripts/verify-functions.sh` 增至 **75 项断言全通过**（新增 8 项图标断言：
+  服务端地址下发、免登录字节一致、Content-Type、非图片 400、清除后省略 icon 键、清除后 404）。
+  **踩坑记录**：
+  ① 图标地址不能落库固化——创建插件时还没有 ID，且换域名/上 TLS 后应自动生效，所以在读路径按
+  `PublicURL + /icons/{id}?v=revision` 现算；
+  ② `?v=revision` 不只是缓存击穿：清除图标再重新上传会得到同一 URL，没有版本参数浏览器会复用
+  旧图的缓存；
+  ③ 图标类型必须按魔数判断而非扩展名：扩展名可随意伪造，类型错了客户端就是一张破图；
+  SVG 是文本没有魔数，只能在前 1 KiB 窗口内找 `<svg`；
+  ④ 图标端点必须免登录：客户端用 `<img>` 加载，不会带 `Authorization`；
+  ⑤ 侧边栏把插件市场放进「资源管理」后要显式限定 admin 可见——`group_admin` 没有
+  `admin:plugin-market:*` 权限，直接放出来点进去就是 403。

@@ -234,6 +234,73 @@ else
 fi
 rm -f "$PZIP"
 
+# ── 图标：上传文件 + 服务端托管 + 首字母回退 ───────────────────────────────
+# 客户端只渲染 https:// 图标，所以图标必须由服务端托管并通过本服务地址下发。
+ICON=$(mktemp -u /tmp/vf-icon-XXXX.png)
+python - "$ICON" <<'PY'
+import struct, sys, zlib
+def chunk(t, d):
+    c = t + d
+    return struct.pack(">I", len(d)) + c + struct.pack(">I", zlib.crc32(c) & 0xffffffff)
+raw = b"".join(b"\x00" + bytes((30, 120, 220)) * 16 for _ in range(16))
+png = (b"\x89PNG\r\n\x1a\n"
+       + chunk(b"IHDR", struct.pack(">IIBBBBB", 16, 16, 8, 2, 0, 0, 0))
+       + chunk(b"IDAT", zlib.compress(raw))
+       + chunk(b"IEND", b""))
+open(sys.argv[1], "wb").write(png)
+PY
+IPNAME="vf-icon-$SUF"
+IPZIP=$(mktemp -u /tmp/vf-iconzip-XXXX.zip)
+python - "$IPZIP" "$IPNAME" <<'PY'
+import json, sys, zipfile
+path, name = sys.argv[1], sys.argv[2]
+with zipfile.ZipFile(path, "w") as z:
+    z.writestr(".zcode-plugin/plugin.json",
+               json.dumps({"name": name, "version": "1.0.0", "description": "icon check"}))
+PY
+IUP=$(curl -s -b "$COOKIE" -X POST "$BASE/api/admin/v1/plugins" \
+  -F "package=@$IPZIP" -F "icon=@$ICON" -F "display_name=Icon Plugin")
+IPID=$(printf '%s' "$IUP" | python -c "
+import json,sys
+d=json.load(sys.stdin)
+print(d.get('id','') if d.get('icon','').startswith(('http://','https://')) else '')" 2>/dev/null)
+if [ -n "$IPID" ]; then
+  ok "上传插件带图标文件（下发服务端地址）"
+  expect_json "市场 JSON 的 icon 指向本服务" \
+    "any(p.get('name')=='$IPNAME' and '/api/v1/plugin-marketplace/icons/' in p.get('icon','') for p in d.get('plugins',[]))" \
+    "$BASE/api/v1/plugin-marketplace/marketplace.json"
+  # 图标必须免登录可取且字节一致——客户端用 <img> 加载，不会带 Authorization。
+  GOTICON=$(mktemp -u /tmp/vf-icon-got-XXXX.png)
+  ICODE=$(curl -s -o "$GOTICON" -w '%{http_code}' "$BASE/api/v1/plugin-marketplace/icons/$IPID")
+  if [ "$ICODE" = "200" ] && cmp -s "$ICON" "$GOTICON"; then
+    ok "图标免登录下载且字节一致"
+  else
+    bad "图标下载校验失败（HTTP $ICODE）"
+  fi
+  ICT=$(curl -s -o /dev/null -w '%{content_type}' "$BASE/api/v1/plugin-marketplace/icons/$IPID")
+  if [ "$ICT" = "image/png" ]; then ok "图标 Content-Type 为 image/png"; else bad "图标 Content-Type 错误：$ICT"; fi
+  rm -f "$GOTICON"
+  # 非图片必须被拒绝，否则会把任意文件当图片下发。
+  echo "not an image" > /tmp/vf-notimage.txt
+  expect_code "上传非图片作为图标应 400" 400 -b "$COOKIE" \
+    -X PUT "$BASE/api/admin/v1/plugins/$IPID/icon" -H 'If-Match: "1"' -F "icon=@/tmp/vf-notimage.txt"
+  rm -f /tmp/vf-notimage.txt
+  # 清除图标后市场 JSON 必须省略 icon 键，客户端据此回退首字母头像。
+  ICREV=$(printf '%s' "$IUP" | python -c "import json,sys; print(json.load(sys.stdin)['revision'])")
+  expect_code "清除插件图标" 200 -b "$COOKIE" \
+    -X DELETE "$BASE/api/admin/v1/plugins/$IPID/icon" -H "If-Match: \"$ICREV\""
+  expect_json "清除后市场 JSON 不含 icon 键（回退首字母）" \
+    "all('icon' not in p for p in d.get('plugins',[]) if p.get('name')=='$IPNAME')" \
+    "$BASE/api/v1/plugin-marketplace/marketplace.json"
+  expect_code "清除后图标端点 404" 404 "$BASE/api/v1/plugin-marketplace/icons/$IPID"
+  # 清理
+  ICREV2=$((ICREV + 1))
+  curl -s -b "$COOKIE" -X DELETE "$BASE/api/admin/v1/plugins/$IPID" -H "If-Match: \"$ICREV2\"" -o /dev/null
+else
+  bad "上传插件带图标文件"; printf '    响应: %s\n' "$(printf '%s' "$IUP" | head -c 200)"
+fi
+rm -f "$ICON" "$IPZIP"
+
 echo "══════════ 6. 桌面面（Agent API）══════════"
 # 注入一次性 OAuth token（只读验证）
 TOKEN="vf-$(date +%s)-$RANDOM"

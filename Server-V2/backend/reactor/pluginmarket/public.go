@@ -36,7 +36,7 @@ func (s *Service) publicMarketplace(w http.ResponseWriter, r *http.Request) {
 			DisplayName: item.DisplayName,
 			Category:    item.Category,
 			Author:      item.Author,
-			Icon:        item.Icon,
+			Icon:        iconURLFor(s.publicURL, item),
 			Keywords:    item.Keywords,
 			Source: marketplaceSource{
 				Source: "url",
@@ -55,6 +55,63 @@ func (s *Service) publicMarketplace(w http.ResponseWriter, r *http.Request) {
 		Description: marketplaceDescription,
 		Plugins:     entries,
 	})
+}
+
+// publicIcon 输出插件图标。
+//
+// 免登录：客户端用 <img> 加载图标，不会带 Authorization 头。
+// 只返回已上架插件的图标——下架的插件不该还能拉到资源。
+func (s *Service) publicIcon(w http.ResponseWriter, r *http.Request) {
+	if !s.ready(w, r) {
+		return
+	}
+	id := chi.URLParam(r, "id")
+	value, err := s.store.Get(r.Context(), id)
+	if err != nil {
+		failStore(r.Context(), w, err)
+		return
+	}
+	// 未上架或没有图标时按 404 处理，避免探测插件是否存在。
+	if !value.Published || value.IconS3Key == "" {
+		resource.Fail(r.Context(), w, resource.NotFound)
+		return
+	}
+	reader, err := s.storage.Get(r.Context(), value.IconS3Key)
+	if err != nil {
+		resource.Fail(r.Context(), w, &resource.Error{
+			Status: http.StatusBadGateway, Code: "plugin_storage_unavailable",
+			Message: "图标读取失败，请稍后重试",
+		})
+		return
+	}
+	defer func() {
+		if err := reader.Close(); err != nil {
+			slog.WarnContext(r.Context(), "关闭图标读取流失败", "module", "pluginmarket", "id", id, "error", err)
+		}
+	}()
+	data, err := io.ReadAll(io.LimitReader(reader, MaxIconBytes+1))
+	if err != nil {
+		resource.Fail(r.Context(), w, &resource.Error{
+			Status: http.StatusBadGateway, Code: "plugin_storage_unavailable",
+			Message: "图标读取失败，请稍后重试",
+		})
+		return
+	}
+	contentType := value.IconContentType
+	if contentType == "" {
+		// 老数据没有记录类型时按内容嗅探，避免当成 octet-stream 下发导致不渲染。
+		contentType = detectIconContentType(data)
+	}
+	w.Header().Set("Content-Type", contentType)
+	w.Header().Set("Content-Length", strconv.Itoa(len(data)))
+	// 地址带 ?v=revision，内容变化会换 URL，因此可以长缓存。
+	w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	// SVG 由 <img> 加载不会执行脚本，但仍禁止被当作顶层文档执行。
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; sandbox")
+	if _, err := w.Write(data); err != nil {
+		slog.WarnContext(r.Context(), "图标写入失败", "module", "pluginmarket", "id", id, "error", err)
+	}
 }
 
 // publicPluginPackage 输出插件 ZIP。

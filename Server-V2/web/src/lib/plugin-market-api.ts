@@ -11,7 +11,10 @@ export type AdminPlugin = {
   displayName: string
   category: string
   author: string
+  /** 服务端算出的图标地址（https，已带 ?v=revision）；空表示未上传图标。 */
   icon: string
+  iconContentType: string
+  iconSize: number
   keywords: string[]
   packageFileName: string
   packageSize: number
@@ -33,6 +36,8 @@ type RawPlugin = {
   category?: string
   author?: string
   icon?: string
+  icon_content_type?: string
+  icon_size_bytes?: number
   keywords?: string[]
   package_file_name?: string
   package_size_bytes?: number
@@ -56,6 +61,8 @@ function normalizePlugin(raw: unknown): AdminPlugin {
     category: value.category ?? "",
     author: value.author ?? "",
     icon: value.icon ?? "",
+    iconContentType: value.icon_content_type ?? "",
+    iconSize: value.icon_size_bytes ?? 0,
     keywords: Array.isArray(value.keywords) ? value.keywords : [],
     packageFileName: value.package_file_name ?? "",
     packageSize: value.package_size_bytes ?? 0,
@@ -132,13 +139,13 @@ export type PluginMetadataInput = {
   category?: string
   description?: string
   author?: string
-  icon?: string
 }
 
 /** 上传新插件。元数据留空时后端回落到包内 plugin.json。 */
 export async function uploadPlugin(
   file: File,
-  metadata: PluginMetadataInput
+  metadata: PluginMetadataInput,
+  icon?: File | null
 ): Promise<AdminPlugin> {
   const form = new FormData()
   form.set("package", file)
@@ -146,7 +153,7 @@ export async function uploadPlugin(
   if (metadata.category) form.set("category", metadata.category)
   if (metadata.description) form.set("description", metadata.description)
   if (metadata.author) form.set("author", metadata.author)
-  if (metadata.icon) form.set("icon", metadata.icon)
+  if (icon) form.set("icon", icon)
   const raw = await api<unknown>(`${ADMIN_API}/plugins`, {
     method: "POST",
     body: form,
@@ -158,7 +165,8 @@ export async function uploadPlugin(
 export async function updatePlugin(
   plugin: Pick<AdminPlugin, "id" | "revision">,
   metadata: PluginMetadataInput,
-  file?: File
+  file?: File,
+  icon?: File | null
 ): Promise<AdminPlugin> {
   const headers = { "If-Match": `"${plugin.revision}"` }
   if (file) {
@@ -170,7 +178,7 @@ export async function updatePlugin(
     if (metadata.description !== undefined)
       form.set("description", metadata.description)
     if (metadata.author !== undefined) form.set("author", metadata.author)
-    if (metadata.icon !== undefined) form.set("icon", metadata.icon)
+    if (icon) form.set("icon", icon)
     const raw = await api<unknown>(`${ADMIN_API}/plugins/${plugin.id}`, {
       method: "PUT",
       headers,
@@ -186,8 +194,33 @@ export async function updatePlugin(
       category: metadata.category,
       description: metadata.description,
       author: metadata.author,
-      icon: metadata.icon,
     }),
+  })
+  return normalizePlugin(raw)
+}
+
+/** 替换插件图标。图标是独立资源，换图不需要重传插件包。 */
+export async function uploadPluginIcon(
+  plugin: Pick<AdminPlugin, "id" | "revision">,
+  icon: File
+): Promise<AdminPlugin> {
+  const form = new FormData()
+  form.set("icon", icon)
+  const raw = await api<unknown>(`${ADMIN_API}/plugins/${plugin.id}/icon`, {
+    method: "PUT",
+    headers: { "If-Match": `"${plugin.revision}"` },
+    body: form,
+  })
+  return normalizePlugin(raw)
+}
+
+/** 清除图标，客户端回退首字母头像。 */
+export async function clearPluginIcon(
+  plugin: Pick<AdminPlugin, "id" | "revision">
+): Promise<AdminPlugin> {
+  const raw = await api<unknown>(`${ADMIN_API}/plugins/${plugin.id}/icon`, {
+    method: "DELETE",
+    headers: { "If-Match": `"${plugin.revision}"` },
   })
   return normalizePlugin(raw)
 }

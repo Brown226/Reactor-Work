@@ -202,16 +202,18 @@ func TestParseNormalizesStringAuthor(t *testing.T) {
 // 所以这里逐字段断言。
 func TestMarketplaceEntryContract(t *testing.T) {
 	value := &plugin{
+		ID:   "11111111-2222-3333-4444-555555555555",
 		Name: "demo-plugin", Version: "1.2.3", Description: "演示插件",
 		DisplayName: "演示插件", Category: "开发工具", Author: "Reactor",
-		Icon: "https://example.com/icon.png", Keywords: []string{"demo"},
+		IconS3Key: "plugins/demo/icons/x.png", IconContentType: "image/png",
+		Keywords: []string{"demo"}, Revision: 7,
 		PackageSHA256: strings.Repeat("a", 64),
 	}
 	service := &Service{publicURL: "https://intranet.example"}
 	entry := marketplacePluginEntry{
 		Name: value.Name, Version: value.Version, Description: value.Description,
 		DisplayName: value.DisplayName, Category: value.Category, Author: value.Author,
-		Icon: value.Icon, Keywords: value.Keywords,
+		Icon: iconURLFor(service.publicURL, value), Keywords: value.Keywords,
 		Source: marketplaceSource{Source: "url", Type: "zip", URL: service.pluginPackageURL(value), SHA256: value.PackageSHA256},
 	}
 	manifest := marketplaceManifest{Name: marketplaceID, Description: marketplaceDescription, Plugins: []marketplacePluginEntry{entry}}

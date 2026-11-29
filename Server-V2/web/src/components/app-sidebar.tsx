@@ -137,6 +137,16 @@ export function AppSidebar({
           title: t("pages.skills.title"),
           url: CONSOLE_ROUTES.skills,
         },
+        // 插件市场只对管理员开放：group_admin 没有 admin:plugin-market 权限，
+        // 显式隐藏入口而不是让点进去 403。
+        ...(user?.role === "admin"
+          ? [
+              {
+                title: t("pages.batch3.pluginMarket.title"),
+                url: CONSOLE_ROUTES.pluginMarket,
+              },
+            ]
+          : []),
         {
           title: t("pages.experts.title"),
           url: CONSOLE_ROUTES.experts,
@@ -217,10 +227,6 @@ export function AppSidebar({
               {
                 title: t("pages.batch2.softwareUpdates.title"),
                 url: CONSOLE_ROUTES.softwareUpdates,
-              },
-              {
-                title: t("pages.batch3.pluginMarket.title"),
-                url: CONSOLE_ROUTES.pluginMarket,
               },
               {
                 title: t("pages.batch2.desktopPolicy.title"),

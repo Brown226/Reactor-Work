@@ -2858,3 +2858,10 @@ CREATE TABLE plugin_marketplace (
     CONSTRAINT plugin_marketplace_name_check CHECK (btrim(name) <> ''),
     CONSTRAINT plugin_marketplace_version_check CHECK (btrim(version) <> '')
 );
+
+ALTER TABLE plugin_marketplace DROP COLUMN IF EXISTS icon;
+
+ALTER TABLE plugin_marketplace
+    ADD COLUMN icon_s3_key text NOT NULL DEFAULT '',
+    ADD COLUMN icon_content_type text NOT NULL DEFAULT '',
+    ADD COLUMN icon_size_bytes bigint NOT NULL DEFAULT 0;
