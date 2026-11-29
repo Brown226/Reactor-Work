@@ -53,6 +53,7 @@
 | 44 | `backend/internal/model/{model,service,admin,postgres}.go`、`web/src/pages/admin/models-page.tsx`、`web/src/components/model-provider-panel.tsx`、`web/src/pages/admin/engine-hosts-page.tsx`、`web/src/i18n/locales/{zh-CN,en-US}.ts` | **添加模型与供应商融合**：添加/编辑对话框新增「供应商」选择（继承并行会话 #95 的 model_providers 实体）——选中后 base_url 自动预填、api_key 可留空（服务端从供应商解密继承，密钥不出服务端）、`provider_ref` 随模型落库；新增 `POST /model-providers/{id}/import-models`（发现→批量创建，默认上下文 128k/输出 8192、全员授权可调）+ 对话框内「从供应商拉取模型」chips 多选导入；修复供应商面板 body 未 JSON.stringify、engine-hosts 云主机死链 | 原对话框每个模型都要重填 Base URL/密钥，供应商面板形同虚设；用户要求"配一次供应商，加模型只选供应商+填模型名" | applied |
 | 45 | `backend/migrations/000098_reactor_skill_pack.*`、`backend/internal/skill/{package,service,query.sql} + sqlc/*`、`backend/reactor/skillmarket/*`、`web/src/pages/admin/{skills-page.tsx}`、删除 `skill-bundles-page.tsx`、`web/src/lib/skill-package.ts`、`packages/{shared,services,ui}` 桌面端同步链路 | **技能与技能套件合并为「技能」**：技能新增 `package_kind`（single/pack）与 `package_contents`（包内子技能清单）；pack 包 = 一个 ZIP 内含多个子技能目录（顶层 `<dir>/SKILL.md`），服务端 `ParsePack` 校验目录名与元信息 name 一致；**客户端解包后平铺到本地技能根目录**（CLI 技能扫描只认根目录与一层子目录的 SKILL.md，嵌套会不可见）；删除 skill_bundle/skill_bundle_item 表与全部套件路由/管理台页/桌面市场「套件」分段 | 用户判断：套件与技能语义重复，希望"一个技能概念，套件用压缩包形式上传分发"，避免两套分发路径与两套客户端同步逻辑 | applied |
 | 46 | `backend/internal/skill/service.go`、`backend/scripts/verify-functions.sh`（新增） | 修复 pack 技能下载 502：`ServePackage` 原用单技能 `read`（内部 `Parse`）校验，pack 包无单一根 SKILL.md 必然失败；改为 `readVerified`（只校验大小与 SHA-256，不解析结构）。`manifest` 对 pack 返回资源自身名称/描述与包内清单（content 留空）。新增 54 项端到端验证脚本 `scripts/verify-functions.sh` | 逐项功能验证时发现：pack 技能上传成功但下载/清单 502，桌面端无法落盘 | applied |
+| 47 | `backend/migrations/000099_reactor_plugin_marketplace.*`（新增）、`backend/reactor/pluginmarket/*`（新模块）、`backend/cmd/server/main.go`、`backend/reactor/rolepermissions/catalog.go`、`web/src/{App.tsx,lib/routes.ts,components/app-sidebar.tsx}`、`web/src/pages/admin/plugin-market-page.tsx`（新增）、`web/src/lib/{plugin-market-api,plugin-package}.ts`（新增）、`web/src/i18n/locales/batch3-*.ts`、`backend/scripts/verify-functions.sh` | **服务端托管插件市场**：新增 `plugin_marketplace` 表与 `reactor/pluginmarket` 模块；管理台上传插件 ZIP（解析 `.zcode-plugin/plugin.json` 或 claude/codex 同名清单，校验路径安全/大小/名称正则）→ 落对象存储 → 对外免登录提供 `GET /api/v1/plugin-marketplace/marketplace.json`（客户端 `PluginMarketplaceManifest` 契约，条目为 `{source:"url", type:"zip", url, sha256}`）与 `GET /api/v1/plugin-marketplace/plugins/{name}/{version}/plugin.zip`（校验大小与 SHA-256、`immutable` 缓存、下载计数）；管理台新增「系统运维 → 插件市场」页（列表/搜索/分页/上传预检/编辑元数据/换包/上下架/删除，页面顶部展示客户端应填的市场地址并提示 HTTPS 要求）；`catalog.go` 顺带把 `admin:skill-market:*` 的陈旧路径从已删除的 `skill-bundles` 改为 `/skills*`，新增 `admin:plugin-market:read/update` | 内网部署下客户端插件源硬编码官方 CDN（`packages/shared/src/plugin-marketplaces.ts:52`）不可达，插件商店为空；客户端「添加插件市场」本就接受任意市场 JSON 且条目支持私有 zip 分发（`zip-source.ts`），服务端只需托管这两样产物，无需改客户端 | applied |
 
 ## 已知上游问题
 
@@ -177,3 +178,22 @@
   说明：`/kb/storage` 仅在 agent 面（`/api/v1/kb/storage`）注册，符合 #36 设计；
   `users.role` 存储值只有 admin/user，group_admin 由 `group_users.is_supervisor`
   派生（`internal/identity/postgres.go:219`），不是 bug。
+- 2026-11-29：应用 #47（服务端托管插件市场）。迁移 000099 在本机 PostgreSQL 实际执行；
+  `go build ./...`、`go vet`、`go test ./reactor/pluginmarket/ ./reactor/rolepermissions/ ./migrations`
+  通过；`npx tsc --noEmit -p tsconfig.app.json` 与 `pnpm build` 通过；管理台浏览器验收
+  （登录 → 系统运维 → 插件市场）覆盖列表渲染、市场地址展示、下架、删除确认框与 toast。
+  `scripts/verify-functions.sh` 新增 13 项插件市场断言，现为 **67/67 通过**。
+  **踩坑记录**：
+  ① 客户端 zip 源只接受 `https://` 或 loopback HTTP（`zip-source.ts` `validateZipDownloadUrl`），
+  内网明文 HTTP 地址会被拒——部署时必须给反向代理配 TLS 并用 `ZCODE_AGENT_CA_CERT` 信任内部 CA，
+  管理台页面已把该约束显式提示；
+  ② 市场 JSON 的条目字段是**顶层**的 `displayName/icon/category/author/keywords`（客户端
+  `parseEntryStoreListing` 逐键读取），不是嵌套 listing 对象；
+  ③ 条目 `source` 必须显式写 `type:"zip"`，缺省 `{source:"url"}` 会被客户端当 git clone；
+  ④ 插件 `name` 必须匹配客户端 `^[a-z0-9][a-z0-9._-]{0,127}$`，且缺失 `version` 两边都按
+  `0.0.0` 处理，否则同一份包会算出不同缓存目录；
+  ⑤ 唯一约束必须写成**部分唯一索引**（`WHERE deleted_at IS NULL`）：用表级 UNIQUE 会让软删后的
+  记录永久占住 `name@version`，误删一次该版本就再也传不上去（本轮实测发现并修复）；
+  ⑥ Vite dev 的 `/api` 代理默认指向 `https://work.chaitin.net`，本地验收必须用
+  `MONKEYAI_DEV_API_URL` / `MONKEYAI_DEV_BACKEND_URL` 指向 `http://127.0.0.1:8800`，
+  否则页面拿到的是线上后端的登录方式配置（表现为只剩 OAuth 按钮）。

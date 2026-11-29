@@ -58,6 +58,7 @@ import { SyncLogsPage } from "@/pages/admin/sync-logs-page"
 import { TerminologyPage } from "@/pages/admin/terminology-page"
 import { SkillsPage } from "@/pages/admin/skills-page"
 import { SoftwareUpdatesPage } from "@/pages/admin/software-updates-page"
+import { PluginMarketPage } from "@/pages/admin/plugin-market-page"
 import { TaskHistoryPage } from "@/pages/admin/task-history-page"
 import { ResourceAnalysisPage } from "@/pages/admin/resource-analysis-page"
 import { SessionDetailPage } from "@/pages/admin/session-detail-page"
@@ -268,6 +269,14 @@ export function App() {
               element={
                 <RequireAdminPage>
                   <SoftwareUpdatesPage />
+                </RequireAdminPage>
+              }
+            />
+            <Route
+              path={CONSOLE_ROUTES.pluginMarket.slice(CONSOLE_PATH.length + 1)}
+              element={
+                <RequireAdminPage>
+                  <PluginMarketPage />
                 </RequireAdminPage>
               }
             />

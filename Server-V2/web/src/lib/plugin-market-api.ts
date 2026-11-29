@@ -1,0 +1,217 @@
+import { api } from "@/lib/api"
+
+const ADMIN_API = "/api/admin/v1"
+
+/** 管理台插件行，字段与后端 adminPlugin 一一对应。 */
+export type AdminPlugin = {
+  id: string
+  name: string
+  version: string
+  description: string
+  displayName: string
+  category: string
+  author: string
+  icon: string
+  keywords: string[]
+  packageFileName: string
+  packageSize: number
+  packageSha256: string
+  published: boolean
+  sortWeight: number
+  downloadCount: number
+  createdAt: string
+  updatedAt: string
+  revision: number
+}
+
+type RawPlugin = {
+  id?: string
+  name?: string
+  version?: string
+  description?: string
+  display_name?: string
+  category?: string
+  author?: string
+  icon?: string
+  keywords?: string[]
+  package_file_name?: string
+  package_size_bytes?: number
+  package_sha256?: string
+  published?: boolean
+  sort_weight?: number
+  download_count?: number
+  created_at?: string
+  updated_at?: string
+  revision?: number
+}
+
+function normalizePlugin(raw: unknown): AdminPlugin {
+  const value = (raw ?? {}) as RawPlugin
+  return {
+    id: value.id ?? "",
+    name: value.name ?? "",
+    version: value.version ?? "",
+    description: value.description ?? "",
+    displayName: value.display_name ?? "",
+    category: value.category ?? "",
+    author: value.author ?? "",
+    icon: value.icon ?? "",
+    keywords: Array.isArray(value.keywords) ? value.keywords : [],
+    packageFileName: value.package_file_name ?? "",
+    packageSize: value.package_size_bytes ?? 0,
+    packageSha256: value.package_sha256 ?? "",
+    published: Boolean(value.published),
+    sortWeight: value.sort_weight ?? 0,
+    downloadCount: value.download_count ?? 0,
+    createdAt: value.created_at ?? "",
+    updatedAt: value.updated_at ?? "",
+    revision: value.revision ?? 0,
+  }
+}
+
+export type PluginListQuery = {
+  page?: number
+  pageSize?: number
+  q?: string
+  published?: boolean
+}
+
+export type PluginListResult = {
+  items: AdminPlugin[]
+  total: number
+  page: number
+  pageSize: number
+}
+
+export async function listPlugins(
+  query: PluginListQuery = {}
+): Promise<PluginListResult> {
+  const params = new URLSearchParams()
+  if (query.page !== undefined) params.set("page", String(query.page))
+  if (query.pageSize !== undefined) params.set("pageSize", String(query.pageSize))
+  if (query.q) params.set("q", query.q)
+  if (query.published !== undefined) params.set("published", String(query.published))
+  const suffix = params.toString()
+  const raw = await api<{
+    items?: unknown[]
+    total?: number
+    page?: number
+    pageSize?: number
+  }>(`${ADMIN_API}/plugins${suffix ? `?${suffix}` : ""}`)
+  return {
+    items: (raw.items ?? []).map(normalizePlugin),
+    total: raw.total ?? 0,
+    page: raw.page ?? 1,
+    pageSize: raw.pageSize ?? 20,
+  }
+}
+
+/** 当前生效的市场地址（客户端「添加插件市场」里要填的那个 URL）。 */
+export type PluginMarketplaceURL = {
+  marketplaceId: string
+  url: string
+  /** 非空表示当前部署地址无法被客户端接受（例如明文 HTTP）。 */
+  warning: string
+}
+
+export async function getPluginMarketplaceURL(): Promise<PluginMarketplaceURL> {
+  const raw = await api<{
+    marketplace_id?: string
+    url?: string
+    warning?: string
+  }>(`${ADMIN_API}/plugins/marketplace-url`)
+  return {
+    marketplaceId: raw.marketplace_id ?? "",
+    url: raw.url ?? "",
+    warning: raw.warning ?? "",
+  }
+}
+
+export type PluginMetadataInput = {
+  displayName?: string
+  category?: string
+  description?: string
+  author?: string
+  icon?: string
+}
+
+/** 上传新插件。元数据留空时后端回落到包内 plugin.json。 */
+export async function uploadPlugin(
+  file: File,
+  metadata: PluginMetadataInput
+): Promise<AdminPlugin> {
+  const form = new FormData()
+  form.set("package", file)
+  if (metadata.displayName) form.set("display_name", metadata.displayName)
+  if (metadata.category) form.set("category", metadata.category)
+  if (metadata.description) form.set("description", metadata.description)
+  if (metadata.author) form.set("author", metadata.author)
+  if (metadata.icon) form.set("icon", metadata.icon)
+  const raw = await api<unknown>(`${ADMIN_API}/plugins`, {
+    method: "POST",
+    body: form,
+  })
+  return normalizePlugin(raw)
+}
+
+/** 更新展示元数据；传 package 则同时替换插件包（name/version 必须不变）。 */
+export async function updatePlugin(
+  plugin: Pick<AdminPlugin, "id" | "revision">,
+  metadata: PluginMetadataInput,
+  file?: File
+): Promise<AdminPlugin> {
+  const headers = { "If-Match": `"${plugin.revision}"` }
+  if (file) {
+    const form = new FormData()
+    form.set("package", file)
+    if (metadata.displayName !== undefined)
+      form.set("display_name", metadata.displayName)
+    if (metadata.category !== undefined) form.set("category", metadata.category)
+    if (metadata.description !== undefined)
+      form.set("description", metadata.description)
+    if (metadata.author !== undefined) form.set("author", metadata.author)
+    if (metadata.icon !== undefined) form.set("icon", metadata.icon)
+    const raw = await api<unknown>(`${ADMIN_API}/plugins/${plugin.id}`, {
+      method: "PUT",
+      headers,
+      body: form,
+    })
+    return normalizePlugin(raw)
+  }
+  const raw = await api<unknown>(`${ADMIN_API}/plugins/${plugin.id}`, {
+    method: "PUT",
+    headers,
+    body: JSON.stringify({
+      display_name: metadata.displayName,
+      category: metadata.category,
+      description: metadata.description,
+      author: metadata.author,
+      icon: metadata.icon,
+    }),
+  })
+  return normalizePlugin(raw)
+}
+
+export async function setPluginPublished(
+  plugin: Pick<AdminPlugin, "id" | "revision">,
+  published: boolean
+): Promise<AdminPlugin> {
+  const raw = await api<unknown>(
+    `${ADMIN_API}/plugins/${plugin.id}/published`,
+    {
+      method: "PATCH",
+      headers: { "If-Match": `"${plugin.revision}"` },
+      body: JSON.stringify({ published }),
+    }
+  )
+  return normalizePlugin(raw)
+}
+
+export async function deletePlugin(
+  plugin: Pick<AdminPlugin, "id" | "revision">
+): Promise<void> {
+  await api<void>(`${ADMIN_API}/plugins/${plugin.id}`, {
+    method: "DELETE",
+    headers: { "If-Match": `"${plugin.revision}"` },
+  })
+}

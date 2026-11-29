@@ -219,6 +219,10 @@ export function AppSidebar({
                 url: CONSOLE_ROUTES.softwareUpdates,
               },
               {
+                title: t("pages.batch3.pluginMarket.title"),
+                url: CONSOLE_ROUTES.pluginMarket,
+              },
+              {
                 title: t("pages.batch2.desktopPolicy.title"),
                 url: CONSOLE_ROUTES.desktopPolicy,
               },

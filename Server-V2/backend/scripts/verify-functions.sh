@@ -146,6 +146,94 @@ if [ -n "$SID" ]; then
   else bad "取 pack 技能 ETag"; fi
 fi
 
+echo "══════════ 5.5 插件市场 ══════════"
+# 市场 JSON 必须免登录可读，且结构满足客户端 PluginMarketplaceManifest 契约。
+expect_json "插件市场 JSON 免登录可读" \
+  "d.get('name')=='reactor-plugins' and isinstance(d.get('plugins'),list)" \
+  "$BASE/api/v1/plugin-marketplace/marketplace.json"
+expect_json "管理台插件列表可读" "isinstance(d.get('items'),list)" -b "$COOKIE" "$BASE/api/admin/v1/plugins"
+expect_json "客户端市场地址可读" "d.get('marketplace_id')=='reactor-plugins' and d.get('url','').endswith('/api/v1/plugin-marketplace/marketplace.json')" \
+  -b "$COOKIE" "$BASE/api/admin/v1/plugins/marketplace-url"
+
+# 构造一个含 .zcode-plugin/plugin.json 的插件包；name 用时间戳避免与历史数据冲突。
+PZIP=$(mktemp -u /tmp/vf-plugin-XXXX.zip)
+PNAME="vf-plugin-$SUF"
+python - "$PZIP" "$PNAME" <<'PY'
+import json, sys, zipfile
+path, name = sys.argv[1], sys.argv[2]
+manifest = json.dumps({
+    "name": name, "version": "1.0.0",
+    "description": "verification plugin", "author": {"name": "QA"},
+    "keywords": ["verify"],
+}, ensure_ascii=False)
+with zipfile.ZipFile(path, "w") as z:
+    z.writestr(".zcode-plugin/plugin.json", manifest)
+    z.writestr("commands/hello.md", "# hello\n")
+PY
+# 无清单的包必须被拒绝，否则客户端装上会缺 plugin.json。
+BADZIP=$(mktemp -u /tmp/vf-plugin-bad-XXXX.zip)
+python - "$BADZIP" <<'PY'
+import sys, zipfile
+with zipfile.ZipFile(sys.argv[1], "w") as z:
+    z.writestr("README.md", "# no manifest\n")
+PY
+expect_code "上传无清单的插件包应 400" 400 -b "$COOKIE" -X POST "$BASE/api/admin/v1/plugins" -F "package=@$BADZIP"
+rm -f "$BADZIP"
+
+PUP=$(curl -s -b "$COOKIE" -X POST "$BASE/api/admin/v1/plugins" \
+  -F "package=@$PZIP" -F "display_name=Verification Plugin" -F "category=verify")
+PID=$(printf '%s' "$PUP" | python -c "
+import json,sys
+d=json.load(sys.stdin)
+print(d.get('id','') if d.get('package_sha256') and len(d['package_sha256'])==64 else '')" 2>/dev/null)
+if [ -n "$PID" ]; then
+  ok "上传插件包（sha256 已计算）"
+  PSHA=$(printf '%s' "$PUP" | python -c "import json,sys; print(json.load(sys.stdin)['package_sha256'])")
+  # 市场 JSON 里该插件必须是 url+zip 源，且 sha256 与上传一致——客户端按这个字段校验下载内容。
+  expect_json "市场 JSON 含该插件且为 zip 源" \
+    "any(p.get('name')=='$PNAME' and p.get('source',{}).get('type')=='zip' and p['source'].get('sha256')=='$PSHA' for p in d.get('plugins',[]))" \
+    "$BASE/api/v1/plugin-marketplace/marketplace.json"
+  # 下载地址必须免登录可用，且字节摘要与市场 JSON 声明一致。
+  DLZIP=$(mktemp -u /tmp/vf-plugin-dl-XXXX.zip)
+  DLCODE=$(curl -s -o "$DLZIP" -w '%{http_code}' "$BASE/api/v1/plugin-marketplace/plugins/$PNAME/1.0.0/plugin.zip")
+  DLSHA=$(sha256sum "$DLZIP" 2>/dev/null | cut -d' ' -f1)
+  rm -f "$DLZIP"
+  if [ "$DLCODE" = "200" ] && [ "$DLSHA" = "$PSHA" ]; then
+    ok "插件包免登录下载且 sha256 一致"
+  else
+    bad "插件包下载校验失败（HTTP $DLCODE, sha $DLSHA）"
+  fi
+  # 下架后市场 JSON 与下载都必须消失；用旧 revision 再改应 412。
+  PREV=$(printf '%s' "$PUP" | python -c "import json,sys; print(json.load(sys.stdin)['revision'])")
+  expect_code "下架插件" 200 -b "$COOKIE" -X PATCH "$BASE/api/admin/v1/plugins/$PID/published" \
+    -H "If-Match: \"$PREV\"" -H 'Content-Type: application/json' -d '{"published":false}'
+  expect_json "下架后市场 JSON 不再包含该插件" \
+    "all(p.get('name')!='$PNAME' for p in d.get('plugins',[]))" \
+    "$BASE/api/v1/plugin-marketplace/marketplace.json"
+  expect_code "下架后插件包下载 404" 404 "$BASE/api/v1/plugin-marketplace/plugins/$PNAME/1.0.0/plugin.zip"
+  expect_code "用过期 revision 改状态应 412" 412 -b "$COOKIE" -X PATCH "$BASE/api/admin/v1/plugins/$PID/published" \
+    -H "If-Match: \"$PREV\"" -H 'Content-Type: application/json' -d '{"published":true}'
+  # 删除（revision 已因下架推进到 PREV+1）。
+  expect_code "删除插件" 204 -b "$COOKIE" -X DELETE "$BASE/api/admin/v1/plugins/$PID" -H "If-Match: \"$((PREV+1))\""
+  # 软删后同名同版本必须能重新上传，否则一次误删就让该版本永久不可用。
+  REUP=$(curl -s -b "$COOKIE" -o /dev/null -w '%{http_code}' -X POST "$BASE/api/admin/v1/plugins" -F "package=@$PZIP")
+  if [ "$REUP" = "201" ]; then
+    ok "软删后可重新上传同版本"
+    NEWID=$(curl -s -b "$COOKIE" "$BASE/api/admin/v1/plugins?q=$PNAME" | python -c "
+import json,sys
+print(next((i['id'] for i in json.load(sys.stdin)['items'] if i['name']=='$PNAME'),''))")
+    if [ -n "$NEWID" ]; then
+      NEWREV=$(curl -s -b "$COOKIE" "$BASE/api/admin/v1/plugins/$NEWID" | python -c "import json,sys; print(json.load(sys.stdin)['revision'])")
+      curl -s -b "$COOKIE" -X DELETE "$BASE/api/admin/v1/plugins/$NEWID" -H "If-Match: \"$NEWREV\"" -o /dev/null
+    fi
+  else
+    bad "软删后重新上传同版本（实际 $REUP）"
+  fi
+else
+  bad "上传插件包"; printf '    响应: %s\n' "$(printf '%s' "$PUP" | head -c 200)"
+fi
+rm -f "$PZIP"
+
 echo "══════════ 6. 桌面面（Agent API）══════════"
 # 注入一次性 OAuth token（只读验证）
 TOKEN="vf-$(date +%s)-$RANDOM"

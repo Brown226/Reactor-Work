@@ -39,6 +39,7 @@ export const CONSOLE_ROUTES = {
   engineHosts: `${CONSOLE_PATH}/settings/engine-hosts`,
   syncLogs: `${CONSOLE_PATH}/system/sync-logs`,
   softwareUpdates: `${CONSOLE_PATH}/system/software-updates`,
+  pluginMarket: `${CONSOLE_PATH}/system/plugin-market`,
   desktopPolicy: `${CONSOLE_PATH}/system/desktop-policy`,
   desktopAudit: `${CONSOLE_PATH}/system/desktop-audit`,
   quotaAlerts: `${CONSOLE_PATH}/system/quota-alerts`,
@@ -259,6 +260,13 @@ export const ADMIN_CONSOLE_PAGES = [
     sectionPath: CONSOLE_ROUTES.desktopPolicy,
     titleKey: "pages.batch2.softwareUpdates.title",
     descriptionKey: "pages.batch2.softwareUpdates.description",
+  },
+  {
+    path: CONSOLE_ROUTES.pluginMarket,
+    sectionKey: "sections.desktop",
+    sectionPath: CONSOLE_ROUTES.desktopPolicy,
+    titleKey: "pages.batch3.pluginMarket.title",
+    descriptionKey: "pages.batch3.pluginMarket.description",
   },
   {
     path: CONSOLE_ROUTES.desktopPolicy,

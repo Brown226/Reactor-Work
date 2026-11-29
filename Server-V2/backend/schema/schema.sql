@@ -2771,3 +2771,90 @@ ALTER TABLE user_expert_state
 
 ALTER TABLE user_skill_state
     ADD COLUMN dismissed_at timestamptz;
+
+ALTER TABLE knowledge_base_documents
+    ADD COLUMN tags text[] NOT NULL DEFAULT '{}';
+
+CREATE TABLE knowledge_base_conversations (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    kb_id uuid NOT NULL REFERENCES knowledge_bases(id) ON DELETE CASCADE,
+    created_by_user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    title text NOT NULL DEFAULT '新对话',
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE knowledge_base_messages (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    conversation_id uuid NOT NULL REFERENCES knowledge_base_conversations(id) ON DELETE CASCADE,
+    role text NOT NULL CHECK (role IN ('user', 'assistant')),
+    content text NOT NULL,
+    model_id uuid,
+    input_tokens integer,
+    output_tokens integer,
+    created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS model_providers (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    code text NOT NULL,
+    name text NOT NULL,
+    base_url text NOT NULL,
+    api_key text NOT NULL DEFAULT '',
+    api text NOT NULL DEFAULT 'openai-chat',
+    headers jsonb NOT NULL DEFAULT '{}'::jsonb,
+    direct_base_url text,
+    enabled boolean NOT NULL DEFAULT true,
+    model_type text NOT NULL DEFAULT 'chat',
+    sort integer NOT NULL DEFAULT 0,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    deleted_at timestamptz,
+    CONSTRAINT model_providers_headers_check CHECK (jsonb_typeof(headers) = 'object')
+);
+
+ALTER TABLE models
+    ADD COLUMN IF NOT EXISTS provider_ref uuid
+    REFERENCES model_providers (id) ON DELETE SET NULL;
+
+ALTER TABLE user_skill_state ADD COLUMN installed_at timestamptz;
+
+ALTER TABLE models ADD COLUMN direct_enabled boolean NOT NULL DEFAULT false;
+
+ALTER TABLE skills ADD COLUMN package_kind text NOT NULL DEFAULT 'single';
+
+ALTER TABLE skills ADD COLUMN package_contents jsonb NOT NULL DEFAULT '{}'::jsonb;
+
+DROP TABLE IF EXISTS skill_bundle_item;
+
+DROP TABLE IF EXISTS skill_bundle;
+
+CREATE TABLE plugin_marketplace (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    
+    name text NOT NULL,
+    version text NOT NULL,
+    description text NOT NULL DEFAULT '',
+    display_name text NOT NULL DEFAULT '',
+    category text NOT NULL DEFAULT '',
+    author text NOT NULL DEFAULT '',
+    
+    icon text NOT NULL DEFAULT '',
+    keywords text[] NOT NULL DEFAULT '{}',
+    package_s3_key text NOT NULL,
+    package_file_name text NOT NULL,
+    package_size_bytes bigint NOT NULL,
+    
+    package_sha256 text NOT NULL,
+    published boolean NOT NULL DEFAULT true,
+    sort_weight integer NOT NULL DEFAULT 0,
+    download_count bigint NOT NULL DEFAULT 0,
+    
+    revision bigint NOT NULL DEFAULT 1 CHECK (revision > 0),
+    created_by uuid REFERENCES users (id),
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    deleted_at timestamptz,
+    CONSTRAINT plugin_marketplace_name_check CHECK (btrim(name) <> ''),
+    CONSTRAINT plugin_marketplace_version_check CHECK (btrim(version) <> '')
+);
