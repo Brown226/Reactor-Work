@@ -61,6 +61,8 @@
 
 | 50 | `backend/migrations/000101_reactor_engineering_connector.*`（新增）、`backend/internal/mcp/{service.go,gateway.go,engineering.go,connector.sql,sqlc/connector/*}`、`backend/schema/schema.sql`、`backend/scripts/verify-functions.sh`；客户端 `packages/services/src/engineering/engineeringConnectorSync.ts`（新增）、`packages/services/src/engineering/mcp-link/registry.ts`、`packages/services/src/reactor-server/serverV2Client.ts`、`packages/services/src/node.ts`；管理台 `web/src/pages/admin/tools-page.tsx`、`web/src/components/connector-local-spec-fields.tsx`（新增）、`web/src/lib/connector-local-spec.ts`（新增）、`web/src/lib/resources.ts` | **工程软件连接器改为服务端下发**：`connectors` 表加 `transport`（remote/local）与 `local_spec` jsonb，配两条 CHECK（local 必须 url 空、认证 none；transport 枚举）+ 部分索引；`validateConnector` 走 local 分支只校验 `exeName`/`bridge` 并清空远端字段；网关对 local 明确返回 `-32602`「由客户端本机执行」；新增 `GET /api/v1/engineering/connectors` 下发 `{revision, connectors[]}`（形状对齐客户端 `DesktopServerSpec`，可见性复用 `connectorVisible`）；客户端新增同步器落 `~/.reactor/engineering/connectors.json`（原子写、失败保留上一份、单飞），`registry.ts` 的 `listDesktopServerSpecs()` 改为内置默认 + 服务端按 server name 合并，`FACTORIES` 改惰性构建 + `invalidateEngineeringFactories()` 供同步后刷新；管理台连接器表单加「连接器类型」，local 时换成工程软件字段组，列表加「本机」徽标 | 11 个工程软件连接器（BIMBase/PKPM、SAP2000、ETABS、AutoCAD、Rhino、Tekla、MIDAS、SketchUp、STAAD.Pro、Abaqus）此前硬编码在 `registry.ts`，支持新软件或改 ProgID 都要发客户端版本，内网部署下是实打实的运维负担。**边界**：只下发目录与发现规则；MCP stdio server 与 Python 执行器必须留在本机（要 Dispatch 本机 COM 对象、读本机注册表、按 PID 反查本机端口），这是物理约束 | applied |
 
+| 51 | `backend/internal/skill/package.go`、`backend/scripts/verify-functions.sh`；客户端 `packages/services/src/engineering/mcp-link/api-catalog.ts`；管理台 `web/src/pages/admin/tools-page.tsx` | **工程技能包可下发（让"改技能正文/驱动脚本"不必发客户端版本）**：① 修 `ParseAny` 把「单技能 + 一层顶层目录」误判为打包技能的缺陷——`ParsePack` 对单子技能包也会成功，导致上传者看到「打包技能需要提供名称」；改为只有 ≥2 个子技能目录才算 pack；② `resolveApiCatalogPath` 改为先查 `~/.reactor/server-skills`（服务端下发目录）再回退内置，厂商新增 API 函数可通过上传新技能包生效；③ 管理台 local 连接器加提示，指明改操作说明/驱动脚本要走「资源管理 → 技能」上传同名技能包 | 上一轮只下发了「连接配置」，技能正文（SKILL.md）与 Python 驱动脚本仍随 CLI 打包（`priority 999000`），改它们必须发版。经核实 `server-skills/` 的 scope 解析优先级最高（`SCOPE_RESOLUTION_PRIORITY.server = 0`），同名技能**本就能覆盖内置版本**，所以无需改优先级——真正的缺口是 API 目录查找只认内置目录，以及单技能带顶层目录无法上传。**边界**：执行器代码（`engineering-executor.ts`/`python-pool.ts`/`mcp-link/links/*.ts`）仍是 TypeScript，变更仍需发版；这是安全边界（三道确定性检查必须在可信侧） | applied |
+
 ## 已知上游问题
 
 - `internal/identity/authorization_test.go` 的 `TestEnvironmentScopesAreExplicitAndUnavailableToRuntime`
@@ -251,3 +253,16 @@
   后者不感知企业服务端，所以只能走「services 同步到磁盘、三处读同一文件」，与 `server-skills` 同构；
   ⑤ `registry.ts` 的 `FACTORIES` 原本在模块加载时展开，MCP 子进程启动可能早于同步落盘，
   已改为惰性构建并在同步完成后 `invalidateEngineeringFactories()`。
+- 2026-11-29：应用 #51（工程技能包可下发）。`go test ./internal/skill/` 通过；
+  `scripts/verify-functions.sh` 扩到 **94 项全通过**（新增：11 个内置连接器全量下发、
+  bridge 枚举校验、工程技能包上传、技能包下载含 SKILL.md + api.catalog.json + scripts）；
+  `resolveApiCatalogPath` 的「服务端目录优先」用 tsx 实测确认。
+  同时把客户端内置的 11 个工程软件连接器全部导入服务端（BIMBase/PlantS、PKPM、SAP2000、
+  ETABS、AutoCAD、Rhino、Tekla、MIDAS、SketchUp、STAAD.Pro、Abaqus），管理台可直接维护。
+  **踩坑记录**：
+  ① `ParseAny` 用「ParsePack 是否成功」判定 pack 是错的：单技能包带一层顶层目录
+  （`my-skill/SKILL.md`，GitHub release ZIP 的常见形态）也能通过 ParsePack，于是被误判成
+  打包技能并要求填名称。必须要求 ≥2 个子技能目录。
+  ② 一度以为要降低内置技能根优先级才能让服务端覆盖，实际不需要：`server-skills` 的 scope
+  是 `server`，`SCOPE_RESOLUTION_PRIORITY.server = 0` 已是最高，同名技能天然覆盖内置版本。
+  真正的缺口是 `resolveApiCatalogPath` 只读内置目录。

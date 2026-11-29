@@ -11,7 +11,10 @@
 
 import { existsSync, readdirSync } from "node:fs";
 import { readFile } from "node:fs/promises";
+import { homedir } from "node:os";
 import { join } from "node:path";
+
+import { USER_DATA_DIR_NAME } from "@zcode/shared";
 
 import { builtinEngineeringSkillsRoot } from "../skills/builtin-skills.js";
 import type { McpToolDescriptor } from "./injection.js";
@@ -49,6 +52,10 @@ const CATALOG_FILE_NAME = "api.catalog.json";
  *
  * 匹配规则：技能目录名与标识大小写无关地相等，或等于 `<标识>-Link`。
  * 找不到文件返回 undefined，交由上层按「无本地目录」降级，不抛异常。
+ *
+ * Reactor：先查服务端下发的技能目录（`~/.reactor/server-skills`），再回退内置。
+ * 厂商在新版本里加了 API 函数时，管理员上传一份新的技能包即可生效，不必发客户端版本；
+ * 内置目录作为兜底，保证服务端不可达时工程能力照常可用。
  */
 export function resolveApiCatalogPath(
   id: string,
@@ -57,6 +64,27 @@ export function resolveApiCatalogPath(
   const target = id.trim().toLowerCase();
   if (!target) return undefined;
 
+  for (const root of [resolveServerSkillRoot(), skillsRoot]) {
+    const found = findCatalogInRoot(root, target);
+    if (found) return found;
+  }
+  return undefined;
+}
+
+/**
+ * 服务端下发的技能根目录。
+ *
+ * 解析口径必须与 `server-skills/serverSkillsRoot.ts` 逐字一致（env HOME/USERPROFILE →
+ * homedir() → `.reactor/server-skills`），否则会出现「同步了但这里找不到」。
+ * 不直接 import 那个模块是为了避免 engineering 子模块反向依赖 server-skills 包。
+ */
+function resolveServerSkillRoot(): string {
+  const envHome = process.env.HOME?.trim() || process.env.USERPROFILE?.trim();
+  const home = envHome && envHome.length > 0 ? envHome : homedir();
+  return join(home, USER_DATA_DIR_NAME, "server-skills");
+}
+
+function findCatalogInRoot(skillsRoot: string, target: string): string | undefined {
   let dirs: string[];
   try {
     dirs = readdirSync(skillsRoot, { withFileTypes: true })

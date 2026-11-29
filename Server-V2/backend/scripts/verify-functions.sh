@@ -460,6 +460,50 @@ else
   bad "创建本机工程软件连接器"; printf '    响应: %s\n' "$(printf '%s' "$ENG" | head -c 200)"
 fi
 
+# 内置 11 个连接器全部在册：客户端注册表里的清单必须一条不缺地下发，
+# 否则客户端升级后会出现"某个软件突然不支持"的回归。
+expect_json "下发端点含全部 11 个内置连接器" \
+  "sorted(c['server'] for c in d.get('connectors',[])) == ['abaqus','autocad','bimbase','etabs','midas','pkpmmcp','rhino','sap2000','sketchup','staadpro','tekla']" \
+  -H "Authorization: Bearer $TOKEN" "$BASE/api/v1/engineering/connectors"
+# 每个条目的 bridge 必须在客户端认可的枚举内，否则客户端会按未知桥接降级。
+expect_json "全部条目 bridge 在枚举内" \
+  "all(c.get('bridge') in ('com','dotnet','http','ruby','python','mcp') for c in d.get('connectors',[]))" \
+  -H "Authorization: Bearer $TOKEN" "$BASE/api/v1/engineering/connectors"
+
+# 工程技能包可下发：SKILL.md + references/api.catalog.json + scripts 必须整体可下载，
+# 这是"改技能正文/驱动脚本不用发客户端版本"的前提。
+ENG_SKILL_ZIP=$(mktemp -u /tmp/vf-eng-skill-XXXX.zip)
+python - "$ENG_SKILL_ZIP" <<'PY'
+import sys, zipfile
+with zipfile.ZipFile(sys.argv[1], "w") as z:
+    z.writestr("vf-eng-skill/SKILL.md",
+               "---\nname: vf-eng-skill\ndescription: engineering skill packaging verification\n---\n# vf-eng-skill\n")
+    z.writestr("vf-eng-skill/references/api.catalog.json", "[]")
+    z.writestr("vf-eng-skill/scripts/probe.py", "print('ok')\n")
+PY
+ENG_SKILL_ID=$(curl -s -b "$COOKIE" -X POST "$BASE/api/admin/v1/skills" -F "package=@$ENG_SKILL_ZIP" \
+  | python -c "import json,sys; print(json.load(sys.stdin).get('id',''))" 2>/dev/null)
+if [ -n "$ENG_SKILL_ID" ]; then
+  ok "上传工程技能包（含 references/scripts）"
+  ENG_SKILL_DL=$(mktemp -u /tmp/vf-eng-dl-XXXX.zip)
+  DLCODE=$(curl -s -b "$COOKIE" -o "$ENG_SKILL_DL" -w '%{http_code}' "$BASE/api/admin/v1/skills/$ENG_SKILL_ID/package")
+  if [ "$DLCODE" = "200" ] && python - "$ENG_SKILL_DL" <<'PY'
+import sys, zipfile
+names = zipfile.ZipFile(sys.argv[1]).namelist()
+ok = (any(n.endswith("SKILL.md") for n in names)
+      and any("api.catalog.json" in n for n in names)
+      and any("scripts/" in n for n in names))
+sys.exit(0 if ok else 1)
+PY
+  then ok "技能包下载含 SKILL.md + api.catalog.json + scripts"; else bad "技能包内容不完整（HTTP $DLCODE）"; fi
+  rm -f "$ENG_SKILL_DL"
+  SK_ETAG=$(curl -s -b "$COOKIE" -D- -o /dev/null "$BASE/api/admin/v1/skills/$ENG_SKILL_ID/manifest" | grep -i '^etag:' | tr -d '\r' | sed 's/^[Ee][Tt][Aa][Gg]: //')
+  curl -s -b "$COOKIE" -X DELETE -H "If-Match: $SK_ETAG" -o /dev/null "$BASE/api/admin/v1/skills/$ENG_SKILL_ID"
+else
+  bad "上传工程技能包"
+fi
+rm -f "$ENG_SKILL_ZIP"
+
   expect_json "electron manifest 非法平台应 400" "d.get('error',{}).get('code') is not None" "$BASE/api/v1/releases/electron/manifest?platform=bad&channel=1"
   expect_code "无 token 访问 /api/v1/me 应 401" 401 "$BASE/api/v1/me"
   docker exec reactor-v2-pg psql -U monkeyai -d monkeyai -q -c \

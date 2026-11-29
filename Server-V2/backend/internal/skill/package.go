@@ -123,11 +123,17 @@ func Parse(b []byte) (Package, error) {
 	return p, nil
 }
 
-// ParseAny 统一入口：先按打包技能解析，失败再按单技能解析（两者互斥——
-// pack 包对 Parse 必然报"根目录外文件"）。返回的 kind 为 PackageKindSingle/Pack。
+// ParseAny 统一入口：先按打包技能解析，失败再按单技能解析。
+//
+// 判定必须要求「至少两个子技能目录」：单技能包经常带一层顶层目录
+// （`my-skill/SKILL.md`，GitHub release ZIP 的常见形态），这种包也能通过
+// ParsePack 的结构校验（一个子目录 + 一个 SKILL.md），若只按"ParsePack 成功"
+// 判定，单技能会被误判成打包技能，进而要求管理员额外填名称——上传者看到的是
+// 「打包技能需要提供名称」，但他传的明明是普通技能。
 func ParseAny(b []byte) (kind string, single Package, pack PackPackage, err error) {
 	pack, packErr := ParsePack(b)
-	if packErr == nil {
+	// 两个及以上子技能才是真正的「打包技能」；单子技能交给 Parse 走常规路径。
+	if packErr == nil && len(pack.Skills) >= 2 {
 		return PackageKindPack, Package{}, pack, nil
 	}
 	single, err = Parse(b)

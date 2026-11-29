@@ -990,6 +990,14 @@ export function ToolsPage() {
                                   "远端 MCP 服务：由服务端代理转发，可配置认证与凭据。",
                               })}
                         </FieldDescription>
+                        {transport === "local" && (
+                          <FieldDescription>
+                            {t("pages.tools.transportLocalSkillHint", {
+                              defaultValue:
+                                "要改这个软件的操作说明或驱动脚本，请到「资源管理 → 技能」上传同名技能包（目录名形如 Tekla-Link）；客户端下次同步会覆盖内置版本，不必发客户端版本。",
+                            })}
+                          </FieldDescription>
+                        )}
                       </Field>
                       {transport === "local" ? (
                         <fieldset
