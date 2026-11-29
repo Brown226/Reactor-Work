@@ -123,6 +123,7 @@ import {
 } from "@/components/ui/collapsible"
 import type { AuthorizationSelection } from "@/lib/authorization-groups"
 import { LocalSpecFields } from "@/components/connector-local-spec-fields"
+import { EngineeringBrandIcon } from "@/components/engineering-brand-icon"
 import {
   EMPTY_LOCAL_SPEC,
   localSpecPayload,
@@ -232,6 +233,8 @@ type McpServer = {
   transport: ConnectorTransport
   /** transport=local 时的发现规格（服务端原样回传的 jsonb）。 */
   localSpec: Record<string, unknown>
+  /** transport=local 时的软件标识（如 autocad），用于选品牌图标。 */
+  localServer?: string
 }
 
 function toServer(row: ResourceRow, language: string): McpServer {
@@ -277,6 +280,15 @@ function toServer(row: ResourceRow, language: string): McpServer {
       row.local_spec && typeof row.local_spec === "object"
         ? (row.local_spec as Record<string, unknown>)
         : {},
+    ...(row.transport === "local" &&
+    typeof (row.local_spec as Record<string, unknown> | undefined)?.server ===
+      "string"
+      ? {
+          localServer: String(
+            (row.local_spec as Record<string, unknown>).server
+          ),
+        }
+      : {}),
   }
 }
 
@@ -1571,7 +1583,14 @@ export function ToolsPage() {
                             : undefined
                         }
                       >
-                        {server.type === "system" ? (
+                        {server.transport === "local" ? (
+                          // 本机工程软件按 server 显示品牌图标：11 个连接器
+                          // 若都用通用 MCP 图标，列表里根本无法分辨。
+                          <EngineeringBrandIcon
+                            server={server.localServer}
+                            productName={server.name}
+                          />
+                        ) : server.type === "system" ? (
                           <HugeiconsIcon
                             className="size-6"
                             icon={McpServerIcon}
