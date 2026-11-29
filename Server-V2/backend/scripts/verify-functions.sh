@@ -96,6 +96,105 @@ print(next((m['id'] for m in d.get('models',[]) if m.get('model_id')=='vf-model-
 fi
 if [ -n "$PROV" ]; then expect_code "删除验证供应商" 204 -b "$COOKIE" -X DELETE "$BASE/api/admin/v1/model-providers/$PROV"; fi
 
+echo "══════════ 2.5 品牌与能力位 ══════════"
+# 上游把「自定义品牌」绑在商业 License 上：未导入时能力位为 false、
+# 品牌写入接口随商业模块一起被裁掉（PUT /settings/branding 在 setting 层
+# 硬编码返回 404）。Reactor 由 reactor/license 模块补上这两件事。
+expect_json "能力位：自定义品牌已开启" "d.get('allow_custom_branding') is True" "$BASE/api/auth/v1/capabilities"
+
+# 保存当前品牌，测完还原，避免污染部署配置。
+ORIG_BRAND=$(curl -s "$BASE/api/auth/v1/branding")
+ORIG_TEAM_FILE=$(mktemp -u /tmp/vf-orig-team-XXXX.txt)
+printf '%s' "$ORIG_BRAND" | python -c "
+import json,sys
+print(json.load(sys.stdin)['workspace_name'], end='')" > "$ORIG_TEAM_FILE" 2>/dev/null
+
+# 前端用的是包装格式 {value:{...},schema_version:1}，必须原样支持。
+# 刻意用 ASCII 值：Git Bash 会把中文参数按 GBK 传给 curl，服务端正确地拒绝
+# 损坏字符——那是终端问题不是产品缺陷，断言中文只会假失败。
+BRAND_BODY=$(mktemp -u /tmp/vf-brand-XXXX.json)
+printf '%s' '{"value": {"workspace_name": "Verify Team", "product_name": "Verify Tool"}, "schema_version": 1}' > "$BRAND_BODY"
+BRAND_CODE=$(curl -s -o /dev/null -w '%{http_code}' -b "$COOKIE" -X PUT "$BASE/api/admin/v1/settings/branding" \
+  -H 'Content-Type: application/json' --data-binary "@$BRAND_BODY")
+if [ "$BRAND_CODE" = "200" ]; then ok "保存品牌（包装格式）"; else bad "保存品牌失败（$BRAND_CODE）"; fi
+expect_json "品牌已落库并可公开读取" \
+  "d.get('workspace_name')=='Verify Team' and d.get('product_name')=='Verify Tool'" \
+  "$BASE/api/auth/v1/branding"
+
+# 空名称必须被拒绝，否则保存后界面会变成一片空白。
+EMPTY_BODY=$(mktemp -u /tmp/vf-brand-empty-XXXX.json)
+printf '%s' '{"value": {"workspace_name": "", "product_name": "x"}, "schema_version": 1}' > "$EMPTY_BODY"
+expect_code "空团队名应 400" 400 -b "$COOKIE" -X PUT "$BASE/api/admin/v1/settings/branding" \
+  -H 'Content-Type: application/json' --data-binary "@$EMPTY_BODY"
+rm -f "$EMPTY_BODY"
+
+# Logo：上传后必须能免登录下载且字节一致——登录页在未认证状态就要显示 Logo。
+LOGO=$(mktemp -u /tmp/vf-logo-XXXX.png)
+python - "$LOGO" <<'PYLOGO'
+import struct, sys, zlib
+
+def chunk(kind, data):
+    body = kind + data
+    return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body) & 0xFFFFFFFF)
+
+raw = b"".join(bytes([0]) + bytes((20, 80, 190)) * 16 for _ in range(16))
+signature = bytes([137, 80, 78, 71, 13, 10, 26, 10])
+png = (signature
+       + chunk(b"IHDR", struct.pack(">IIBBBBB", 16, 16, 8, 2, 0, 0, 0))
+       + chunk(b"IDAT", zlib.compress(raw))
+       + chunk(b"IEND", b""))
+open(sys.argv[1], "wb").write(png)
+PYLOGO
+LOGO_UP=$(curl -s -b "$COOKIE" -X PUT "$BASE/api/admin/v1/settings/branding" \
+  -F "workspace_name=Verify Team" -F "product_name=Verify Tool" \
+  -F "logo_action=replace" -F "logo=@$LOGO")
+LOGO_URL=$(printf '%s' "$LOGO_UP" | python -c "
+import json,sys
+print(json.load(sys.stdin).get('value',{}).get('logo_url',''))" 2>/dev/null)
+if [ -n "$LOGO_URL" ]; then
+  ok "上传 Logo（返回可下发地址）"
+  GOTLOGO=$(mktemp -u /tmp/vf-logo-got-XXXX.png)
+  LCODE=$(curl -s -o "$GOTLOGO" -w '%{http_code}' "$LOGO_URL")
+  if [ "$LCODE" = "200" ] && cmp -s "$LOGO" "$GOTLOGO"; then
+    ok "Logo 免登录下载且字节一致"
+  else
+    bad "Logo 下载校验失败（HTTP $LCODE）"
+  fi
+  rm -f "$GOTLOGO"
+  LCT=$(curl -s -o /dev/null -w '%{content_type}' "$LOGO_URL")
+  case "$LCT" in
+    image/*) ok "Logo Content-Type 为图片（$LCT）" ;;
+    *) bad "Logo Content-Type 错误：$LCT" ;;
+  esac
+  # 清除 Logo 后旧地址必须失效，避免继续对外提供已删除的图片。
+  curl -s -b "$COOKIE" -X DELETE "$BASE/api/admin/v1/settings/branding/logo" -o /dev/null
+  expect_code "清除 Logo 后旧地址 404" 404 "$LOGO_URL"
+else
+  bad "上传 Logo"; printf '    响应: %s\n' "$(printf '%s' "$LOGO_UP" | head -c 200)"
+fi
+rm -f "$LOGO"
+
+# 非图片必须被拒绝。
+NOTIMG=$(mktemp -u /tmp/vf-notimg-XXXX.txt)
+printf 'not an image' > "$NOTIMG"
+expect_code "上传非图片 Logo 应 400" 400 -b "$COOKIE" -X PUT "$BASE/api/admin/v1/settings/branding" \
+  -F "workspace_name=Verify Team" -F "product_name=Verify Tool" \
+  -F "logo_action=replace" -F "logo=@$NOTIMG"
+rm -f "$NOTIMG"
+
+# 还原原品牌配置（用文件传递，避免中文参数被终端重编码）。
+RESTORE=$(mktemp -u /tmp/vf-restore-XXXX.json)
+python - "$RESTORE" "$ORIG_TEAM_FILE" <<'PYRESTORE'
+import json, sys
+team = open(sys.argv[2], encoding="utf-8").read() or "Monkey AI"
+with open(sys.argv[1], "w", encoding="utf-8") as f:
+    json.dump({"value": {"workspace_name": team, "product_name": "MonkeyAI"},
+               "schema_version": 1}, f, ensure_ascii=False)
+PYRESTORE
+curl -s -b "$COOKIE" -X PUT "$BASE/api/admin/v1/settings/branding" \
+  -H 'Content-Type: application/json' --data-binary "@$RESTORE" -o /dev/null
+rm -f "$RESTORE" "$ORIG_TEAM_FILE" "$BRAND_BODY"
+
 echo "══════════ 3. 治理与运营 ══════════"
 expect_json "标准清单可读" "isinstance(d.get('items',d.get('standards')),list)" -b "$COOKIE" "$BASE/api/admin/v1/standards"
 expect_json "术语白名单可读" "isinstance(d.get('items',d.get('terminology')),list)" -b "$COOKIE" "$BASE/api/admin/v1/terminology"
@@ -140,7 +239,8 @@ rm -f "$TMPZIP"
 if [ -n "$SID" ]; then
   expect_code "下载 pack 技能包" 200 -b "$COOKIE" "$BASE/api/admin/v1/skills/$SID/package"
   expect_code "pack 技能 manifest（不解析 SKILL.md）" 200 -b "$COOKIE" "$BASE/api/admin/v1/skills/$SID/manifest"
-  ETAG=$(curl -s -b "$COOKIE" -D- -o /dev/null "$BASE/api/admin/v1/skills/$SID/manifest" | grep -i '^etag:' | tr -d '' | sed 's/^[Ee][Tt][Aa][Gg]: //')
+  ETAG=$(curl -s -b "$COOKIE" -D- -o /dev/null "$BASE/api/admin/v1/skills/$SID/manifest" | grep -i '^etag:' | tr -d '
+' | sed 's/^[Ee][Tt][Aa][Gg]: //')
   if [ -n "$ETAG" ]; then
     expect_code "删除 pack 技能（带 If-Match）" 204 -b "$COOKIE" -X DELETE -H "If-Match: $ETAG" "$BASE/api/admin/v1/skills/$SID"
   else bad "取 pack 技能 ETag"; fi

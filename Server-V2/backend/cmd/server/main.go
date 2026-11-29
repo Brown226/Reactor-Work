@@ -20,6 +20,7 @@ import (
 	reactorgatewaycompat "github.com/chaitin/MonkeyCode/monkeyai/backend/reactor/gatewaycompat"
 	reactorinterfacemode "github.com/chaitin/MonkeyCode/monkeyai/backend/reactor/interfacemode"
 	reactorkbcollab "github.com/chaitin/MonkeyCode/monkeyai/backend/reactor/kbcollab"
+	reactorlicense "github.com/chaitin/MonkeyCode/monkeyai/backend/reactor/license"
 	reactormember "github.com/chaitin/MonkeyCode/monkeyai/backend/reactor/member"
 	reactorplatformops "github.com/chaitin/MonkeyCode/monkeyai/backend/reactor/platformops"
 	reactorpluginmarket "github.com/chaitin/MonkeyCode/monkeyai/backend/reactor/pluginmarket"
@@ -83,6 +84,9 @@ func run(logger *slog.Logger) error {
 	if cfg.Role != config.RoleProxy {
 		interfaceMode := reactorinterfacemode.New()
 		registrars = append(registrars,
+			// 能力位来源必须排在前面：licenseReader 取第一个实现 license.Reader
+			// 的 registrar，本模块提供自建部署的默认能力（品牌自定义/宿主机安装）。
+			reactorlicense.New(),
 			reactorstandards.New(),
 			reactorterminology.New(),
 			interfaceMode,

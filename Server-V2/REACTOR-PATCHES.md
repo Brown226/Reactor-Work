@@ -57,6 +57,8 @@
 
 | 48 | `backend/migrations/000100_reactor_plugin_icon_file.*`（新增）、`backend/reactor/pluginmarket/{icon.go,icon_test.go,model.go,store.go,admin.go,public.go,service.go,package_test.go}`、`web/src/lib/{plugin-market-api.ts}`、`web/src/pages/admin/plugin-market-page.tsx`、`web/src/{lib/routes.ts,components/app-sidebar.tsx}`、`web/src/i18n/locales/batch3-*.ts`、`backend/scripts/verify-functions.sh` | **插件图标改为上传文件**：删除 `icon` 地址列，新增 `icon_s3_key/icon_content_type/icon_size_bytes`；`icon.go` 按文件魔数识别 PNG/JPEG/WebP/SVG（拒绝 GIF/ICO/任意文件，≤1 MiB），新增 `PUT/DELETE /api/admin/v1/plugins/{id}/icon` 与免登录 `GET /api/v1/plugin-marketplace/icons/{id}`（`immutable` 缓存、`nosniff`、CSP sandbox、未上架或无图标返回 404）；图标地址在读路径按 `PublicURL` 现算并带 `?v=revision`，换域名/上 TLS 后自动生效；市场 JSON 无图标时省略 `icon` 键，客户端回退首字母头像。管理台把图标地址输入框换成「上传/更换/移除」控件 + 实时预览（无图时显示名称首字母），列表首列加图标；插件市场入口从「系统运维」移到「资源管理」 | 客户端只渲染 `https://` 远端图片（`trustedImageUrl.ts`），内网部署下让管理员手填图标 URL 基本不可用——既要有 https 图床又要能过内网；上传文件由服务端托管后，下发的就是本服务自己的地址。管理台控件同时消除了"填了 http 地址却静默不显示"的困惑 | applied |
 
+| 49 | `backend/reactor/license/*`（新模块）、`backend/cmd/server/main.go`、`backend/scripts/verify-functions.sh` | **放开品牌自定义并补上品牌写接口**：新增 `reactor/license` 模块，① 实现 `license.Reader` 提供自建部署的能力位（`REACTOR_ALLOW_CUSTOM_BRANDING` 默认 true、`REACTOR_ALLOW_HOST_INSTALLATION` 默认 true、`REACTOR_ALLOW_CLOUD_COMPUTER` 默认 false，均可用环境变量覆盖）；② 实现 `extension.Branding` 让 `GET /api/auth/v1/branding` 读到真实配置；③ 补 `PUT /api/admin/v1/settings/branding`（JSON 与 multipart 两种格式，后者带 Logo 上传）、`DELETE /api/admin/v1/settings/branding/logo`、免登录 `GET /api/v1/branding/logo`（`immutable` 缓存、`nosniff`）；直接读写 `settings` 表 key='branding' 行 | 上游把「自定义品牌」绑在商业 License 上：未导入 License 时 `allow_custom_branding` 恒 false，管理台「其他设置 → 品牌信息」整块禁用；更关键的是**写接口随商业模块一起被裁掉了**——`setting.Put` 对 key='branding' 硬编码返回 `ErrUnknownKey`，`putSetting` 直接 404，且 `setting.BrandingReader` 全仓没有任何实现，所以即使放开能力位也改不了品牌。Reactor 是内网自建部署，没有也不需要上游商业授权文件 | applied |
+
 ## 已知上游问题
 
 - `internal/identity/authorization_test.go` 的 `TestEnvironmentScopesAreExplicitAndUnavailableToRuntime`
@@ -215,3 +217,21 @@
   ④ 图标端点必须免登录：客户端用 `<img>` 加载，不会带 `Authorization`；
   ⑤ 侧边栏把插件市场放进「资源管理」后要显式限定 admin 可见——`group_admin` 没有
   `admin:plugin-market:*` 权限，直接放出来点进去就是 403。
+- 2026-11-29：应用 #49（品牌自定义 + 品牌写接口）。`go build ./...`、`go vet`、
+  `go test ./reactor/license/` 通过（新增 7 组单测：能力位默认值与覆盖、环境变量容错、
+  名称校验、Logo 键还原、SVG 识别、默认值一致性）；`scripts/verify-functions.sh`
+  增至 **84 项断言全通过**（新增 9 项品牌断言）；管理台浏览器验收覆盖「品牌信息」解锁、
+  名称保存落库、Logo 上传与显示。
+  **踩坑记录**：
+  ① 只放开能力位不够——写接口在上游被整块裁掉了：`setting.Put` 对 `key='branding'`
+  硬编码 `ErrUnknownKey`，`putSetting` 直接 404，`BrandingReader` 没有任何实现。
+  必须自己实现读写，否则界面解锁了但保存无效；
+  ② 前端 `saveSetting` 发的是包装格式 `{value:{...}, schema_version:1}`，
+  后端若只按扁平对象解析会**静默忽略所有字段**（保存成功但值没变，最难排查）；
+  现在两种格式都接受；
+  ③ Logo 地址用 `?v=<对象键>` 而不是版本号：每次上传生成新键，换图后浏览器
+  不会复用旧缓存，也便于从地址还原对象键做旧图回收；
+  ④ 验证脚本里不能直接断言中文：Git Bash 会把中文参数按 GBK 传给 curl，
+  服务端正确地拒绝损坏字符——那是终端问题，断言中文只会假失败。改用 ASCII 值
+  验证链路，中文由插件测试单独覆盖；PNG 生成器也不能用 `\x89` 字面量
+  （heredoc 会把反斜杠转义破坏），改用 `bytes([137, 80, 78, 71, ...])`。
