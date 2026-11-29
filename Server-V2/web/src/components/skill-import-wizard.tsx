@@ -35,15 +35,24 @@ import {
 import type { AuthorizationSelection } from "@/lib/authorization-groups"
 import {
   inspectSkillArchive,
+  inspectSkillDirectory,
   SkillPackageError,
   type SkillPackageAnalysis,
 } from "@/lib/skill-package"
 
 type WizardStep = "source" | "select"
 
-type ImportSource = {
-  files: File[]
-}
+/**
+ * 导入来源有两种形态：
+ * - archives：一个或多个 ZIP，每个包内递归找 SKILL.md（支持「打包技能」一包多技能）；
+ * - directory：直接选本地技能目录（含 SKILL.md 及其附件），用于作者还没打包的场景。
+ *
+ * 两种来源最终都归一到同一个 SkillPackageAnalysis 列表，后续选择/授权/上传完全共用。
+ * 目录来源在上传前会被重新打成一个 ZIP（见 handleImport），服务端只认 ZIP。
+ */
+type ImportSource =
+  | { kind: "archives"; files: File[] }
+  | { kind: "directory"; files: File[]; rootName: string }
 
 type ImportCandidate = {
   id: string
@@ -89,6 +98,7 @@ export function SkillImportWizard({
   }
   const requestId = useRef(0)
   const archiveInputRef = useRef<HTMLInputElement | null>(null)
+  const directoryInputRef = useRef<HTMLInputElement | null>(null)
 
   const getErrorMessage = (error: unknown) => {
     const errorKey =
@@ -136,7 +146,24 @@ export function SkillImportWizard({
     }
 
     resetScanResults()
-    setSource({ files })
+    setSource({ kind: "archives", files })
+  }
+
+  const handleDirectoryChange = (event: ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(event.currentTarget.files ?? [])
+    if (files.length === 0) {
+      resetScanResults()
+      setSource(null)
+      return
+    }
+
+    // webkitRelativePath 形如 "my-skill/SKILL.md"，首段就是所选目录名。
+    // 取它做展示名；扫描阶段仍按每个文件的完整相对路径判断根目录。
+    const firstPath = files[0]?.webkitRelativePath ?? ""
+    const rootName =
+      firstPath.split("/")[0] || t("pages.skills.batchImport.directory")
+    resetScanResults()
+    setSource({ kind: "directory", files, rootName })
   }
 
   const handleNext = async () => {
@@ -148,6 +175,30 @@ export function SkillImportWizard({
     requestId.current = currentRequestId
     setScanning(true)
     setSourceError("")
+
+    if (source.kind === "directory") {
+      // 目录来源：所有文件属于同一棵树，一次性交给 inspectSkillDirectory；
+      // 它按 SKILL.md 位置归组，天然支持「一个目录里放多个技能子目录」。
+      try {
+        const analyses = await inspectSkillDirectory(source.files)
+        if (currentRequestId === requestId.current) {
+          applyScanResults(
+            analyses.map((analysis) => ({
+              sourceName: source.rootName,
+              analysis,
+            })),
+            []
+          )
+          setScanning(false)
+        }
+      } catch (error) {
+        if (currentRequestId === requestId.current) {
+          applyScanResults([], [getErrorMessage(error)])
+          setScanning(false)
+        }
+      }
+      return
+    }
 
     const validFiles = source.files.filter((file) =>
       file.name.toLocaleLowerCase().endsWith(".zip")
@@ -196,7 +247,10 @@ export function SkillImportWizard({
   const selectedCandidates = candidates.filter((candidate) =>
     selectedIds.includes(candidate.id)
   )
-  const sourceName = source?.files.map((file) => file.name).join(", ") ?? ""
+  const sourceName =
+    source?.kind === "directory"
+      ? source.rootName
+      : (source?.files.map((file) => file.name).join(", ") ?? "")
 
   const setCandidateChecked = (candidateId: string, checked: boolean) => {
     setSelectedIds((currentIds) =>
@@ -206,6 +260,42 @@ export function SkillImportWizard({
     )
   }
 
+  /**
+   * 把「目录来源」里某个技能子树打成 ZIP。
+   *
+   * 目录来源没有原始压缩包可裁剪，只能按相对路径重建：保留该技能根目录下的全部
+   * 文件，剔除同批次其它技能的子树（否则一个目录放多个技能时会互相污染）。
+   * 结果与服务端 Parse 期望的「根 SKILL.md + 附件」结构一致。
+   */
+  const buildArchiveFromDirectory = async (
+    JSZipCtor: typeof import("jszip"),
+    candidate: ImportCandidate
+  ) => {
+    if (source?.kind !== "directory") throw new Error("源文件不存在")
+    const zip = new JSZipCtor()
+    // rootPath 为空表示「所选目录本身就是技能根」（SKILL.md 直接在选中目录下），
+    // 此时保留整棵树；否则只保留该技能子树，并剔掉同批次的兄弟技能目录。
+    const prefix = candidate.analysis.rootPath
+      ? candidate.analysis.rootPath + "/"
+      : ""
+    const otherRoots = candidates
+      .filter((c) => c.id !== candidate.id)
+      .map((c) => c.analysis.rootPath + "/")
+      .filter((root) => root.startsWith(prefix) && root !== prefix)
+    const inside = (path: string) =>
+      path.startsWith(prefix) &&
+      !otherRoots.some((root) => path.startsWith(root))
+    for (const file of source.files) {
+      const path = (file.webkitRelativePath || file.name).replaceAll("\\", "/")
+      if (!inside(path)) continue
+      // 去掉所选目录名这一层：客户端安装时以技能名建目录，多一层会嵌套。
+      const relative = path.slice(prefix.length)
+      if (!relative) continue
+      zip.file(relative, await file.arrayBuffer())
+    }
+    return zip.generateAsync({ type: "blob", compression: "DEFLATE" })
+  }
+
   const handleImport = async () => {
     if (!source || importing || selectedCandidates.length === 0) return
     setImporting(true)
@@ -213,31 +303,36 @@ export function SkillImportWizard({
     try {
       const { default: JSZip } = await import("jszip")
       for (const candidate of selectedCandidates) {
-        const zip = new JSZip()
-        const prefix = candidate.analysis.rootPath
-          ? candidate.analysis.rootPath + "/"
-          : ""
-        const otherRoots = candidates
-          .filter(
-            (c) =>
-              c.id !== candidate.id && c.sourceName === candidate.sourceName
-          )
-          .map((c) => c.analysis.rootPath + "/")
-          .filter((root) => root.startsWith(prefix))
-        const inside = (path: string) =>
-          path.startsWith(prefix) &&
-          !otherRoots.some((root) => path.startsWith(root))
-        const file = source.files.find((f) => f.name === candidate.sourceName)
-        if (!file) throw new Error("源文件不存在")
-        const archive = await JSZip.loadAsync(await file.arrayBuffer())
-        for (const [path, entry] of Object.entries(archive.files)) {
-          if (!entry.dir && inside(path))
-            zip.file(path.slice(prefix.length), await entry.async("uint8array"))
+        let blob: Blob
+        if (source.kind === "directory") {
+          blob = await buildArchiveFromDirectory(JSZip, candidate)
+        } else {
+          const zip = new JSZip()
+          const prefix = candidate.analysis.rootPath
+            ? candidate.analysis.rootPath + "/"
+            : ""
+          const otherRoots = candidates
+            .filter(
+              (c) =>
+                c.id !== candidate.id && c.sourceName === candidate.sourceName
+            )
+            .map((c) => c.analysis.rootPath + "/")
+            .filter((root) => root.startsWith(prefix))
+          const inside = (path: string) =>
+            path.startsWith(prefix) &&
+            !otherRoots.some((root) => path.startsWith(root))
+          const file = source.files.find((f) => f.name === candidate.sourceName)
+          if (!file) throw new Error("源文件不存在")
+          const archive = await JSZip.loadAsync(await file.arrayBuffer())
+          for (const [path, entry] of Object.entries(archive.files)) {
+            if (!entry.dir && inside(path))
+              zip.file(path.slice(prefix.length), await entry.async("uint8array"))
+          }
+          blob = await zip.generateAsync({
+            type: "blob",
+            compression: "DEFLATE",
+          })
         }
-        const blob = await zip.generateAsync({
-          type: "blob",
-          compression: "DEFLATE",
-        })
         await onImport([
           {
             analysis: candidate.analysis,
@@ -295,6 +390,22 @@ export function SkillImportWizard({
                 type="file"
                 onChange={handleArchiveChange}
               />
+              {/* 目录选择：webkitdirectory 让浏览器递归收集整棵子树，
+                  handleDirectoryChange 从 webkitRelativePath 还原相对路径。 */}
+              <input
+                className="hidden"
+                disabled={scanning}
+                id="skill-directory"
+                ref={(node) => {
+                  directoryInputRef.current = node
+                  // React 不认识 webkitdirectory，必须直接设 DOM 属性。
+                  node?.setAttribute("webkitdirectory", "")
+                  node?.setAttribute("directory", "")
+                }}
+                type="file"
+                multiple
+                onChange={handleDirectoryChange}
+              />
               <Item variant="outline">
                 <ItemContent className="min-w-0">
                   <ItemTitle>
@@ -308,7 +419,7 @@ export function SkillImportWizard({
                   <Button
                     className="max-w-32 sm:max-w-48"
                     disabled={scanning}
-                    title={sourceName || undefined}
+                    title={source?.kind === "archives" ? sourceName : undefined}
                     type="button"
                     variant="outline"
                     onClick={() => archiveInputRef.current?.click()}
@@ -318,7 +429,43 @@ export function SkillImportWizard({
                       icon={Upload04Icon}
                     />
                     <span className="min-w-0 truncate">
-                      {sourceName || t("pages.skills.batchImport.sourceStep")}
+                      {source?.kind === "archives"
+                        ? sourceName
+                        : t("pages.skills.batchImport.sourceStep")}
+                    </span>
+                  </Button>
+                </ItemActions>
+              </Item>
+              <Item variant="outline">
+                <ItemContent className="min-w-0">
+                  <ItemTitle>
+                    {t("pages.skills.batchImport.directory")}
+                  </ItemTitle>
+                  <ItemDescription>
+                    {t("pages.skills.batchImport.directoryHint")}
+                  </ItemDescription>
+                </ItemContent>
+                <ItemActions>
+                  <Button
+                    className="max-w-32 sm:max-w-48"
+                    disabled={scanning}
+                    title={
+                      source?.kind === "directory" ? source.rootName : undefined
+                    }
+                    type="button"
+                    variant="outline"
+                    onClick={() => directoryInputRef.current?.click()}
+                  >
+                    <HugeiconsIcon
+                      data-icon="inline-start"
+                      icon={Upload04Icon}
+                    />
+                    <span className="min-w-0 truncate">
+                      {source?.kind === "directory"
+                        ? source.rootName
+                        : t("pages.skills.batchImport.directoryAction", {
+                            defaultValue: "选择目录",
+                          })}
                     </span>
                   </Button>
                 </ItemActions>

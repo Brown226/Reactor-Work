@@ -1896,6 +1896,7 @@ export const zhCN = {
         archivesHint:
           "可以选择一个或多个 ZIP，每个压缩包都会递归搜索 SKILL.md。",
         directory: "选择目录",
+        directoryAction: "选择目录",
         directoryHint: "选择一个目录，浏览器将在本地递归扫描其中的 SKILL.md。",
         noSkillsFound: "没有找到有效的技能。",
         found: "发现 {{count}} 个有效技能",

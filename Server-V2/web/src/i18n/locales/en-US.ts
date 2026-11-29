@@ -2013,6 +2013,7 @@ export const enUS = {
         archivesHint:
           "Select one or more ZIP files. Each archive is searched recursively for SKILL.md.",
         directory: "Choose folder",
+        directoryAction: "Choose folder",
         directoryHint:
           "Select a directory to scan it recursively for SKILL.md in your browser.",
         noSkillsFound: "No valid skills were found.",
