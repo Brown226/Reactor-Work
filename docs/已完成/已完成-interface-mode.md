@@ -2,7 +2,7 @@
 
 覆盖 `interfaceMode` 这一产品设置：谁拥有状态、有哪些入口、主面板入口的显示规则与验收场景。
 改界面模式相关代码前先读本文；跨目录复用分段控件时也要同步更新第 3 节。
-「审查」档位的产品目标（审查类型、Skill、知识库、结果展示）见 [未完成-审查板块-方案-v1.md](../未完成-审查板块-方案-v1.md)。
+「审查」档位的产品目标（审查类型、Skill、知识库、结果展示）见 [未完成-审查板块-方案-v1.md](../未完成/未完成-审查板块-方案-v1.md)。
 
 ## 1. 状态所有者
 
@@ -34,7 +34,7 @@
 
 | 入口           | 位置                                             | 形态         | 说明                                       |
 | -------------- | ------------------------------------------------ | ------------ | ------------------------------------------ |
-| 主面板（唯一） | `v4/DraftInterfaceModeToggle.tsx`                | 胶囊分段切换 | 见第 4 节；三档                       |
+| 主面板（唯一） | `v4/DraftInterfaceModeToggle.tsx`                | 胶囊分段切换 | 见第 4 节；两档（审查档已并入办公档）  |
 | 首次引导       | `onboarding/OccupationOnboarding.tsx`            | 单选         | **保持两档**（只有编程/办公，见下）；不写就沿用当前值 |
 | 快捷键（遗留） | `shared/shortcutCommands.ts` 的 `toggleInterfaceMode` | CmdOrCtrl+Shift+U | 已注册但**无执行侧**，按下不生效，不作为可用入口 |
 
@@ -70,28 +70,36 @@
 - 会话一旦产生消息（`renderUnits.length > 0`）即随空态一起消失，不与工具输出、终端争注意力。
 - 桌面与手机远控共用同一个 `SessionPane`，因此两端显示同一组件，不按平台分叉。
 - 图标复用 `onboarding/occupationOptions.ts` 的 `modeOptionIcons`，保证同一模式在全应用只有一套视觉标识。
-  三档分别对应 `coding: Code2` / `office: PanelsTopLeft` / `review: ShieldCheck`。
-- 文案复用 `settings.interfaceMode.coding` / `.office` / `.review`，不新增同义词。
+  两档分别对应 `coding: Code2` / `office: PanelsTopLeft`（审查档并入办公档后不再有第三档图标）。
+- 文案复用 `settings.interfaceMode.coding` / `.office`，不新增同义词。
 - 用 `size="lg"`（见第 3 节），与设置页的 `sm` 区分：主面板是入口，不是密集设置项。
-- 三个档位必须同宽或等宽分布，不得因新增一档让胶囊在窄窗口里溢出（`SegmentedTabs` 的 trigger 是
+- 各档位必须同宽或等宽分布，不得因新增一档让胶囊在窄窗口里溢出（`SegmentedTabs` 的 trigger 是
   `flex-none`，按内容宽度自适应）。
+- **当前实际档位必须始终保留在控件里**（2026-11-28）：策略未就绪（`availableInterfaceModes` 为
+  `null`）时按白名单关闭默认（只含办公档）过滤可见档位，但过滤集合要并入 `interfaceMode` 当前值，
+  `value` 直接用实际档位。原因：store 在策略未就绪时**故意不动当前档**（保护已授权编程、登出后本地
+  仍存 coding 的用户），若控件把当前档藏掉并用 `resolveAvailableInterfaceMode` 收敛显示值，会出现
+  「显示办公、行为编程」的错位——问候语、推荐池、审查卡全按编程档渲染，而用户点唯一的「办公」段
+  又因值相同不触发切换，永远回不到真正的办公档（2026-11-28 实测踩坑）。
 
 **命名冲突（已决策）**：`sidePane.review` 原本指 **Git 变更审查**，与审查档语义冲突。已决定
 **Git 那侧改名「变更审查」**（新增 `sidePane.changes`，废弃 `sidePane.review` 的 Git 用途），
 把 `review` 语义让给本契约的审查档。实施要点（涉及 launcher item id、`hasReviewTab`、
 `onOpenReviewTab`、命令 `add-review-tab`、`supportsReview` 五处改名）见
-[未完成-审查板块-方案-v1.md](../未完成-审查板块-方案-v1.md) §8.1。
+[未完成-审查板块-方案-v1.md](../未完成/未完成-审查板块-方案-v1.md) §8.1。
 
 ## 5. 收敛判据（强收敛）
 
-审查档与办公档都要求**收纳编程向 UI**，因此展示层判据拆成三条（`hooks/useInterfaceMode.ts`）：
+审查档并入办公档后只剩两档，但展示层判据仍保留两个名字（`hooks/useInterfaceMode.ts`）：
 
-- `useIsFocusedMode()` = `office || review` —— 收敛判据，用于「隐藏终端 / git / 命令详情 / diff」。
-- `useIsOfficeMode()` = `office` —— **仅**办公档独有行为（插件推荐排序、主动推荐开关、办公问候语等）。
-- `useIsReviewMode()` = `review` —— 审查档独有行为（审查类型卡片等）。
+- `useIsFocusedMode()` = `office` —— 收敛判据，用于「隐藏终端 / git / 命令详情 / diff」。
+  与 `useIsOfficeMode()` 取值相同，保留双名是因为各消费点语义不同（收敛 vs 办公场景行为），
+  新增「收起编程界面」分支一律用本 hook。
+- `useIsOfficeMode()` = `office` —— 办公档独有行为（插件推荐排序、主动推荐开关、办公问候语、
+  **常驻审查类型卡片**等）。
 
 改动纪律：**原 `isOfficeMode` 分支必须逐个归类，不许整批替换**。整批替换会把「办公档独有的推荐
-排序」错误地套到审查档上。逐文件归属如下（grep 口径：`isOfficeMode` / `useIsOfficeMode`，
+排序」错误地套到收敛判据上。逐文件归属如下（grep 口径：`isOfficeMode` / `useIsOfficeMode`，
 排除 node_modules / dist / out，共命中 **27 个文件**＝26 个消费文件 + 1 个定义文件
 `hooks/useInterfaceMode.ts`）。**下表的归属已按此实现**（2026-09-22）：
 
@@ -151,7 +159,7 @@
 **本契约范围外、后续已落地的部分**（复核 2026-09-29）：
 
 - 审查 Skill 集（5 个随包内置插件）、知识板块（术语/标准/规范库）、标准引用自检的确定性工具
-  （`KnowledgeCheck`）——**均已落地**，见 [未完成-审查板块-方案-v1.md](../未完成-审查板块-方案-v1.md) 的 M2 / M3a–c。
+  （`KnowledgeCheck`）——**均已落地**，见 [未完成-审查板块-方案-v1.md](../未完成/未完成-审查板块-方案-v1.md) 的 M2 / M3a–c。
 - **Office/PDF 的原生高亮已落地**：docx / PDF 原件预览支持点击问题直接高亮定位（docx-preview DOM 与
   pdf.js 文本层两套渲染面）。
 - 审查类型卡片仍为「预填提示词」入口，但审查 Skill 已挂载并被快捷按钮硬绑定（技能随包内置）。

@@ -28,8 +28,8 @@
 | 选中标注                | `text-annotation.js` (156) + `user-text-rule.js` (47) | **改写吸收** | 上游挂 DSH 文本规则；Reactor 无该层，改为选中即出 Quote/Annotate 菜单                                                                                                                                  |
 | 草稿跟随会话            | `draft-keep.js` (109)                                 | **改写吸收** | 上游存 shell storage + 附件；Reactor 存 per-session 文本                                                                                                                                               |
 | `/` 菜单自有命令        | `command-actions.js` (71)                             | **改写吸收** | 上游从 DSH command registry 摘行；Reactor 无该 registry，改为本地 `/` 补全                                                                                                                             |
-| 离屏动画停帧            | `motion-rest.js` (138)                                | **可吸收**   | 原样拷入 + `index.js` 接线                                                                                                                                                                             |
-| 空闲轮询节流            | `polling.js` (36)                                     | **可吸收**   | 原样拷入 + `index.js` 接线                                                                                                                                                                             |
+| 离屏动画停帧            | `motion-rest.js` (138)                                | **可吸收**   | 原样拷入 + **`BotClusterView.tsx` 接线**（原计划写 `index.js`，那是 DSH 插件入口、Reactor 不执行，见 §7.6 第 8 条）                                                                                    |
+| 空闲轮询节流            | `polling.js` (36)                                     | **可吸收**   | 原样拷入 + **`shell/team.js` 接线**（同上；且 Reactor 原先没有 roster 轮询循环，需一并补，见 §7.6 第 9 条）                                                                                            |
 | 设置台重做              | 6 文件 + `settings.js`                                | **部分吸收** | Overview / 分组导航 / ⌘K 吸收；Phone / MCP / DeepSeek services 页不吸收（无宿主）                                                                                                                      |
 | IM 群卡片               | `questions.js`/`widget-cell.js` 增量 + `!card`        | **吸收**     | 后端 `!card` 寻址 + 卡片编号下发；前端 0.3.10 增量（卡片落位动画）不依赖 IM，见 §7.2                                                                                                                   |
 | 后台任务                | `bot-tasks.js` (791) + 3 端点                         | **改写吸收** | 上游 `bot.tasks[]` 独立 Session；Reactor 映射到 `ZCodeTaskService` 子任务；**全部 5 个导出均已接线**（`TaskIslandPod` / `TaskIslandPanel` / `SidebarTaskPill` / `DetailsTaskList` / `TaskReaderView`） |
@@ -83,13 +83,13 @@
 | 项             | 上游来源                                                                                | 本仓落点                                                                         | 说明                                                                                                   |
 | -------------- | --------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
 | 浮层错误隔离   | `overlay-boundary.js` (0.3.10)                                                          | `vendor/ds-bot-client/overlay-boundary.js` + `overlays.js`                       | 上游用 `actions.notice`，Reactor 无此动作，改调 `reportError`；其余逐字保留                            |
-| 长回复阅读胶囊 | `reading.js` (0.3.8)                                                                    | `vendor/ds-bot-client/reading.js` + `cells.js` + `index.js`                      | 上游 `reportError` 是模块作用域注入，改 `noteClientError`；CSS 随 `READING_CSS` 注册                   |
+| 长回复阅读胶囊 | `reading.js` (0.3.8)                                                                    | `vendor/ds-bot-client/reading.js` + `cells.js` + **`BotClusterView.tsx`（CSS）**  | 上游 `reportError` 是模块作用域注入，改 `noteClientError`；`ReplyGuide` 经 `cells.js` 引入，`READING_CSS` 在集群视图注册（上游写在孤儿 index.js，见 §7.6 第 10 条） |
 | 长粘贴卡片     | `paste-card.js` (0.3.8)                                                                 | `adapters/pasteCard.js` + `shell/chat.js`                                        | **改写**：上游塞 composer 附件轨，Reactor 是纯 textarea，改为本地折叠（文本存局部 state，发送时拼接）  |
 | 选中标注       | `text-annotation.js` (0.3.8)                                                            | `adapters/textAnnotation.js` + `shell/chat.js`                                   | **改写**：上游挂 DSH 文本规则，改为监听 `[data-chat-flow]` 选区；插入走按会话索引的 `composerRegistry` |
 | 草稿跟随会话   | `draft-keep.js` (0.3.9)                                                                 | `adapters/draftKeep.js` + `adapters/workspaceScope.ts`                           | **改写**：只保留文本一半（Reactor 无附件轨）；key 带 `workspaceIdentity?.trim() \|\| workspacePath`    |
 | `/` 命令补全   | `command-actions.js` (0.3.8)                                                            | `adapters/slashCommands.js` + `shell/chat.js`                                    | **改写**：上游注册进 DSH `commandUi`，改为本地补全；命令词与 IM 侧 `commandParser` 对齐                |
-| 离屏动画停帧   | `motion-rest.js` (0.3.9)                                                                | `vendor/ds-bot-client/motion-rest.js` + `index.js`                               | 逐字保留                                                                                               |
-| 空闲轮询节流   | `polling.js` (0.3.9)                                                                    | `vendor/ds-bot-client/polling.js` + `index.js`                                   | 接进 roster 轮询循环；用 `JSON.stringify(byId)+roomsById` 作变化签名                                   |
+| 离屏动画停帧   | `motion-rest.js` (0.3.9)                                                                | `vendor/ds-bot-client/motion-rest.js` + **`BotClusterView.tsx`**                 | 逐字保留；**接在集群视图的 effect 里**（上游挂在 DSH 插件入口 `index.js`，Reactor 不调用，见 §7.6 第 8 条） |
+| 空闲轮询节流   | `polling.js` (0.3.9)                                                                    | `vendor/ds-bot-client/polling.js` + **`shell/team.js`**                          | 接进 `team.start()` 的 roster 轮询；用 `JSON.stringify(byId)+roomsById` 作变化签名（同上，原先只被孤儿 index.js 引用） |
 | 设置台改造     | `settings-overview.js` / `settings-palette.js` / `settings.js` 的 `NAV_GROUPS` (0.3.10) | `adapters/settingsConsole.js` + `settings.js` + `styles.js`                      | 分组导航 + Overview + ⌘K 搜索；分组按本宿主可用页裁剪                                                  |
 | 后台任务       | `bot-tasks.js` (0.3.9)                                                                  | `vendor/ds-bot-client/bot-tasks.js` + `adapters/botTasks.ts` + `header.js`       | **改写**：上游 `bot.tasks[]` 独立 Session，Reactor 直接投影 `ZCodeTaskService`；三个端点转发既有能力   |
 | 模型菜单搜索   | `model-menu.js` 增量 (0.3.9)                                                            | `vendor/ds-bot-client/model-menu.js`                                             | `filterModelGroups` + 搜索框，多词全部命中                                                             |
@@ -115,12 +115,12 @@
 
 | 检查                                                                | 结果                                                                                                                                                                                                 |
 | ------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **完整 `pnpm typecheck`**（不是只 `tsc -b` 三个包）                 | **失败**，6 个错误文件全部与 Bot 无关：`preinstalled-tools`（5 个 TS6307，会话开始前已 staged）+ `KnowledgeView.tsx`（1 个 TS2322，未跟踪文件）。Bot 相关文件 **0 命中**（含 4 个新 E2E spec）       |
-| `pnpm lint`                                                         | 0 error / 615 warning，全部为仓库既有诊断；本次改动 82 个文件 **0 诊断**                                                                                                                             |
+| **完整 `pnpm typecheck`**（不是只 `tsc -b` 三个包）                 | **失败（EXIT=2）**，错误全部与 Bot 无关：`packages/desktop/src/{main/desktopHostProcess.ts,main/index.ts,host/index.ts}` 的 TS6305（`out/app-control-navigation/*.d.ts` 是 E2E 生产构建写的旧产物，与 `tsc -b` 期望的输入不一致）及其连带的 TS7006；`packages/ui/src/marketplace/ConnectorDetailDialog.tsx` 2 个 TS2339（**未跟踪文件**，属本地未完成的 marketplace 改动，`packages/shared/src/engineering.ts` 的 `note` 字段尚未加）。Bot 相关文件 **0 命中**（含 5 个 E2E spec）；`packages/ui` 单独 `tsc --noEmit` 仅剩上述 2 个 marketplace 错误 |
+| `pnpm lint`                                                         | 0 error / 615 warning，全部为仓库既有诊断；`pnpm oxlint packages/ui/src/bot packages/desktop/test/e2e/bots` **0 warning / 0 error**（60 文件）。`prettier --check` 对 bot 目录**基线即红**（未改动的 `shell/chat.js` / `vendor/.../sidebar.js` / `adapters/botStore.ts` 同样报 style），不是本次引入 |
 | `pnpm architecture:check --changed`                                 | 未受管新文件全部来自本次之前已 staged 的 `preinstalled-tools` / `knowledge` 改动；本次新增文件**无命中**                                                                                             |
 | React Hooks 专项扫描（`docs/testing/react-hooks-lint.md` 的命令）   | 本次新增/修改的 `adapters/*` 与 `shell/chat.js` 无新增诊断；`settingsConsole.js` 的一处 `useMemo` 缺 `actions` 已修                                                                                  |
 | **真实构建** `pnpm --filter @zcode/desktop build:no-runtime-assets` | **通过**（1m28s）。这条是必需的：它抓到了 tsc 发现不了的两个真 bug，见 §7.6                                                                                                                          |
-| **E2E（WDIO + 真实 Electron）**                                     | 5 个新增 spec **逐条单独复跑全部通过**：`bot-im-card-addressing`(7) / `bot-absorbed-interactions`(17) / `bot-im-card-routing`(5) / `bot-locale-normalization`(6) / `bot-cluster-ui`(8)，共 **43 项** |
+| **E2E（WDIO + 真实 Electron）**                                     | 5 个新增 spec **逐条单独复跑全部通过**：`bot-im-card-addressing`(7) / `bot-absorbed-interactions`(17) / `bot-im-card-routing`(5) / `bot-locale-normalization`(6) / `bot-cluster-ui`(**14**)，共 **49 项**。最后一轮 `bot-cluster-ui` 为 `14 passing (21.7s)`、1 spec passed |
 
 #### §7.3.1 spec §6 十条验收场景的逐条证据
 
@@ -129,20 +129,22 @@
 | 1   | 浮层崩溃不再打死侧栏 | `bot-cluster-ui` §6.1：真实渲染进程断言侧栏仍可点、有可见尺寸                                                                                                                                   | 通过                                          |
 | 2   | 阅读胶囊             | `bot-cluster-ui` §6.2：真实 DOM 里构造 100px / 900px 两段回复，按 `fillsBand` 的 75% 口径断言「矮的不挂、高的挂」                                                                               | 通过                                          |
 | 3   | 粘贴卡片             | `bot-cluster-ui` §6.3：向真实 `[data-composer-card] textarea` 派发带 1800 字的 `ClipboardEvent`，断言 `defaultPrevented`（被我们接管）且 `.dsb-paste-dock .dsb-paste-card` 出现、标签含 `1,800` | 通过                                          |
-| 4   | 选中标注             | `bot-absorbed-interactions`：`quoteMarkdown` / `annotatedMessage` 的引用与标注组合（含 CRLF、空标注）                                                                                           | 通过（DOM 级：标注编辑器需真实选区，见 §7.4） |
+| 4   | 选中标注             | `bot-absorbed-interactions`：`quoteMarkdown` / `annotatedMessage` 的引用与标注组合（含 CRLF、空标注）；`bot-cluster-ui` §6.4：在真实 `[data-chat-flow]` 上用 `getSelection` 选中文本并派发 `pointerup`，断言标注编辑器真的挂到 body | 通过                                          |
 | 5   | 草稿跟随             | `bot-cluster-ui` §6.5：真实 composer 写入后断言 `localStorage` 的 `ds-bot:drafts:` 条目含该文本                                                                                                 | 通过                                          |
 | 6   | `/` 命令             | `bot-absorbed-interactions`：前缀解析、大小写、参数占位                                                                                                                                         | 通过                                          |
-| 7   | 离屏停帧             | 由 `motion-rest.js` 原样移植 + `index.js` 接线；**无 E2E**（见 §7.4）                                                                                                                           | 未验证                                        |
-| 8   | 模型搜索             | `model-menu.js` 的 `filterModelGroups` 移植；**无 E2E**（见 §7.4）                                                                                                                              | 未验证                                        |
-| 9   | 后台任务             | `bot-cluster-ui` §6.9：`toggleTaskDeck` 的展开/收起状态机；`bot-im-card-routing` 覆盖端点路由                                                                                                   | 通过（面板像素级见 §7.4）                     |
+| 7   | 离屏停帧             | `bot-cluster-ui` §6.7：真实渲染进程里造无限 CSS 动画，四段式断言 `Animation.playState`：视口内 `running` → 挪出 `paused` → 挪回并派发指针移动 `running` → 移除后节点消失。**不用 rAF 采样**（采样本身引入帧，且依赖 GPU/合成器） | 通过                                          |
+| 8   | 模型搜索             | `bot-cluster-ui` §6.8：注入三个不同 provider 的模型 → 打开真实模型菜单 → 断言 `.bt-model-search` 出现、初始 3 行；逐项验证按名称（`alpha` / 大写 `ALPHA`）、按 ref 段（`betaprov`）、按 providerName（`gamma provider`）过滤、无匹配时为空、清空后恢复 3 行 | 通过                                          |
+| 9   | 后台任务             | `bot-cluster-ui` §6.9（`toggleTaskDeck` 展开/收起状态机）+ §6.9b（有任务时任务岛面板真的渲染出面板体）+ §6.9c（侧栏 pill / 详情列表 / 任务阅读器三处接线）；`bot-im-card-routing` 覆盖端点路由                                                | 通过                                          |
 | 10  | `!card`              | `bot-im-card-addressing`(7) + `bot-im-card-routing`(5)：解析、群/人/私聊隔离、过期拒绝                                                                                                          | 通过                                          |
 | —   | 设置台分组导航 + ⌘K  | `bot-cluster-ui` §6.6 / §6.6b：真实打开设置台，断言 `.bt-settings-search`、`.bt-settings-group-block`、组数量与首组是 Overview；⌘K 面板打开后 Esc 关闭                                          | 通过                                          |
+| —   | 样式表安装完整性     | `bot-cluster-ui`：直接数 `style[data-dsh-bot]`，断言上游 `SHELL_SHEETS` 的 24 个 tag 全部在文档里（缺任何一张即失败）                                                                            | 通过                                          |
+| —   | 阅读胶囊样式         | `bot-cluster-ui` §6.2 后半段：对 `.bt-reading` 取 `getComputedStyle`，断言 `position:fixed`、圆角非零、`backdrop-filter` 非空                                                                     | 通过                                          |
 
 ### 7.4 未覆盖的风险
 
-- **仍有 1 项没有运行时证据**（原 4 项中，标注编辑器、任务岛面板、模型搜索已补上真实渲染断言，见 §7.3.1 第 4、8、9 行）：
-  1. **离屏动画停帧（`motion-rest.js`）**：需要观察 `requestAnimationFrame` 在元素滚出视口后的调用频率。WDIO 无法稳定采集 rAF 计数（采样本身会引入额外帧），且结果依赖 GPU/合成器行为，跨机器不可复现。**这是唯一一条我判断「不该用 E2E 证明」的**，只能靠 `pnpm dev:desktop` 手测 + DevTools Performance 面板。
+- **§6 十条验收场景全部有运行时证据**（见 §7.3.1）。原先列为「不可 E2E 证明」的离屏停帧，改用 `Animation.playState` 而非 rAF 计数后已可稳定断言——真正要证明的是「动画被停住了」，而 `playState` 就是这件事的确定性状态。
 - **vendor 定制面扩大**。本次在 vendor 里新增了 `overlay-boundary.js` / `reading.js` / `motion-rest.js` / `polling.js` / `bot-tasks.js` / `bot-model-batch.js` / `bot-models-page.js` + `locales/`（6 个），并改了 `overlays.js` / `cells.js` / `index.js` / `header.js` / `settings.js` / `styles.js` / `model-menu.js` / `i18n.js` / `team-actions.js` / `app.js` / `sidebar.js` / `details-drawer.js` / `browser-pane.js`。上游升级时这些改动都要按 `[Reactor 本地定制]` 注释逐处重放。
+- **`vendor/ds-bot-client/index.js` 整文件在 Reactor 侧是死代码**。它是上游的 DSH 插件入口（`export const inject = [...]` + `apply(ctx)`），Reactor 从不调用。本次两个「看起来接好了、实际没接」的缺陷（§7.6 第 8、9 条）都源于把接线写在了这个文件里。**后续任何从上游拷贝的模块，都不能假定 `index.js` 的 `ctx.effect(...)` 会执行**；要么在 `BotClusterView.tsx` / `shell/team.js` 里重新接，要么明确记录为不吸收。是否删除该文件另议（它同时是上游升级时的对照基线）。
 
 ### 7.5 多语言包的接入方式
 
@@ -152,17 +154,20 @@
 
 ### 7.6 E2E 抓到的真实缺陷
 
-写 E2E 之前，这些缺陷都通过了 tsc 与 lint，但功能是坏的。前 5 条由**纯函数/服务层 E2E** 抓到，后 2 条只有**真实 Electron 的 UI E2E** 能抓到：
+写 E2E 之前，这些缺陷都通过了 tsc 与 lint，但功能是坏的。前 5 条由**纯函数/服务层 E2E** 抓到，第 6–7 条只有**真实 Electron 的 UI E2E** 能抓到，第 8–9 条只有**给它们写了真实断言之后**才暴露：
 
 1. **`settingsConsole.js` 的 import 路径全错**（`./mark.js` 应为 `../vendor/ds-bot-client/mark.js`）。tsc 因 ambient 声明通过，`vite build` 报 `UNRESOLVED_IMPORT`。**这是第一个证据：只有真实构建能发现路径错误。**
 2. **`!card` 从未生效**。`splitCommand` 只认 `/` 前缀，`!card` 永远落进 message 分支——整个 IM 卡片寻址功能是死的。
 3. **标注被一起引用了**。`annotatedMessage` 写成 `quoteMarkdown(withAnnotation(...))`，用户自己写的标注也被加了 `>`，发出去像「引用了一段自己没引用过的话」。
 4. **`matchCommands("STO")` 返回空**。`slashPrefix` 会转小写，但导出函数自身不处理大写，补全列表会突然空掉。
 5. **`normalizeLocale("zh_TW")` 落到简体**。正则只匹配 `-`，POSIX 风格的 `_` 分隔符未被归一。
-6. **设置台完全打不开（按钮被遮挡）**。壳层 `app.js` 自己加了一个 `.dsb-settings` 按钮，但 DS-Bot 侧栏的 `.bt-leftcol-foot`（账号菜单启动器）占了同一位置。真实点击落在账号菜单上，`ui.settings` 从没被设置。tsc / lint / 构建全部通过——只有真实点击能发现。修复：删掉那个多余按钮，改用 DS-Bot 账号菜单里已有的 Settings 入口。
+6. **设置台完全打不开（按钮被遮挡）**。壳层 `app.js` 自己加了一个 `.dsb-settings` 按钮，但 DS-Bot 侧栏的 `.bt-leftfoot`（账号菜单启动器）占了同一位置。真实点击落在账号菜单上，`ui.settings` 从没被设置。tsc / lint / 构建全部通过——只有真实点击能发现。修复：删掉那个多余按钮，改用 DS-Bot 账号菜单里已有的 Settings 入口。
 7. **设置台即使被打开也会立刻关掉（React #130）**。分组导航的组 id（`overview` / `appearance` / `bot-models`）在 `PAGE_ICONS` 里没有对应图标，`h(undefined)` 抛 React error #130；`OverlayBoundary` 捕获后调 `onDismiss` → `closeSettings`，表现为「点设置毫无反应」。同时发现外层 `Contain` 会把**任何** Overlays 内部错误升级成「清空所有浮层」，已移除（逐浮层隔离由 `OverlayBoundary` 负责）。修复：补图标 + `iconOf()` 兜底。
+8. **离屏动画停帧从未生效**。`motion-rest.js` 被逐字拷入，接线写在 `vendor/ds-bot-client/index.js` 的 `apply(ctx)` 里——但那是上游 DSH 插件入口，**Reactor 整个仓库对 `index.js` 零引用**。模块存在、spec 里记着「已吸收」，运行时一次都没装过。修复：改在 `BotClusterView.tsx` 的 effect 里 `installMotionRest()`（可撤销，离开集群视图即摘除）。§6.7 的断言在修复前**失败**、修复后**通过**，这就是归因证据。
+9. **空闲轮询节流从未生效，而且它要节流的东西也不存在**。`polling.js` 的 `pollDelay` 同样只被那个孤儿 `index.js` 引用；更进一步，`team.js` 里**根本没有 roster `state` 轮询循环**——只有 7.5s 的 `chat` 增量轮询。于是「接进 roster 轮询循环」这句记录是不实的。修复：在 `team.start()` 补上 `state` 轮询（1.5s 基准，无变化时 `pollDelay` 退避到 5s，窗口隐藏用 10s 基准），并处理「读取中又来 feed 事件」的补跑，避免事件丢失。
+10. **整份 `SHELL_SHEETS` 样式清单从未执行，不止阅读胶囊**。上游把 24 张样式表放在孤儿 `index.js` 的 `apply(ctx)` 里注册；Reactor 的 `BotClusterView` 自己维护了一份清单，但只覆盖了其中 8 张。缺失的包括 `im` / `goal` / `user-messages` / `widgets` / `connectors` / `connectors-page` / `learning` / `agent-cards` / `avatar-library` / `changes` / `tasks` / `handoff` / `side` / `browser` / `queue` 与 `reading`——这些组件都在 Reactor 的渲染树里（经 `cells.js` / `settings.js` / `composer.js` / `header.js` / `overlays.js` / `browser-pane.js`），所以实际表现是「组件在、样式全无」。修复：`SHEETS` 与上游顺序对齐补齐，并新增一条 E2E 直接数 `style[data-dsh-bot]` 标签，缺任何一张就失败。
 
-这两条是本轮最重要的发现：**它们都是「看起来接好了、实际完全不可用」**，静态检查与纯函数 E2E 都不可能发现。
+第 6–10 条是本轮最重要的发现：**它们都是「看起来接好了、实际完全不可用」**，静态检查与纯函数 E2E 都不可能发现。其中第 8、9、10 条的根因是同一个——**把接线写在了 Reactor 不执行的文件里**，已记入 §7.4 作为后续吸收的硬约束。
 
 另有一处**既有基础设施缺陷**被本次工作暴露并修复：E2E 的官方插件缓存预热硬编码 `.zcode`，而本仓品牌目录是 `.reactor`（`@zcode/shared` 的 `USER_DATA_DIR_NAME`），导致**所有 E2E 在 onPrepare 阶段直接失败**。修复后 E2E 才能运行。
 

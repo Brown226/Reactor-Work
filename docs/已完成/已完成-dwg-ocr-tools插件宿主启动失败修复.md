@@ -23,7 +23,7 @@ await module.main();
 ```
 
 即 **server.js 必须导出 `main()` 函数**。三个插件由 file-tools 拆出
-（`docs/未完成-file-tools拆三插件方案.md`），但入口导出没有对齐：
+（`docs/已完成/已完成-file-tools拆三插件方案.md`），但入口导出没有对齐：
 
 | 插件 | dist/mcp/server.js 导出 | 宿主模式 |
 | --- | --- | --- |

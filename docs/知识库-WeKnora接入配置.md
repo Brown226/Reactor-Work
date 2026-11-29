@@ -3,7 +3,7 @@
 知识库引擎部署在服务器（`psar-smart-review`，基于 WeKnora v0.9.0），
 Reactor 桌面端只做两件事：**展示知识库前端**、**让 Agent 通过 MCP 检索**。
 
-设计与决策依据见 [spec](未完成-知识库-WeKnora远端接入-spec-v1.md)。
+设计与决策依据见 [spec](未完成/未完成-知识库-WeKnora远端接入-spec-v1.md)。
 
 ---
 

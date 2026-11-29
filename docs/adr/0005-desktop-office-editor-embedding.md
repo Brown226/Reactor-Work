@@ -2,7 +2,7 @@
 
 - 状态：Proposed
 - 日期：2026-11-21
-- 关联规格：`docs/未完成-桌面Office编辑器-人机双写-spec-v1.md`
+- 关联规格：`docs/未完成/未完成-桌面Office编辑器-人机双写-spec-v1.md`
 
 ## Context
 
