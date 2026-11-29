@@ -2,6 +2,8 @@ package skill
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -217,6 +219,17 @@ func (s *Service) manifest(w http.ResponseWriter, r *http.Request, personal bool
 			return
 		}
 	}
+	// Reactor：打包技能没有单一 SKILL.md——返回资源自身名称/描述与包内清单，
+	// content 留空（客户端用 /package 下载整包后平铺）。
+	if o.String("package_kind") == PackageKindPack {
+		resource.ETag(w, o)
+		resource.JSON(r.Context(), w, 200, resource.Object{
+			"name": o.String("name"), "description": o.String("description"),
+			"content": "", "package_kind": PackageKindPack,
+			"package_contents": o["package_contents"], "revision": o["revision"],
+		})
+		return
+	}
 	p, err := s.read(r.Context(), o)
 	if err != nil {
 		resource.Fail(r.Context(), w, err)
@@ -317,7 +330,8 @@ func (s *Service) ServePackage(w http.ResponseWriter, r *http.Request, o resourc
 		resource.Fail(r.Context(), w, resource.Conflict)
 		return
 	}
-	p, err := s.read(r.Context(), o)
+	// Reactor：打包技能没有单一根 SKILL.md，不能用 Parse 校验；只校验大小与摘要。
+	b, err := s.readVerified(r.Context(), o)
 	if err != nil {
 		resource.Fail(r.Context(), w, err)
 		return
@@ -328,9 +342,22 @@ func (s *Service) ServePackage(w http.ResponseWriter, r *http.Request, o resourc
 	w.Header().Set("ETag", `"`+o.String("package_sha256")+`"`)
 	w.Header().Set("Cache-Control", "private, no-store")
 	w.Header().Set("X-Content-SHA256", o.String("package_sha256"))
-	if _, err := w.Write(p.Bytes); err != nil {
+	if _, err := w.Write(b); err != nil {
 		logging.Event(r.Context(), slog.Default(), slog.LevelError, "skill.operation.error", "技能包下载写入失败", "module", "skill", "operation", "ServePackage", "skill_id", o.String("id"), "error", err)
 	}
+}
+
+// readVerified 只校验存储包的大小与摘要（不做结构解析）——打包技能下载/清单用。
+func (s *Service) readVerified(ctx context.Context, object resource.Object) ([]byte, error) {
+	b, err := s.readBytes(ctx, object)
+	if err != nil {
+		return nil, err
+	}
+	sum := sha256.Sum256(b)
+	if int64(len(b)) != object.Int("package_size_bytes") || hex.EncodeToString(sum[:]) != object.String("package_sha256") {
+		return nil, &resource.Error{Status: 502, Code: "storage_corrupted", Message: "技能包大小或摘要不一致，请重新上传"}
+	}
+	return b, nil
 }
 
 // readBytes 只读取存储中的技能包字节（不解析）——打包技能的编辑校验用。

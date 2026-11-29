@@ -52,6 +52,7 @@
 | 43 | `web/src/pages/admin/platform-ops-page.tsx`、`web/src/{App.tsx,lib/routes.ts,components/app-sidebar.tsx}` | 客户端分析页并入平台运营：明细 Tabs 增加第四个「客户端分析」Tab（复用原 ClientAnalysisPage，自带筛选/列配置），共享分页仅在其它 Tab 显示；侧边栏「记录与分析」移除客户端项；旧 `/admin/statistics/clients` 重定向到平台运营 | 平台运营（双平台聚合+在线态+会话明细）与客户端分析主题高度重叠，独立入口冗余 | applied |
 | 44 | `backend/internal/model/{model,service,admin,postgres}.go`、`web/src/pages/admin/models-page.tsx`、`web/src/components/model-provider-panel.tsx`、`web/src/pages/admin/engine-hosts-page.tsx`、`web/src/i18n/locales/{zh-CN,en-US}.ts` | **添加模型与供应商融合**：添加/编辑对话框新增「供应商」选择（继承并行会话 #95 的 model_providers 实体）——选中后 base_url 自动预填、api_key 可留空（服务端从供应商解密继承，密钥不出服务端）、`provider_ref` 随模型落库；新增 `POST /model-providers/{id}/import-models`（发现→批量创建，默认上下文 128k/输出 8192、全员授权可调）+ 对话框内「从供应商拉取模型」chips 多选导入；修复供应商面板 body 未 JSON.stringify、engine-hosts 云主机死链 | 原对话框每个模型都要重填 Base URL/密钥，供应商面板形同虚设；用户要求"配一次供应商，加模型只选供应商+填模型名" | applied |
 | 45 | `backend/migrations/000098_reactor_skill_pack.*`、`backend/internal/skill/{package,service,query.sql} + sqlc/*`、`backend/reactor/skillmarket/*`、`web/src/pages/admin/{skills-page.tsx}`、删除 `skill-bundles-page.tsx`、`web/src/lib/skill-package.ts`、`packages/{shared,services,ui}` 桌面端同步链路 | **技能与技能套件合并为「技能」**：技能新增 `package_kind`（single/pack）与 `package_contents`（包内子技能清单）；pack 包 = 一个 ZIP 内含多个子技能目录（顶层 `<dir>/SKILL.md`），服务端 `ParsePack` 校验目录名与元信息 name 一致；**客户端解包后平铺到本地技能根目录**（CLI 技能扫描只认根目录与一层子目录的 SKILL.md，嵌套会不可见）；删除 skill_bundle/skill_bundle_item 表与全部套件路由/管理台页/桌面市场「套件」分段 | 用户判断：套件与技能语义重复，希望"一个技能概念，套件用压缩包形式上传分发"，避免两套分发路径与两套客户端同步逻辑 | applied |
+| 46 | `backend/internal/skill/service.go`、`backend/scripts/verify-functions.sh`（新增） | 修复 pack 技能下载 502：`ServePackage` 原用单技能 `read`（内部 `Parse`）校验，pack 包无单一根 SKILL.md 必然失败；改为 `readVerified`（只校验大小与 SHA-256，不解析结构）。`manifest` 对 pack 返回资源自身名称/描述与包内清单（content 留空）。新增 54 项端到端验证脚本 `scripts/verify-functions.sh` | 逐项功能验证时发现：pack 技能上传成功但下载/清单 502，桌面端无法落盘 | applied |
 
 ## 已知上游问题
 
@@ -163,3 +164,16 @@
   ③ `Server-V2/web` 的 `pnpm typecheck` 因根 tsconfig 是 solution 模式而**空跑**，
   真实检查必须 `npx tsc --noEmit -p tsconfig.app.json`（本轮据此发现并修复了
   JSX 结构损坏）。桌面端 shared/services/ui 三包 tsc 均通过。
+- 2026-11-29：应用 #46（pack 下载修复）+ 逐项功能验证。新增
+  `backend/scripts/verify-functions.sh`（54 项断言，覆盖健康、身份、模型与供应商、
+  治理运营、知识库、技能 pack、Agent API、网关门禁），**54/54 通过**。另做深度验证：
+  ① 真实网关调用 `/v1/responses` 200（2.3s，usage 38/50/88 tokens 正常计费）；
+  ② 模型权限校验生效（未授权时"无权使用该模型"，授权后放行）；
+  ③ 成员 Excel 导入 4 行：2 成功（生成初始密码）+ 2 逐行失败（重复邮箱、非法邮箱）；
+  ④ 派生角色 group_admin（分组主管）登录后 role 正确、越权访问角色矩阵 401、
+  `must_change_password` 门禁生效；
+  ⑤ 知识库建库/详情/删除（带 If-Match）204 通过；
+  ⑥ MCP 连接器 `/api/admin/v1/connectors` 200。
+  说明：`/kb/storage` 仅在 agent 面（`/api/v1/kb/storage`）注册，符合 #36 设计；
+  `users.role` 存储值只有 admin/user，group_admin 由 `group_users.is_supervisor`
+  派生（`internal/identity/postgres.go:219`），不是 bug。

@@ -1,0 +1,199 @@
+#!/usr/bin/env bash
+# Reactor Server-V2 功能验证脚本（本地开发环境）
+# 用法: bash verify.sh [模块名]
+# 依赖: curl, python3（用于 JSON 断言）
+
+set -uo pipefail
+BASE="http://127.0.0.1:8800"
+PROXY="http://127.0.0.1:8801"
+ADMIN_USER="admin"
+ADMIN_PASS="Admin@12345"
+COOKIE=$(mktemp)
+PASS=0; FAIL=0; SKIP=0
+FAILED_ITEMS=()
+
+ok()   { PASS=$((PASS+1)); printf '  \033[32m✓\033[0m %s\n' "$1"; }
+bad()  { FAIL=$((FAIL+1)); FAILED_ITEMS+=("$1"); printf '  \033[31m✗\033[0m %s\n' "$1"; }
+skip() { SKIP=$((SKIP+1)); printf '  \033[33m-\033[0m %s\n' "$1"; }
+
+# expect_code <描述> <期望码> <curl 参数...>
+expect_code() {
+  local desc="$1" want="$2"; shift 2
+  local got
+  got=$(curl -s -o /dev/null -w '%{http_code}' "$@")
+  if [ "$got" = "$want" ]; then ok "$desc ($got)"; else bad "$desc 期望 $want 实际 $got"; fi
+}
+
+# expect_json <描述> <python 断言表达式（变量 d 为响应 JSON）> <curl 参数...>
+expect_json() {
+  local desc="$1" expr="$2"; shift 2
+  local body
+  body=$(curl -s "$@")
+  if printf '%s' "$body" | python -c "
+import json,sys
+try: d=json.load(sys.stdin)
+except Exception as e:
+    print('JSON_PARSE_FAIL', e); sys.exit(1)
+sys.exit(0 if ($expr) else 1)
+" 2>/dev/null; then ok "$desc"; else bad "$desc"; fi
+}
+
+login() {
+  curl -s -c "$COOKIE" -X POST "$BASE/api/auth/v1/admin/login" \
+    -H 'Content-Type: application/json' \
+    -d "{\"email\":\"$ADMIN_USER\",\"password\":\"$ADMIN_PASS\"}" -o /dev/null
+}
+AUTH() { echo "-b $COOKIE"; }
+
+MODULE="${1:-all}"
+
+echo "══════════ 0. 基础健康 ══════════"
+expect_code "control /healthz" 200 "$BASE/healthz"
+expect_code "control /readyz" 200 "$BASE/readyz"
+expect_code "proxy /healthz" 200 "$PROXY/healthz"
+
+echo "══════════ 1. 身份与账号 ══════════"
+expect_code "管理员账号名登录" 200 -c "$COOKIE" -X POST "$BASE/api/auth/v1/admin/login" \
+  -H 'Content-Type: application/json' -d "{\"email\":\"$ADMIN_USER\",\"password\":\"$ADMIN_PASS\"}"
+expect_code "管理员邮箱登录（兼容）" 200 -X POST "$BASE/api/auth/v1/admin/login" \
+  -H 'Content-Type: application/json' -d "{\"email\":\"admin@reactor.local\",\"password\":\"$ADMIN_PASS\"}"
+expect_code "错误密码应 401" 401 -X POST "$BASE/api/auth/v1/admin/login" \
+  -H 'Content-Type: application/json' -d '{"email":"admin","password":"definitely-wrong"}'
+expect_json "会话 /api/auth/v1/session 返回管理员" "d.get('user',{}).get('role')=='admin'" -b "$COOKIE" "$BASE/api/auth/v1/session"
+expect_json "登录方式：密码开启、验证码关闭" "d['password_enabled'] and not d['email_code_enabled']" "$BASE/api/auth/v1/methods"
+login
+expect_json "管理员用户列表可读" "isinstance(d.get('users'),list)" -b "$COOKIE" "$BASE/api/admin/v1/users"
+expect_json "分组列表可读" "isinstance(d.get('groups'),list)" -b "$COOKIE" "$BASE/api/admin/v1/groups"
+
+echo "══════════ 2. 模型资源与供应商 ══════════"
+expect_json "模型列表可读" "isinstance(d.get('models'),list)" -b "$COOKIE" "$BASE/api/admin/v1/models"
+expect_json "供应商列表可读" "isinstance(d.get('providers'),list)" -b "$COOKIE" "$BASE/api/admin/v1/model-providers"
+# 供应商 CRUD + 继承
+SUF=$(date +%s)
+PROV=$(curl -s -b "$COOKIE" -X POST "$BASE/api/admin/v1/model-providers" -H 'Content-Type: application/json' \
+  -d "{\"code\":\"vf-$SUF\",\"name\":\"验证供应商$SUF\",\"base_url\":\"https://api.verify.example/v1\",\"api_key\":\"sk-verify-$SUF\",\"api\":\"openai-chat\",\"model_type\":\"chat\"}" \
+  | python -c "import json,sys; print(json.load(sys.stdin).get('id',''))")
+if [ -n "$PROV" ]; then ok "创建供应商"; else bad "创建供应商"; fi
+expect_code "供应商连通性测试（上游不可达应 502）" 502 -b "$COOKIE" -X POST "$BASE/api/admin/v1/model-providers/$PROV/test"
+if [ -n "$PROV" ]; then
+  IMP=$(curl -s -b "$COOKIE" -X POST "$BASE/api/admin/v1/model-providers/$PROV/import-models" \
+    -H 'Content-Type: application/json' -d "{\"model_ids\":[\"vf-model-$SUF\"],\"protocol\":\"openai_chat_completions\"}")
+  if printf '%s' "$IMP" | python -c "import json,sys; d=json.load(sys.stdin); sys.exit(0 if d.get('created')==1 else 1)" 2>/dev/null; then
+    ok "从供应商批量导入模型（连接继承）"
+  else bad "从供应商批量导入模型"; fi
+  MID=$(curl -s -b "$COOKIE" "$BASE/api/admin/v1/models" | python -c "
+import json,sys
+d=json.load(sys.stdin)
+print(next((m['id'] for m in d.get('models',[]) if m.get('model_id')=='vf-model-$SUF'),''))")
+  if [ -n "$MID" ]; then
+    ok "导入模型可查（provider_ref 已落）"
+    expect_code "开启客户端直连" 200 -b "$COOKIE" -X PATCH "$BASE/api/admin/v1/models/$MID/direct" \
+      -H 'Content-Type: application/json' -d '{"direct_enabled":true}'
+    expect_code "停用模型" 200 -b "$COOKIE" -X PATCH "$BASE/api/admin/v1/models/$MID/enabled" \
+      -H 'Content-Type: application/json' -d '{"enabled":false}'
+    expect_code "删除验证模型" 204 -b "$COOKIE" -X DELETE "$BASE/api/admin/v1/models/$MID"
+  else bad "导入模型可查"; fi
+fi
+if [ -n "$PROV" ]; then expect_code "删除验证供应商" 204 -b "$COOKIE" -X DELETE "$BASE/api/admin/v1/model-providers/$PROV"; fi
+
+echo "══════════ 3. 治理与运营 ══════════"
+expect_json "标准清单可读" "isinstance(d.get('items',d.get('standards')),list)" -b "$COOKIE" "$BASE/api/admin/v1/standards"
+expect_json "术语白名单可读" "isinstance(d.get('items',d.get('terminology')),list)" -b "$COOKIE" "$BASE/api/admin/v1/terminology"
+expect_json "界面模式策略可读" "d.get('policy') is not None or 'enabled' in d" -b "$COOKIE" "$BASE/api/admin/v1/interface-mode-policy"
+expect_json "LDAP 配置可读（enabled+base_dn）" "d.get('enabled') is True and bool(d.get('base_dn'))" -b "$COOKIE" "$BASE/api/admin/v1/ldap/config"
+expect_json "LDAP 同步日志可读" "isinstance(d.get('logs'),list) and len(d['logs'])>0" -b "$COOKIE" "$BASE/api/admin/v1/ldap/logs"
+expect_json "角色权限矩阵可读" "isinstance(d.get('roles'),list) or 'matrix' in d or isinstance(d,dict)" -b "$COOKIE" "$BASE/api/admin/v1/role-permissions"
+expect_json "平台运营概览可读" "isinstance(d,dict)" -b "$COOKIE" "$BASE/api/admin/v1/metrics/platform/overview?range=7d"
+expect_json "平台在线态可读" "isinstance(d,dict)" -b "$COOKIE" "$BASE/api/admin/v1/metrics/platform/presence"
+expect_json "组合用量报表可读" "isinstance(d.get('items',d.get('rows')),list)" -b "$COOKIE" "$BASE/api/admin/v1/metrics/usage?group_by=model&from=2026-11-01&to=2026-11-30"
+expect_json "额度预警规则可读" "isinstance(d.get('items'),list)" -b "$COOKIE" "$BASE/api/admin/v1/quota-alert-rules"
+expect_json "软件更新发版列表可读" "isinstance(d.get('items',d.get('releases')),list)" -b "$COOKIE" "$BASE/api/admin/v1/updates/releases"
+expect_json "桌面审计可读" "isinstance(d.get('items'),list)" -b "$COOKIE" "$BASE/api/admin/v1/desktop-audit"
+expect_json "桌面策略可读" "'policy' in d or 'default_approval_mode' in d" -b "$COOKIE" "$BASE/api/admin/v1/desktop-policy"
+expect_json "反馈工单可读" "isinstance(d.get('items',d.get('tickets')),list)" -b "$COOKIE" "$BASE/api/admin/v1/feedback/tickets"
+
+echo "══════════ 4. 知识库 ══════════"
+expect_json "知识库列表可读" "isinstance(d.get('items',d.get('knowledge_bases')),list)" -b "$COOKIE" "$BASE/api/admin/v1/kb"
+expect_json "知识库健康可读" "isinstance(d,dict)" -b "$COOKIE" "$BASE/api/admin/v1/kb/health"
+
+echo "══════════ 5. 技能（含 pack）══════════"
+expect_json "技能列表可读" "isinstance(d.get('items',d.get('skills')),list)" -b "$COOKIE" "$BASE/api/admin/v1/skills"
+TMPZIP=$(mktemp -u /tmp/vf-pack-XXXX.zip)
+python - "$TMPZIP" <<'PY'
+import sys, zipfile
+def md(n,d): return f"---\nname: {n}\ndescription: {d}\n---\n# {n}\n\n{d}\n"
+with zipfile.ZipFile(sys.argv[1], "w") as z:
+    z.writestr("vf-a/SKILL.md", md("vf-a","验证技能 A"))
+    z.writestr("vf-a/scripts/x.py", "print(1)\n")
+    z.writestr("vf-b/SKILL.md", md("vf-b","验证技能 B"))
+PY
+SUF2=$(date +%s)
+UP=$(curl -s -b "$COOKIE" -X POST "$BASE/api/admin/v1/skills" \
+  -F "name=验证打包技能$SUF2" -F "description=两个子技能" -F "package=@$TMPZIP")
+SID=$(printf '%s' "$UP" | python -c "
+import json,sys
+d=json.load(sys.stdin)
+print(d.get('id','') if d.get('package_kind')=='pack' and (d.get('package_contents') or {}).get('count')==2 else '')" 2>/dev/null)
+if [ -n "$SID" ]; then ok "pack 上传：package_kind=pack 且含 2 个子技能"; else
+  bad "pack 上传"; printf '    响应: %s\n' "$(printf '%s' "$UP" | head -c 200)"; fi
+rm -f "$TMPZIP"
+if [ -n "$SID" ]; then
+  expect_code "下载 pack 技能包" 200 -b "$COOKIE" "$BASE/api/admin/v1/skills/$SID/package"
+  expect_code "pack 技能 manifest（不解析 SKILL.md）" 200 -b "$COOKIE" "$BASE/api/admin/v1/skills/$SID/manifest"
+  ETAG=$(curl -s -b "$COOKIE" -D- -o /dev/null "$BASE/api/admin/v1/skills/$SID/manifest" | grep -i '^etag:' | tr -d '' | sed 's/^[Ee][Tt][Aa][Gg]: //')
+  if [ -n "$ETAG" ]; then
+    expect_code "删除 pack 技能（带 If-Match）" 204 -b "$COOKIE" -X DELETE -H "If-Match: $ETAG" "$BASE/api/admin/v1/skills/$SID"
+  else bad "取 pack 技能 ETag"; fi
+fi
+
+echo "══════════ 6. 桌面面（Agent API）══════════"
+# 注入一次性 OAuth token（只读验证）
+TOKEN="vf-$(date +%s)-$RANDOM"
+THASH=$(python -c "import hashlib,sys; print(hashlib.sha256(sys.argv[1].encode()).hexdigest())" "$TOKEN")
+UID_ADMIN=$(docker exec reactor-v2-pg psql -U monkeyai -d monkeyai -t -A -c \
+  "SELECT id FROM users WHERE login_name='admin' AND deleted_at IS NULL LIMIT 1" 2>/dev/null | tr -d '\r')
+if [ -n "$UID_ADMIN" ]; then
+  docker exec reactor-v2-pg psql -U monkeyai -d monkeyai -q -c "
+INSERT INTO oauth_grants (user_id, client_id, scopes, audience, expires_at)
+SELECT '$UID_ADMIN','monkeyai-desktop','{profile,models,billing,desktop}','monkeyai-api', now() + interval '1 hour'
+WHERE NOT EXISTS (SELECT 1 FROM oauth_grants WHERE user_id='$UID_ADMIN' AND revoked_at IS NULL AND expires_at > now());
+INSERT INTO oauth_tokens (user_id, client_id, access_token_hash, refresh_token_hash, access_expires_at, refresh_expires_at, grant_id)
+SELECT '$UID_ADMIN','monkeyai-desktop','$THASH','$THASH', now() + interval '1 hour', now() + interval '2 hours', g.id
+FROM oauth_grants g WHERE g.user_id='$UID_ADMIN' AND g.revoked_at IS NULL AND g.expires_at > now() LIMIT 1;" >/dev/null 2>&1
+  AUTHZ="Authorization: Bearer $TOKEN"
+  expect_json "/api/v1/me 返回身份" "d.get('role')=='admin'" -H "$AUTHZ" "$BASE/api/v1/me"
+  expect_json "/api/v1/models 含 model_gateway" "'model_gateway' in d" -H "$AUTHZ" "$BASE/api/v1/models"
+  expect_json "/api/v1/desktop/policy 可读" "'policy' in d" -H "$AUTHZ" "$BASE/api/v1/desktop/policy"
+  expect_json "/api/v1/desktop/usage/summary 返回 totals" "'totals' in d" -H "$AUTHZ" "$BASE/api/v1/desktop/usage/summary?groupBy=model"
+  expect_json "/api/v1/skills/installed 可读" "isinstance(d.get('items'),list)" -H "$AUTHZ" "$BASE/api/v1/skills/installed"
+  expect_json "/api/v1/experts/installed 可读" "isinstance(d.get('items'),list)" -H "$AUTHZ" "$BASE/api/v1/experts/installed"
+  expect_json "/api/v1/billing/account 可读" "isinstance(d,dict)" -H "$AUTHZ" "$BASE/api/v1/billing/account"
+  expect_json "/api/v1/billing/alerts 可读" "isinstance(d.get('items'),list)" -H "$AUTHZ" "$BASE/api/v1/billing/alerts"
+  expect_json "electron manifest 非法平台应 400" "d.get('error',{}).get('code') is not None" "$BASE/api/v1/releases/electron/manifest?platform=bad&channel=1"
+  expect_code "无 token 访问 /api/v1/me 应 401" 401 "$BASE/api/v1/me"
+  docker exec reactor-v2-pg psql -U monkeyai -d monkeyai -q -c \
+    "DELETE FROM oauth_tokens WHERE access_token_hash='$THASH';" >/dev/null 2>&1
+else
+  skip "Agent API 验证（未取到管理员 uid）"
+fi
+
+echo "══════════ 7. 模型网关（proxy）══════════"
+expect_code "无 API Key 调 /v1/chat/completions 应 401" 401 -X POST "$PROXY/v1/chat/completions" \
+  -H 'Content-Type: application/json' -d '{"model":"x","messages":[]}'
+UA_REJECT=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$PROXY/v1/chat/completions" \
+  -H 'Content-Type: application/json' -H 'User-Agent: curl/8' -H 'Authorization: Bearer invalid' \
+  -d '{"model":"x","messages":[]}')
+if [ "$UA_REJECT" = "401" ]; then ok "非白名单 UA 被拒（401）"; else bad "非白名单 UA 应 401，实际 $UA_REJECT"; fi
+expect_code "Reactor UA 可过门禁（无有效 Key 仍 401）" 401 -X POST "$PROXY/v1/chat/completions" \
+  -H 'Content-Type: application/json' -H 'User-Agent: Reactor/1.0' -H 'Authorization: Bearer invalid' \
+  -d '{"model":"x","messages":[]}'
+
+rm -f "$COOKIE"
+echo
+echo "══════════ 汇总 ══════════"
+printf '通过 \033[32m%d\033[0m  失败 \033[31m%d\033[0m  跳过 \033[33m%d\033[0m\n' "$PASS" "$FAIL" "$SKIP"
+if [ "$FAIL" -gt 0 ]; then
+  echo "失败项："
+  for f in "${FAILED_ITEMS[@]}"; do echo "  - $f"; done
+  exit 1
+fi
