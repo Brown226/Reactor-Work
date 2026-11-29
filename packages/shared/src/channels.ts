@@ -394,6 +394,14 @@ export const PlatformChannels = {
   ReauthKnowledgeGuest: "zcode:knowledge-guest-reauth",
   /** Renderer → Main：读取知识库是否已配置（用于入口显示「去配置」）。 */
   GetKnowledgeConfigStatus: "zcode:knowledge-config-status",
+  /**
+   * Renderer → Main：探测一个地址是「前端页面」还是「API」。
+   *
+   * 设置页的「测试连接」用它。必须在 main 里发请求：renderer 直连会被 CORS
+   * 挡住，而 `no-cors` 只能判断可达、读不到内容，分不清页面与 API —— 而
+   * 这正是最常见的填错方式（把 API 端口当前端地址）。
+   */
+  ProbeKnowledgeWebUrl: "zcode:knowledge-probe-web-url",
   /** Main → Renderer：预算淘汰时卸载 guest，但保留 logical tab shell。 */
   BrowserViewSuspend: "zcode:browser-view-suspend",
   /** Main → Renderer：为 suspended shell 重新挂载 guest。 */
@@ -1223,10 +1231,26 @@ export interface PlatformChannelMap {
   [PlatformChannels.GetKnowledgeConfigStatus]: {
     request: void;
     response: {
-      /** 服务地址与管理员凭据是否都已配置。 */
+      /** 服务地址与前端地址是否都已配置（决定视图显示「去填地址」还是继续加载）。 */
       configured: boolean;
+      /** 建号所需的管理员凭据是否就绪（环境变量注入，缺失时建号报明确错误）。 */
+      hasAdminCredentials?: boolean;
       /** 已配置时的前端地址，便于入口直接跳转。 */
       webUrl?: string;
+    };
+  };
+  [PlatformChannels.ProbeKnowledgeWebUrl]: {
+    request: {
+      /** 待探测的地址（前端地址候选）。 */
+      url: string;
+    };
+    response: {
+      /** page = 像前端页面；api = 像 API 根；unreachable = 连不上；unknown = 判不出来。 */
+      kind: "page" | "api" | "unreachable" | "unknown";
+      /** HTTP 状态码；请求未到达时为 undefined。 */
+      status?: number;
+      /** 给用户看的一句话说明（不含凭据）。 */
+      message: string;
     };
   };
   [PlatformChannels.BrowserViewVisibility]: {

@@ -1226,7 +1226,18 @@ export interface IPlatformService {
     webContentsId: number;
   }): Promise<{ ok: boolean; webUrl?: string; code?: string; message?: string }>;
   /** 读取知识库是否已配置；未配置时入口显示「去配置」。 */
-  getKnowledgeConfigStatus?(): Promise<{ configured: boolean; webUrl?: string }>;
+  getKnowledgeConfigStatus?(): Promise<{ configured: boolean; hasAdminCredentials?: boolean; webUrl?: string }>;
+  /**
+   * 探测地址是前端页面还是 API（设置页的「测试连接」）。
+   *
+   * 必须在宿主侧发请求：renderer 直连受 CORS 限制，`no-cors` 又读不到响应体，
+   * 分不清页面与 API —— 而把 API 端口当前端地址是最常见的填错方式。
+   */
+  probeKnowledgeWebUrl?(payload: { url: string }): Promise<{
+    kind: "page" | "api" | "unreachable" | "unknown";
+    status?: number;
+    message: string;
+  }>;
   /** 重置单个站点的全部权限记录（删除该 origin 下所有持久决定）；返回更新后的快照 */
   resetEmbeddedBrowserSitePermission?(
     request: EmbeddedBrowserSitePermissionResetRequest,

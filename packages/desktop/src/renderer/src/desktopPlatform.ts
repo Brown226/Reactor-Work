@@ -172,6 +172,14 @@ export function createDesktopPlatform(options: {
       window.zcode.onBrowserViewScreenshotSurfaceRelease?.(handler) ?? (() => {}),
     browserViewScreenshotSurfaceReady: (payload) =>
       window.zcode.browserViewScreenshotSurfaceReady?.(payload),
+    // [本地定制] 知识库（WeKnora 远端）：本对象是**逐字段显式构造**的，
+    // preload 加了方法不等于这里能拿到 —— 漏一行就等于 UI 侧永远 undefined。
+    // [踩过的坑] 少了这三个转发时，知识库视图因 `getKnowledgeConfigStatus` 为
+    // undefined 直接显示「未配置」，且没有任何日志可查。
+    prepareKnowledgeGuest: (payload) => window.zcode.prepareKnowledgeGuest?.(payload),
+    reauthKnowledgeGuest: (payload) => window.zcode.reauthKnowledgeGuest?.(payload),
+    getKnowledgeConfigStatus: () => window.zcode.getKnowledgeConfigStatus?.(),
+    probeKnowledgeWebUrl: (payload) => window.zcode.probeKnowledgeWebUrl?.(payload),
     ...desktopBrowserPlatformBridge,
     onNewTask: (handler) => window.zcode.onNewTask(handler),
     onOpenWorkspace: (handler) => {

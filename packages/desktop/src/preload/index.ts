@@ -559,8 +559,19 @@ contextBridge.exposeInMainWorld("zcode", {
   reauthKnowledgeGuest: (payload: { uid: string; webContentsId: number }) =>
     ipcRenderer.invoke(PlatformChannels.ReauthKnowledgeGuest, payload),
   /** 读取知识库是否已配置；未配置时入口显示「去配置」。 */
-  getKnowledgeConfigStatus: (): Promise<{ configured: boolean; webUrl?: string }> =>
+  getKnowledgeConfigStatus: (): Promise<{ configured: boolean; hasAdminCredentials?: boolean; webUrl?: string }> =>
     ipcRenderer.invoke(PlatformChannels.GetKnowledgeConfigStatus),
+  /**
+   * 探测地址是前端页面还是 API。
+   *
+   * 在 main 里发请求：renderer 直连会被 CORS 挡住，`no-cors` 又读不到内容，
+   * 分不清「页面」与「API」—— 而把 API 端口当前端地址正是最常见的填错方式。
+   */
+  probeKnowledgeWebUrl: (payload: { url: string }): Promise<{
+    kind: "page" | "api" | "unreachable" | "unknown";
+    status?: number;
+    message: string;
+  }> => ipcRenderer.invoke(PlatformChannels.ProbeKnowledgeWebUrl, payload),
   /** 重置单个站点的全部权限记录 */
   resetEmbeddedBrowserSitePermission: (
     request: EmbeddedBrowserSitePermissionResetRequest,

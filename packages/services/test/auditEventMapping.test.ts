@@ -105,7 +105,7 @@ test("超长 summary 截断到服务端上限", () => {
   assert.equal(truncateAuditSummary("   "), undefined);
 });
 
-/* ── 行为事实映射（洞②，逐行对应 docs/未完成-审计补全-方案-v1.md §2.3） ── */
+/* ── 行为事实映射（洞②，逐行对应 docs/未完成/未完成-审计补全-方案-v1.md §2.3） ── */
 
 const factTs = "2026-10-08T08:00:00.000Z";
 

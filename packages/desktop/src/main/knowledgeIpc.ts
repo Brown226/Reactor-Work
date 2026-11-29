@@ -21,6 +21,7 @@ import { ipcMain, webContents } from "electron";
 
 import { PlatformChannels } from "@zcode/shared";
 
+import { classifyKnowledgeWebResponse } from "./knowledgeIntegration.js";
 import type { KnowledgeViewController } from "./knowledgeViewController.js";
 import type {
   WeKnoraAuthConfig,
@@ -118,12 +119,98 @@ export function registerKnowledgeIpcHandlers(options: RegisterKnowledgeIpcOption
     return await controller.forceRelogin(guest, caller);
   });
 
+  ipcMain.handle(
+    PlatformChannels.ProbeKnowledgeWebUrl,
+    async (_event, payload: unknown): Promise<{
+      kind: "page" | "api" | "unreachable" | "unknown";
+      status?: number;
+      message: string;
+    }> => {
+      const url = typeof (payload as { url?: unknown } | undefined)?.url === "string"
+        ? ((payload as { url: string }).url ?? "").trim().replace(/\/+$/, "")
+        : "";
+      if (!url) {
+        return { kind: "unknown", message: "地址为空" };
+      }
+      // 只接受 http(s)，避免被当成 file:// 之类的本地协议探测。
+      let parsed: URL;
+      try {
+        parsed = new URL(url);
+      } catch {
+        return { kind: "unknown", message: "地址格式不正确" };
+      }
+      if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+        return { kind: "unknown", message: "只支持 http / https 地址" };
+      }
+
+      let response: Response;
+      try {
+        response = await fetch(url, {
+          method: "GET",
+          // 页面可能较大，只取前几 KB 判断内容类型。
+          headers: { accept: "text/html,application/xhtml+xml,application/json;q=0.9,*/*;q=0.8" },
+          signal: AbortSignal.timeout(8_000),
+          redirect: "follow",
+        });
+      } catch (error) {
+        return {
+          kind: "unreachable",
+          message: `连不上：${error instanceof Error ? error.message : String(error)}`,
+        };
+      }
+
+      const contentType = response.headers.get("content-type") ?? "";
+      let body = "";
+      try {
+        const buffer = await response.arrayBuffer();
+        body = Buffer.from(buffer.slice(0, 2048)).toString("utf8");
+      } catch {
+        // 读不到正文时只按 Content-Type 判断。
+      }
+
+      const kind = classifyKnowledgeWebResponse(contentType, body);
+      if (kind === "page") {
+        return {
+          kind,
+          status: response.status,
+          message: "这是前端页面，可以填在这里",
+        };
+      }
+      if (kind === "api") {
+        return {
+          kind,
+          status: response.status,
+          message:
+            "这个地址返回的是 API 数据，不是页面。前端通常在不同端口（例如 API 在 8080、页面在 80）",
+        };
+      }
+      return {
+        kind,
+        status: response.status,
+        message: `无法判断（HTTP ${response.status}，Content-Type: ${contentType || "未声明"}）`,
+      };
+    },
+  );
+
   ipcMain.handle(PlatformChannels.GetKnowledgeConfigStatus, async () => {
     await refreshSettings?.();
     const config = loadConfig();
     const configured = auth.isConfigured();
+    const hasAdminCredentials = auth.hasAdminCredentials();
+    // 诊断行：不含任何凭据，只说明「地址有没有 / 管理员凭据有没有」。
+    // 用户报「明明填了还说未配置」时，这一行能直接指出是哪种情况。
+    logger.info(
+      "[knowledge-ipc] 配置状态",
+      JSON.stringify({
+        configured,
+        hasAdminCredentials,
+        baseUrl: config?.baseUrl ?? "",
+        webUrl: config?.webUrl ?? "",
+      }),
+    );
     return {
       configured,
+      hasAdminCredentials,
       ...(configured && config?.webUrl ? { webUrl: config.webUrl } : {}),
     };
   });

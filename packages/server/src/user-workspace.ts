@@ -11,11 +11,11 @@ export { isValidWebUid as isValidUid } from "./web/uid.js";
 /**
  * Web 端「每用户工作区 + 应用层配额」（B 方案：单容器多目录）。
  *
- * 规格见 docs/未完成-WEB端每用户工作区与配额-spec-v1.md。要点：
+ * 规格见 docs/未完成/未完成-WEB端每用户工作区与配额-spec-v1.md。要点：
  * - 每个企业账号一个目录 `<REACTOR_WEB_WORKSPACE_ROOT>/<uid>`（默认 /data/users/<uid>）；
  * - 配额是**软限制**：agent 与文件工具直接写盘、完全绕过本模块，usedBytes/overQuota
  *   只用于展示与提示，不做硬阻断；
- * - 阶段一身份口径是「uid 即身份」：/ws 尚无鉴权（docs/未完成-WEB端功能增强与验证计划-v1.md
+ * - 阶段一身份口径是「uid 即身份」：/ws 尚无鉴权（docs/未完成/未完成-WEB端功能增强与验证计划-v1.md
  *   §4 P2 独立 P0）。优先使用服务端登录成功后记录的 uid；请求显式携带 uid 属于可伪造后门，
  *   与 /ws 无鉴权同级 P0，仅保留用于联调。
  */
@@ -185,7 +185,7 @@ export interface ServerInfoWithUserWorkspace extends ServerRemoteInfo {
  * 请求按该 uid 路由；logout 清空。记录幂等（覆盖语义）。
  *
  * 阶段一已知限制：进程级单值意味着多浏览器并发登录时「后登录者覆盖」；这与 /ws 无鉴权、
- * 显式 uid 可伪造同属阶段一安全口径（独立 P0，见 docs/未完成-WEB端功能增强与验证计划-v1.md §4）。
+ * 显式 uid 可伪造同属阶段一安全口径（独立 P0，见 docs/未完成/未完成-WEB端功能增强与验证计划-v1.md §4）。
  */
 let currentLoginUid: string | null = null;
 

@@ -5,7 +5,7 @@
  * 为什么放在 `@zcode/shared`：Host（`packages/services/src/reactor-server/`）写策略缓存、
  * CLI（`apps/zcode-cli/packages/{core,adapters}`）读同一个文件并各自强制，UI 展示摘要 ——
  * 三边必须用同一份匹配规则，否则「同一份策略三种解释」。写入者**只有** Host 的
- * `ReactorPolicyCache`（见 docs/未完成-服务端接线-P4-用量上报与策略.md §3、§4.3）。
+ * `ReactorPolicyCache`（见 docs/未完成/未完成-服务端接线-P4-用量上报与策略.md §3、§4.3）。
  *
  * 词表与服务端 `server/packages/shared/src/audit.ts` 的 `AuditPolicyMode` 相同：
  * `plan | build | edit | yolo`，旧词只在读时映射（D2）。
@@ -212,12 +212,17 @@ export function managedToolPolicyFor(
   return server.toolPolicy[toolName] ?? server.defaultToolPolicy ?? "ask";
 }
 
-/** 界面模式词表（与端上 `packages/ui/src/lib/interfaceMode.ts` 的 `InterfaceMode` 同口径）。 */
-export const REACTOR_INTERFACE_MODES = ["office", "coding", "review"] as const;
+/**
+ * 界面模式词表（与端上 `packages/ui/src/lib/interfaceMode.ts` 的 `InterfaceMode` 同口径）。
+ *
+ * 原第三档 `review` 已并入 `office`：办公档同时提供日常办公与文件审查能力。
+ * 老服务端若仍下发 `review`，端上归一化时会按 `office` 收敛，不会让用户丢档。
+ */
+export const REACTOR_INTERFACE_MODES = ["office", "coding"] as const;
 export type ReactorInterfaceMode = (typeof REACTOR_INTERFACE_MODES)[number];
 
 /** 白名单关闭时的默认可用档（不含编程档）：与服务端「未配置受众」的口径一致。 */
-const DEFAULT_ALLOWED_INTERFACE_MODES: ReactorInterfaceMode[] = ["office", "review"];
+const DEFAULT_ALLOWED_INTERFACE_MODES: ReactorInterfaceMode[] = ["office"];
 
 function isReactorInterfaceMode(value: unknown): value is ReactorInterfaceMode {
   return (
@@ -228,13 +233,15 @@ function isReactorInterfaceMode(value: unknown): value is ReactorInterfaceMode {
 /**
  * 归一化可用界面模式列表：
  * - 非数组 / 解析不出任何合法档 → 回落白名单关闭默认（**绝不放大可见性**）；
- * - 只保留词表内取值并去重。
+ * - 只保留词表内取值并去重；
+ * - 旧服务端的 `review` 按 `office` 收敛（审查能力已并入办公档）。
  */
 function normalizeInterfaceModes(value: unknown): ReactorInterfaceMode[] {
   if (!Array.isArray(value)) return [...DEFAULT_ALLOWED_INTERFACE_MODES];
   const set = new Set<ReactorInterfaceMode>();
   for (const item of value) {
-    if (isReactorInterfaceMode(item)) set.add(item);
+    if (item === "review") set.add("office");
+    else if (isReactorInterfaceMode(item)) set.add(item);
   }
   if (set.size === 0) return [...DEFAULT_ALLOWED_INTERFACE_MODES];
   return [...set];
@@ -268,7 +275,7 @@ export const DEFAULT_REACTOR_DESKTOP_POLICY: ReactorDesktopPolicy = {
   egressAllowlist: [],
   quota: { monthlyTokenLimit: null, alertThresholds: [80, 100] },
   productDocsUrl: null,
-  // 白名单默认关闭：未配置受众时不含编程档（与产品规则一致，见 docs/未完成-编程模式权限-方案-v1.md）。
+  // 白名单默认关闭：未配置受众时不含编程档（与产品规则一致，见 docs/已完成/已完成-编程模式权限-方案-v1.md）。
   allowedInterfaceModes: [...DEFAULT_ALLOWED_INTERFACE_MODES],
   // 托管 MCP 默认空面：无下发 = 无托管（未登录/老服务端不放大）。fresh 数组防共享可变引用。
   managedMcp: { servers: [] },

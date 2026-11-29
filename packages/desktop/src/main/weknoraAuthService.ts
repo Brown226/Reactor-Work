@@ -32,7 +32,7 @@
  * 每种失败都有明确错误码与中文说明，不静默降级 —— 知识库不可用是可接受的
  * 降级状态（对话主流程不受影响），但用户必须知道为什么。
  */
-import { randomBytes } from "node:crypto";
+import { randomInt } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
@@ -52,6 +52,8 @@ export type WeKnoraAuthErrorCode =
   | "ADMIN_LOGIN_FAILED"
   | "USER_PROVISION_FAILED"
   | "USER_LOGIN_FAILED"
+  /** 服务可达但拒绝了请求（4xx）：参数不合规、账号冲突、权限不足。 */
+  | "WEKNORA_REJECTED"
   | "WEKNORA_UNREACHABLE"
   | "STORAGE_UNAVAILABLE";
 
@@ -166,9 +168,31 @@ function hashShort(value: string): string {
   return (hash >>> 0).toString(36).padStart(7, "0").slice(0, 7);
 }
 
-/** 生成 WeKnora 建号用的强密码。32 字节 base64url，满足复杂度要求。 */
+/**
+ * 生成 WeKnora 建号用的密码。
+ *
+ * [实测依据 2026-11-27] WeKnora 的密码策略是 **8-32 字符，且必须同时含字母与数字**
+ * （`internal/application/service/user.go:55`）；若运行时开了
+ * `complex_password_enabled`，还要求大写+小写+数字+特殊字符。
+ *
+ * 原实现用 `Kb + base64url(24 字节)` = 34 字符，**超过 32 上限**，且 base64url
+ * 可能一个数字都没有 —— 建号必然 400。这里改为固定模板 + 随机体：
+ *
+ *   `Rk1!` + 20 位 base62 = 24 字符
+ *
+ * 模板自带大写 R、小写 k、数字 1、特殊字符 `!`，两套策略同时满足；
+ * 随机体取 base62，不含会破坏 JSON / 日志的字符。
+ */
+const PASSWORD_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+const PASSWORD_RANDOM_LENGTH = 20;
+
 export function generateWeKnoraPassword(): string {
-  return `Kb${randomBytes(24).toString("base64url")}`;
+  let body = "";
+  for (let index = 0; index < PASSWORD_RANDOM_LENGTH; index += 1) {
+    // randomInt 而非 % 取模：避免 256 % 62 的轻微分布偏斜。
+    body += PASSWORD_ALPHABET[randomInt(PASSWORD_ALPHABET.length)];
+  }
+  return `Rk1!${body}`;
 }
 
 /**
@@ -278,8 +302,14 @@ export function createWeKnoraAuthService(options: WeKnoraAuthServiceOptions) {
       | null;
     if (!response.ok) {
       const detail = extractErrorDetail(payload);
+      // 4xx 是「请求被拒」（密码不合规、账号已存在等），不是「连不上」。
+      // 归到不同错误码，用户才能区分「改配置」还是「等服务恢复」。
+      const code: WeKnoraAuthErrorCode =
+        response.status >= 400 && response.status < 500
+          ? "WEKNORA_REJECTED"
+          : "WEKNORA_UNREACHABLE";
       throw new WeKnoraAuthError(
-        "WEKNORA_UNREACHABLE",
+        code,
         `知识库服务返回 ${response.status}${detail ? `：${detail}` : ""}`,
       );
     }
@@ -500,10 +530,24 @@ export function createWeKnoraAuthService(options: WeKnoraAuthServiceOptions) {
       persist({ ...state, tokens: nextTokens });
     },
 
-    /** 当前是否已配置（用于 UI 判断是否显示「去配置」）。 */
+    /**
+     * 服务地址是否已配置（用于 UI 判断是否显示「去填地址」）。
+     *
+     * 只校验地址，不校验管理员凭据 —— 后者是**部署级**配置（环境变量注入），
+     * 缺它时应该在真正建号那一刻报明确的 CONFIG_MISSING，而不是让用户看到
+     * 「未配置」却找不到该填的地方（设置页并没有收集密码的输入框）。
+     */
     isConfigured(): boolean {
       const config = options.loadConfig();
-      return Boolean(config?.baseUrl && config?.webUrl && config?.adminEmail && config?.adminPassword);
+      return Boolean(config?.baseUrl && config?.webUrl);
+    },
+
+    /**
+     * 管理员凭据是否就绪。与 isConfigured 分开，让错误信息能精确指出缺哪一项。
+     */
+    hasAdminCredentials(): boolean {
+      const config = options.loadConfig();
+      return Boolean(config?.adminEmail && config?.adminPassword);
     },
 
     /** 供测试与诊断：状态文件路径。 */

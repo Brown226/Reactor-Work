@@ -4,7 +4,7 @@
  * 运行（仓库无统一 test 入口，按 packages/services/test 既有约定手动执行）：
  *   cd packages/services && npx tsx --test test/gatewayModelConfig.test.ts
  *
- * 守的口径来自 docs/未完成-网关模型能力同步桌面端-方案-v1.md §2.3 / §3：
+ * 守的口径来自 docs/已完成/已完成-网关模型能力同步桌面端-方案-v1.md §2.3 / §3：
  *  ① 管理台配的 contextWindow / maxOutput / vision / tools 必须原样到达桌面端；
  *  ② 网关没有的信息保守 false / 不写，不猜 true（猜错会让 UI 承诺做不到的能力）；
  *  ③ 推理档位：服务端配置优先；未配置但模型声明支持推理时给安全缺省

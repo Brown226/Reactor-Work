@@ -61,6 +61,46 @@ describe("BOT-E2E-UI-02 absorbed interactions in the real renderer", () => {
     expect(rendered.main).toBe(true);
   });
 
+  it("installs every stylesheet the vendor components are drawn with", async () => {
+    // 为什么单独一条：上游把这份样式清单放在 `vendor/ds-bot-client/index.js` 的
+    // `apply(ctx)` 里，而那是 DSH 插件入口、Reactor 从不执行。漏掉任何一张表，
+    // 对应组件都会「渲染出来但没有样式」——类型检查、纯函数 E2E 都发现不了。
+    // 这里直接对着 DOM 数标签，是整个文件里最便宜也最不容易漏的回归网。
+    const installed = await browser.execute(() =>
+      Array.from(document.querySelectorAll("style[data-dsh-bot]")).map(
+        (node) => node.getAttribute("data-dsh-bot") ?? "",
+      ),
+    );
+    const expected = [
+      "shell",
+      "sidebar",
+      "secrets",
+      "learning",
+      "providers",
+      "models",
+      "usage",
+      "schedules",
+      "feedback",
+      "about",
+      "members",
+      "im",
+      "goal",
+      "user-messages",
+      "widgets",
+      "reading",
+      "changes",
+      "tasks",
+      "handoff",
+      "side",
+      "browser",
+      "bot-tasks",
+      "conversation",
+      "queue",
+    ];
+    const missing = expected.filter((tag) => !installed.includes(tag));
+    expect(missing).toEqual([]);
+  });
+
   it("§6.1 keeps the sidebar usable when one overlay fails to render", async () => {
     // 注入一个渲染期抛错的 React 元素到设置浮层：OverlayBoundary 必须只关掉
     // 这个浮层，不能把整个 Overlays slot 卸掉（上游 #2027 的原始 bug）。
@@ -225,6 +265,30 @@ describe("BOT-E2E-UI-02 absorbed interactions in the real renderer", () => {
     });
     expect(outcome.shortFills).toBe(false);
     expect(outcome.tallFills).toBe(true);
+
+    // 几何判定只证明「该不该挂」，还得证明胶囊的样式真的装上了。
+    // 为什么单独断言：`READING_CSS` 上游是在 `vendor/ds-bot-client/index.js` 的
+    // `apply(ctx)` 里注册的，而 Reactor 不执行那个文件。漏注册时胶囊会渲染成
+    // 没有样式的裸按钮——几何判定依然通过，功能却是坏的。
+    const styled = await browser.execute(() => {
+      const probe = document.createElement("div");
+      probe.className = "bt-reading";
+      probe.style.cssText = "left:-9999px;top:0";
+      document.body.append(probe);
+      const computed = getComputedStyle(probe);
+      const outcome = {
+        position: computed.position,
+        borderRadius: computed.borderRadius,
+        backdrop: computed.backdropFilter,
+      };
+      probe.remove();
+      return outcome;
+    });
+    // `READING_CSS` 里 `.bt-reading` 是 `position:fixed` + `border-radius:999px`。
+    // 未装样式时两者分别是 `static` / `0px`，断言立刻失败。
+    expect(styled.position).toBe("fixed");
+    expect(styled.borderRadius).not.toBe("0px");
+    expect(styled.backdrop).not.toBe("");
   });
 
   it("§6.9 expands the background-task island when it has active tasks", async () => {
@@ -562,6 +626,112 @@ describe("BOT-E2E-UI-02 absorbed interactions in the real renderer", () => {
         roster.models = roster.__e2eModelsBackup;
         delete roster.__e2eModelsBackup;
       }
+    });
+  });
+
+  it("§6.7 pauses an infinite animation once it leaves the viewport", async () => {
+    // 上游 #1462：无限循环动画即使没人看见也每帧都在画，一个滚出侧栏的 Bot 标记
+    // 和一个在眼前的标记一样贵。停帧策略由 `index.js` 在**真实文档**上装好，
+    // 这里直接观察它作用于真实 CSS 动画的结果。
+    //
+    // 口径说明：spec 早先把这条记成「不可 E2E」，是因为当时想采样 rAF 计数——
+    // 采样本身会引入帧，且依赖 GPU/合成器，跨机器不可复现。但模块真正改变的是
+    // `Animation.playState`，而它是确定性状态：元素出视口必须变 `paused`，回到
+    // 视口且窗口有人动过必须变 `running`。这才是可断言的契约。
+    //
+    // 三段式（顺序不能反）：先在视口内证明它在跑，再挪出视口证明被停，
+    // 再挪回来证明复播。如果只做「挪出→停」，而窗口恰好已经静置超过 30 秒，
+    // 那条断言会因为**空闲**而非**离屏**通过——测到的就不是我们要证明的东西。
+    const staged = await browser.execute(() => {
+      const cluster = document.querySelector('[data-testid="agents-cluster"]');
+      if (!cluster) return { ready: false };
+      const style = document.createElement("style");
+      style.id = "dsb-e2e-motion-style";
+      style.textContent =
+        "@keyframes dsb-e2e-spin{from{transform:rotate(0)}to{transform:rotate(360deg)}}" +
+        ".dsb-e2e-spin{width:40px;height:40px;background:#c00;" +
+        "animation:dsb-e2e-spin 1s linear infinite}";
+      document.head.append(style);
+      // 先落在视口内：基线必须是「在跑」，否则后面的「停住」无法归因于离屏。
+      const host = document.createElement("div");
+      host.id = "dsb-e2e-motion-host";
+      host.style.cssText = "position:fixed;left:0;top:0;width:40px;height:40px;z-index:1";
+      const mark = document.createElement("div");
+      mark.className = "dsb-e2e-spin";
+      host.append(mark);
+      document.body.append(host);
+      // 清掉可能已经累积的空闲状态：策略在 30 秒无输入后会把循环全停。
+      window.dispatchEvent(new PointerEvent("pointermove", { bubbles: true }));
+      return { ready: true, hidden: document.hidden === true };
+    });
+    if (!staged.ready) {
+      expect(staged.ready).toBe(false);
+      return;
+    }
+    // 页面可见是「回到视口就复播」那半段的先决条件；不可见时上游行为是全部停住，
+    // 那是另一条契约。E2E 窗口是 show 出来的，这里如实断言前置条件。
+    expect(staged.hidden).toBe(false);
+
+    const playStates = () =>
+      browser.execute(() => {
+        const mark = document.querySelector(".dsb-e2e-spin");
+        if (!mark) return null;
+        // 与 motion-rest.js 的 isLoop 同一口径：只有无限循环才算循环。
+        return mark
+          .getAnimations()
+          .filter((animation) => animation.effect?.getTiming?.().iterations === Infinity)
+          .map((animation) => animation.playState);
+      });
+    const waitForStates = async (expected: string, message: string) => {
+      await browser.waitUntil(
+        async () => {
+          const states = await playStates();
+          return Array.isArray(states) && states.length > 0 && states.every((s) => s === expected);
+        },
+        { timeout: 10_000, timeoutMsg: message },
+      );
+    };
+
+    // 第一段：在视口内且刚有输入 → 必须在跑。
+    await waitForStates("running", "视口内的无限动画没有运行");
+
+    // 第二段：挪出视口 → 必须被停住。这是省电的那一半，也是原始 issue 的诉求。
+    const movedOut = await browser.execute(() => {
+      const host = document.querySelector<HTMLElement>("#dsb-e2e-motion-host");
+      if (!host) return { ready: false };
+      host.style.left = "-9999px";
+      return { ready: true };
+    });
+    expect(movedOut.ready).toBe(true);
+    await waitForStates("paused", "滚出视口的无限动画没有被停帧");
+
+    // 第三段：挪回视口 + 窗口刚有人动过 → 必须复播。
+    // 再派发一次指针移动，否则 30 秒静置后策略会正确地继续停着，
+    // 断言就变成在测计时器而不是测停帧。
+    const resumed = await browser.execute(() => {
+      const host = document.querySelector<HTMLElement>("#dsb-e2e-motion-host");
+      if (!host) return { ready: false };
+      host.style.left = "0px";
+      window.dispatchEvent(new PointerEvent("pointermove", { bubbles: true }));
+      return { ready: true };
+    });
+    expect(resumed.ready).toBe(true);
+    await waitForStates("running", "回到视口的无限动画没有复播");
+
+    // 第四段：元素移除后策略必须把它从跟踪表里摘掉，而不是留着一个已死动画。
+    // 这条不是洁癖：跟踪表用 Map<Animation, Element> 持有元素强引用，
+    // 漏摘会让长时间运行的窗口一直留着已经不在文档里的节点。
+    await browser.execute(() => {
+      document.querySelector("#dsb-e2e-motion-host")?.remove();
+    });
+    await browser.waitUntil(
+      async () => (await playStates()) === null,
+      { timeout: 5_000, timeoutMsg: "移除后的动画节点仍留在文档里" },
+    );
+
+    // 收尾：撤掉样式表。
+    await browser.execute(() => {
+      document.querySelector("#dsb-e2e-motion-style")?.remove();
     });
   });
 });

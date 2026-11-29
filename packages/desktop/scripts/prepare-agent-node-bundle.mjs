@@ -303,7 +303,7 @@ const officialPluginPackages = [
     stagedPath: "packages/analytics-plugin",
   },
   {
-    // 文件能力三件套（docs/未完成-file-tools拆三插件方案.md）：file-tools=parse/docx/pdf，
+    // 文件能力三件套（docs/已完成/已完成-file-tools拆三插件方案.md）：file-tools=parse/docx/pdf，
     // ocr-tools=扫描件识字，dwg-tools=图纸。三者都带 MCP server，须先构建 dist/mcp/server.js。
     packageName: "@zcode/file-tools-plugin",
     relativePath: "apps/zcode-cli/packages/file-tools-plugin",

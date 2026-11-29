@@ -1,7 +1,7 @@
 export type RequestVerificationConfig = Readonly<Record<string, unknown>>;
 export type RequestVerificationProof = Record<never, never>;
 export type RequestVerificationClientConfig = Record<never, never>;
-export const requestVerificationReasons = ["model-request"] as const;
+export const requestVerificationReasons = ["model-request", "model-auth-rejected"] as const;
 export type RequestVerificationReason = (typeof requestVerificationReasons)[number];
 export const requestVerificationTimeoutMessage =
   "Provider runtime headers request timed out. Please send your message again.";

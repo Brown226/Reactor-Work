@@ -10,7 +10,7 @@
  * 只要按它已约定的 REST 契约提供网关，前端就能原样接上。
  *
  * 本文件实现该契约，落到 `packages/services` 的 KnowledgeClient（Python sidecar）。
- * 前端方法 → 本路由的对应关系见 `docs/未完成-知识库-sidecar-与检索链路-spec-v1.md` §13。
+ * 前端方法 → 本路由的对应关系见 `docs/未完成/未完成-知识库-sidecar-与检索链路-spec-v1.md` §13。
  *
  * ## 分工
  *

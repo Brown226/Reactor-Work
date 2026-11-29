@@ -60,6 +60,11 @@ import {
   ISettingsSyncService,
   IFeedbackService,
   IPromptAttachmentTransferService,
+  // [本地定制] 企业服务端三件套：登录 / 技能同步 / Agent 同步。
+  // 上游 v3.18.0 无这三个服务，整包同步时勿删。
+  IReactorServerService,
+  IServerSkillSyncService,
+  IServerAgentSyncService,
   IWindowControllerService,
   IWindowProjectService,
   IWindowRemoteProjectService,
@@ -142,6 +147,19 @@ export class RemoteServiceAccess implements IServiceAccessor {
   readonly settingsSyncService: ISettingsSyncService;
   readonly feedbackService: IFeedbackService;
   readonly promptAttachmentTransferService: IPromptAttachmentTransferService;
+  /**
+   * [本地定制] 企业服务端（Reactor Server）接入。
+   *
+   * 与 accessor 上的可选声明保持一致：host 未提供时保持 undefined，
+   * UI 侧（`useReactorServer`）据此显示「未接入」而不是崩溃。
+   *
+   * [踩过的坑] 这三个服务曾在 host 注册（services/node.ts）但渲染进程
+   * 没有代理 —— `useReactorServer().login()` 拿到 undefined 后静默 return，
+   * 表现为「点登录完全没反应」且没有任何错误日志。
+   */
+  readonly reactorServerService?: IReactorServerService;
+  readonly serverSkillSyncService?: IServerSkillSyncService;
+  readonly serverAgentSyncService?: IServerAgentSyncService;
 
   constructor(
     channelClient: IChannelClient,
@@ -378,6 +396,18 @@ export class RemoteServiceAccess implements IServiceAccessor {
     );
     this.promptAttachmentTransferService = ProxyChannel.toService<IPromptAttachmentTransferService>(
       channelClient.getChannel(IPromptAttachmentTransferService.channelName),
+    );
+    // [本地定制] 企业服务端三件套。host 始终注册这三条 channel
+    // （services/node.ts 的 register(IReactorServerService/…SyncService)），
+    // 因此这里无条件创建代理；是否需要（Web 旧 host）由 UI 侧的可选读取判断。
+    this.reactorServerService = ProxyChannel.toService<IReactorServerService>(
+      channelClient.getChannel(IReactorServerService.channelName),
+    );
+    this.serverSkillSyncService = ProxyChannel.toService<IServerSkillSyncService>(
+      channelClient.getChannel(IServerSkillSyncService.channelName),
+    );
+    this.serverAgentSyncService = ProxyChannel.toService<IServerAgentSyncService>(
+      channelClient.getChannel(IServerAgentSyncService.channelName),
     );
   }
 }

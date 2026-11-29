@@ -50,8 +50,13 @@ let cachedSettings: { knowledgeBaseUrl?: string; knowledgeWebUrl?: string } = {}
 /**
  * 从设置 + 环境变量组装 WeKnora 配置。
  *
- * `knowledgeWebUrl` 留空时由 `knowledgeBaseUrl` 推导：去掉末尾的 `/api/v1`
- * 即为前端站点根，符合 WeKnora 的默认部署形态（同域，前端在根、API 在 /api/v1）。
+ * **前端地址必须显式填写，不再从服务地址推导。**
+ *
+ * [踩过的坑 2026-11-27] 原实现按「去掉 `/api/v1`」推导，得到
+ * `http://host:8080`。但 WeKnora 的标准部署是 frontend 容器映射 **80**、
+ * app 容器映射 **8080** —— 端口不同，推导出来的地址指向 API 根，页面里
+ * 直接显示 `{"error":"Unauthorized: missing authentication"}`。
+ * 这种错误看起来像认证失败，实际只是地址填错了端口，极难排查。
  */
 export function resolveWeKnoraConfig(
   settings: { knowledgeBaseUrl?: string; knowledgeWebUrl?: string },
@@ -60,14 +65,32 @@ export function resolveWeKnoraConfig(
   const baseUrl = settings.knowledgeBaseUrl?.trim().replace(/\/+$/, "") ?? "";
   if (!baseUrl) return null;
 
-  const webUrl =
-    settings.knowledgeWebUrl?.trim().replace(/\/+$/, "") ||
-    baseUrl.replace(/\/api\/v1$/, "");
+  const webUrl = settings.knowledgeWebUrl?.trim().replace(/\/+$/, "") ?? "";
 
   const adminEmail = env.REACTOR_KNOWLEDGE_ADMIN_EMAIL?.trim() ?? "";
   const adminPassword = env.REACTOR_KNOWLEDGE_ADMIN_PASSWORD ?? "";
 
   return { baseUrl, webUrl, adminEmail, adminPassword };
+}
+
+/**
+ * 判断某个地址看起来是「前端页面」还是「API」。
+ *
+ * 用于设置页的「测试连接」：抓 HTML 看是不是页面。API 根通常返回 JSON，
+ * 页面返回 `text/html` 且带 `<html` / `<!doctype`。
+ *
+ * 返回 `"page"` / `"api"` / `"unknown"`，不发日志、不含凭据。
+ */
+export function classifyKnowledgeWebResponse(contentType: string, body: string): "page" | "api" | "unknown" {
+  const type = contentType.toLowerCase();
+  const head = body.slice(0, 512).toLowerCase();
+  if (type.includes("text/html") || head.includes("<!doctype html") || head.includes("<html")) {
+    return "page";
+  }
+  if (type.includes("application/json") || head.trimStart().startsWith("{")) {
+    return "api";
+  }
+  return "unknown";
 }
 
 /**

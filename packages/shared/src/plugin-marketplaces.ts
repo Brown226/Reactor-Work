@@ -31,7 +31,7 @@ export const DEFAULT_ENABLED_OFFICIAL_PLUGIN_IDS: ReadonlySet<string> = new Set(
   "plugin-creator@zcode-plugins-official",
   "zcode-guide@zcode-plugins-official",
   "zcode-site@zcode-plugins-official",
-  // 文件能力三件套：文档解析 / 扫描件 OCR / DWG 图纸（docs/未完成-file-tools拆三插件方案.md）。
+  // 文件能力三件套：文档解析 / 扫描件 OCR / DWG 图纸（docs/已完成/已完成-file-tools拆三插件方案.md）。
   // 电脑控制和交互视图默认关闭，故 computer-use、visualize 不在此名单内。
   // 该集合必须与 official-plugin-definitions.ts 里标了 defaultEnabled 的插件逐一对应，
   // bootstrap 的 default-enabled-ids.test.ts 机械对照两者。

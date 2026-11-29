@@ -44,7 +44,7 @@ interface CreateZCodeSessionServiceOptions {
   taskIndexSyncer?: ZCodeTaskIndexSyncer;
   cuaProductMcpServerResolver?: CuaProductMcpServerResolver;
   /**
-   * 托管 MCP 会话注入源（治理平面 P0，spec 见 docs/未完成-MCP治理平面-spec-v1.md）。
+   * 托管 MCP 会话注入源（治理平面 P0，spec 见 docs/未完成/未完成-MCP治理平面-spec-v1.md）。
    * 由 Host 装配（node.ts）注入：读组织策略 `managedMcp` + 换 relay 短期令牌，返回要并入
    * 会话的 http/sse MCP 条目（URL 指向服务端 relay，凭据只存服务端）。
    * 未登录 / 无下发 / 老服务端 → 空数组（不注入，绝不放大）。
