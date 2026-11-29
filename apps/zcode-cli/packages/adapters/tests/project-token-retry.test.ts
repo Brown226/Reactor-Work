@@ -88,3 +88,29 @@ describe("PAT 请求一次恢复", () => {
     await expect(run()).rejects.toThrow("project_token_scope_invalidated");
   });
 });
+
+describe("企业网关 Key 请求一次恢复", () => {
+  it("非账号 provider 的 401 只重试一次，并标记 model-auth-rejected", async () => {
+    const refresh = vi.fn(async () => ({
+      headersApplied: true,
+      requestAuth: { apiKey: "mk-1" },
+    }));
+    const request = {
+      refreshRuntimeHeadersBeforeAttempt: refresh,
+    } as unknown as AiSdkModelTextRequest;
+    const retry = new AccountRequestRetry(request, {} as ResolvedAiSdkModel);
+    const run = () =>
+      retry.prepareRequest(request).refreshRuntimeHeadersBeforeAttempt!({
+        attempt: 1,
+        providerId: "managed",
+        modelId: "model",
+      });
+
+    await run();
+    expect(retry.claim(rejected)).toBe(true);
+    expect(retry.extraAttempts).toBe(1);
+    expect(retry.takeReason()).toBe("model-auth-rejected");
+    await run();
+    expect(retry.claim(rejected)).toBe(false);
+  });
+});

@@ -1,7 +1,7 @@
 # review-skills（审查技能·内置插件）
 
-文件审查板块的 5 个技能，**随安装包内置**，不经企业服务端下发。用户装完即可在审查档的
-快捷按钮里用到，离线（内网无公网）环境下同样可用。
+文件审查板块的 5 个技能，**随安装包内置**，不经企业服务端下发。用户装完即可在办公模式
+草稿区的「文件审查」快捷按钮里用到，离线（内网无公网）环境下同样可用。
 
 ## 为什么是内置插件而不是服务端技能
 
@@ -32,5 +32,5 @@ skills/review-standard-check/    标准引用自检（强制走 KnowledgeCheck �
 
 ## 绑定关系
 
-审查档输入框下方的快捷按钮与技能一一对应（见 `packages/ui/src/v4/reviewQuickActionPrompts.ts`），
+办公模式输入框下方的审查快捷按钮与技能一一对应（见 `packages/ui/src/v4/reviewQuickActionPrompts.ts`），
 按钮预填的正文里带 `$<skill-name>` 技能引用。

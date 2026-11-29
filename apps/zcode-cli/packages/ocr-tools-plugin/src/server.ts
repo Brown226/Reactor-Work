@@ -1,6 +1,6 @@
 /**
  * ocr-tools MCP server：扫描件/图片识字（office-engines Python 推理）。
- * 从 file-tools 拆出（见 docs/未完成-file-tools拆三插件方案.md）；工具名仍为 ocr_scan。
+ * 从 file-tools 拆出（见 docs/已完成/已完成-file-tools拆三插件方案.md）；工具名仍为 ocr_scan。
  */
 import { realpath } from "node:fs/promises";
 import { fileURLToPath } from "node:url";

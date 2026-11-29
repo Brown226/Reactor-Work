@@ -2,7 +2,7 @@
 
 官方内置插件 `file-tools` 的 MCP server：本地文档解析 / docx 定点修改 / PDF 研读。
 OCR 在 `ocr-tools-plugin`（`ocr_scan`），DWG 在 `dwg-tools-plugin`（`dwg_modify` / `dwg_graph`）
-（`docs/未完成-file-tools拆三插件方案.md`）。
+（`docs/已完成/已完成-file-tools拆三插件方案.md`）。
 
 | 工具 | 能力 | 引擎 |
 | --- | --- | --- |

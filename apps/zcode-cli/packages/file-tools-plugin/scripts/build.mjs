@@ -18,7 +18,7 @@ const require2 = createRequire(import.meta.url);
  * - @napi-rs/canvas 的平台 skia .node 同理（js-binding 运行时按平台 require）。
  * pdfjs（含 worker 拷贝）与 fflate 可安全内联。
  * onnxruntime-node / @mlightcad/libredwg-web 已随 OCR / DWG 能力拆去 ocr-tools /
- * dwg-tools（docs/未完成-file-tools拆三插件方案.md），本包不再 import，故从 external 移除。
+ * dwg-tools（docs/已完成/已完成-file-tools拆三插件方案.md），本包不再 import，故从 external 移除。
  */
 const nodeRequireBanner = `import { createRequire as __zcodeCreateRequire } from "node:module";
 const require = __zcodeCreateRequire(import.meta.url);`;

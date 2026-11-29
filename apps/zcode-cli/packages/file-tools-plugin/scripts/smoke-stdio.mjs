@@ -3,7 +3,7 @@
  * initialize → tools/list → tools/call（parse_document / pdf_structure + 错误路径）。
  *
  * tools/list 只允许 file-tools 归属的工具；ocr_scan / dwg_* 已拆到 ocr-tools / dwg-tools，
- * 本 server 再暴露它们即失败（拆分方案 docs/未完成-file-tools拆三插件方案.md）。
+ * 本 server 再暴露它们即失败（拆分方案 docs/已完成/已完成-file-tools拆三插件方案.md）。
  *
  * 用法（须在插件目录下执行，脚本按 cwd 解析 dist/mcp/server.js）：
  *   node scripts/smoke-stdio.mjs [office 文档] [pdf]

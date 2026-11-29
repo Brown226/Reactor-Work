@@ -1,7 +1,7 @@
 /**
  * file-tools MCP server（官方内置插件的 stdio 形态，与 node_repl host 同链路）：
  * parse_document / docx_patch / pdf_* 研读工具。
- * OCR 在 ocr-tools，DWG 在 dwg-tools（见 docs/未完成-file-tools拆三插件方案.md）。
+ * OCR 在 ocr-tools，DWG 在 dwg-tools（见 docs/已完成/已完成-file-tools拆三插件方案.md）。
  *
  * 关键约束：stdio MCP 的 stdout 就是 JSON-RPC 通道。pdfjs（"Warning: TT"）等
  * 第三方会把诊断打到 console.log，必须整体改道 stderr，否则协议流被污染。

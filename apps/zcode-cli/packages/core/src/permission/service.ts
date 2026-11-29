@@ -39,7 +39,7 @@ import type { ToolPermissionRulePolicy } from "../tool/types.js";
 /** 草稿免确认的规则号。 */
 const WORKFLOW_DRAFT_PREAPPROVED_RULE_ID = "tool.workflowDraft.preapproved";
 
-/** 托管 MCP 组织策略的规则号（治理平面 P0，spec 见 docs/未完成-MCP治理平面-spec-v1.md）。 */
+/** 托管 MCP 组织策略的规则号（治理平面 P0，spec 见 docs/未完成/未完成-MCP治理平面-spec-v1.md）。 */
 const MANAGED_MCP_RULE_ID = "policy.managedMcp";
 
 /** 命令黑名单（P4 §4.3）的规则号：shared 的 telemetry 契约与 desktop-policy-gates 测试共用。 */

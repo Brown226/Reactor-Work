@@ -5,7 +5,7 @@
  *   cd apps/zcode-cli/packages/core && npx tsx --test test/desktop-policy-gates.test.ts
  *
  * 2026-10-13：原「模式天花板」用例已移除——组织 defaultApprovalMode 不再与用户会话 mode
- * 取交集（见 docs/未完成-服务端接线-P4-用量上报与策略.md 头部 2026-10-13 变更说明）。
+ * 取交集（见 docs/未完成/未完成-服务端接线-P4-用量上报与策略.md 头部 2026-10-13 变更说明）。
  * 改为回归守护相反的行为：**即使用组织策略把档位配成 edit，用户选 yolo 仍按 yolo 生效**。
  *
  * 守的产品边界：
@@ -123,7 +123,7 @@ test("用户档位优先：没有桌面策略时原样放行（不引入额外�
   assert.equal(decision.ruleId, "mode.yolo");
 });
 
-// ===== 托管 MCP 三档（治理平面 P0，spec 见 docs/未完成-MCP治理平面-spec-v1.md） =====
+// ===== 托管 MCP 三档（治理平面 P0，spec 见 docs/未完成/未完成-MCP治理平面-spec-v1.md） =====
 
 const MANAGED_SERVER: ReactorManagedMcpServer = {
   id: "srv-1",

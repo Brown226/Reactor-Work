@@ -2,7 +2,7 @@
 
 官方内置插件 `ocr-tools`：图片 / 扫描件 PDF 识字（`ocr_scan`）。
 推理在 office-engines Python（`office_skill_lib.ocr`，PP-OCR ONNX），本插件无原生资产。
-见 `docs/已完成/已完成-OCR栈轻量化方案.md`、`docs/未完成-file-tools拆三插件方案.md`。
+见 `docs/已完成/已完成-OCR栈轻量化方案.md`、`docs/已完成/已完成-file-tools拆三插件方案.md`。
 
 ```bash
 pnpm --filter @zcode/ocr-tools-plugin build
@@ -24,4 +24,4 @@ node scripts/smoke-stdio.mjs [图片或PDF]
 - 走到 office-engines（LibreOffice/Python/OCR 模型）的同一个 env 契约：
   `ZCODE_SKILL_ENGINE_ROOT`（或 `ZCODE_PYTHON_PATH` / `OFFICE_SKILL_LIB_ROOT` / `OCR_MODELS_DIR`）。
 - 桌面打包态引擎在 `resources/tools/office-engines`，资产由 `scripts/prepare-office-engines-assets.mjs` 生成；
-  本插件自身不携带 extraResources（见 `docs/未完成-file-tools拆三插件方案.md` 验收 6）。
+  本插件自身不携带 extraResources（见 `docs/已完成/已完成-file-tools拆三插件方案.md` 验收 6）。

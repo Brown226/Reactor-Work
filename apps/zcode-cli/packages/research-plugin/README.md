@@ -25,7 +25,7 @@ skills/
   （arXiv+S2+OpenAlex+Crossref 去重）；arXiv 单源的深度操作（bibtex / download /
   new / cites / refs / similar）归 `arxiv/scripts/arxiv.py`，两者不互相替代。
 - 只回答「把研究做完」；ZCode 自身使用问题归 zcode-guide，代码/文档评审归
-  review-skills。产品规则见 `docs/未完成-研究插件-方案-v1.md`。
+  review-skills。产品规则见 `docs/未完成/未完成-研究插件-方案-v1.md`。
 
 ## 已知短板与后续项
 

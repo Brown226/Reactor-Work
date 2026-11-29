@@ -1,6 +1,6 @@
 /**
  * dwg-tools MCP server：DWG 图纸读写（ACadSharp sidecar）。
- * 从 file-tools 拆出（docs/未完成-file-tools拆三插件方案.md）；工具名不变。
+ * 从 file-tools 拆出（docs/已完成/已完成-file-tools拆三插件方案.md）；工具名不变。
  */
 import { realpath } from "node:fs/promises";
 import { fileURLToPath } from "node:url";

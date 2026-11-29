@@ -1,6 +1,6 @@
 """NDJSON JSON-RPC 传输层。
 
-协议（见 docs/未完成-知识库-sidecar-与检索链路-spec-v1.md §4.2）：
+协议（见 docs/未完成/未完成-知识库-sidecar-与检索链路-spec-v1.md §4.2）：
 
 * 一行一个 JSON，``\\n`` 分隔；
 * **stdout 只输出协议行**，日志一律走 stderr —— 混进 stdout 会让 Node 侧解析失败

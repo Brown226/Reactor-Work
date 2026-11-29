@@ -3,7 +3,7 @@
  * initialize → tools/list → tools/call（dwg_modify 读模式 + dwg_graph）。
  *
  * tools/list 只允许 dwg_modify / dwg_graph；file-tools / ocr-tools 的工具出现即失败
- * （拆分方案 docs/未完成-file-tools拆三插件方案.md）。
+ * （拆分方案 docs/已完成/已完成-file-tools拆三插件方案.md）。
  *
  * 用法（须在插件目录下执行，脚本按 cwd 解析 dist/mcp/server.js）：
  *   node scripts/smoke-stdio.mjs [drawing.dwg]

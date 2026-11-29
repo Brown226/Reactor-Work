@@ -15,6 +15,7 @@ export class AccountRequestRetry {
   #used = false;
   #pending = false;
   #auth?: ModelRequestAuth;
+  #enterpriseRetry = false;
 
   constructor(
     private readonly request: AiSdkModelTextRequest,
@@ -29,6 +30,7 @@ export class AccountRequestRetry {
   }
 
   takeReason(): RequestVerificationReason {
+    if (this.#enterpriseRetry) return "model-auth-rejected";
     return this.#verification.takeReason();
   }
 
@@ -62,6 +64,19 @@ export class AccountRequestRetry {
 
   claim(error: unknown, blocked = false): boolean {
     if (this.#verification.claim(error, blocked)) return true;
+    if (this.canRecoverEnterpriseKey(error, blocked)) {
+      this.#used = true;
+      this.#pending = true;
+      this.#enterpriseRetry = true;
+      this.logger?.warn("Enterprise gateway key rejected; rotating once before retry", {
+        event: "model.gateway_key.refresh_retry",
+        providerId: String(this.model.providerId),
+        modelId: String(this.model.modelId),
+        traceId: this.request.traceContext?.traceId,
+        statusCode: 401,
+      });
+      return true;
+    }
     if (!this.canRecoverProjectToken(error, blocked)) return false;
     this.#used = true;
     this.#pending = true;
@@ -73,6 +88,18 @@ export class AccountRequestRetry {
       statusCode: 401,
     });
     return true;
+  }
+
+  canRecoverEnterpriseKey(error: unknown, blocked = false): boolean {
+    return (
+      !blocked &&
+      !this.#used &&
+      !this.request.abortSignal?.aborted &&
+      Boolean(this.request.refreshRuntimeHeadersBeforeAttempt) &&
+      !this.model.accountAccess?.mode &&
+      Boolean(this.#auth?.apiKey) &&
+      isProjectTokenRejection(error)
+    );
   }
 
   canRecoverProjectToken(error: unknown, blocked = false): boolean {

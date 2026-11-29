@@ -1,5 +1,5 @@
 /**
- * EmitUiTree / EmitUiPatch —— GenUI 消息体（docs/未完成-GenUI-消息体-最小内核-spec-v1.md）。
+ * EmitUiTree / EmitUiPatch —— GenUI 消息体（docs/未完成/未完成-GenUI-消息体-最小内核-spec-v1.md）。
  *
  * 工具只负责把**声明式 UI 树**送进工具结果；树的状态所有者是 UI 侧 `uiTreeStore`
  * （按 sessionId::toolCallId 槽位），工具本身不写任何会话业务状态。

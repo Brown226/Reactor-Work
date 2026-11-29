@@ -25,7 +25,7 @@ skills/
 - 上游 data-analytics 的其余 workflow（gather-business-context / build-report /
   visualize-data / product-business-analysis 等）未随包分发，四个 SKILL.md 头部的
   `Modified by ZCode:` 边界说明已收口相关引用。产品规则见
-  `docs/未完成-经营分析插件-方案-v1.md`。
+  `docs/未完成/未完成-经营分析插件-方案-v1.md`。
 
 ## 已知短板与后续项
 

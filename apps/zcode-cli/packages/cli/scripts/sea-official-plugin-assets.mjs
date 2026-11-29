@@ -315,7 +315,7 @@ export const officialSeaPlugins = [
     rootPath: join("packages", "research-plugin"),
     version: "0.1.0",
   },
-  // 经营分析插件（docs/未完成-经营分析插件-方案-v1.md）：纯内容型，四个 workflow
+  // 经营分析插件（docs/未完成/未完成-经营分析插件-方案-v1.md）：纯内容型，四个 workflow
   // 拆自上游 data-analytics（书面许可）；财务域归 accounting-and-reporting。
   {
     marketplace: "zcode-plugins-official",
@@ -353,7 +353,7 @@ export const officialSeaPlugins = [
     rootPath: join("packages", "review-skills-plugin"),
     version: "0.1.0",
   },
-  // 文件能力三件套（docs/未完成-file-tools拆三插件方案.md）：file-tools=parse/docx/pdf，
+  // 文件能力三件套（docs/已完成/已完成-file-tools拆三插件方案.md）：file-tools=parse/docx/pdf，
   // ocr-tools=扫描件识字，dwg-tools=图纸。requiresRuntime 走 dist/mcp/server.js。
   {
     marketplace: "zcode-plugins-official",
