@@ -1,7 +1,7 @@
 /**
  * 托管 MCP 工具快照与三档策略（治理平面 P0）：**纯函数层**，无 IO。
  *
- * 语义对齐 KnowWork 的 catalog（吸收其防提权设计，见 docs/未完成-MCP治理平面-spec-v1.md §1）：
+ * 语义对齐 KnowWork 的 catalog（吸收其防提权设计，见 docs/未完成/未完成-MCP治理平面-spec-v1.md §1）：
  * - **首次登记**照 MCP 注解预填三档（`readOnlyHint === true` → allow，其余 → ask）；
  * - **之后的同步新增工具一律 ask 并标 `isNew`**——上游升级加了写操作不能悄悄变成直接调；
  * - 管理员对该工具显式设过策略（PUT tool-policy 命中）即固化，清 `isNew`；

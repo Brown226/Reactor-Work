@@ -1,5 +1,5 @@
 /**
- * 托管 MCP 注册表（治理平面 P0，spec 见 docs/未完成-MCP治理平面-spec-v1.md）：建表。
+ * 托管 MCP 注册表（治理平面 P0，spec 见 docs/未完成/未完成-MCP治理平面-spec-v1.md）：建表。
  *
  * 与全仓纪律一致：**无迁移框架，幂等 ensureSchema** —— `CREATE TABLE IF NOT EXISTS`，
  * 老库演进一律 `ADD COLUMN IF NOT EXISTS`。建表归 identity 启动批（identity/server.ts）；

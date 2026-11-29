@@ -327,7 +327,7 @@ function toRecord(r: Record<string, unknown>): AuditEventRecord {
   };
 }
 
-/** 查询（按 scope 收敛；服务端分页；游标为可选的键集分页，spec 见 docs/未完成-审计脱敏与审批版本联动-方案-v1.md §1A）。 */
+/** 查询（按 scope 收敛；服务端分页；游标为可选的键集分页，spec 见 docs/已完成/已完成-审计脱敏与审批版本联动-方案-v1.md §1A）。 */
 export async function queryAudit(
   db: IdentityDb,
   scope: AuditScope,

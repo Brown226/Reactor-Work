@@ -1,5 +1,5 @@
 /**
- * 托管 MCP 路由（治理平面 P0，spec 见 docs/未完成-MCP治理平面-spec-v1.md）。
+ * 托管 MCP 路由（治理平面 P0，spec 见 docs/未完成/未完成-MCP治理平面-spec-v1.md）。
  *
  * **两个工厂、三种挂载点**：
  *  - `createMcpRoutes`（本文件上方）：管理面 `/admin/mcp/servers*`（仅 platform_admin，

@@ -44,7 +44,7 @@ import { ensurePermissionsSchema } from "./permissions.js";
 import { createPermissionsRoutes } from "./permissions-routes.js";
 import { ensureBuiltinLocalAccounts } from "./seed.js";
 import { createIdentityApp, type IdentityAppOptions } from "./routes.js";
-// 托管 MCP（治理平面 P0）：注册表/relay/下发，spec 见 docs/未完成-MCP治理平面-spec-v1.md
+// 托管 MCP（治理平面 P0）：注册表/relay/下发，spec 见 docs/未完成/未完成-MCP治理平面-spec-v1.md
 import { createMcpRelayRoutes, createMcpRoutes, ensureMcpSchema } from "../mcp/index.js";
 // 平台运营指标（双平台看板）：建表与 /admin/metrics/platform/* 路由
 import { ensurePlatformMetricsSchema } from "../metrics/schema.js";

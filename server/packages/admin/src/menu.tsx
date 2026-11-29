@@ -72,7 +72,7 @@ export const NAV: NavGroup[] = [
     label: "运营",
     items: [
       { key: "overview", path: "/", title: "运营总览", icon: Gauge, roles: AH, el: <DashboardPage /> },
-      // 双平台运营看板（docs/未完成-管理端双平台运营看板-方案-v1.md §6）。
+      // 双平台运营看板（docs/已完成/已完成-管理端双平台运营看板-方案-v1.md §6）。
       // ⚠ key 必须与服务端 /me/nav 下发的集合逐项同步：服务端没加 "platform-ops" 时，
       // 本项会被 navFor 的 key 过滤掉（页面写好也永远不显示）。
       {
@@ -139,7 +139,7 @@ export const NAV: NavGroup[] = [
         roles: A,
         el: <KbDatasetsPage />,
       },
-      // 知识板块（文件审查的三类依据，见 docs/未完成-审查板块-方案-v1.md §4.4）：术语白名单 / 规范库 / 标准清单。
+      // 知识板块（文件审查的三类依据，见 docs/未完成/未完成-审查板块-方案-v1.md §4.4）：术语白名单 / 规范库 / 标准清单。
       // 三个 key 必须与服务端 /me/nav 的 platform_admin 列表逐项同步，漏一边页面永不显示。
       // 顺序按"审查时先用哪个"排：先查术语（过滤误报）→ 再对条文（以库审文）→ 最后对标准编号（自检）。
       { key: "terms", path: "/terms", title: "术语白名单", icon: BookBookmark, roles: A, el: <Terminology /> },
@@ -178,7 +178,7 @@ export const NAV: NavGroup[] = [
     label: "扩展与接入",
     items: [
       {
-        // 托管 MCP（治理平面 P0，spec 见 docs/未完成-MCP治理平面-spec-v1.md）：
+        // 托管 MCP（治理平面 P0，spec 见 docs/未完成/未完成-MCP治理平面-spec-v1.md）：
         // 登记/凭据托管/三档策略在此配置，随 /desktop/policy 下发端侧两级强制。
         key: "mcp",
         path: "/mcp",

@@ -6,7 +6,7 @@
  *    内部只再校验 platform_admin（写操作）；
  *  - `/v1/standards/index` 是**执行期只读**：桌面端审查要读标准库，但普通用户**不该有管理入口**，
  *    所以它不带 admin 前缀、不校验角色，只要 Bearer 能过即可（登录态 = 可读）。
- *    见 docs/未完成-审查板块-方案-v1.md §4.4.3：管理界面只在管理员端，消费接口不进任何用户可见导航。
+ *    见 docs/未完成/未完成-审查板块-方案-v1.md §4.4.3：管理界面只在管理员端，消费接口不进任何用户可见导航。
  *
  * 导入为什么有两条路径（2026-10-19 起）：
  *  - `POST /import` 收 JSON，保留给运维脚本（一次性迁移、幂等重跑）；
@@ -373,7 +373,7 @@ export function createStandardsAdminRoutes(db: IdentityDb): Hono<AppEnv> {
 
 /**
  * 消费面 `/v1/standards/*`：登录即可读，没有管理入口。
- * 桌面端自检用它同步标准库索引（缺口 2，见 docs/未完成-审查板块-方案-v1.md §5）。
+ * 桌面端自检用它同步标准库索引（缺口 2，见 docs/未完成/未完成-审查板块-方案-v1.md §5）。
  */
 export function createStandardsQueryRoutes(db: IdentityDb): Hono<AppEnv> {
   const app = new Hono<AppEnv>();

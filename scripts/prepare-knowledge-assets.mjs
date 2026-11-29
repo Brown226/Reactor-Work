@@ -4,7 +4,7 @@
  * 供 electron-builder 打进安装包（bundled-tools/<platformKey>/knowledge-engines
  * → resources/tools/knowledge-engines）。
  *
- * 设计与体积预算见 `docs/未完成-知识库-sidecar-与检索链路-spec-v1.md` §8。
+ * 设计与体积预算见 `docs/未完成/未完成-知识库-sidecar-与检索链路-spec-v1.md` §8。
  *
  * 布局：
  * ```

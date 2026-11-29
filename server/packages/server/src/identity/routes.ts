@@ -57,7 +57,7 @@ export interface IdentityAppOptions {
   /**
    * 公开段额外路由（治理平面 P0 的 relay 数据面用）：挂在 authed 组**之前**，
    * 自带鉴权（relay JWT）。为什么走公开段：authed 组会把 relay 短期令牌当 access 验
-   * （audience 不同）→ 一律 401；见 docs/未完成-MCP治理平面-spec-v1.md。
+   * （audience 不同）→ 一律 401；见 docs/未完成/未完成-MCP治理平面-spec-v1.md。
    */
   publicRoutes?: Hono<AppEnv>;
   /**
@@ -67,7 +67,7 @@ export interface IdentityAppOptions {
    * 且 `/admin/*`、`/console*` 一律 404。目的是不让普通用户从登录端口摸到管理台与管理 API。
    *
    * ⚠ 这只是**入口隔离**：两个端口共用同一个进程、同一套 JWT 密钥与鉴权。真正的防护
-   *   来自部署侧把管理端口只对管理员网段开放（见 docs/未完成-管理台与用户面端口分离-spec-v1.md）。
+   *   来自部署侧把管理端口只对管理员网段开放（见 docs/已完成/已完成-管理台与用户面端口分离-spec-v1.md）。
    */
   adminSurface?: boolean;
 }

@@ -286,22 +286,22 @@ pnpm --filter @reactor/server smoke:gateway-embeddings
 | 网关端到端（**依赖未搬迁的 `packages/sidecar`，本工作区跑不了**） | `e2e-smoke.mjs` |
 | 身份底座（登录/刷新/登出/同步 + **密码链路 11 项**：初始密码 / 强制改密 / 强度校验 / 管理员重置 / 越权） | `identity-smoke.mjs`（**24 项全绿**，2026-10-14） |
 | 组织与用户 | `org-smoke.mjs` |
-| **AD 账号批量转本地账号**（运维脚本，**非冒烟**：默认 dry-run，`--apply` 才写库；把 `source=ad` 且 active 的用户转 local、密码设 `<uid>@123`、置 `must_change_password`；见 `docs/未完成-初始密码与强制改密-方案-v1.md` §8） | `node packages/server/scripts/convert-ad-users-to-local.mjs [--apply]` |
+| **AD 账号批量转本地账号**（运维脚本，**非冒烟**：默认 dry-run，`--apply` 才写库；把 `source=ad` 且 active 的用户转 local、密码设 `<uid>@123`、置 `must_change_password`；见 `docs/已完成/已完成-初始密码与强制改密-方案-v1.md` §8） | `node packages/server/scripts/convert-ad-users-to-local.mjs [--apply]` |
 | 管理台 API（供应商/密钥/模型） | `admin-smoke.mjs` |
 | 管理台静态托管（含路径穿越反证） | `admin-static-smoke.mjs`（管理台产物缺失时会 SKIP 并以 0 退出；产物存在时 **6/6 通过**） |
 | 网关鉴权 | `gateway-auth-smoke.mjs` |
 | 技能市场 | `skills-smoke.mjs`、`skills-import.mjs` |
 | Agent 目录 | `agents-smoke.mjs` |
-| 界面模式权限（编程模式受众：默认关闭 / off·all·role·dept·user 五档 / 管理员恒全档 / 校验与越权；见 `docs/未完成-编程模式权限-方案-v1.md`） | `smoke:interface-mode`（`interface-mode-smoke.mjs`；PG 不可达时起不来） |
+| 界面模式权限（编程模式受众：默认关闭 / off·all·role·dept·user 五档 / 管理员恒全档 / 校验与越权；见 `docs/已完成/已完成-编程模式权限-方案-v1.md`） | `smoke:interface-mode`（`interface-mode-smoke.mjs`；PG 不可达时起不来） |
 | 审计与用量 | `audit-smoke.mjs`、`t34-smoke.mjs` |
-| 额度分配全链路（QTM P1–P4） | `smoke:quota`（`quota-smoke.ts`，**138 项全绿**：①域层 —— 建表幂等/写入回读同形/幂等键挡重放/聚合兜底/过滤/只增不改；②网关接线 —— 四形态（anthropic/openai 非流式+流式、embeddings、rerank）真实落账、**OpenAI 缓存口径减算**、SSE 顺路解析、上游 5xx 记 error 行不产生假用量、账本降级不阻断；③对账端点；④额度规则 CRUD/部门子树/分 scope 告警幂等/百分比口径；⑤**单位后缀**（`5M`/`500K`/`1.5M`/`500万`/裸数字，含 8 合法 + 8 非法形态）；⑥**硬阻断** —— 开关关闭不拦、开启后 429 + `policy_block` 审计 + 被拒不打上游 + 放宽即恢复 + dev token 放行；⑦**批量下发** —— dryRun 不写库、`expandUsers` 展开部门子树下每个在用用户、显式 uid 的停用/不存在跳过并给理由、请求内去重、500 目标上限写库前挡下、覆盖标注、重复 apply 幂等、非管理员 403。**真实起网关与 identity 进程**（自带 mock 上游）；PG 不可达时 SKIP 并以 0 退出。见 `docs/未完成-额度分配-方案-v1.md`） |
+| 额度分配全链路（QTM P1–P4） | `smoke:quota`（`quota-smoke.ts`，**138 项全绿**：①域层 —— 建表幂等/写入回读同形/幂等键挡重放/聚合兜底/过滤/只增不改；②网关接线 —— 四形态（anthropic/openai 非流式+流式、embeddings、rerank）真实落账、**OpenAI 缓存口径减算**、SSE 顺路解析、上游 5xx 记 error 行不产生假用量、账本降级不阻断；③对账端点；④额度规则 CRUD/部门子树/分 scope 告警幂等/百分比口径；⑤**单位后缀**（`5M`/`500K`/`1.5M`/`500万`/裸数字，含 8 合法 + 8 非法形态）；⑥**硬阻断** —— 开关关闭不拦、开启后 429 + `policy_block` 审计 + 被拒不打上游 + 放宽即恢复 + dev token 放行；⑦**批量下发** —— dryRun 不写库、`expandUsers` 展开部门子树下每个在用用户、显式 uid 的停用/不存在跳过并给理由、请求内去重、500 目标上限写库前挡下、覆盖标注、重复 apply 幂等、非管理员 403。**真实起网关与 identity 进程**（自带 mock 上游）；PG 不可达时 SKIP 并以 0 退出。见 `docs/已完成/已完成-额度分配-方案-v1.md`） |
 | 公共知识库（纯函数 / 带服务端） | `smoke:kb-pure`、`smoke:kb-server` |
 | 软件更新（建表/上传/manifest/Range/灰度/下线清理） | `updates-smoke.ts`（PG 不可达时 SKIP 并以 0 退出） |
 | 反馈与需求（公开提交面 / 管理受理 / wire 格式 / 红点与事件） | `feedback-smoke.ts`（**40 项全绿**；PG 不可达时 SKIP 并以 0 退出） |
 | 知识板块（标准清单 / 术语白名单 / 规范库） | `knowledge-smoke.ts`（**46 项全绿**：三域建表幂等、内置术语 seed 与不可删、U+FFFD 护栏、幂等导入、规范库状态语义与级联删除） |
 | 管理操作审计兜底（中间件留痕 + 手写埋点去重，见 `src/audit/adminAudit.ts`） | `admin-audit-smoke.ts`（**29 项全绿**；PG 不可达时 SKIP 并以 0 退出） |
-| 托管 MCP（治理平面 P0：登记 fail-fast / 凭据红线 / 下发 wire / relay 过滤与拒绝 / tool_call 审计 / 删除留痕，自带假上游 MCP；spec 见 `docs/未完成-MCP治理平面-spec-v1.md`） | `smoke:mcp`（PG 不可达时 SKIP 并以 0 退出） |
-| P4 真机验收·**服务端半边**（登录/网关令牌/四型事件上报与回读/幂等/策略下发/登出吊销；**非冒烟库**，直打运行中的 :8791，结束打印审计测试事件清理命令、策略自动还原） | `acceptance:p4`（**30 项全绿**，2026-10-08；桌面半边见 `docs/未完成-服务端接线-P4-用量上报与策略.md` §17） |
+| 托管 MCP（治理平面 P0：登记 fail-fast / 凭据红线 / 下发 wire / relay 过滤与拒绝 / tool_call 审计 / 删除留痕，自带假上游 MCP；spec 见 `docs/未完成/未完成-MCP治理平面-spec-v1.md`） | `smoke:mcp`（PG 不可达时 SKIP 并以 0 退出） |
+| P4 真机验收·**服务端半边**（登录/网关令牌/四型事件上报与回读/幂等/策略下发/登出吊销；**非冒烟库**，直打运行中的 :8791，结束打印审计测试事件清理命令、策略自动还原） | `acceptance:p4`（**30 项全绿**，2026-10-08；桌面半边见 `docs/未完成/未完成-服务端接线-P4-用量上报与策略.md` §17） |
 | 向量化走网关（自带 mock 上游） | `smoke:gateway-embeddings` |
 | **额度分配·管理台视觉验收**（GUI 走查：登录 → 用量与额度 → 额度分配面板 → 新建 5M 规则看换算预览/非法提示/保存/编辑回填/对账表/删除 → **批量分配**对话框（部门下拉/100M 换算预览/超限部门明确报错/ghost uid 的 dryRun 跳过理由/零写入应用回执）；**直打运行中的 :8791**，截图存 `packages/server/shots/`） | `python scripts/quota-admin-walkthrough.py`（**31 项全绿**，2026-10-09；复用系统 Chrome/Edge，未装 playwright 浏览器时 SKIP。覆盖新版面顺序（额度分配→概览→报表）、规则行当期用量、对账折叠） |
 | **标准清单 Excel 导入/筛重/导出**（模板下载 6 项 + 预检/确认/库内判重/文件内判重/多版本行/坏行容忍/导出联动/导回闭环，共 **33 项全绿**；见 `docs/standards-excel-io-spec.md` §7–8） | `node packages/server/std-io-verify.mjs`（**连运行中的实例**，非独立库：自带登录，用 `ZZTEST-` 前缀测试数据，结束自动清理；跑前确认没有真实数据带该前缀） |
@@ -327,7 +327,7 @@ pnpm --filter @reactor/server smoke:gateway-embeddings
 ## 6. 与主仓（Reactor-Work）的关系
 
 - 本目录**不在**主仓 `pnpm-workspace.yaml` 的匹配范围内（主仓匹配 `packages/*` 与 `apps/zcode-cli/*`），因此两边依赖、lockfile、门禁互不干扰。
-- 主仓是二开的 ZCode 桌面/CLI 工作台（品牌已改为 Reactor）；本目录是它的**服务端**。两者**已接线（P1–P4，见 `docs/未完成-服务端接线-方案-v1.md`）**：桌面端 `reactorServerService` 负责企业登录/令牌刷新、网关令牌换发、服务端技能/Agent 后台同步、用量上报（`/desktop/audit/batch`）与组织策略下发（`/desktop/policy`）。
+- 主仓是二开的 ZCode 桌面/CLI 工作台（品牌已改为 Reactor）；本目录是它的**服务端**。两者**已接线（P1–P4，见 `docs/未完成/未完成-服务端接线-方案-v1.md`）**：桌面端 `reactorServerService` 负责企业登录/令牌刷新、网关令牌换发、服务端技能/Agent 后台同步、用量上报（`/desktop/audit/batch`）与组织策略下发（`/desktop/policy`）。
 - 旧项目的 `packages/client`（Electron 桌面端）**刻意没搬**：那个位置由主仓本身承担。所以本目录只含"服务端 + 它的管理台"，不含桌面端。
 
 ---

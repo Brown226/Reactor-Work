@@ -8,7 +8,7 @@
  * 前置：docker compose up -d pg；server 已 build。
  * 用法：node packages/server/scripts/interface-mode-smoke.mjs（仓库根执行）
  *
- * 背景见 docs/未完成-编程模式权限-方案-v1.md。
+ * 背景见 docs/已完成/已完成-编程模式权限-方案-v1.md。
  */
 
 import { spawn } from "node:child_process";

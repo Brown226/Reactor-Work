@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * 文件能力三件套的资产 staging（docs/未完成-file-tools拆三插件方案.md）：文件能力按插件
+ * 文件能力三件套的资产 staging（docs/已完成/已完成-file-tools拆三插件方案.md）：文件能力按插件
  * 分开成树，供 electron-builder 打进安装包（bundled-tools/<platformKey>，见
  * packages/desktop/electron-builder.config.js 的 extraResources），并同步一份到各插件包的
  * assets/<platformKey>，供开发态/seed 缓存里的 MCP 子进程解析：
@@ -303,7 +303,7 @@ function stageAssets(targetRoot) {
     stageNpmPackage(packageName, join(canvasRoot, "node_modules"));
   }
 
-  // 4) DWG sidecar 发布进**独立** dwg-tools 资产树（docs/未完成-file-tools拆三插件方案.md）。
+  // 4) DWG sidecar 发布进**独立** dwg-tools 资产树（docs/已完成/已完成-file-tools拆三插件方案.md）。
   const dwgRoot = join(repoRoot, "packages", "desktop", "bundled-tools", platformKey, "dwg-tools");
   rmSync(dwgRoot, { recursive: true, force: true });
   mkdirSync(dwgRoot, { recursive: true });

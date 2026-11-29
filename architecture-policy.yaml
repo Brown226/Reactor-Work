@@ -1907,7 +1907,7 @@ modules:
     roots:
       - packages/desktop/src/preinstalled-tools
     managed: true
-    requires: [desktop, services, shared, preinstalled-tools-contract]
+    requires: [ desktop, services, shared, preinstalled-tools-contract ]
     publicEntrypoints:
       - packages/desktop/src/preinstalled-tools/index.ts
       - packages/desktop/src/preinstalled-tools/contract.ts
@@ -1920,7 +1920,7 @@ modules:
     roots:
       - packages/ui/src/preinstalled-tools
     managed: true
-    requires: [ui, shared, preinstalled-tools-contract]
+    requires: [ ui, shared, preinstalled-tools-contract ]
     publicEntrypoints:
       - packages/ui/src/preinstalled-tools/index.ts
       - packages/ui/src/preinstalled-tools/contract.ts
@@ -2016,6 +2016,21 @@ modules:
     layers:
       app: .
     owner: agent
+  # reactor-server：由 architecture:adopt 登记
+  - id: reactor-server
+    roots:
+      - packages/services/src/reactor-server
+    managed: true
+    requires:
+      - provider
+      - services
+      - shared
+    publicEntrypoints:
+      - packages/services/src/reactor-server/index.ts
+      - packages/services/src/reactor-server/contract.ts
+    layers:
+      adapters: .
+    owner: conversation
 
 global:
   # 临时时间戳（2026-09-10）：unmanaged-new-file 只约束此日期之后首次入库的文件。
@@ -2183,7 +2198,7 @@ exceptions:
       - packages/desktop/src/main/knowledgeViewController.ts
       - packages/desktop/src/main/weknoraAuthService.ts
       - packages/ui/src/knowledge/KnowledgeView.tsx
-    reason: 知识库引擎部署在服务器（WeKnora），桌面端只做连接器与展示外壳（docs/未完成-知识库-WeKnora远端接入-spec-v1.md）。main 侧四个文件分别是配置装配、IPC 通道、guest view 控制与建号/登录/凭据加密（token 与管理员凭据都不下发 renderer）；ui 侧 KnowledgeView 用 <webview> 承载远端前端并在首次导航前注入登录态。五者与同目录既有文件同属未受管的 desktop / ui，接管这两个目录需要单独的模块边界整理。
+    reason: 知识库引擎部署在服务器（WeKnora），桌面端只做连接器与展示外壳（docs/未完成/未完成-知识库-WeKnora远端接入-spec-v1.md）。main 侧四个文件分别是配置装配、IPC 通道、guest view 控制与建号/登录/凭据加密（token 与管理员凭据都不下发 renderer）；ui 侧 KnowledgeView 用 <webview> 承载远端前端并在首次导航前注入登录态。五者与同目录既有文件同属未受管的 desktop / ui，接管这两个目录需要单独的模块边界整理。
   - id: source-server-operation-log-level-unmanaged-edit
     rule: unmanaged-new-file
     paths: [ packages/desktop/src/host/sourceServerOperationLogs.ts ]
@@ -2593,7 +2608,7 @@ exceptions:
     paths:
       - packages/shared/src/engineering.ts
       - packages/ui/src/settings/EngineeringSection.tsx
-    reason: 设置页工程软件环境诊断面板（docs/未完成-工程软件MCP接入-工作交接-v1.md）新增一份诊断报告类型与一个只读展示组件；类型只做 main→renderer 的进程边界投影，组件经 IPlatformService 的可选 engineering 端口取数，不直连 services 实现、不读 window.zcode。接管整个 shared 与 ui 未受管模块不在本次范围内。
+    reason: 设置页工程软件环境诊断面板（docs/未完成/未完成-工程软件MCP接入-工作交接-v1.md）新增一份诊断报告类型与一个只读展示组件；类型只做 main→renderer 的进程边界投影，组件经 IPlatformService 的可选 engineering 端口取数，不直连 services 实现、不读 window.zcode。接管整个 shared 与 ui 未受管模块不在本次范围内。
   - id: vendored-official-plugin-content
     rule: unmanaged-new-file
     paths:
@@ -2627,3 +2642,18 @@ exceptions:
       - packages/ui/src/v4/composer/draftModelMigration.ts
       - packages/ui/src/v4/composer/newTaskDraft.ts
     reason: 服务端草稿模型迁移（docs/specs/draft-model-migration.md）在既有 v4 composer 草稿 owner 内新增纯判定/本地标记模块，并让 newTaskDraft 返回本次 Recent 来源供判定使用；状态仍归 useDraftConfigControl，不新增 Host 或 Session 状态，也不接管整个 ui 未受管模块。
+  - id: reactor-server-legacy-service-size
+    rule: max-file-lines
+    paths: [ packages/services/src/reactor-server/reactorServerService.ts ]
+    reason: 旧企业服务在 adopt 前已超过 800 行；Server-V2 P5 会按认证、provider 同步、策略/用量分拆替换，当前不为满足行数机械拆分状态与生命周期，避免迁移期回归。
+  - id: reactor-server-v2-service-size
+    rule: max-file-lines
+    paths: [ packages/services/src/reactor-server/serverV2Service.ts ]
+    reason: Server-V2 企业服务适配器把 OAuth/token 生命周期、模型 provider、策略、用量审计与托管 MCP 凭据收在一个唯一状态所有者内；拆分会复制登录态与凭据写入路径，先以接口回归与真实 E2E 约束，后续单独做状态层拆分。
+  - id: reactor-server-v2-resource-sync
+    rule: unmanaged-new-file
+    paths:
+      - packages/services/src/server-agents/serverV2AgentSyncService.ts
+      - packages/services/src/server-skills/serverV2SkillSyncService.ts
+      - packages/services/src/reactor-server/serverV2ManagedMcp.ts
+    reason: Server-V2 P5 的资源同步适配器复用既有 server-agents/server-skills 未受管目录与公开接口，完成技能 ZIP/专家 manifest 到旧落盘契约的桥接；接管整个 services 未受管模块需要单独的边界重构，不在本次切换内展开。

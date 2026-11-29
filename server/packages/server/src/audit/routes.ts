@@ -362,10 +362,10 @@ export function createAuditRoutes(db: IdentityDb): Hono<AppEnv> {
    * 策略下发（读取）：任意已登录用户拿「当前生效策略」。
    *
    * 其余字段是全组织单值；`allowedInterfaceModes` 例外 —— 它**按 viewer 计算**
-   * （编程模式受众配置见 docs/未完成-编程模式权限-方案-v1.md）：未授权时不含 "coding"，
+   * （编程模式受众配置见 docs/已完成/已完成-编程模式权限-方案-v1.md）：未授权时不含 "coding"，
    * 端侧据此隐藏编程档入口。受众表为空/未配置时按白名单默认关闭处理。
    * `managedMcp`（托管 MCP，治理平面 P0）同属按注册表现算：payload 无凭据无上游地址
-   * （spec 见 docs/未完成-MCP治理平面-spec-v1.md）。读取失败**省略该字段**而非报错——
+   * （spec 见 docs/未完成/未完成-MCP治理平面-spec-v1.md）。读取失败**省略该字段**而非报错——
    * 端侧 normalize 合并为空 = 无托管，绝不因旁路故障放大或阻断其余策略字段。
    */
   app.get("/desktop/policy", async (c) => {

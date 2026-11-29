@@ -77,7 +77,7 @@ packages/ui/src/settings/SettingsSegmentedTabs.tsx
 | 上游测试补齐 | 不吸收 | 本地已有自建测试体系，引入不增加覆盖 |
 | `off-peak-execution`（错峰执行） | 待验证 | 取决于是否存在真实排队/限流场景；内网模型无并发上限的情况下可能是空需求 |
 | `sqlite-migrations`（表级备份/恢复） | 待核实 | 价值取决于 identity/server 现有备份机制，先核实再定 |
-| 国内 `zai_cn` Start Plan 登录/可用性（v3.18.2 P1） | **内网不做**（2026-11-25 用户决策） | 依赖公网官方账号服务（Z.ai / BigModel Coding Plan），本仓已在 `未完成-REACTOR-REBRAND-PLAN.md` §5.1 下线官方服务入口，内网无适用场景 |
+| 国内 `zai_cn` Start Plan 登录/可用性（v3.18.2 P1） | **内网不做**（2026-11-25 用户决策） | 依赖公网官方账号服务（Z.ai / BigModel Coding Plan），本仓已在 `docs/未完成/未完成-REACTOR-REBRAND-PLAN.md` §5.1 下线官方服务入口，内网无适用场景 |
 | 预装工具链（v4.0.0 P1，python/qpdf/pandoc/poppler/libreoffice） | **暂不做，范围缩至 Windows-only**（2026-11-25 用户决策） | 上游是**运行时从官方 CDN 下载**第三方软件运行时，制品不在仓库。用户确认只需 Windows 平台（2.07GB：LibreOffice 1.53GB、Python 274MB、pandoc 228MB、poppler 75MB、qpdf 12MB），其他平台不需要。但制品仍需从公网 CDN 获取后放入内网源，用户暂缓此项、待制品就绪再做 |
 
 ## 6. 重新评估的触发信号
