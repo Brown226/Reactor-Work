@@ -1659,19 +1659,24 @@ export function ToolsPage() {
                               <HugeiconsIcon icon={PauseIcon} strokeWidth={2} />
                               {t("resources.disable")}
                             </DropdownMenuItem>
-                            <DropdownMenuItem
-                              disabled={
-                                toolsBusy ||
-                                server.authorizationMode === "independent"
-                              }
-                              onClick={() => handleViewTools(server)}
-                            >
-                              <HugeiconsIcon
-                                icon={ToolboxIcon}
-                                strokeWidth={2}
-                              />
-                              {t("pages.tools.viewTools")}
-                            </DropdownMenuItem>
+                            {/* 本机工程软件没有服务端可代理的 MCP 服务，
+                                工具清单由客户端本机决定；这里直接不提供入口，
+                                否则点开会拿空 URL 请求上游并报「MCP URL 无效」。 */}
+                            {server.transport !== "local" && (
+                              <DropdownMenuItem
+                                disabled={
+                                  toolsBusy ||
+                                  server.authorizationMode === "independent"
+                                }
+                                onClick={() => handleViewTools(server)}
+                              >
+                                <HugeiconsIcon
+                                  icon={ToolboxIcon}
+                                  strokeWidth={2}
+                                />
+                                {t("pages.tools.viewTools")}
+                              </DropdownMenuItem>
+                            )}
                             <DropdownMenuItem
                               onClick={() => handleEditServer(server)}
                             >

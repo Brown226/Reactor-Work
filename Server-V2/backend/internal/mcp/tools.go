@@ -123,6 +123,17 @@ func (s *Service) tools(w http.ResponseWriter, r *http.Request, admin bool) {
 		resource.Fail(r.Context(), w, err)
 		return
 	}
+	// Reactor：本机工程软件连接器没有可代理的远端服务，工具清单由客户端本机决定。
+	// 必须显式说明，否则会拿空 url 去请求上游、报一句「MCP URL 无效」，
+	// 让调用方误以为是配置错误。
+	if c.String("transport") == "local" {
+		resource.Fail(r.Context(), w, &resource.Error{
+			Status:  http.StatusBadRequest,
+			Code:    "mcp_local_no_remote_tools",
+			Message: "本机工程软件连接器没有服务端工具清单，可用函数由客户端本机诊断决定",
+		})
+		return
+	}
 	id, user := chi.URLParam(r, "credentialID"), u.ID
 	if admin && c.String("authorization_mode") == "independent" && id != "" {
 		cred, err := resource.DecodeObject(sqlc.New(s.Store.Pool).GetCredential(r.Context(), sqlc.GetCredentialParams{ID: id, ConnectorID: c.String("id")}))
