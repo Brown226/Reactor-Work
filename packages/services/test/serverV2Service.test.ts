@@ -1,0 +1,696 @@
+/**
+ * Server-V2 IReactorServerService 适配器回归。
+ *
+ * 运行：
+ *   pnpm --filter @zcode/services exec tsx --test test/serverV2Service.test.ts
+ */
+import assert from "node:assert/strict";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import test from "node:test";
+
+import { isReactorServerManagedApiKey, REACTOR_DESKTOP_POLICY_FILE_NAME } from "@zcode/shared";
+import type { ICredentialService } from "../src/credential/credential.js";
+import type { IProviderSettingsService } from "../src/model-provider/providerFacadeServices.js";
+import type { ReactorServerLoginInput } from "../src/reactor-server/reactorServer.js";
+import {
+  createServerV2Service,
+  SERVER_V2_CREDENTIAL_KEYS,
+  ServerV2PasswordChangeRequiredError,
+  ServerV2ReauthenticationRequiredError,
+  ServerV2UnsupportedError,
+} from "../src/reactor-server/serverV2Service.js";
+
+const SERVER_URL = "http://server-v2.test:8800";
+const GATEWAY_URL = "https://gateway.test/v1";
+
+interface RecordedRequest {
+  readonly method: string;
+  readonly url: string;
+  readonly body: unknown;
+  readonly authorization: string | null;
+}
+
+interface StubProvider {
+  readonly providerId: string;
+  providerName: string;
+  config: Record<string, unknown> | null;
+  readonly modelIds: Set<string>;
+}
+
+interface HarnessOptions {
+  readonly profile?: Record<string, unknown>;
+  readonly models?: readonly Record<string, unknown>[];
+  readonly modelStatus?: number;
+  readonly refreshStatus?: number;
+}
+
+function jsonResponse(payload: unknown, status = 200): Response {
+  return new Response(JSON.stringify(payload), {
+    status,
+    headers: { "content-type": "application/json" },
+  });
+}
+
+function parseJsonBody(raw: string | null): unknown {
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw) as unknown;
+  } catch {
+    return raw;
+  }
+}
+
+function defaultCatalog(models?: readonly Record<string, unknown>[]): Record<string, unknown> {
+  return {
+    models: models ?? [
+      {
+        id: "model-text",
+        model: "gpt-text@model-text",
+        display_name: "GPT Text",
+        protocol: "openai_chat_completions",
+        kind: "text",
+        context_window_tokens: 128000,
+        max_output_tokens: 8192,
+        supports_vision: true,
+        supports_reasoning: true,
+      },
+      {
+        id: "model-chat",
+        model: "gpt-chat@model-chat",
+        display_name: "GPT Chat",
+        protocol: "openai_chat_completions",
+        kind: "chat",
+      },
+      {
+        id: "model-legacy",
+        model: "legacy@model-legacy",
+        display_name: "Legacy",
+        protocol: "openai_chat_completions",
+      },
+      {
+        id: "model-embedding",
+        model: "embedding@model-embedding",
+        display_name: "Embedding",
+        protocol: "openai_chat_completions",
+        kind: "embedding",
+      },
+      {
+        id: "model-image",
+        model: "image@model-image",
+        display_name: "Image",
+        protocol: "image",
+        kind: "image",
+      },
+    ],
+    total_count: models?.length ?? 5,
+    page: 1,
+    page_size: 200,
+    model_gateway: { base_url: `${GATEWAY_URL}/`, authentication: "api_key" },
+  };
+}
+
+async function createHarness(options: HarnessOptions = {}) {
+  const directory = await mkdtemp(join(tmpdir(), "server-v2-service-"));
+  const clock = { value: Date.parse("2026-11-28T00:00:00Z") };
+  const credentialsStore = new Map<string, string>();
+  const requests: RecordedRequest[] = [];
+  const providers = new Map<string, StubProvider>();
+  const apiKeys = new Map<string, Record<string, unknown>>();
+  let providerSequence = 0;
+  let providerRevision = 0;
+  let keySequence = 0;
+  let refreshCalls = 0;
+  let rotateCalls = 0;
+  let createKeyCalls = 0;
+
+  const issueTokens = (suffix: string, expiresIn = 3600) => ({
+    accessToken: `access-${suffix}`,
+    refreshToken: `refresh-${suffix}`,
+    tokenType: "Bearer",
+    expiresIn,
+    scope: "model:invoke",
+  });
+  const issueOAuthPayload = (suffix: string, expiresIn = 3600) => ({
+    access_token: `access-${suffix}`,
+    refresh_token: `refresh-${suffix}`,
+    token_type: "Bearer",
+    expires_in: expiresIn,
+    scope: "model:invoke",
+  });
+
+  const providerView = () => ({
+    revision: ++providerRevision,
+    providers: [...providers.values()].map((provider) => ({
+      providerId: provider.providerId,
+      providerName: provider.providerName,
+      ...(provider.config
+        ? {
+            personalConfig: {
+              ...provider.config,
+              personalModelIds: [...provider.modelIds],
+            },
+          }
+        : {}),
+      effectiveConfig: provider.config ?? {},
+    })),
+  });
+
+  const providerSettings = {
+    getView: async () => providerView(),
+    refresh: async () => providerView(),
+    createPersonalProvider: async (input?: { providerName?: string }) => {
+      const providerId = `provider-${++providerSequence}`;
+      providers.set(providerId, {
+        providerId,
+        providerName: input?.providerName ?? "Provider",
+        config: null,
+        modelIds: new Set(),
+      });
+      return { providerId };
+    },
+    savePersonalProviderOverlay: async (
+      providerId: string,
+      config: Record<string, unknown>,
+      metadata?: { providerName?: string },
+    ) => {
+      const provider = providers.get(providerId);
+      assert.ok(provider, `missing provider ${providerId}`);
+      provider.config = config;
+      if (metadata?.providerName) provider.providerName = metadata.providerName;
+      return providerView();
+    },
+    deletePersonalProvider: async (providerId: string) => {
+      providers.delete(providerId);
+      return providerView();
+    },
+    addPersonalModel: async (providerId: string, modelId: string) => {
+      const provider = providers.get(providerId);
+      assert.ok(provider, `missing provider ${providerId}`);
+      provider.modelIds.add(modelId);
+      return providerView();
+    },
+    savePersonalModelDraft: async (input: { providerId: string; nextModelId: string }) => {
+      const provider = providers.get(input.providerId);
+      assert.ok(provider, `missing provider ${input.providerId}`);
+      provider.modelIds.add(input.nextModelId);
+      return providerView();
+    },
+    deletePersonalModel: async (providerId: string, modelId: string) => {
+      const provider = providers.get(providerId);
+      assert.ok(provider, `missing provider ${providerId}`);
+      provider.modelIds.delete(modelId);
+      return providerView();
+    },
+  } as unknown as IProviderSettingsService;
+
+  const credentials = {
+    load: async (key: string) => credentialsStore.get(key) ?? null,
+    save: async (key: string, value: string) => {
+      credentialsStore.set(key, value);
+    },
+    delete: async (key: string) => {
+      credentialsStore.delete(key);
+    },
+  } as unknown as ICredentialService;
+
+  const fetchImpl: typeof fetch = async (input, init) => {
+    const url =
+      typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+    const method = (init?.method ?? "GET").toUpperCase();
+    const rawBody = typeof init?.body === "string" ? init.body : null;
+    const headers = new Headers(init?.headers);
+    requests.push({
+      method,
+      url,
+      body: parseJsonBody(rawBody),
+      authorization: headers.get("authorization"),
+    });
+
+    const parsed = new URL(url);
+    const path = parsed.pathname;
+    const jsonBody =
+      typeof parseJsonBody(rawBody) === "object" && parseJsonBody(rawBody) !== null
+        ? (parseJsonBody(rawBody) as Record<string, unknown>)
+        : {};
+
+    if (method === "POST" && path === "/oauth/token") {
+      refreshCalls += 1;
+      if (options.refreshStatus !== undefined && options.refreshStatus !== 200) {
+        return jsonResponse(
+          { error: "invalid_grant", error_description: "refresh expired" },
+          options.refreshStatus,
+        );
+      }
+      return jsonResponse(issueOAuthPayload("2"));
+    }
+    if (method === "POST" && path === "/oauth/revoke") {
+      return new Response(null, { status: 200 });
+    }
+    if (method === "GET" && path === "/api/v1/me") {
+      return jsonResponse(
+        options.profile ?? {
+          id: "user-1",
+          name: "企业用户",
+          email: "user@example.com",
+          role: "user",
+          must_change_password: false,
+        },
+      );
+    }
+    if (method === "POST" && path === "/api/v1/api-keys") {
+      createKeyCalls += 1;
+      const scopes = Array.isArray(jsonBody.scopes)
+        ? jsonBody.scopes.filter((scope): scope is string => typeof scope === "string")
+        : [];
+      assert.ok(
+        scopes.includes("model:invoke") || scopes.includes("mcp:invoke"),
+        `未知 API Key scope: ${scopes.join(",")}`,
+      );
+      const id = `key-${++keySequence}`;
+      const created = {
+        id,
+        name: String(jsonBody.name ?? "Reactor Desktop"),
+        key_prefix: "mk_test",
+        scopes,
+        expires_at: new Date(clock.value + 90 * 24 * 60 * 60_000).toISOString(),
+        created_at: new Date(clock.value).toISOString(),
+        api_key: `${id}-secret`,
+      };
+      apiKeys.set(id, created);
+      return jsonResponse(created, 201);
+    }
+    if (method === "POST" && /^\/api\/v1\/api-keys\/[^/]+\/rotate$/.test(path)) {
+      rotateCalls += 1;
+      const oldId = decodeURIComponent(path.split("/")[4] ?? "");
+      apiKeys.delete(oldId);
+      const id = `key-${++keySequence}`;
+      const rotated = {
+        id,
+        name: "Reactor Desktop",
+        key_prefix: "mk_test",
+        scopes: ["model:invoke"],
+        expires_at: new Date(clock.value + 90 * 24 * 60 * 60_000).toISOString(),
+        created_at: new Date(clock.value).toISOString(),
+        api_key: `${id}-secret`,
+      };
+      apiKeys.set(id, rotated);
+      return jsonResponse(rotated, 201);
+    }
+    if (method === "DELETE" && /^\/api\/v1\/api-keys\/[^/]+$/.test(path)) {
+      apiKeys.delete(decodeURIComponent(path.split("/")[4] ?? ""));
+      return new Response(null, { status: 204 });
+    }
+    if (method === "GET" && path === "/api/v1/models") {
+      if (options.modelStatus !== undefined && options.modelStatus !== 200) {
+        return jsonResponse(
+          { error: { code: "unauthorized", message: "model 401" } },
+          options.modelStatus,
+        );
+      }
+      return jsonResponse(defaultCatalog(options.models));
+    }
+    if (method === "GET" && path === "/api/v1/desktop/policy") {
+      return jsonResponse({
+        policy: {
+          defaultApprovalMode: "edit",
+          commandBlacklist: ["rm -rf"],
+          egressAllowlist: [],
+          quota: { monthlyTokenLimit: 1000, alertThresholds: [80, 100] },
+          productDocsUrl: null,
+          allowedInterfaceModes: ["office"],
+          managedMcp: { servers: [] },
+          policyVersion: "policy-1",
+        },
+      });
+    }
+    if (method === "GET" && path === "/api/v1/billing/account") {
+      return jsonResponse({
+        id: "account-1",
+        user_id: "user-1",
+        balance: "90",
+        frozen: "0",
+        available: "90",
+        quota: "100",
+      });
+    }
+    if (method === "GET" && path === "/api/v1/billing/entries") {
+      return jsonResponse({ items: [], total: 0 });
+    }
+    if (method === "POST" && path === "/api/v1/desktop/audit/batch") {
+      const events = Array.isArray(jsonBody.events) ? jsonBody.events : [];
+      return jsonResponse({ accepted: events.length, duplicates: 0, rejected: [] });
+    }
+    return jsonResponse({ error: { code: "not_found", message: url } }, 404);
+  };
+
+  let loginOpenExternalCalls = 0;
+  const service = createServerV2Service({
+    credentials,
+    providerSettings,
+    openExternal: async () => {
+      loginOpenExternalCalls += 1;
+    },
+    loginWithLoopback: async (input) => {
+      assert.equal(typeof input.openExternal, "function");
+      await input.openExternal("https://auth.test/authorize");
+      return issueTokens("1");
+    },
+    fetchImpl,
+    now: () => clock.value,
+    policyFilePath: join(directory, REACTOR_DESKTOP_POLICY_FILE_NAME),
+    auditOutboxPath: join(directory, "audit-outbox.jsonl"),
+    bootstrapOnStart: false,
+  });
+
+  return {
+    directory,
+    service,
+    clock,
+    credentialsStore,
+    requests,
+    providers,
+    apiKeys,
+    counts: {
+      refresh: () => refreshCalls,
+      rotate: () => rotateCalls,
+      createKey: () => createKeyCalls,
+      openExternal: () => loginOpenExternalCalls,
+    },
+  };
+}
+
+function loginInput(): ReactorServerLoginInput {
+  return {
+    serverUrl: SERVER_URL,
+    username: "ignored-by-v2",
+    password: "ignored-by-v2",
+  };
+}
+
+function storedJson(store: Map<string, string>, key: string): Record<string, unknown> {
+  const raw = store.get(key);
+  assert.ok(raw, `missing credential ${key}`);
+  return JSON.parse(raw) as Record<string, unknown>;
+}
+
+test("登录：持久化 V2 token/API Key，写哨兵 provider，并只下发 chat 模型", async (t) => {
+  const harness = await createHarness();
+  t.after(() => rm(harness.directory, { recursive: true, force: true }));
+
+  const status = await harness.service.login(loginInput());
+  await harness.service.refreshPolicy();
+
+  assert.equal(status.loggedIn, true);
+  assert.equal(status.user?.mustChangePassword, false);
+  assert.equal(status.gatewayBaseUrl, GATEWAY_URL);
+  assert.deepEqual(status.models, [
+    "gpt-text@model-text",
+    "gpt-chat@model-chat",
+    "legacy@model-legacy",
+  ]);
+  assert.equal(harness.counts.createKey(), 1);
+  assert.equal(harness.counts.openExternal(), 1);
+
+  const tokens = storedJson(harness.credentialsStore, SERVER_V2_CREDENTIAL_KEYS.tokens);
+  assert.equal(tokens.accessToken, "access-1");
+  assert.equal(tokens.refreshToken, "refresh-1");
+  assert.equal(harness.credentialsStore.has("reactor:accessToken"), false, "V2 token 不得写旧键");
+  const key = storedJson(harness.credentialsStore, SERVER_V2_CREDENTIAL_KEYS.modelApiKey);
+  assert.equal(key.apiKey, "key-1-secret");
+
+  const provider = [...harness.providers.values()][0];
+  assert.ok(provider);
+  assert.equal(provider.config?.api?.baseUrl, GATEWAY_URL);
+  assert.equal(isReactorServerManagedApiKey(provider.config?.access?.apiKey), true);
+  assert.equal(
+    provider.config?.access?.apiKey,
+    "managed-by-reactor-server",
+    "provider 只能保留哨兵，真实 key 不进配置",
+  );
+  assert.deepEqual(
+    [...provider.modelIds],
+    ["gpt-text@model-text", "gpt-chat@model-chat", "legacy@model-legacy"],
+  );
+});
+
+test("refresh 单飞：并发状态读取只轮换一次，并保存新 refresh", async (t) => {
+  const harness = await createHarness();
+  t.after(() => rm(harness.directory, { recursive: true, force: true }));
+  await harness.service.login(loginInput());
+  await harness.service.refreshPolicy();
+
+  harness.clock.value += 2 * 60 * 60_000;
+  const [first, second, session] = await Promise.all([
+    harness.service.getStatus(),
+    harness.service.getStatus(),
+    harness.service.getServerSession(),
+  ]);
+  assert.equal(first.loggedIn, true);
+  assert.equal(second.loggedIn, true);
+  assert.equal(session?.accessToken, "access-2");
+  assert.equal(harness.counts.refresh(), 1, "并发 refresh 必须单飞");
+
+  const tokens = storedJson(harness.credentialsStore, SERVER_V2_CREDENTIAL_KEYS.tokens);
+  assert.equal(tokens.accessToken, "access-2");
+  assert.equal(tokens.refreshToken, "refresh-2");
+
+  await harness.service.getStatus();
+  assert.equal(harness.counts.refresh(), 1, "access 有效期间不得重复 refresh");
+});
+
+test("401 不静默降级：refresh 失败后清本地会话并明确要求重新登录", async (t) => {
+  const harness = await createHarness({ modelStatus: 401, refreshStatus: 401 });
+  t.after(() => rm(harness.directory, { recursive: true, force: true }));
+  harness.credentialsStore.set(SERVER_V2_CREDENTIAL_KEYS.serverUrl, SERVER_URL);
+  harness.credentialsStore.set(
+    SERVER_V2_CREDENTIAL_KEYS.tokens,
+    JSON.stringify({
+      accessToken: "access-seed",
+      refreshToken: "refresh-seed",
+      accessExpiresAt: harness.clock.value + 60 * 60_000,
+      tokenType: "Bearer",
+      scope: "model:invoke",
+    }),
+  );
+  harness.credentialsStore.set(
+    SERVER_V2_CREDENTIAL_KEYS.modelApiKey,
+    JSON.stringify({
+      id: "key-seed",
+      apiKey: "key-seed-secret",
+      name: "Reactor Desktop",
+      scopes: ["model:invoke"],
+      expiresAt: new Date(harness.clock.value + 30 * 24 * 60 * 60_000).toISOString(),
+    }),
+  );
+
+  await assert.rejects(
+    () => harness.service.syncModels(),
+    (error: unknown) =>
+      error instanceof ServerV2ReauthenticationRequiredError && /重新登录/.test(error.message),
+  );
+
+  assert.equal(harness.credentialsStore.has(SERVER_V2_CREDENTIAL_KEYS.tokens), false);
+  assert.equal(harness.credentialsStore.has(SERVER_V2_CREDENTIAL_KEYS.modelApiKey), false);
+  await assert.rejects(readFile(join(harness.directory, REACTOR_DESKTOP_POLICY_FILE_NAME), "utf8"));
+  const status = await harness.service.getStatus();
+  assert.equal(status.loggedIn, false);
+  assert.match(status.lastError ?? "", /重新登录/);
+  assert.equal(
+    harness.requests.some((request) => request.url.includes("/auth/gateway-token")),
+    false,
+    "不得回退旧 gateway-token 链路",
+  );
+});
+
+test("API Key：登录创建、401 后显式轮换，resolveGatewayAuth 返回现场值", async (t) => {
+  const harness = await createHarness();
+  t.after(() => rm(harness.directory, { recursive: true, force: true }));
+  await harness.service.login(loginInput());
+  assert.equal(harness.counts.createKey(), 1);
+  await harness.service.refreshPolicy();
+
+  await harness.service.rotateModelApiKey();
+  assert.equal(harness.counts.rotate(), 1);
+  const rotated = storedJson(harness.credentialsStore, SERVER_V2_CREDENTIAL_KEYS.modelApiKey);
+  assert.equal(rotated.apiKey, "key-2-secret");
+
+  const providerId = [...harness.providers.keys()][0];
+  assert.ok(providerId);
+  const auth = await harness.service.resolveGatewayAuth(providerId, "gpt-text@model-text");
+  assert.deepEqual(auth, { apiKey: "key-2-secret" });
+});
+
+test("托管 MCP：按需创建 mcp:invoke Key，复用并在登出时撤销", async (t) => {
+  const harness = await createHarness();
+  t.after(() =>
+    rm(harness.directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 20 }),
+  );
+  await harness.service.login(loginInput());
+
+  const first = await harness.service.getManagedMcpConnection();
+  assert.deepEqual(first, {
+    serverUrl: SERVER_URL,
+    apiKey: "key-2-secret",
+  });
+  const keys = [...harness.apiKeys.values()];
+  assert.ok(keys.some((key) => (key.scopes as string[]).includes("mcp:invoke")));
+  const stored = storedJson(harness.credentialsStore, SERVER_V2_CREDENTIAL_KEYS.mcpApiKey);
+  assert.equal(stored.apiKey, "key-2-secret");
+
+  const second = await harness.service.getManagedMcpConnection();
+  assert.deepEqual(second, first);
+  assert.equal(harness.counts.createKey(), 2, "复用未过期 MCP Key，不应重复创建");
+
+  await harness.service.logout();
+  assert.equal(harness.credentialsStore.has(SERVER_V2_CREDENTIAL_KEYS.mcpApiKey), false);
+  assert.equal(
+    harness.requests.filter(
+      (request) => request.method === "DELETE" && request.url.includes("/api/v1/api-keys/key-2"),
+    ).length,
+    1,
+  );
+});
+
+test("模型目录：text/chat/无 kind 进入 provider，embedding/image 被过滤", async (t) => {
+  const harness = await createHarness({
+    models: [
+      { id: "m-text", model: "text@m-text", display_name: "Text", kind: "text" },
+      { id: "m-chat", model: "chat@m-chat", display_name: "Chat", kind: "chat" },
+      { id: "m-empty", model: "empty@m-empty", display_name: "Empty", kind: "" },
+      { id: "m-embedding", model: "emb@m-embedding", display_name: "Embedding", kind: "embedding" },
+      { id: "m-rerank", model: "rerank@m-rerank", display_name: "Rerank", kind: "rerank" },
+    ],
+  });
+  t.after(() => rm(harness.directory, { recursive: true, force: true }));
+
+  await harness.service.login(loginInput());
+  await harness.service.refreshPolicy();
+  const models = await harness.service.syncModels();
+  assert.deepEqual(models, ["text@m-text", "chat@m-chat", "empty@m-empty"]);
+  const provider = [...harness.providers.values()][0];
+  assert.ok(provider);
+  assert.deepEqual([...provider.modelIds], models);
+});
+
+test("模型目录：按上游协议拆分企业 provider，并解析每个模型的 provider", async (t) => {
+  const harness = await createHarness({
+    models: [
+      {
+        id: "m-chat",
+        model: "chat@m-chat",
+        display_name: "Chat",
+        kind: "text",
+        protocol: "openai_chat_completions",
+      },
+      {
+        id: "m-responses",
+        model: "responses@m-responses",
+        display_name: "Responses",
+        kind: "text",
+        protocol: "openai_responses",
+      },
+      {
+        id: "m-anthropic",
+        model: "anthropic@m-anthropic",
+        display_name: "Anthropic",
+        kind: "text",
+        protocol: "anthropic",
+      },
+    ],
+  });
+  t.after(() => rm(harness.directory, { recursive: true, force: true }));
+
+  await harness.service.login(loginInput());
+  await harness.service.refreshPolicy();
+  await harness.service.syncModels();
+
+  const providers = [...harness.providers.values()];
+  const byType = new Map(
+    providers.map((provider) => [
+      (provider.config?.api as { type?: string } | undefined)?.type,
+      provider,
+    ]),
+  );
+  assert.deepEqual([...(byType.get("openai-chat-completions")?.modelIds ?? [])], ["chat@m-chat"]);
+  assert.deepEqual(
+    [...(byType.get("openai-responses")?.modelIds ?? [])],
+    ["responses@m-responses"],
+  );
+  assert.deepEqual(
+    [...(byType.get("anthropic-messages")?.modelIds ?? [])],
+    ["anthropic@m-anthropic"],
+  );
+  assert.equal(
+    await harness.service.getProviderForModel("responses@m-responses"),
+    byType.get("openai-responses")?.providerId,
+  );
+  assert.equal(
+    await harness.service.getProviderForModel("anthropic@m-anthropic"),
+    byType.get("anthropic-messages")?.providerId,
+  );
+});
+
+test("登出：撤销 refresh/API Key、清模型清单与策略，保留 provider 锚点", async (t) => {
+  const harness = await createHarness();
+  t.after(() => rm(harness.directory, { recursive: true, force: true }));
+  await harness.service.login(loginInput());
+  await harness.service.refreshPolicy();
+
+  await harness.service.logout();
+
+  assert.equal(harness.credentialsStore.has(SERVER_V2_CREDENTIAL_KEYS.tokens), false);
+  assert.equal(harness.credentialsStore.has(SERVER_V2_CREDENTIAL_KEYS.user), false);
+  assert.equal(harness.credentialsStore.has(SERVER_V2_CREDENTIAL_KEYS.modelApiKey), false);
+  assert.ok(
+    harness.requests.some(
+      (request) => request.method === "POST" && request.url.endsWith("/oauth/revoke"),
+    ),
+  );
+  assert.ok(
+    harness.requests.some(
+      (request) => request.method === "DELETE" && request.url.includes("/api/v1/api-keys/"),
+    ),
+  );
+  const provider = [...harness.providers.values()][0];
+  assert.ok(provider, "provider 条目保留供下次登录复用");
+  assert.deepEqual([...provider.modelIds], []);
+  await assert.rejects(readFile(join(harness.directory, REACTOR_DESKTOP_POLICY_FILE_NAME), "utf8"));
+  const status = await harness.service.getStatus();
+  assert.equal(status.loggedIn, false);
+  assert.deepEqual(status.models, []);
+  assert.equal(await harness.service.getManagedMcpRelayAuth(), null);
+});
+
+test("mustChangePassword：打开浏览器改密页并清本地会话，不创建模型 Key/目录", async (t) => {
+  const harness = await createHarness({
+    profile: {
+      id: "user-must-change",
+      name: "首次登录",
+      email: "first@example.com",
+      role: "user",
+      must_change_password: true,
+    },
+  });
+  t.after(() => rm(harness.directory, { recursive: true, force: true }));
+
+  await assert.rejects(
+    () => harness.service.login(loginInput()),
+    (error: unknown) =>
+      error instanceof ServerV2PasswordChangeRequiredError && /浏览器/.test(error.message),
+  );
+  assert.equal(harness.counts.createKey(), 0);
+  assert.equal(harness.counts.openExternal(), 2);
+  assert.equal(
+    harness.requests.some((request) => request.url.includes("/api/v1/models")),
+    false,
+  );
+  assert.equal(harness.credentialsStore.has(SERVER_V2_CREDENTIAL_KEYS.modelApiKey), false);
+  assert.equal(harness.credentialsStore.has(SERVER_V2_CREDENTIAL_KEYS.tokens), false);
+
+  await assert.rejects(
+    () => harness.service.changePassword("old-password", "new-password"),
+    (error: unknown) => error instanceof ServerV2UnsupportedError,
+  );
+});
