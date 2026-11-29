@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- Server-V2 适配器要在一个闭包里维持登录/令牌/模型 provider/策略/审计的统一状态机；拆分会让这些共享的可变缓存跨文件传递，风险高于收益 */
 /**
  * Server-V2 原生 IReactorServerService 适配器。只由 host 侧装配；OAuth 回环登录依赖
  * node:http，真实 token/API Key 只进 ICredentialService。网络契约全部切到 Server-V2。
@@ -123,6 +124,14 @@ export function createServerV2Service(
   let cachedProviderId: string | null | undefined;
   let cachedProviderByModelId: ReadonlyMap<string, string> = new Map();
   let cachedGatewayBaseUrl: string | null | undefined;
+  /**
+   * 进行中的浏览器授权登录的取消通道。
+   *
+   * 浏览器授权没有天然终点（用户不开页面、开错页面、走开），必须能主动放弃，
+   * 否则表单会一直停在「登录中…」且输入框禁用。同一时刻只允许一个登录流程，
+   * 发起新登录会中止旧的。
+   */
+  let loginAbort: AbortController | null = null;
   let cachedModels: readonly string[] = [];
   let clientCache: { serverUrl: string; client: ServerV2Client } | null = null;
   let refreshInFlight: Promise<StoredTokens> | null = null;
@@ -732,14 +741,26 @@ export function createServerV2Service(
     const serverUrl = normalizeServerUrl(input.serverUrl);
     // V2 凭据由浏览器授权页收集；保留旧字段只为不破坏 IReactorServerLoginInput。
     const previousKey = await loadModelApiKey();
-    const tokens = await loginWithLoopback({
-      serverUrl,
-      openExternal: options.openExternal,
-      ...(options.clientId ? { clientId: options.clientId } : {}),
-      ...(options.scopes ? { scopes: options.scopes } : {}),
-      ...(options.loginTimeoutMs !== undefined ? { timeoutMs: options.loginTimeoutMs } : {}),
-      fetchImpl,
-    });
+    // 每次登录一个独立的取消通道：用户点「取消」或再次发起登录时，
+    // 上一次的回调等待必须立刻结束，否则表单会一直被禁用。
+    loginAbort?.abort();
+    const abort = new AbortController();
+    loginAbort = abort;
+    let tokens: ServerV2Tokens;
+    try {
+      tokens = await loginWithLoopback({
+        serverUrl,
+        openExternal: options.openExternal,
+        ...(options.clientId ? { clientId: options.clientId } : {}),
+        ...(options.scopes ? { scopes: options.scopes } : {}),
+        ...(options.loginTimeoutMs !== undefined ? { timeoutMs: options.loginTimeoutMs } : {}),
+        signal: abort.signal,
+        fetchImpl,
+      });
+    } finally {
+      // 只清理自己这一份，避免把并发登录的新通道也清掉。
+      if (loginAbort === abort) loginAbort = null;
+    }
     await saveTokens(serverUrl, tokens);
 
     try {
@@ -992,5 +1013,9 @@ export function createServerV2Service(
     getManagedMcpConnection: managedMcp.getConnection,
     getBillingSnapshot,
     postAuditBatch,
+    cancelLogin: () => {
+      // 只中止当前这一轮；login 自己的 finally 会清引用。
+      loginAbort?.abort();
+    },
   };
 }

@@ -51,7 +51,7 @@ export function ReactorServerLoginForm({
   lockedServerUrl?: string;
 }) {
   const { intl } = useZCodeIntl();
-  const { status, busy, error, login } = useReactorServer();
+  const { status, busy, error, login, cancelLogin } = useReactorServer();
   const platform = usePlatform();
   const [serverUrl, setServerUrl] = useState(lockedServerUrl?.trim() ?? "");
   const [username, setUsername] = useState("");
@@ -95,12 +95,23 @@ export function ReactorServerLoginForm({
     // 状态未确定时不允许提交：此时无法判断该走浏览器授权还是密码登录。
     if (oauthLogin === undefined) return;
     if (oauthLogin ? !canSubmitOAuth : !canSubmit) return;
-    const ok = await runUserActionAsync({
-      input: { featureId: "settings.account", action: "login", trigger: "button" },
-      operation: () => login({ serverUrl: serverUrl.trim(), username: username.trim(), password }),
-      completed: { resultSource: "platform_result" },
-      failureStage: "reactor_server_login",
-    });
+    // runUserActionAsync 失败时会 rethrow（埋点要拿到失败），而所有调用点都是
+    // fire-and-forget（`void handleLogin()`）。不在这里接住就会变成 unhandled
+    // rejection——用户看不到任何提示，只知道按钮转完圈又变回来了。
+    let ok = false;
+    try {
+      ok = await runUserActionAsync({
+        input: { featureId: "settings.account", action: "login", trigger: "button" },
+        operation: () => login({ serverUrl: serverUrl.trim(), username: username.trim(), password }),
+        completed: { resultSource: "platform_result" },
+        failureStage: "reactor_server_login",
+      });
+    } catch {
+      // 失败原因已由 useReactorServer 写进 error 并渲染成告警条；
+      // 这里只保证状态收敛，不重复提示。
+      setEntering(false);
+      return;
+    }
     // 登录成功后立刻清掉内存里的密码：它已经换成了加密落盘的令牌，留在组件状态里没有意义。
     if (ok) {
       setPassword("");
@@ -112,10 +123,20 @@ export function ReactorServerLoginForm({
       // 旧判据在 Web 上恒真，登录成功后既不重启也不进工作区，卡在「登录中…」。
       if (platform.supportsAppRelaunch === true) {
         setEntering(true);
-        await platform.executeDesktopCommand(DesktopCommandIds.RelaunchApp);
+        try {
+          await platform.executeDesktopCommand(DesktopCommandIds.RelaunchApp);
+        } catch {
+          // 重启失败必须解锁：否则 entering 是单向闩锁，界面会永远停在
+          // 「正在进入…」且所有输入框禁用（真实故障形态）。
+          setEntering(false);
+          return;
+        }
         return;
       }
       await onLoggedIn?.();
+    } else {
+      // 登录失败是可重试状态：确保退出「正在进入」过渡，让用户能改地址重试。
+      setEntering(false);
     }
   }, [
     canSubmit,
@@ -231,6 +252,20 @@ export function ReactorServerLoginForm({
             intl.formatMessage({ id: "settings.reactorServer.browserLogin" })
           )}
         </Button>
+        {/*
+          授权进行中必须能取消：地址填错时浏览器打开的是错误页，回调永远不会来，
+          没有这个按钮用户只能等超时（期间输入框禁用、无法改正地址重试）。
+        */}
+        {isBusy && !entering ? (
+          <Button
+            type="button"
+            variant="ghost"
+            className="h-9 w-full justify-center text-ui-base"
+            onClick={() => cancelLogin()}
+          >
+            {intl.formatMessage({ id: "common.cancel" })}
+          </Button>
+        ) : null}
       </div>
     );
   }

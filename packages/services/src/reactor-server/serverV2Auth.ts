@@ -10,7 +10,22 @@ import type { AddressInfo } from "node:net";
 import type { ServerV2Tokens } from "./serverV2Client.js";
 
 const DEFAULT_CLIENT_ID = "monkeyai-desktop";
-const DEFAULT_TIMEOUT_MS = 5 * 60_000;
+/**
+ * 等待浏览器回调的上限。
+ *
+ * 原来 5 分钟太长：地址填错时浏览器打开的是一个 404 页面，回调永远不会来，
+ * 用户要盯着「登录中…」等满 5 分钟才能重试，期间输入框还是禁用的。
+ * 2 分钟足够完成一次正常登录（含输密码、可能的一次密码错误重填）。
+ */
+const DEFAULT_TIMEOUT_MS = 2 * 60_000;
+/**
+ * 打开浏览器之前先探测服务端是否真的可用。
+ *
+ * 填错地址有两种表现：连不上，或连上了一个别的东西（比如管理台的 Vite dev
+ * server，返回 200 但没有 /oauth/authorize）。两种情况都应该立刻报错，
+ * 而不是先打开一个错误页面再干等回调。
+ */
+const PROBE_TIMEOUT_MS = 8_000;
 
 export interface ServerV2PkcePair {
   readonly verifier: string;
@@ -40,8 +55,8 @@ export interface ServerV2LoopbackLoginOptions {
 export class ServerV2OAuthError extends Error {
   readonly code: string;
 
-  constructor(code: string, message: string) {
-    super(message);
+  constructor(code: string, message: string, options?: ErrorOptions) {
+    super(message, options);
     this.name = "ServerV2OAuthError";
     this.code = code;
   }
@@ -51,6 +66,74 @@ function normalizeServerUrl(value: string): string {
   const trimmed = value.trim().replace(/\/+$/, "");
   if (!trimmed) throw new Error("Server-V2 地址不能为空");
   return trimmed;
+}
+
+/**
+ * 打开浏览器之前探测服务端确实是本产品、而且确实是**这个地址**。
+ *
+ * 判据是 OAuth 元数据里的 `issuer`：Server-V2 的 control 把它设成自己的
+ * PublicURL，且授权页也只在这个地址上。
+ *
+ * 为什么不能只看「元数据端点是否 200」：管理台的 Vite dev server 会把
+ * `/.well-known/*` 和 `/api/*` 代理到后端，于是填 `http://localhost:5192`
+ * 也能拿到 200 和一份合法元数据——但浏览器打开的是 5192 上的授权页，
+ * 授权完成后回环回调仍然不会来，用户照样卡住。比对 issuer 能识别这种
+ * 「代理转发导致探测通过、实际不可用」的情形。
+ *
+ * 只探测、不改状态；探测失败直接抛错，让表单立刻回到可编辑状态。
+ */
+async function probeServerV2(
+  serverUrl: string,
+  fetchImpl: typeof fetch,
+  signal?: AbortSignal,
+): Promise<void> {
+  const base = normalizeServerUrl(serverUrl);
+  const probeUrl = `${base}/.well-known/oauth-authorization-server`;
+  // 用 AbortSignal.any 同时响应调用方取消与探测超时；任一触发都按失败处理。
+  const timeout = AbortSignal.timeout(PROBE_TIMEOUT_MS);
+  const combined = signal ? AbortSignal.any([signal, timeout]) : timeout;
+  let response: Response;
+  try {
+    response = await fetchImpl(probeUrl, { method: "GET", signal: combined });
+  } catch (cause) {
+    const aborted = signal?.aborted === true;
+    throw new ServerV2OAuthError(
+      aborted ? "aborted" : "server_unreachable",
+      aborted
+        ? "登录已取消"
+        : `无法连接服务端 ${base}，请检查地址与网络`,
+      { cause },
+    );
+  }
+  if (!response.ok) {
+    throw new ServerV2OAuthError(
+      "not_reactor_server",
+      `${base} 不是 Reactor 服务端（缺少 OAuth 元数据，HTTP ${response.status}），请检查地址`,
+    );
+  }
+
+  // 解析 issuer 并确认它就是这个地址。解析失败说明返回的不是我们的元数据
+  // （例如 SPA 回落成了 HTML），同样按「不是 Reactor 服务端」处理。
+  let issuer: string;
+  try {
+    const payload = (await response.json()) as { issuer?: unknown };
+    if (typeof payload.issuer !== "string" || !payload.issuer.trim()) {
+      throw new Error("missing issuer");
+    }
+    issuer = payload.issuer.trim();
+  } catch (cause) {
+    throw new ServerV2OAuthError(
+      "not_reactor_server",
+      `${base} 不是 Reactor 服务端（OAuth 元数据无效），请检查地址`,
+      { cause },
+    );
+  }
+  if (normalizeServerUrl(issuer) !== base) {
+    throw new ServerV2OAuthError(
+      "server_url_mismatch",
+      `填写的地址 ${base} 与实际服务端 ${issuer} 不一致；请直接填写服务端地址`,
+    );
+  }
 }
 
 export function createServerV2PkcePair(): ServerV2PkcePair {
@@ -259,6 +342,9 @@ export async function loginServerV2WithLoopback(
   let abortHandler: (() => void) | undefined;
   try {
     options.onListening?.(redirectUri);
+    // 先探测服务端再打开浏览器：地址填错时在这里立刻失败，
+    // 而不是打开一个 404 页面、让用户对着「登录中…」干等回调超时。
+    await probeServerV2(options.serverUrl, fetchImpl, options.signal);
     await options.openExternal(authorizeUrl);
     const code = await new Promise<string>((resolve, reject) => {
       timer = setTimeout(() => {

@@ -52,6 +52,13 @@ export interface IServerV2ReactorServerService extends IReactorServerService {
   openChangePasswordPage(): Promise<void>;
   /** 供 P4 outbox 使用的审计出口；按 V2 单批 200 条切片。 */
   postAuditBatch(request: AuditBatchRequest): Promise<AuditBatchResponse>;
+  /**
+   * 取消正在进行的浏览器授权登录。
+   *
+   * 浏览器授权可能持续很久（用户没开页面、开错页面、临时走开），界面必须能主动
+   * 放弃，否则输入框会一直被禁用、按钮一直转圈。无进行中的登录时是 no-op。
+   */
+  cancelLogin(): void;
 }
 
 export interface CreateServerV2ServiceOptions {
