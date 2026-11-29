@@ -1,7 +1,7 @@
 /**
  * 独立主题色（Accent）：用户可选的弱强调面色。
  *
- * 产品语义（对齐 docs/未完成-独立主题色accent-spec-v1.md 与 DESIGN.md）：
+ * 产品语义（对齐 docs/未完成/未完成-独立主题色accent-spec-v1.md 与 DESIGN.md）：
  * - 只覆盖 `--color-accent`（Accent Surface：弱强调块、选中高亮、低强度品牌面）；
  * - **不碰 `--color-brand`**：DESIGN.md 要求品牌色保持克制、不开放自定义；
  * - 深浅主题各有一档取值，靠 CSS 的 `[data-app-accent]` / `.dark[data-app-accent]`

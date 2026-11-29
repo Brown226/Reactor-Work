@@ -1,7 +1,7 @@
 /**
  * dwg_modify 工具卡：DWG 改图结果的回显与联动入口。
  *
- * 双向联动（P3，见 docs/未完成-DWG看图-mlightcad接入方案.md）：
+ * 双向联动（P3，见 docs/未完成/未完成-DWG看图-mlightcad接入方案.md）：
  * - 推：结果首次出现时向 dwgViewerBus 发 agent-modify 定位事件，
  *   正在展示该图纸的 mlightcad 查看器（对话面板/我的空间）会自动缩放到
  *   被修改的实体——改完图不用自己找变化在哪；

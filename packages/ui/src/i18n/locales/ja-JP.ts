@@ -3462,7 +3462,8 @@ const jaJP: Record<string, string> = {
   "settings.interfaceMode.office": "オフィスモード",
   "settings.interfaceMode.coding": "コーディングモード",
   "settings.interfaceMode.description":
-    "オフィスモードは要約と結果に重点を置きます。コーディングモードはコマンド、出力、コードの変更を表示します。",
+    "オフィスモードは要約と結果に重点を置き、ファイルレビューも含みます。コーディングモードはコマンド、出力、コードの変更を表示します。",
+  "chat.draft.review.heading": "ファイルレビュー",
   "chat.toolCall.execute.conciseCompleted": "コマンドを実行しました",
   "chat.contextOptimization.started": "会話を最適化中",
   "chat.contextOptimization.skipped": "会話の最適化は不要です",

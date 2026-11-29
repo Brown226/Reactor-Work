@@ -23,12 +23,13 @@
  *
  * 设置页 = 应用级连接配置；知识库页面 = 内容浏览与检索。两者不重复。
  */
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Database, LoaderCircle } from "lucide-react";
 
 import { Button } from "@/components/ui/button.js";
 import { Input } from "@/components/ui/input.js";
 import { toast } from "@/components/ui/toast.js";
+import { useOptionalPlatform } from "@/hooks/usePlatform.js";
 import { useReactorServer } from "@/hooks/useReactorServer.js";
 import { useSettings } from "@/hooks/useSettingService.js";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
@@ -68,11 +69,19 @@ export function KnowledgeSettingsSection({ isDesktop = false }: KnowledgeSetting
   const { intl } = useZCodeIntl();
   const { settings: appSettings, update: updateAppSettings } = useSettings();
   const enterpriseSession = useReactorServer();
+  /** 平台服务：用于「测试连接」在宿主侧发探测请求（renderer 直连会被 CORS 挡住）。 */
+  const platform = useOptionalPlatform();
 
   // 输入框是受控的本地草稿：只有点「保存」才写设置，避免边打字边落盘。
   const [baseUrlDraft, setBaseUrlDraft] = useState("");
   const [webUrlDraft, setWebUrlDraft] = useState("");
   const [saving, setSaving] = useState(false);
+  /** 前端地址探测结果：区分「这是页面」与「这是 API」。 */
+  const [probeResult, setProbeResult] = useState<{
+    kind: "page" | "api" | "unreachable" | "unknown";
+    message: string;
+  } | null>(null);
+  const [probing, setProbing] = useState(false);
   const [hydrated, setHydrated] = useState(false);
 
   // 设置首次到达时灌入草稿；之后不再覆盖，否则用户输入会被后台刷新冲掉。
@@ -89,19 +98,55 @@ export function KnowledgeSettingsSection({ isDesktop = false }: KnowledgeSetting
     baseUrlDraft.trim() !== persistedBaseUrl.trim() ||
     webUrlDraft.trim() !== persistedWebUrl.trim();
   const baseUrlValid = isValidKnowledgeBaseUrl(baseUrlDraft);
-
-  // 预览：留空前端地址时按 API 根推导，让用户看到实际会加载哪个页面。
-  const effectiveWebUrl = useMemo(() => {
-    const explicit = webUrlDraft.trim();
-    if (explicit) return explicit;
-    return deriveKnowledgeWebUrl(baseUrlDraft);
-  }, [baseUrlDraft, webUrlDraft]);
+  // 前端地址必填：不能推导（前后端端口不同），留空时知识库打不开。
+  const webUrlValid = webUrlDraft.trim().length > 0 && isValidKnowledgeBaseUrl(webUrlDraft);
+  const canSave = baseUrlValid && webUrlValid && dirty;
+  /**
+   * 前端地址的展示值。
+   *
+   * **不再从服务地址推导**：WeKnora 的前端容器映射 80、后端映射 8080，
+   * 端口不同，推导出来的地址会指向 API 根（页面里只显示一段 JSON 错误）。
+   * 留空时这里只做提示，不假装有值。
+   */
+  const effectiveWebUrl = webUrlDraft.trim();
 
   const currentUser = enterpriseSession.status?.loggedIn
     ? enterpriseSession.status.user
     : null;
   // 与主进程 mapUidToWeKnoraIdentity 同规则，仅用于展示「会建成什么账号」。
   const mappedAccount = currentUser ? `reactor_${currentUser.uid}` : "";
+
+  /**
+   * 探测前端地址是不是真页面。
+   *
+   * 必须在宿主侧发请求（platform.probeKnowledgeWebUrl）：renderer 直连受 CORS
+   * 限制，`no-cors` 又读不到响应体，无法区分「页面」与「API」。
+   */
+  const handleProbe = useCallback(async () => {
+    const url = webUrlDraft.trim().replace(/\/+$/, "");
+    if (!url) return;
+    const probe = platform?.probeKnowledgeWebUrl;
+    if (!probe) {
+      setProbeResult({
+        kind: "unknown",
+        message: intl.formatMessage({ id: "settings.knowledge.probeUnavailable" }),
+      });
+      return;
+    }
+    setProbing(true);
+    setProbeResult(null);
+    try {
+      const result = await probe({ url });
+      setProbeResult({ kind: result.kind, message: result.message });
+    } catch (error) {
+      setProbeResult({
+        kind: "unreachable",
+        message: error instanceof Error ? error.message : String(error),
+      });
+    } finally {
+      setProbing(false);
+    }
+  }, [intl, platform, webUrlDraft]);
 
   const handleSave = useCallback(async () => {
     if (!baseUrlValid) {
@@ -167,7 +212,17 @@ export function KnowledgeSettingsSection({ isDesktop = false }: KnowledgeSetting
           label={label("settings.knowledge.webUrl")}
           description={label("settings.knowledge.webUrlDescription")}
           detail={
-            effectiveWebUrl ? (
+            probeResult ? (
+              <span
+                className={
+                  probeResult.kind === "page"
+                    ? "text-ui-xs text-foreground-subtle"
+                    : "text-ui-xs text-destructive"
+                }
+              >
+                {probeResult.message}
+              </span>
+            ) : effectiveWebUrl ? (
               <code className="break-all rounded bg-surface px-1.5 py-0.5 text-ui-xs">
                 {effectiveWebUrl}
               </code>
@@ -178,16 +233,31 @@ export function KnowledgeSettingsSection({ isDesktop = false }: KnowledgeSetting
             )
           }
           control={
-            <Input
-              type="url"
-              size="lg"
-              value={webUrlDraft}
-              disabled={saving}
-              placeholder={label("settings.knowledge.webUrlPlaceholder")}
-              aria-label={label("settings.knowledge.webUrl")}
-              onChange={(event) => setWebUrlDraft(event.target.value)}
-              data-testid="knowledge-web-url-input"
-            />
+            <div className="flex items-center gap-2">
+              <Input
+                type="url"
+                size="lg"
+                value={webUrlDraft}
+                disabled={saving || probing}
+                placeholder={label("settings.knowledge.webUrlPlaceholder")}
+                aria-label={label("settings.knowledge.webUrl")}
+                onChange={(event) => {
+                  setWebUrlDraft(event.target.value);
+                  // 地址一改，上次的探测结论就失效了，避免误导。
+                  setProbeResult(null);
+                }}
+                data-testid="knowledge-web-url-input"
+              />
+              <Button
+                size="lg"
+                variant="ghost"
+                disabled={probing || !webUrlDraft.trim()}
+                onClick={() => void handleProbe()}
+                data-testid="knowledge-web-url-probe"
+              >
+                {probing ? label("settings.knowledge.probing") : label("settings.knowledge.probe")}
+              </Button>
+            </div>
           }
         />
 
@@ -197,15 +267,17 @@ export function KnowledgeSettingsSection({ isDesktop = false }: KnowledgeSetting
           description={
             !baseUrlValid
               ? label("settings.knowledge.invalidUrl")
-              : dirty
-                ? label("settings.knowledge.unsavedHint")
-                : label("settings.knowledge.saveDescription")
+              : !webUrlValid
+                ? label("settings.knowledge.webUrlRequired")
+                : dirty
+                  ? label("settings.knowledge.unsavedHint")
+                  : label("settings.knowledge.saveDescription")
           }
           control={
             <Button
               size="lg"
               variant="secondary"
-              disabled={saving || !dirty || !baseUrlValid}
+              disabled={saving || !canSave}
               onClick={() => void handleSave()}
               data-testid="knowledge-save-button"
             >

@@ -31,7 +31,9 @@ export function ProactiveSuggestionsSetting() {
       description={intl.formatMessage({ id: "chat.officeSuggestions.settingDescription" })}
       control={
         <Switch
-          checked={isOfficeMode && settings?.proactiveSuggestionsEnabled === true}
+          // 与推荐池门控同口径：仅显式 false 算关；undefined（从未设置）视为默认开，
+          // 否则开关显示关、首页却显示主动推荐池，两处状态互相矛盾。
+          checked={isOfficeMode && settings?.proactiveSuggestionsEnabled !== false}
           disabled={!isOfficeMode || saving || !settings}
           onCheckedChange={setSuggestions}
           aria-label={intl.formatMessage({ id: "chat.officeSuggestions.setting" })}

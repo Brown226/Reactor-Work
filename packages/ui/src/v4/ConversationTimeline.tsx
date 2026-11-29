@@ -2052,12 +2052,17 @@ function ConversationTimelineImpl({
         <div
           className={cn(
             // 固定高度断点会在窗口跨过临界值时让问候语与 composer 整组跳动。
-            // 顶部留白按视口高度伸缩，输入框的位置不再受下方推荐列表高度影响；
-            // 空间不足时顶部可收缩到底线，底部继续随内容自然排布。
+            // 顶部留白按视口高度伸缩，输入框的位置不再受下方推荐列表高度影响。
             responsiveCenteredEmptyLayout
-              ? // Bugfix 根因：动态修改原生窗口下限会把内容换行反馈到窗口拖动，产生阻尼；
-                // 容器保留固有最小高度，由外层 timeline 统一承接受限高度下的溢出内容。
-                "flex min-h-full flex-col items-center px-2 before:block before:min-h-[52px] before:w-full before:shrink before:basis-[29dvh] before:content-[''] after:block after:min-h-4 after:w-full after:flex-1 after:content-['']"
+              ? // Bugfix 根因：动态修改原生窗口下限会把内容换行反馈到窗口拖动，产生阻尼。
+                // 固定尺寸契约（2026-11-28）：容器锁定为滚动视口的正好一屏（h-full），
+                // 不再随内容向上生长——办公档推荐列表 + 审查卡比原场景 chips 高得多，
+                // 旧的 min-h-full 会让 29dvh 顶留白原样保留、内容整体向下溢出一屏，
+                // 页面出现上下滚动且审查区被裁掉。改为 h-full 后空间不足时先压缩
+                // 顶部留白（basis 29dvh，底线 52px）再压缩底部占位（min 16px），
+                // 内容子树（空态 / composer dock）均 shrink-0 不变形；
+                // 只有超小窗口（内容本身就放不下）才回落外层滚动。
+                "flex h-full flex-col items-center px-2 before:block before:min-h-[52px] before:w-full before:shrink before:basis-[29dvh] before:content-[''] after:block after:min-h-4 after:w-full after:flex-1 after:content-['']"
               : centeredEmptyLayout
                 ? "flex min-h-full flex-col items-center justify-center gap-4 px-2"
                 : "flex min-h-full flex-col",

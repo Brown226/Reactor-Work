@@ -3372,7 +3372,8 @@ const koKR: Record<string, string> = {
   "settings.interfaceMode.office": "오피스 모드",
   "settings.interfaceMode.coding": "코딩 모드",
   "settings.interfaceMode.description":
-    "오피스 모드는 요약과 결과에 집중합니다. 코딩 모드는 명령, 출력, 코드 변경 사항을 표시합니다.",
+    "오피스 모드는 요약과 결과에 집중하며 파일 검토도 포함합니다. 코딩 모드는 명령, 출력, 코드 변경 사항을 표시합니다.",
+  "chat.draft.review.heading": "파일 검토",
   "chat.toolCall.execute.conciseCompleted": "명령을 실행했습니다",
   "chat.contextOptimization.started": "대화 최적화 중",
   "chat.contextOptimization.skipped": "대화 최적화가 필요하지 않습니다",

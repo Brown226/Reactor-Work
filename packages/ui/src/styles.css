@@ -2469,7 +2469,7 @@ body {
    主内容区内的 `bg-background` 表面通过 `--color-background` 的半透明混色透出背景，
    该变量只在主内容区子树里被改写，不会漏到侧栏。
    变量由 packages/ui/src/lib/backgroundTheme.ts 写到文档根，
-   语义见 docs/未完成-背景主题作用域与设置分区调整-spec-v1.md。 */
+   语义见 docs/已完成/已完成-背景主题作用域与设置分区调整-spec-v1.md。 */
 [data-app-background] [data-app-background-primary] {
   position: relative;
   /* 场景模糊基线：默认 0，只有场景选择器命中时才被覆盖。放在这里保证

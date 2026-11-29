@@ -29,7 +29,7 @@ export function formatGenUiActionPrompt(event: GenUiActionEvent): string {
  * - 无会话（新建任务态）：保持原行为，追加进根草稿槽 `scopeId`（通常 `__draft__`）。
  *
  * 修复依据：此前不分会话一律写 `__draft__`，已有会话里点 GenUI 按钮/表单时文本进了新建任务
- * 草稿槽，当前会话输入框看不到任何东西（docs/未完成-GenUI-消息体-最小内核-spec-v1.md §5.3
+ * 草稿槽，当前会话输入框看不到任何东西（docs/未完成/未完成-GenUI-消息体-最小内核-spec-v1.md §5.3
  * 要求的是「会话草稿」）。
  */
 export function appendGenUiActionToComposerDraft(params: {

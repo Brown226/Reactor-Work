@@ -27,6 +27,39 @@ declare module "@/bot/vendor/ds-bot-client/i18n.js" {
   export const installLocale: any;
 }
 
+// [本地定制] 长回复阅读胶囊（上游 0.3.8 #1562）。
+// 注意：`ReplyGuide` 组件本身经 `cells.js` 引入，这里的 CSS 由 `BotClusterView` 注册
+// （上游写在孤儿 index.js 的 apply(ctx) 里，Reactor 不执行）。
+declare module "@/bot/vendor/ds-bot-client/reading.js" {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  export const READING_CSS: any;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  export const ReplyGuide: any;
+}
+
+// [本地定制] 离屏 / 空闲动画停帧（上游 0.3.8 #1462）。
+// 返回撤销函数；注入参数 `{ doc, win, restMs, now }` 是上游公开的入口，
+// E2E 用它把策略挂到夹具文档与假时钟上。
+declare module "@/bot/vendor/ds-bot-client/motion-rest.js" {
+  export const REST_MS: number;
+  export function installMotionRest(options?: {
+    doc?: Document;
+    win?: Window;
+    restMs?: number;
+    now?: () => number;
+  }): () => void;
+}
+
+// [本地定制] 空闲轮询节流（上游 0.3.8 #1462）。
+declare module "@/bot/vendor/ds-bot-client/polling.js" {
+  export const POLL_MAX_MS: number;
+  export function pollDelay(base: number, unchanged: number): number;
+  export function needsIdleSample(
+    computer: unknown,
+    settings: unknown,
+  ): boolean;
+}
+
 declare module "@/bot/vendor/ds-bot-client/styles.js" {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   export const installStyles: any;
@@ -112,4 +145,84 @@ declare module "@/bot/vendor/ds-bot-client/bot-tasks.js" {
 declare module "@/bot/vendor/ds-bot-client/i18n.js" {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   export const t: any;
+}
+
+/**
+ * [本地定制] 上游 `index.js` 的 SHELL_SHEETS 在 Reactor 侧整份没有执行过，
+ * 这些样式表由 `BotClusterView` 的 `SHEETS` 接手注册。声明放一起，
+ * 新增时只改这里。
+ */
+declare module "@/bot/vendor/ds-bot-client/im-page.js" {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  export const IM_CSS: any;
+}
+
+declare module "@/bot/vendor/ds-bot-client/goal.js" {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  export const GOAL_CSS: any;
+}
+
+declare module "@/bot/vendor/ds-bot-client/user-message.js" {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  export const USER_MESSAGE_CSS: any;
+}
+
+declare module "@/bot/vendor/ds-bot-client/queue-dock.js" {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  export const QUEUE_CSS: any;
+}
+
+declare module "@/bot/vendor/ds-bot-client/widget-cell.js" {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  export const WIDGET_CSS: any;
+}
+
+declare module "@/bot/vendor/ds-bot-client/changes-card.js" {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  export const CHANGES_CSS: any;
+}
+
+declare module "@/bot/vendor/ds-bot-client/task-board.js" {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  export const TASK_CSS: any;
+}
+
+declare module "@/bot/vendor/ds-bot-client/handoff-card.js" {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  export const HANDOFF_CSS: any;
+}
+
+declare module "@/bot/vendor/ds-bot-client/learning-card.js" {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  export const LEARNING_CSS: any;
+}
+
+declare module "@/bot/vendor/ds-bot-client/side-chat.js" {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  export const SIDE_CSS: any;
+}
+
+declare module "@/bot/vendor/ds-bot-client/browser-pane.js" {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  export const BROWSER_CSS: any;
+}
+
+declare module "@/bot/vendor/ds-bot-client/connectors.js" {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  export const CONNECTOR_CSS: any;
+}
+
+declare module "@/bot/vendor/ds-bot-client/connectors-page.js" {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  export const CONNECTORS_PAGE_CSS: any;
+}
+
+declare module "@/bot/vendor/ds-bot-client/agent-cards.js" {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  export const AGENT_CARDS_CSS: any;
+}
+
+declare module "@/bot/vendor/ds-bot-client/avatar-library.js" {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  export const AVATAR_LIBRARY_CSS: any;
 }

@@ -146,7 +146,7 @@ export interface ZCodeState {
    * 服务端下发的「可用界面模式」集合（`policy.allowedInterfaceModes`）。
    * `null` = **尚未拿到**（登录前 / 拉取中）：此时切换器按白名单关闭默认过滤，
    * 但**不兜底**已经选定的档（避免已授权用户在策略回来前被误踢出编程档）。
-   * 见 docs/未完成-编程模式权限-方案-v1.md。
+   * 见 docs/已完成/已完成-编程模式权限-方案-v1.md。
    */
   availableInterfaceModes: InterfaceMode[] | null;
   /** 写入服务端下发的可用档，并把当前档兜底到可用项（未授权编程的用户自动落办公档）。 */
@@ -659,6 +659,9 @@ export function createZCodeStore(
         (msg.payload === "office" || msg.payload === "coding")
       ) {
         state.setInterfaceMode(normalizeInterfaceMode(msg.payload));
+      } else if (field === "interfaceMode" && msg.payload === "review") {
+        // 旧版本窗口仍可能广播 "review"：并入办公档后按 office 处理，避免跨窗口档位错位。
+        state.setInterfaceMode("office");
       } else if (field === "fontSmoothingEnabled" && typeof msg.payload === "boolean") {
         state.setFontSmoothingEnabled(msg.payload);
       } else if (field === "uiFontSizePx" && typeof msg.payload === "number") {

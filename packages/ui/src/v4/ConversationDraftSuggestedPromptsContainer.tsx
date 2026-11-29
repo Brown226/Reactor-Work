@@ -94,7 +94,7 @@ export function ConversationDraftSuggestedPromptsContainer({
 
   const { update } = useSettings();
   const recommendationPaneId = useId();
-  // 推荐池按界面档位分池：审查档有独立的审查类型卡片池（见 featureSuggestedPrompts）。
+  // 推荐池按界面档位分池；审查能力已并入办公档，不再有独立的审查档推荐池。
   const recommendationMode = useZCodeStoreWithDefault(
     (state) => state.interfaceMode,
     "coding" as const,
@@ -104,8 +104,7 @@ export function ConversationDraftSuggestedPromptsContainer({
     getRecommendedPromptsRevision,
   );
   useEffect(() => {
-    // 审查档用固定菜单，不注册轮换 pane（注册会被 selectForPane 截断成 3 条）。
-    if (!proactive || recommendationMode === "review") return;
+    if (!proactive) return;
     registerRecommendedPromptPane(recommendationPaneId, recommendationMode);
     return () => unregisterRecommendedPromptPane(recommendationPaneId);
   }, [proactive, recommendationMode, recommendationPaneId]);
@@ -141,12 +140,14 @@ export function ConversationDraftSuggestedPromptsContainer({
     rpcReady: resolution.rpcReady,
     workspaceKey,
   });
-  // 审查档的审查类型卡片是固定菜单（全部类型都要能看到），不参与「换一批」轮换，
-  // 也不受办公档主动推荐开关约束；办公档与编程档继续走原有推荐/场景池。
-  const isReviewMode = recommendationMode === "review";
+  // 审查类型卡片已并入办公档：它始终是固定菜单（5 类全部可见），不参与「换一批」轮换，
+  // 也不受「主动任务推荐」开关约束。
+  const isOfficeMode = recommendationMode === "office";
   const items = useMemo(
     () =>
-      (isReviewMode ? getRecommendedPromptPool("review") : proactive ? recommendedItems : allItems).filter(
+      // 「主动任务推荐」开关只决定推荐池内容：开=主动推荐池，关=场景推荐池；
+      // 它不再决定推荐区是否出现，审查卡由 reviewItems 无条件叠加。
+      (proactive ? recommendedItems : allItems).filter(
         (item) =>
           !item.actions?.some(
             (action) =>
@@ -154,7 +155,12 @@ export function ConversationDraftSuggestedPromptsContainer({
               action === DRAFT_SUGGESTED_PROMPT_NAVIGATE_AUTOMATIONS_OFFPEAK,
           ) || Boolean(onOpenAutomations),
       ),
-    [allItems, isReviewMode, onOpenAutomations, proactive, recommendedItems],
+    [allItems, onOpenAutomations, proactive, recommendedItems],
+  );
+  // 审查卡常驻办公档，与主动推荐开关无关。
+  const reviewItems = useMemo(
+    () => (isOfficeMode ? getRecommendedPromptPool("review") : []),
+    [isOfficeMode],
   );
   const {
     clearPluginActionPopover,
@@ -735,19 +741,24 @@ export function ConversationDraftSuggestedPromptsContainer({
   );
 
   return (
-    <div data-v4-draft-suggested-prompts-slot="true" className={cn(!proactive && "h-8", className)}>
+    <div
+      data-v4-draft-suggested-prompts-slot="true"
+      // 固定 32px 槽位只适用于编程档的场景 chips；办公档含常驻审查列表，必须由内容撑高，
+      // 否则 5 张审查卡会被压进一行并裁切。
+      className={cn(!proactive && !isOfficeMode && "h-8", className)}
+    >
       <ConversationDraftSuggestedPrompts
         // 绝对定位让推荐区脱离 Composer 的正常结构，调试和间距语义都不直观。
         // 旧场景推荐保留固定槽位；主动推荐列表必须由内容撑高，否则多行会溢出并覆盖下方内容。
         items={items}
+        // 审查能力已并入办公档：固定 5 类审查卡片与推荐池并列，不参与换一批/关闭。
+        reviewItems={reviewItems}
         layout={proactive ? "list" : "chips"}
         onSelect={handleSelect}
         onRefresh={
-          proactive && !isReviewMode
-            ? () => advanceRecommendedPromptPane(recommendationPaneId)
-            : undefined
+          proactive ? () => advanceRecommendedPromptPane(recommendationPaneId) : undefined
         }
-        onClose={proactive && !isReviewMode ? closeRecommendations : undefined}
+        onClose={proactive ? closeRecommendations : undefined}
         disabled={cancelling || closing}
         refreshDisabled={Boolean(pluginActionPopover)}
         pluginActionPopover={pluginActionPopover}

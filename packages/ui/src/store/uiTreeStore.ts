@@ -8,7 +8,7 @@ import {
 } from "@zcode/shared";
 
 /**
- * GenUI 树槽位唯一所有者（docs/未完成-GenUI-消息体-最小内核-spec-v1.md §3）。
+ * GenUI 树槽位唯一所有者（docs/未完成/未完成-GenUI-消息体-最小内核-spec-v1.md §3）。
  * key = sessionId::messageId；patch 后整体替换 root 引用，订阅者按 key 切片。
  */
 

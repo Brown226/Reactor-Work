@@ -4,13 +4,16 @@
  * 登录页与设置页「账号」分区**共用这一份实现**：字段顺序、地址预填、
  * 提交与错误展示只写一遍，避免两处登录行为慢慢分叉。
  * 令牌与企业 provider 的写入都由 `IReactorServerService` 独占，这里只负责收集输入。
+ *
+ * 两种登录模式互斥：
+ * - 旧服务端（无 `loginMode`）：收集账号 + 密码 + 地址，由 host 直接换令牌。
+ * - Server-V2（`loginMode=oauth`）：只收集地址，凭据由浏览器授权页收集。
+ *   V2 的 `login()` 不读取账号密码，所以**绝不能**在 V2 下渲染密码框——
+ *   那会让用户以为自己填的凭据生效，实际被静默忽略。
  */
 import { EyeIcon, EyeOffIcon, Loader2, LogIn, TriangleAlertIcon } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
-import {
-  DesktopCommandIds,
-  isCredentialDecryptError,
-} from "@zcode/shared";
+import { DesktopCommandIds, isCredentialDecryptError } from "@zcode/shared";
 import {
   TID_REACTOR_SERVER_LOGIN,
   TID_REACTOR_SERVER_PASSWORD_INPUT,
@@ -62,11 +65,22 @@ export function ReactorServerLoginForm({
     // 用户自己输入的内容优先（例如正在改指向另一台服务端）。
     // 锁定地址优先级最高：它来自部署配置，不能被历史配置或用户输入覆盖。
     setServerUrl((current) =>
-      lockedServerUrl?.trim() ? lockedServerUrl.trim() : current.trim() ? current : configuredServerUrl,
+      lockedServerUrl?.trim()
+        ? lockedServerUrl.trim()
+        : current.trim()
+          ? current
+          : configuredServerUrl,
     );
   }, [configuredServerUrl, lockedServerUrl]);
 
   const isBusy = busy !== null;
+  /**
+   * V2 走浏览器授权，旧服务端走内嵌表单。状态未取到时**不能**默认按旧表单渲染：
+   * 之前用 `status?.loginMode === "oauth"` 判断，`status` 为 null（首次加载、
+   * 凭据解密失败、模型配置报错）就会掉回账号密码表单，出现"填了也没用"的假输入框。
+   * 因此这里三态：undefined = 未确定，true = OAuth，false = 旧密码表单。
+   */
+  const oauthLogin = status ? status.loginMode === "oauth" : undefined;
   // 登录成功到应用重启完成之间的过渡：避免「点完没反应，界面突然整块换掉」的断裂感。
   const [entering, setEntering] = useState(false);
   const canSubmit =
@@ -75,9 +89,12 @@ export function ReactorServerLoginForm({
     serverUrl.trim().length > 0 &&
     username.trim().length > 0 &&
     password.length > 0;
+  const canSubmitOAuth = !isBusy && !entering && serverUrl.trim().length > 0;
 
   const handleLogin = useCallback(async () => {
-    if (!canSubmit) return;
+    // 状态未确定时不允许提交：此时无法判断该走浏览器授权还是密码登录。
+    if (oauthLogin === undefined) return;
+    if (oauthLogin ? !canSubmitOAuth : !canSubmit) return;
     const ok = await runUserActionAsync({
       input: { featureId: "settings.account", action: "login", trigger: "button" },
       operation: () => login({ serverUrl: serverUrl.trim(), username: username.trim(), password }),
@@ -100,7 +117,17 @@ export function ReactorServerLoginForm({
       }
       await onLoggedIn?.();
     }
-  }, [canSubmit, login, onLoggedIn, password, platform, serverUrl, username]);
+  }, [
+    canSubmit,
+    canSubmitOAuth,
+    login,
+    oauthLogin,
+    onLoggedIn,
+    password,
+    platform,
+    serverUrl,
+    username,
+  ]);
 
   const onEnter = useCallback(
     (event: React.KeyboardEvent<HTMLInputElement>) => {
@@ -113,7 +140,7 @@ export function ReactorServerLoginForm({
   //
   // 2026-10-30：凭据解密失败不再静默。它此前被整条吞掉，而它恰恰会让每次登录都 FAIL，
   // 界面零反馈，用户看到的就是「点登录按钮没有任何反应」（真实事故，见
-  // docs/未完成-企业provider可见性与登录自愈-spec-v1.md）。
+  // docs/已完成/已完成-企业provider可见性与登录自愈-spec-v1.md）。
   // 服务层已把该情形降级为「缓存失效 + 自动重建」；万一仍上浮到这里，说明自动重建也失败了，
   // 必须给一句用户能执行的话，而不是技术原文。
   const rawError = error ?? status?.lastError ?? null;
@@ -138,6 +165,160 @@ export function ReactorServerLoginForm({
     : intl.formatMessage({ id: submitLabelId });
   const submitSpinner =
     busy === "login" || entering ? <Loader2 className="size-4 animate-spin" /> : null;
+
+  if (variant === "login" && oauthLogin === undefined) {
+    return (
+      <div className="space-y-4" data-testid={TID_REACTOR_SERVER_STATUS} data-state="loading">
+        <LoginField
+          label={intl.formatMessage({ id: "settings.reactorServer.serverUrl" })}
+          hint={intl.formatMessage({ id: "settings.reactorServer.browserLoginDescription" })}
+        >
+          <Input
+            size="lg"
+            data-testid={TID_REACTOR_SERVER_URL_INPUT}
+            value={serverUrl}
+            disabled
+            placeholder={intl.formatMessage({
+              id: "settings.reactorServer.serverUrlPlaceholder",
+            })}
+            className="font-mono"
+            readOnly
+          />
+        </LoginField>
+        {errorNode}
+        <Button className="h-10 w-full justify-center text-ui-base" size="lg" disabled>
+          <Loader2 className="size-4 animate-spin" />
+          {intl.formatMessage({ id: "settings.account.status.loading" })}
+        </Button>
+      </div>
+    );
+  }
+
+  if (variant === "login" && oauthLogin === true) {
+    return (
+      <div className="space-y-4">
+        {lockedServerUrl?.trim() ? null : (
+          <LoginField
+            label={intl.formatMessage({ id: "settings.reactorServer.serverUrl" })}
+            hint={intl.formatMessage({ id: "settings.reactorServer.browserLoginDescription" })}
+          >
+            <Input
+              size="lg"
+              data-testid={TID_REACTOR_SERVER_URL_INPUT}
+              value={serverUrl}
+              disabled={isBusy || entering}
+              placeholder={intl.formatMessage({
+                id: "settings.reactorServer.serverUrlPlaceholder",
+              })}
+              className="font-mono"
+              onChange={(event) => setServerUrl(event.target.value)}
+              onKeyDown={onEnter}
+            />
+          </LoginField>
+        )}
+        {errorNode}
+        <Button
+          className="h-10 w-full justify-center text-ui-base"
+          size="lg"
+          data-testid={TID_REACTOR_SERVER_LOGIN}
+          disabled={!canSubmitOAuth}
+          onClick={() => void handleLogin()}
+        >
+          {submitSpinner ?? <LogIn className="size-4" />}
+          {submitSpinner ? (
+            <span>{intl.formatMessage({ id: "welcome.loggingIn" })}</span>
+          ) : (
+            intl.formatMessage({ id: "settings.reactorServer.browserLogin" })
+          )}
+        </Button>
+      </div>
+    );
+  }
+
+  if (variant === "settings" && oauthLogin === undefined) {
+    return (
+      <div className="space-y-6" data-testid={TID_REACTOR_SERVER_STATUS} data-state="loading">
+        <SettingsGroupCard>
+          <SettingsRow
+            controlLayout="wide"
+            label={intl.formatMessage({ id: "settings.reactorServer.serverUrl" })}
+            description={intl.formatMessage({
+              id: "settings.reactorServer.browserLoginDescription",
+            })}
+            control={
+              <Input
+                size="lg"
+                data-testid={TID_REACTOR_SERVER_URL_INPUT}
+                value={serverUrl}
+                disabled
+                placeholder={intl.formatMessage({
+                  id: "settings.reactorServer.serverUrlPlaceholder",
+                })}
+                className="font-mono"
+                readOnly
+              />
+            }
+          />
+        </SettingsGroupCard>
+        {errorNode}
+        <div className="flex items-center justify-end gap-2">
+          <Button type="button" size="sm" disabled>
+            <Loader2 className="size-4 animate-spin" />
+            {intl.formatMessage({ id: "settings.account.status.loading" })}
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
+  if (variant === "settings" && oauthLogin === true) {
+    return (
+      <div className="space-y-6">
+        {lockedServerUrl?.trim() ? null : (
+          <SettingsGroupCard>
+            <SettingsRow
+              controlLayout="wide"
+              label={intl.formatMessage({ id: "settings.reactorServer.serverUrl" })}
+              description={intl.formatMessage({
+                id: "settings.reactorServer.browserLoginDescription",
+              })}
+              control={
+                <Input
+                  size="lg"
+                  data-testid={TID_REACTOR_SERVER_URL_INPUT}
+                  value={serverUrl}
+                  disabled={isBusy || entering}
+                  placeholder={intl.formatMessage({
+                    id: "settings.reactorServer.serverUrlPlaceholder",
+                  })}
+                  className="font-mono"
+                  onChange={(event) => setServerUrl(event.target.value)}
+                  onKeyDown={onEnter}
+                />
+              }
+            />
+          </SettingsGroupCard>
+        )}
+        {errorNode}
+        <div className="flex items-center justify-end gap-2">
+          <Button
+            type="button"
+            size="sm"
+            data-testid={TID_REACTOR_SERVER_LOGIN}
+            disabled={!canSubmitOAuth}
+            onClick={() => void handleLogin()}
+          >
+            {submitSpinner ?? (
+              <>
+                <LogIn className="size-4" />
+                {intl.formatMessage({ id: "settings.reactorServer.browserLogin" })}
+              </>
+            )}
+          </Button>
+        </div>
+      </div>
+    );
+  }
 
   if (variant === "login") {
     return (

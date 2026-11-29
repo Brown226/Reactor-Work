@@ -35,12 +35,44 @@ import { bindNotifyPlatform } from "@/bot/adapters/notifyBridge.js";
 // 草稿按「工作区 + 会话」存 localStorage（见 adapters/draftKeep.js）
 import { registerWorkspaceScope } from "@/bot/adapters/workspaceScope.js";
 import { installLocale } from "@/bot/vendor/ds-bot-client/i18n.js";
+// [Reactor 本地定制] 离屏 / 空闲动画停帧（上游 0.3.8 #1462）。
+// 为什么必须在这里装：上游把它挂在 `vendor/ds-bot-client/index.js` 的 `apply(ctx)` 里，
+// 而那是 DSH 插件入口——Reactor 从不调用该文件（整个 index.js 在 Reactor 侧零引用）。
+// 只拷模块不接线等于功能从未生效，这正是 E2E §6.7 抓到的缺陷。
+import { installMotionRest } from "@/bot/vendor/ds-bot-client/motion-rest.js";
 import { installStyles } from "@/bot/vendor/ds-bot-client/styles.js";
 import { ABOUT_CSS } from "@/bot/vendor/ds-bot-client/about.js";
 import { BOT_SETTINGS_CSS } from "@/bot/vendor/ds-bot-client/bot-settings.js";
 import { FEEDBACK_CSS } from "@/bot/vendor/ds-bot-client/feedback.js";
 import { FOLDER_CSS } from "@/bot/vendor/ds-bot-client/folder-menu.js";
 import { GROUP_SETTINGS_CSS } from "@/bot/vendor/ds-bot-client/group-settings.js";
+// [Reactor 本地定制] 长回复阅读胶囊的样式（上游 0.3.8 #1562）。上游在孤儿 index.js 里注册。
+import { READING_CSS } from "@/bot/vendor/ds-bot-client/reading.js";
+// [Reactor 本地定制] 上游 `index.js` 的 SHELL_SHEETS 在 Reactor 侧整份没有执行过，
+// 下面这批样式表因此从未注册。它们的组件都被 Reactor 渲染树里的文件引用
+// （`cells.js` / `settings.js` / `composer.js` / `header.js` / `overlays.js`），
+// 不补就是「组件在、样式全无」——§7.6 第 10 条同一根因。
+import { IM_CSS } from "@/bot/vendor/ds-bot-client/im-page.js";
+import { GOAL_CSS } from "@/bot/vendor/ds-bot-client/goal.js";
+import { USER_MESSAGE_CSS } from "@/bot/vendor/ds-bot-client/user-message.js";
+import { QUEUE_CSS } from "@/bot/vendor/ds-bot-client/queue-dock.js";
+import { WIDGET_CSS } from "@/bot/vendor/ds-bot-client/widget-cell.js";
+import {
+  CHANGES_CSS,
+} from "@/bot/vendor/ds-bot-client/changes-card.js";
+import { TASK_CSS } from "@/bot/vendor/ds-bot-client/task-board.js";
+import { HANDOFF_CSS } from "@/bot/vendor/ds-bot-client/handoff-card.js";
+import { LEARNING_CSS } from "@/bot/vendor/ds-bot-client/learning-card.js";
+import { SIDE_CSS } from "@/bot/vendor/ds-bot-client/side-chat.js";
+import { BROWSER_CSS } from "@/bot/vendor/ds-bot-client/browser-pane.js";
+import {
+  CONNECTOR_CSS,
+} from "@/bot/vendor/ds-bot-client/connectors.js";
+import {
+  CONNECTORS_PAGE_CSS,
+} from "@/bot/vendor/ds-bot-client/connectors-page.js";
+import { AGENT_CARDS_CSS } from "@/bot/vendor/ds-bot-client/agent-cards.js";
+import { AVATAR_LIBRARY_CSS } from "@/bot/vendor/ds-bot-client/avatar-library.js";
 // [Reactor 本地定制] 批量改模型页样式（上游 0.3.9 #1029）
 import { BOT_MODELS_CSS } from "@/bot/vendor/ds-bot-client/bot-models-page.js";
 // [Reactor 本地定制] 后台任务岛样式（上游 0.3.9 #783）
@@ -59,21 +91,52 @@ import { USAGE_CSS } from "@/bot/vendor/ds-bot-client/usage-page.js";
 import "@/bot/vendor/ds-bot-app.css";
 
 /** 上游 main.js 的样式清单，顺序保持一致（后装的覆盖先装的）。 */
+/**
+ * 样式清单，**顺序与上游 `index.js` 的 `SHELL_SHEETS` / 会话组一致**（后装的覆盖先装的）。
+ *
+ * 为什么必须在这里抄一份：上游把这份清单放在 `vendor/ds-bot-client/index.js` 的
+ * `apply(ctx)` 里，而那是 DSH 插件入口、Reactor 从不执行它。漏注册的样式表会让
+ * 对应组件「渲染出来但没有样式」——静态检查、类型检查、纯函数 E2E 都发现不了。
+ * 新增任何 vendor 组件时，先来这里补它的 `*_CSS`。
+ */
 const SHEETS = [
   ["shell", SHELL_CSS],
   ["sidebar", SIDEBAR_CSS],
-  ["conversation", CONVERSATION_CSS],
-  ["secrets", SECRET_CSS],
+  ["secrets", SECRET_CSS + CONNECTOR_CSS + CONNECTORS_PAGE_CSS],
+  ["learning", LEARNING_CSS],
   ["providers", PROVIDERS_CSS],
   // [Reactor 本地定制] 批量改模型页的样式（上游 0.3.9 #1029）
-  ["models", MODEL_CSS + FOLDER_CSS + BOT_SETTINGS_CSS + GROUP_SETTINGS_CSS + BOT_MODELS_CSS],
+  [
+    "models",
+    MODEL_CSS +
+      FOLDER_CSS +
+      BOT_SETTINGS_CSS +
+      AGENT_CARDS_CSS +
+      GROUP_SETTINGS_CSS +
+      AVATAR_LIBRARY_CSS +
+      BOT_MODELS_CSS,
+  ],
   ["usage", USAGE_CSS],
   ["schedules", SCHEDULE_CSS],
   ["feedback", FEEDBACK_CSS],
   ["about", ABOUT_CSS],
   ["members", MEMBER_CSS],
+  ["im", IM_CSS],
+  ["goal", GOAL_CSS],
+  ["user-messages", USER_MESSAGE_CSS],
+  ["widgets", WIDGET_CSS],
+  // [Reactor 本地定制] 长回复阅读胶囊（上游 0.3.8 #1562）
+  ["reading", READING_CSS],
+  ["changes", CHANGES_CSS],
+  ["tasks", TASK_CSS],
+  ["handoff", HANDOFF_CSS],
+  ["side", SIDE_CSS],
+  ["browser", BROWSER_CSS],
   // [Reactor 本地定制] 后台任务岛（上游 0.3.9 #783）
   ["bot-tasks", TASKS_CSS],
+  // 会话本身与输入框排队条：上游把它们归在「会话组」，在所有 shell 表之后装。
+  ["conversation", CONVERSATION_CSS],
+  ["queue", QUEUE_CSS],
 ];
 
 /**
@@ -197,6 +260,12 @@ function BotClusterMain({
     document.documentElement.lang = locale;
     for (const [tag, text] of SHEETS) installStyles(text, tag);
   }, [locale]);
+
+  // 1b) 离屏 / 空闲动画停帧。与上面的样式不同，这里必须**可撤销**：
+  //     停帧是文档级行为（全局 IntersectionObserver + 输入监听），离开集群视图后
+  //     要把它摘掉，否则 Reactor 主界面自己的动画也会被它按住。
+  //     放在本视图而不是 shell：它只该管 DS-Bot 渲染出来的那些无限循环动画。
+  useEffect(() => installMotionRest(), []);
 
   // 2) store：Agent = VirtualProject，话题 = 该项目下的 task（见 adapters/botStore.ts）。
   const store = useMemo(() => {

@@ -21,7 +21,7 @@ import { getLocalTtftObserver } from "@/v4/telemetry/local-ttft/contract.js";
 import { BotGroupDeliveryProvider } from "@/v4/BotGroupDeliveryAction.js";
 /* oxlint-disable eslint(max-lines) -- SessionPane 是单 pane 竖切的命令编排收口（订阅/发送/停止/fork/edit/retry/queue/slash 全集），与旧 ChatView 同粒度；HEAD 已超限（693 行计数），拆散命令组会打散 dispatchCommand/snapshotRef 的闭包纪律。 */
 import { useOptionalProjectDirectoryActions } from "@/project-sidebar/index.js";
-import { useIsFocusedMode, useIsOfficeMode, useIsReviewMode } from "@/hooks/useInterfaceMode.js";
+import { useIsFocusedMode, useIsOfficeMode } from "@/hooks/useInterfaceMode.js";
 import {
   useCallback,
   useEffect,
@@ -5675,9 +5675,8 @@ export function SessionPane({
   }, [blockingInteractionId, selectionSideChat, sessionId]);
   // 状态面板里的 git 模型属编程向信息，办公与审查两档都要收敛掉，故用收敛判据。
   const isFocusedMode = useIsFocusedMode();
-  // 主动任务推荐是办公档独有能力（按开关显示）；审查档固定显示审查类型卡片。
+  // 主动任务推荐与固定审查类型卡片都属于办公档：推荐池按开关显示，审查卡始终展示。
   const isOfficeMode = useIsOfficeMode();
-  const isReviewMode = useIsReviewMode();
   const statusPanelModel = useMemo(
     () =>
       buildConversationStatusPanelModel({
@@ -6590,14 +6589,16 @@ export function SessionPane({
           onConversationOnly={handleComposerEditConflictConversationOnly}
         />
       ) : null}
-      {/* 办公档按开关显示主动任务推荐；审查档始终显示审查类型卡片；编程档保留原有小型场景入口。 */}
+      {/* 「主动任务推荐」开关只决定推荐池内容（开=主动推荐池，关=场景推荐池），不再决定推荐区是否出现；
+          办公档的审查类型卡片始终叠加，编程档保留原有小型场景入口。 */}
       {/* 完整视图浮窗只露出输入框，草稿推荐提示不进入浮窗。 */}
-      {isDraft &&
-      !isFloatingPresentation &&
-      (isReviewMode || !isOfficeMode || sharedSettings?.proactiveSuggestionsEnabled === true) ? (
+      {isDraft && !isFloatingPresentation ? (
         <ConversationDraftSuggestedPromptsContainer
           className={isOfficeMode ? "mt-4" : "mt-6"}
-          proactive={isOfficeMode}
+          // 仅显式关闭（false）才回落场景池；从未设置（undefined，如跳过引导的老用户）
+          // 视为默认开启，否则办公档首页只剩场景 chips，原生的插件推荐选项消失
+          // —— 这也是最早「办公档空白首页」的根源。
+          proactive={isOfficeMode && sharedSettings?.proactiveSuggestionsEnabled !== false}
           onOpenAutomations={
             onOpenAutomationsMain && !compactForRemoteControl
               ? (automationTab) => onOpenAutomationsMain(undefined, automationTab)

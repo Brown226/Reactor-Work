@@ -480,8 +480,8 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
   taskFindDialogProps,
 }: WorkspaceShellLayoutProps) {
   const { intl } = useZCodeIntl();
-  // 收敛判据用于抑制编程向入口（分支切换器）；插件预览是办公档独有的推荐位，
-  // 审查档既不要分支切换器也不要插件预览（改用审查类型卡片）。
+  // 收敛判据用于抑制编程向入口（分支切换器）；插件预览是办公档独有的推荐位。
+  // 审查能力已并入办公档，草稿区在插件预览之外并列展示固定的审查类型卡片。
   const isFocusedMode = useIsFocusedMode();
   const isOfficeMode = useIsOfficeMode();
   const baseServices = useBaseWorkspaceServices();
@@ -3283,12 +3283,14 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
                           ) : workspaceMainView === "knowledge" ? (
                             // [本地定制] 知识库主视图：引擎在服务器（WeKnora），
                             // 本端只承载它的前端并注入登录态（见 knowledge/KnowledgeView.tsx）。
-                            // 与 my-space 同一形态：面包屑框 + 错误边界。
+                            // 与 my-space 不同：知识库是**第三方整页界面**，顶部的
+                            // h-12 拖拽/面包屑空带会切出一道黑边、且页面自带标题栏，
+                            // 所以这里去掉顶带让 webview 撑满；浮层让位也不需要。
                             <main className="flex h-full min-h-0 flex-1 flex-col bg-background">
                               <AutomationsMainBreadcrumbFrame
                                 isDesktop={Boolean(isDesktop)}
-                                showTopStrip={Boolean(isDesktop)}
-                                reserveFloatingToggleGutter={!isDesktop && !isSidebarVisible}
+                                showTopStrip={false}
+                                reserveFloatingToggleGutter={false}
                                 sectionLabel={intl.formatMessage({ id: "workspaceHeader.knowledge" })}
                                 ariaLabel={intl.formatMessage({ id: "workspaceHeader.knowledge" })}
                               >

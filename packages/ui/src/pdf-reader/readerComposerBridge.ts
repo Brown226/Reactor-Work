@@ -1,5 +1,5 @@
 /**
- * 论文模式侧栏：大纲 / 插图 / 公式 / 引文（P0b，docs/未完成-PDF阅读器-论文模式-spec-v1.md）。
+ * 论文模式侧栏：大纲 / 插图 / 公式 / 引文（P0b，docs/未完成/未完成-PDF阅读器-论文模式-spec-v1.md）。
  * 大纲来自 pdf.js getOutline；图注/公式/引文用与 file-tools 同口径的启发式
  * （浏览器侧轻量版，完整 API 仍在 file-tools `pdf_*` 工具）。
  */
@@ -189,7 +189,7 @@ export function formatPdfQuoteDraft(params: {
  * - 无会话（新建任务态）：保持原行为，追加进根草稿槽 `scopeId`（通常 `__draft__`）。
  *
  * 修复依据：此前不分会话一律写 `__draft__`，已有会话里点「引用进会话」时文本进了
- * 新建任务草稿槽，当前会话输入框看不到任何东西（docs/未完成-PDF阅读器-论文模式
+ * 新建任务草稿槽，当前会话输入框看不到任何东西（docs/未完成/未完成-PDF阅读器-论文模式
  * -spec-v1.md §6.4 要求的是「会话草稿」）。
  */
 export function appendPdfQuoteToComposerDraft(params: {

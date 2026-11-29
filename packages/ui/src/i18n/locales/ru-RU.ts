@@ -3434,7 +3434,8 @@ const ruRU: Record<string, string> = {
   "settings.interfaceMode.office": "Офисный режим",
   "settings.interfaceMode.coding": "Режим разработки",
   "settings.interfaceMode.description":
-    "Офисный режим показывает сводки и результаты. Режим разработки показывает команды, вывод и изменения кода.",
+    "Офисный режим показывает сводки и результаты и включает проверку файлов. Режим разработки показывает команды, вывод и изменения кода.",
+  "chat.draft.review.heading": "Проверка файлов",
   "chat.toolCall.execute.conciseCompleted": "Выполнена команда",
   "chat.contextOptimization.started": "Оптимизация диалога",
   "chat.contextOptimization.skipped": "Оптимизация диалога не требуется",

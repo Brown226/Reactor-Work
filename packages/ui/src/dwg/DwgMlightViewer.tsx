@@ -4,7 +4,7 @@
  * 为什么用它：产品定位是「看图」——块、填充、标注、图层这些 sidecar 手写 SVG
  * 做不完的保真度它开箱即得；它在前端本地解析文件字节，服务端不需要参与渲染。
  *
- * 初始化边界（P0 spike 实测，见 docs/未完成-DWG看图-mlightcad接入方案.md）：
+ * 初始化边界（P0 spike 实测，见 docs/未完成/未完成-DWG看图-mlightcad接入方案.md）：
  * - worker/wasm 资产由 dwgViewerAssetsPlugin 提供在 /dwg-assets/；
  * - 字体在 /dwg/fonts/（scripts/fetch-dwg-fonts.mjs 下载，gitignored）；
  *   缺字体时几何仍渲染、文字缺失，用 onNotice 提示，不算失败；

@@ -1,7 +1,7 @@
 import type { DraftSuggestedPromptItem } from "@/v4/draftSuggestedPromptItems.js";
 import { getRecommendedPromptPool } from "@/v4/featureSuggestedPrompts.js";
 
-export type RecommendedPromptMode = "office" | "coding" | "review";
+export type RecommendedPromptMode = "office" | "coding";
 type Mode = RecommendedPromptMode;
 type Pane = { mode: Mode; cursor: number; items: DraftSuggestedPromptItem[] };
 

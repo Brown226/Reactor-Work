@@ -44,11 +44,72 @@ function DraftSuggestedPromptIcon({ name }: { name?: string }) {
   );
 }
 
+/** 推荐列表的单项渲染；推荐池与审查类型卡片共用，避免两套点击/禁用语义。 */
+function DraftSuggestedPromptList({
+  items,
+  onSelect,
+  disabled,
+  locale,
+  pluginActionPopover,
+}: {
+  items: DraftSuggestedPromptItem[];
+  onSelect?: (item: DraftSuggestedPromptItem) => void;
+  disabled: boolean;
+  locale: string;
+  pluginActionPopover?: DraftSuggestedPluginActionPopoverState | null;
+}) {
+  if (items.length === 0) return null;
+  return (
+    <ul className="m-0 flex list-none flex-col p-0">
+      {items.map((item) => (
+        <Popover key={item.id} open={pluginActionPopover?.anchorItemId === item.id} modal={false}>
+          <li>
+            <PopoverAnchor asChild>
+              <button
+                type="button"
+                data-draft-suggested-prompt={item.id}
+                disabled={!onSelect || disabled}
+                onClick={() => onSelect?.(item)}
+                className="flex w-full items-center gap-3 rounded-xl p-3 text-left text-ui-base text-foreground hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-input-border-focused disabled:opacity-50"
+              >
+                <span className="flex size-6 shrink-0 items-center justify-center overflow-hidden rounded-md bg-surface p-px">
+                  {item.iconUrl ? (
+                    <img
+                      src={item.iconUrl}
+                      alt=""
+                      draggable={false}
+                      className={cn(
+                        "shrink-0 rounded-sm object-contain",
+                        // GitHub 素材自带白色方形底，再缩小一圈以露出与其他图标一致的外层留白。
+                        item.iconUrl.includes("/github/icon.png") ? "size-4.5" : "size-full",
+                      )}
+                    />
+                  ) : (
+                    <DraftSuggestedPromptIcon name={item.iconName} />
+                  )}
+                </span>
+                <span className="min-w-0 flex-1 break-words">
+                  {resolveDraftSuggestedPromptText(item.label, locale)}
+                </span>
+              </button>
+            </PopoverAnchor>
+            {pluginActionPopover?.anchorItemId === item.id ? (
+              <DraftSuggestedPluginActionPopoverContent state={pluginActionPopover} />
+            ) : null}
+          </li>
+        </Popover>
+      ))}
+    </ul>
+  );
+}
+
 interface ConversationDraftSuggestedPromptsProps {
   className?: string;
   layout?: "chips" | "list";
   /** 推荐项列表；由上层从 Client Scenes 映射后下发。 */
   items?: DraftSuggestedPromptItem[];
+  /** 固定审查类型卡片；与 items 并列展示，不分页、不轮换。 */
+  reviewItems?: DraftSuggestedPromptItem[];
   /** 点击回调；完整配置交给上层解析 prompt 与 Plugin catalog。 */
   onSelect?: (item: DraftSuggestedPromptItem) => void;
   disabled?: boolean;
@@ -176,6 +237,7 @@ export function ConversationDraftSuggestedPrompts({
   className,
   layout = "chips",
   items = [],
+  reviewItems = [],
   onSelect,
   disabled = false,
   onRefresh,
@@ -186,43 +248,48 @@ export function ConversationDraftSuggestedPrompts({
   const { locale, intl } = useZCodeIntl();
   const [confirmClose, setConfirmClose] = useState(false);
 
-  if (items.length === 0) return null;
+  if (items.length === 0 && reviewItems.length === 0) return null;
 
-  if (layout === "list") {
+  // 办公档（含审查卡）整体走列表分支：推荐池渲染为行式列表（主动池 3 条 / 关闭后的场景池），
+  // 审查卡在池下方横排 chip。编程档（reviewItems 为空）保留 chips 分支的小型场景入口。
+  if (layout === "list" || reviewItems.length > 0) {
     return (
       <div
         data-v4-draft-suggested-prompts="true"
         className={cn("w-full min-w-0 px-2 py-4", className)}
       >
-        <div className="flex items-center justify-between gap-2 px-3 pb-2 text-ui-sm text-foreground-subtle">
-          <span>{intl.formatMessage({ id: "occupationOnboarding.suggestionsHeading" })}</span>
-          <div className="flex shrink-0 items-center gap-2">
-            {onRefresh ? (
-              <Button
-                type="button"
-                variant="link"
-                size="sm"
-                className="px-0 text-ui-sm text-foreground-subtle"
-                disabled={disabled || refreshDisabled}
-                onClick={onRefresh}
-              >
-                {intl.formatMessage({ id: "chat.officeSuggestions.refresh" })}
-              </Button>
-            ) : null}
-            {onClose ? (
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-sm"
-                disabled={disabled || refreshDisabled}
-                aria-label={intl.formatMessage({ id: "chat.officeSuggestions.closeTitle" })}
-                onClick={() => setConfirmClose(true)}
-              >
-                <X className="size-4" />
-              </Button>
-            ) : null}
+        {/* 推荐池被关闭时只剩常驻审查卡：此时不该出现「换一批」和「关闭」，它们只作用于推荐池。 */}
+        {items.length > 0 ? (
+          <div className="flex items-center justify-between gap-2 px-3 pb-2 text-ui-sm text-foreground-subtle">
+            <span>{intl.formatMessage({ id: "occupationOnboarding.suggestionsHeading" })}</span>
+            <div className="flex shrink-0 items-center gap-2">
+              {onRefresh ? (
+                <Button
+                  type="button"
+                  variant="link"
+                  size="sm"
+                  className="px-0 text-ui-sm text-foreground-subtle"
+                  disabled={disabled || refreshDisabled}
+                  onClick={onRefresh}
+                >
+                  {intl.formatMessage({ id: "chat.officeSuggestions.refresh" })}
+                </Button>
+              ) : null}
+              {onClose ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  disabled={disabled || refreshDisabled}
+                  aria-label={intl.formatMessage({ id: "chat.officeSuggestions.closeTitle" })}
+                  onClick={() => setConfirmClose(true)}
+                >
+                  <X className="size-4" />
+                </Button>
+              ) : null}
+            </div>
           </div>
-        </div>
+        ) : null}
         <AlertDialog open={confirmClose} onOpenChange={setConfirmClose}>
           <AlertDialogContent>
             <AlertDialogHeader>
@@ -241,46 +308,59 @@ export function ConversationDraftSuggestedPrompts({
             </AlertDialogFooter>
           </AlertDialogContent>
         </AlertDialog>
-        <ul className="m-0 flex list-none flex-col p-0">
-          {items.map((item) => (
-            <Popover
-              key={item.id}
-              open={pluginActionPopover?.anchorItemId === item.id}
-              modal={false}
-            >
-              <li>
-                <PopoverAnchor asChild>
-                  <button
+        <DraftSuggestedPromptList
+          items={items}
+          onSelect={onSelect}
+          disabled={disabled}
+          locale={locale}
+          pluginActionPopover={pluginActionPopover}
+        />
+        {reviewItems.length > 0 ? (
+          <div data-v4-draft-review-prompts="true" className="mt-3 border-t border-border/60 pt-3">
+            <div className="px-3 pb-2 text-ui-sm text-foreground-subtle">
+              {intl.formatMessage({ id: "chat.draft.review.heading" })}
+            </div>
+            {/* 审查卡横排 chip：与编程档场景 chips 同一视觉语言（outline 按钮 + 图标 + 文案）。
+                用 flex-wrap 而不是横向滚动——审查卡的产品语义是「5 类全部可见」，滚动会藏起部分入口。 */}
+            <div className="flex flex-wrap gap-2 px-3">
+              {reviewItems.map((item, index) => {
+                const label = resolveDraftSuggestedPromptText(item.label, locale);
+                return (
+                  <Button
+                    key={item.id}
                     type="button"
+                    variant="outline"
+                    size="lg"
                     data-draft-suggested-prompt={item.id}
+                    aria-label={label}
+                    title={label}
                     disabled={!onSelect || disabled}
-                    onClick={() => onSelect?.(item)}
-                    className="flex w-full items-center gap-3 rounded-xl p-3 text-left text-ui-base text-foreground hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-input-border-focused disabled:opacity-50"
+                    onClick={onSelect ? () => onSelect(item) : undefined}
+                    className="zcode-draft-prompt-waterfall h-8 min-w-0 justify-start gap-1.5 overflow-hidden rounded-lg px-3 text-left text-ui-caption font-normal leading-4.5 text-foreground"
+                    style={
+                      {
+                        "--zcode-draft-prompt-waterfall-delay": `${index * 65}ms`,
+                      } as CSSProperties
+                    }
                   >
-                    <span className="flex size-6 shrink-0 items-center justify-center overflow-hidden rounded-md bg-surface p-px">
-                      <img
-                        src={item.iconUrl}
-                        alt=""
-                        draggable={false}
-                        className={cn(
-                          "shrink-0 rounded-sm object-contain",
-                          // GitHub 素材自带白色方形底，再缩小一圈以露出与其他图标一致的外层留白。
-                          item.iconUrl?.includes("/github/icon.png") ? "size-4.5" : "size-full",
-                        )}
-                      />
+                    <span
+                      data-draft-suggested-prompt-icon="true"
+                      className="flex size-4 shrink-0 items-center justify-center text-foreground opacity-70 transition-opacity group-hover/button:opacity-100 motion-reduce:transition-none"
+                    >
+                      <DraftSuggestedPromptIcon name={item.iconName} />
                     </span>
-                    <span className="min-w-0 flex-1 break-words">
-                      {resolveDraftSuggestedPromptText(item.label, locale)}
+                    <span
+                      data-draft-suggested-prompt-text="true"
+                      className="min-w-0 max-w-64 truncate text-ui-base text-foreground opacity-70 transition-opacity group-hover/button:opacity-100 motion-reduce:transition-none"
+                    >
+                      {label}
                     </span>
-                  </button>
-                </PopoverAnchor>
-                {pluginActionPopover?.anchorItemId === item.id ? (
-                  <DraftSuggestedPluginActionPopoverContent state={pluginActionPopover} />
-                ) : null}
-              </li>
-            </Popover>
-          ))}
-        </ul>
+                  </Button>
+                );
+              })}
+            </div>
+          </div>
+        ) : null}
       </div>
     );
   }

@@ -561,10 +561,10 @@ export const featureSuggestedPrompts: FeatureRecommendedPrompt[] = [
       en: "Set up an idle-time task for the open local repository. Trace how timeouts, disconnections, rate limits, and errors from external APIs, databases, and third-party services affect important user flows. Follow each path to the caller and user-visible result, reproduce high-risk gaps where feasible, and deliver a severity-ranked report with code locations, runtime evidence, and fixes. Do not present unverified risks as incidents or make broad code changes. Ask me to select a local repository if none is open.",
     },
   },
-  // ── 审查档（review）的审查类型卡片 ────────────────────────────────────────────
+  // ── 办公模式草稿区的审查类型卡片 ──────────────────────────────────────────────
   // 与办公/编程推荐池同源同机制：点击即预填提示词，不自动发送。
   // 卡片定义在 reviewQuickActionPrompts.ts：每张卡片硬绑定内置插件 `review-skills` 的一个技能，
-  // 正文以 `$<skill-name>` 开头（见该文件注释与 docs/未完成-审查板块-方案-v1.md §2）。
+  // 正文以 `$<skill-name>` 开头（见该文件注释与 docs/未完成/未完成-审查板块-方案-v1.md §2）。
   ...reviewQuickActionPrompts,
 ];
 

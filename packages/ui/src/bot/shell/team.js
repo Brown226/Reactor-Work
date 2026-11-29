@@ -18,10 +18,18 @@ import { teamActions } from "@/bot/vendor/ds-bot-client/team-actions.js";
 import { currentPart } from "@/bot/vendor/ds-bot-client/text.js";
 import { DSH_NARROW } from "@/bot/vendor/ds-bot-client/frame-layout.js";
 import { registry } from "@/bot/vendor/ds-bot-client/themes.js";
+// [Reactor 本地定制] 空闲轮询节流（上游 0.3.8 #1462）。上游在
+// `vendor/ds-bot-client/index.js` 的 `apply(ctx)` 里用它给 roster 轮询退避，
+// 但那是 DSH 插件入口、Reactor 零引用，所以必须在这里真正接上。
+import { pollDelay } from "@/bot/vendor/ds-bot-client/polling.js";
 import { openFeed } from "./hostApi.js";
 
 // Memory news and connector states change without a notice on the feed.
 const CATCH_UP_MS = 15_000;
+// [Reactor 本地定制] roster 轮询基准间隔：有变化时按它问，连续无变化时由
+// `pollDelay` 退避到 `POLL_MAX_MS`（5s）。取 1.5s 与上游一致——同一份轮询还
+// 捎带卡片与审批，太长会让它们迟到，太短则空闲窗口一直在序列化 IPC。
+const STATE_POLL_MS = 1_500;
 const READ_AGAIN = new Set(["hello", "revision", "live"]);
 const NO_WORK = { bots: {}, rooms: {}, approvals: [] };
 
@@ -400,14 +408,57 @@ export function createTeam() {
 
   const start = () => {
     let stopped = false;
-    const read = () => {
-      void pull().catch((error) => {
-        if (stopped) return;
-        console.warn("[ds-bot] state", error);
-        if (!roster.getSnapshot().ready) actions.reportError(error, "state");
-      });
+    // [Reactor 本地定制] roster 轮询 + 空闲退避（上游 0.3.8 #1462）。
+    // 为什么需要这个循环：Reactor 的 feed 是本地广播（见 botBridge 的 openFeed），
+    // 只有本窗口自己改过东西才会收到 revision/hello。别的窗口或 Agent 侧产生的
+    // 审批、卡片、运行状态，没有任何东西会通知这里。上游用 1.5s 轮询兜住这件事，
+    // 并在连续无变化时由 pollDelay 退避到 5s，避免空闲窗口一直序列化 IPC。
+    let stateTimer = 0;
+    let unchanged = 0;
+    let signature = null;
+    let running = false;
+    // 读取进行中又来了 feed 事件时不能丢：置位后在 finally 里立刻补跑一轮。
+    let again = false;
+    const loop = async () => {
+      clearTimeout(stateTimer);
+      if (stopped) return;
+      if (running) {
+        again = true;
+        return;
+      }
+      running = true;
+      try {
+        await pull();
+        // 变化签名只看 roster 的两张主表：轮询还捎带卡片与审批，
+        // 但那些有自己的 source，不该让这里一直按 1.5s 问。
+        const snap = roster.getSnapshot();
+        const next = snap.ready
+          ? JSON.stringify(snap.byId ?? {}) + JSON.stringify(snap.roomsById ?? {})
+          : null;
+        unchanged = next !== null && next === signature ? unchanged + 1 : 0;
+        signature = next;
+      } catch (error) {
+        if (!stopped) {
+          console.warn("[ds-bot] state", error);
+          if (!roster.getSnapshot().ready) actions.reportError(error, "state");
+        }
+      } finally {
+        running = false;
+      }
+      if (stopped) return;
+      if (again) {
+        again = false;
+        void loop();
+        return;
+      }
+      stateTimer = setTimeout(
+        loop,
+        pollDelay(document.hidden ? 10000 : STATE_POLL_MS, unchanged),
+      );
     };
-    read();
+    // feed 上出现需要重读的事件时立刻问一次，不必等下一轮计时器。
+    const read = () => void loop();
+    void loop();
     const closeFeed = openFeed((event, data) => {
       if (READ_AGAIN.has(event)) read();
       onFeed(event, data);
@@ -430,6 +481,7 @@ export function createTeam() {
     return () => {
       stopped = true;
       closeFeed();
+      clearTimeout(stateTimer);
       // [Reactor 本地定制] 上游这里还写了一句 clearInterval(timer)，但本作用域没有
       // 名为 timer 的变量（轮询计时器叫 chatTimer），执行到就会抛 ReferenceError，
       // 后面的 removeEventListener 永远不执行。删掉死代码，只清真实存在的计时器。

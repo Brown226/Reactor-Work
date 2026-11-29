@@ -2,7 +2,7 @@
  * 独立主题色在 store 侧的读写：载入、归一化、落盘、应用到文档根。
  *
  * 与 `backgroundThemeState.ts` 同样的拆分方式——语义留在 `@/lib/accentColor.ts`，
- * store 只装配。产品语义见 `docs/未完成-独立主题色accent-spec-v1.md`。
+ * store 只装配。产品语义见 `docs/未完成/未完成-独立主题色accent-spec-v1.md`。
  */
 import {
   ACCENT_COLOR_STORAGE_KEY,

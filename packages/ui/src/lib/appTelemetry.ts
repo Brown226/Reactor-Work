@@ -71,7 +71,11 @@ export async function reportAppTelemetryEvent(
   }
 }
 
-/** 只在埋点边界映射；没有交互来源时不假定默认编程模式。 */
+/**
+ * 只在埋点边界映射；没有交互来源时不假定默认编程模式。
+ *
+ * 审查档并入办公档后，办公档统一上报 work，审查能力不再有独立的 ui_mode 取值。
+ */
 export function toTelemetryUiMode(mode: InterfaceMode | undefined): TelemetryUiMode {
   return mode === "office" ? "work" : mode === "coding" ? "code" : "unknown";
 }
