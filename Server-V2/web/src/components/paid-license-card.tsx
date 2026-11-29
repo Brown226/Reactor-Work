@@ -28,12 +28,24 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog"
-import { api } from "@/lib/api"
+import { api, ApiError } from "@/lib/api"
 import { publishLicenseStatus, type LicenseInfo } from "@/lib/license"
 import { cn } from "@/lib/utils"
 
 type MachineCodeResponse = {
   machine_code: string
+}
+
+/**
+ * 许可模块是上游的可选装配：宿主没有许可支持时，`/license/*` 对管理端和主管端
+ * 都固定返回 404（见 backend/internal/app/app.go 的 "A host without license
+ * support returns 404 to both console roles"）。开源基线即属此列。
+ *
+ * 因此 404 不是故障，不能弹「请求失败」——那是把「本部署没有这个能力」误报成
+ * 网络/服务异常。这里单独识别出来，交给卡片按「未启用」呈现。
+ */
+function isLicenseModuleAbsent(error: unknown): boolean {
+  return error instanceof ApiError && error.status === 404
 }
 
 function LicenseRow({
@@ -74,6 +86,9 @@ export function PaidLicenseCard({ className }: { className?: string }) {
   const [importOpen, setImportOpen] = useState(false)
   const [loading, setLoading] = useState(true)
   const [importing, setImporting] = useState(false)
+  // 许可模块未装配时整张卡片降级为说明文案，并隐藏导入入口：
+  // 导入会打到同一个 404 端点，留着按钮只会让管理员再撞一次错。
+  const [moduleAbsent, setModuleAbsent] = useState(false)
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -84,7 +99,12 @@ export function PaidLicenseCard({ className }: { className?: string }) {
       ])
       setInfo(status)
       setMachineCode(machine.machine_code)
+      setModuleAbsent(false)
     } catch (error) {
+      if (isLicenseModuleAbsent(error)) {
+        setModuleAbsent(true)
+        return
+      }
       showToast({ status: "error", title: (error as Error).message })
     } finally {
       setLoading(false)
@@ -120,6 +140,11 @@ export function PaidLicenseCard({ className }: { className?: string }) {
         title: t("pages.license.importSuccess"),
       })
     } catch (error) {
+      if (isLicenseModuleAbsent(error)) {
+        setModuleAbsent(true)
+        setImportOpen(false)
+        return
+      }
       showToast({ status: "error", title: (error as Error).message })
     } finally {
       setImporting(false)
@@ -129,6 +154,25 @@ export function PaidLicenseCard({ className }: { className?: string }) {
   const unavailable = info?.state === "invalid"
   const expired = info?.state === "expired"
   const dangerClassName = "text-red-600 dark:text-red-400"
+
+  if (moduleAbsent) {
+    return (
+      <Card className={className}>
+        <CardHeader>
+          <CardTitle>{t("pages.license.title")}</CardTitle>
+          <CardDescription>{t("pages.license.description")}</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <p className="text-sm text-muted-foreground">
+            {t("pages.license.moduleAbsent", {
+              defaultValue:
+                "当前部署未启用付费授权模块，无需导入授权；如需启用请参考部署文档。",
+            })}
+          </p>
+        </CardContent>
+      </Card>
+    )
+  }
 
   return (
     <Card className={className}>

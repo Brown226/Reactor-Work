@@ -1077,6 +1077,8 @@ export const zhCN = {
       machineCodeCopied: "机器码已复制",
       copyFailed: "复制失败，请手动复制机器码",
       applyForTrial: "申请试用",
+      moduleAbsent:
+        "当前部署未启用付费授权模块，无需导入授权；如需启用请参考部署文档。",
       importAuthorization: "导入授权",
       importTitle: "导入授权文件",
       chooseFile: "选择文件",

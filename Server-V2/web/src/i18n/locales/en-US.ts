@@ -1158,6 +1158,8 @@ export const enUS = {
       machineCodeCopied: "Machine code copied",
       copyFailed: "Could not copy. Please copy the code manually.",
       applyForTrial: "Request a trial",
+      moduleAbsent:
+        "This deployment does not enable the paid licensing module, so no license import is needed. See the deployment guide to enable it.",
       importAuthorization: "Import license",
       importTitle: "Import authorization file",
       chooseFile: "Choose file",
