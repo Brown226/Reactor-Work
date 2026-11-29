@@ -33,4 +33,6 @@ type Model struct {
 	ProxyID          string
 	EmbeddingConfig  []byte
 	FallbackModelID  *string
+	ProviderRef      *string
+	DirectEnabled    bool
 }

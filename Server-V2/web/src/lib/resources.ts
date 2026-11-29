@@ -75,6 +75,13 @@ export type ResourceRow = {
   connection_status: "connected" | "error" | "unknown"
   oauth_config: Record<string, string>
   callback_url: string
+  /**
+   * Reactor：连接器传输类型。
+   * remote = 远端 MCP 服务（服务端代理）；local = 本机工程软件（只下发目录，不代理）。
+   */
+  transport?: "remote" | "local"
+  /** transport=local 时的发现规格（exeName/progId/bridge/…），服务端原样回传。 */
+  local_spec?: Record<string, unknown>
   preset?: {
     model_id: string | null
     session_type: "code" | "work" | "general" | null

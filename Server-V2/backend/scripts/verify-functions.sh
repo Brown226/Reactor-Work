@@ -424,6 +424,42 @@ FROM oauth_grants g WHERE g.user_id='$UID_ADMIN' AND g.revoked_at IS NULL AND g.
   expect_json "/api/v1/experts/installed 可读" "isinstance(d.get('items'),list)" -H "$AUTHZ" "$BASE/api/v1/experts/installed"
   expect_json "/api/v1/billing/account 可读" "isinstance(d,dict)" -H "$AUTHZ" "$BASE/api/v1/billing/account"
   expect_json "/api/v1/billing/alerts 可读" "isinstance(d.get('items'),list)" -H "$AUTHZ" "$BASE/api/v1/billing/alerts"
+echo "══════════ 6.1 工程软件连接器（服务端下发）══════════"
+# 工程软件连接器：transport=local，只下发目录与发现规则，执行在客户端本机。
+# 这里验证四件事：能创建、能下发、校验会拒绝残缺规格、网关明确拒绝代理。
+ENG_SUF=$(date +%s)
+ENG_NAME="vf-eng-$ENG_SUF"
+ENG=$(curl -s -b "$COOKIE" -X POST "$BASE/api/admin/v1/connectors" -H 'Content-Type: application/json' \
+  -d "{\"name\":\"$ENG_NAME\",\"description\":\"verification local connector\",\"transport\":\"local\",\"url\":\"\",\"authorization_mode\":\"none\",\"local_spec\":{\"server\":\"vf-eng-$ENG_SUF\",\"productName\":\"VF Engineering\",\"exeName\":\"vf.exe\",\"progId\":\"VF.Application\",\"bridge\":\"com\",\"catalogId\":\"vf\"},\"grants\":[{\"all_users\":true,\"access_level\":\"read_only\",\"usage_requirement\":\"optional\"}]}")
+ENG_ID=$(printf '%s' "$ENG" | python -c "
+import json,sys
+d=json.load(sys.stdin)
+print(d.get('id','') if d.get('transport')=='local' and (d.get('local_spec') or {}).get('exeName')=='vf.exe' else '')" 2>/dev/null)
+if [ -n "$ENG_ID" ]; then
+  ok "创建本机工程软件连接器（transport=local）"
+  # 约束：local 连接器不得带远端地址与认证
+  expect_json "local 连接器 url 为空且认证为 none" \
+    "d.get('url')=='' and d.get('authorization_mode')=='none'" \
+    -b "$COOKIE" "$BASE/api/admin/v1/connectors/$ENG_ID"
+  # 校验：缺 exeName 必须被拒（曾因 fmt.Sprint(nil) 得到 "<nil>" 而漏过）
+  expect_code "缺 exeName 应 400" 400 -b "$COOKIE" -X POST "$BASE/api/admin/v1/connectors" \
+    -H 'Content-Type: application/json' -d "{\"name\":\"vf-eng-bad-$ENG_SUF\",\"transport\":\"local\",\"local_spec\":{\"bridge\":\"com\"}}"
+  # 校验：非法 bridge 必须被拒
+  expect_code "非法 bridge 应 400" 400 -b "$COOKIE" -X POST "$BASE/api/admin/v1/connectors" \
+    -H 'Content-Type: application/json' -d "{\"name\":\"vf-eng-bad2-$ENG_SUF\",\"transport\":\"local\",\"local_spec\":{\"exeName\":\"x.exe\",\"bridge\":\"ftp\"}}"
+  if [ -n "${UID_ADMIN:-}" ]; then
+    # 下发端点必须带上该条目，且形状对齐客户端 DesktopServerSpec
+    expect_json "下发端点含该连接器（bridge=com）" \
+      "any(c.get('server')=='vf-eng-$ENG_SUF' and c.get('bridge')=='com' and c.get('exeName')=='vf.exe' for c in d.get('connectors',[]))" \
+      -H "Authorization: Bearer $TOKEN" "$BASE/api/v1/engineering/connectors"
+  fi
+  ENG_REV=$(printf '%s' "$ENG" | python -c "import json,sys; print(json.load(sys.stdin)['revision'])")
+  expect_code "删除本机连接器" 204 -b "$COOKIE" -X DELETE \
+    -H "If-Match: \"$ENG_REV\"" "$BASE/api/admin/v1/connectors/$ENG_ID"
+else
+  bad "创建本机工程软件连接器"; printf '    响应: %s\n' "$(printf '%s' "$ENG" | head -c 200)"
+fi
+
   expect_json "electron manifest 非法平台应 400" "d.get('error',{}).get('code') is not None" "$BASE/api/v1/releases/electron/manifest?platform=bad&channel=1"
   expect_code "无 token 访问 /api/v1/me 应 401" 401 "$BASE/api/v1/me"
   docker exec reactor-v2-pg psql -U monkeyai -d monkeyai -q -c \

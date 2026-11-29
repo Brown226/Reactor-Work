@@ -1,9 +1,10 @@
 # Reactor Server V2
 
 本目录是 Reactor 的新服务端源码基线，来源于 MonkeyAI（MonkeyCode 仓库的 `monkeyai/` 子项目）。
-当前状态：**源码基线已导入，Reactor 适配已完成 49 项补丁（成员写入、LDAP、模型网关 UA/密钥加密、
+当前状态：**源码基线已导入，Reactor 适配已完成 50 项补丁（成员写入、LDAP、模型网关 UA/密钥加密、
 embeddings/rerank/跨协议转换/fallback、治理模块、软件更新、桌面策略与审计、技能市场、反馈兼容、
-知识库协作、MCP 凭据加密与工具策略、服务端托管插件市场、品牌自定义与能力位等），迁移执行到 `version=100`；桌面端 P5
+知识库协作、MCP 凭据加密与工具策略、服务端托管插件市场、品牌自定义与能力位、工程软件连接器
+服务端下发等），迁移执行到 `version=101`；桌面端 P5
 核心链路已默认装配 `serverV2Service`（OAuth + API Key，显式 `legacy` 才回退）**，收口项见
 `docs/未完成/未完成-Server-V2桌面端P5迁移-方案-v1.md` §9。
 

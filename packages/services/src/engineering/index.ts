@@ -18,6 +18,7 @@ export {
   getActiveLinks,
   getConnectedServers,
   hasEngineeringPortResolver,
+  invalidateEngineeringFactories,
   isServerConnected,
   listComServerSpecs,
   listDesktopServerSpecs,

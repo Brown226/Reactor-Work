@@ -10,6 +10,10 @@
 import type { BaseMCPLink } from "./base.js";
 import type { ConnectResult, DiscoveryOverrides } from "./types.js";
 import { resolveApiCatalogPath } from "./api-catalog.js";
+import {
+  readEngineeringConnectorCatalogSync,
+  type EngineeringConnectorSpec,
+} from "../engineeringConnectorSync.js";
 import { BimBaseLink } from "./links/bimbase.js";
 import { ComSoftwareLink } from "./links/com-software.js";
 
@@ -228,8 +232,8 @@ export function listComServerSpecs(): Array<{ serverName: string } & DesktopServ
   return Object.entries(COM_SERVER_SPECS).map(([serverName, spec]) => ({ serverName, ...spec }));
 }
 
-/** 列出全部桌面软件配置（COM + 本地 API 两类），供诊断与工厂共用。 */
-export function listDesktopServerSpecs(): Array<{ serverName: string } & DesktopServerSpec> {
+/** 内置的桌面软件配置（COM + 本地 API 两类），未经服务端覆盖。 */
+function listBuiltinDesktopSpecs(): Array<{ serverName: string } & DesktopServerSpec> {
   return [
     ...listComServerSpecs(),
     ...Object.entries(LOCAL_API_SERVER_SPECS).map(([serverName, spec]) => ({
@@ -237,6 +241,75 @@ export function listDesktopServerSpecs(): Array<{ serverName: string } & Desktop
       ...spec,
     })),
   ];
+}
+
+/**
+ * 合并服务端下发的连接器目录。
+ *
+ * 规则：
+ *   - 按 server name 覆盖：服务端条目优先，未下发的沿用内置默认。
+ *   - 服务端可以引入内置没有的新软件。
+ *   - 内置条目不会因为服务端没下发就消失——服务端不可达时工程能力必须照常可用。
+ *
+ * 为什么按 server name 而不是整体替换：catalogId 与技能目录名绑定
+ * （`<catalogId>` 或 `<标识>-Link`），整体替换会让漏下发的条目失去 API 目录，
+ * function_search 查不到任何函数。
+ */
+function mergeSpecs(
+  builtin: Array<{ serverName: string } & DesktopServerSpec>,
+  downloaded: readonly EngineeringConnectorSpec[] | null,
+): Array<{ serverName: string } & DesktopServerSpec> {
+  if (!downloaded || downloaded.length === 0) return builtin;
+  const merged = new Map<string, { serverName: string } & DesktopServerSpec>();
+  for (const spec of builtin) merged.set(spec.serverName, spec);
+  for (const entry of downloaded) {
+    const previous = merged.get(entry.server);
+    merged.set(entry.server, {
+      serverName: entry.server,
+      productName: entry.productName || previous?.productName || entry.server,
+      exeName: entry.exeName,
+      // catalogId 缺失时沿用内置值：它是 API 目录的定位键，清空会让 function_search 失效。
+      catalogId: entry.catalogId || previous?.catalogId || "",
+      ...(entry.progId
+        ? { progId: entry.progId }
+        : previous?.progId
+          ? { progId: previous.progId }
+          : {}),
+      ...(entry.featurePaths?.length
+        ? { featurePaths: entry.featurePaths }
+        : previous?.featurePaths
+          ? { featurePaths: previous.featurePaths }
+          : {}),
+      ...(entry.exeEnvVars?.length
+        ? { exeEnvVars: entry.exeEnvVars }
+        : previous?.exeEnvVars
+          ? { exeEnvVars: previous.exeEnvVars }
+          : {}),
+      ...(entry.rootEnvVars?.length
+        ? { rootEnvVars: entry.rootEnvVars }
+        : previous?.rootEnvVars
+          ? { rootEnvVars: previous.rootEnvVars }
+          : {}),
+      // bridge 决定连接提示与诊断文案，必须如实反映服务端配置。
+      bridge: (entry.bridge as DesktopServerSpec["bridge"]) ?? previous?.bridge ?? "com",
+      ...(entry.note ? { note: entry.note } : previous?.note ? { note: previous.note } : {}),
+      ...(entry.hint ? { hint: entry.hint } : previous?.hint ? { hint: previous.hint } : {}),
+    });
+  }
+  return [...merged.values()];
+}
+
+/**
+ * 列出全部桌面软件配置（COM + 本地 API 两类），供诊断与工厂共用。
+ *
+ * 已合并服务端下发的目录：三个消费方（诊断、能力总览、MCP 工厂）都走这里，
+ * 保证「设置页看到的」「市场页看到的」「Agent 能连的」是同一份清单。
+ */
+export function listDesktopServerSpecs(): Array<{ serverName: string } & DesktopServerSpec> {
+  return mergeSpecs(
+    listBuiltinDesktopSpecs(),
+    readEngineeringConnectorCatalogSync()?.connectors ?? null,
+  );
 }
 
 /** 桥接方式的中文名，用于连接提示与错误文案。 */
@@ -252,43 +325,62 @@ const BRIDGE_LABELS: Record<DesktopServerSpec["bridge"], string> = {
  * 已登记可连接的产品。新增产品在此登记工厂即可。
  *
  * 两类：MCP 系（bimbase / pkpmmcp）走 HTTP 握手；桌面软件走进程发现 + 本地 API 目录。
+ *
+ * 惰性构建而非模块加载时展开：服务端下发的目录文件由 services 层在登录后异步同步，
+ * MCP 子进程启动可能早于它落盘。首次真正需要连接时才读文件，能拿到较新的目录。
  */
-const FACTORIES: Record<string, LinkFactory> = {
-  bimbase: () => bindPortResolver(new BimBaseLink(), "bimbase"),
+let factories: Record<string, LinkFactory> | undefined;
 
-  // PKPM 的 MCP 服务名。技能正文全程用 `connect_to_server("pkpmmcp")`，
-  // 与 BIMBase 是同一实现（PKPM 建模内核即 BIMBase/PlantS）。
-  // 不登记会让技能第一步直接报「不支持的服务」。
-  pkpmmcp: () => bindPortResolver(new BimBaseLink({ serverName: "pkpmmcp" }), "pkpmmcp"),
+function linkFactories(): Record<string, LinkFactory> {
+  if (factories) return factories;
+  factories = {
+    bimbase: () => bindPortResolver(new BimBaseLink(), "bimbase"),
 
-  ...Object.fromEntries(
-    listDesktopServerSpecs().map((spec) => [
-      spec.serverName,
-      () =>
-        new ComSoftwareLink({
-          serverName: spec.serverName,
-          productName: spec.productName,
-          exeName: spec.exeName,
-          featurePaths: spec.featurePaths ?? [],
-          exeEnvVars: spec.exeEnvVars,
-          rootEnvVars: spec.rootEnvVars,
-          windowsOnly: true,
-          progId: spec.progId,
-          bridgeLabel: BRIDGE_LABELS[spec.bridge],
-          note: spec.note,
-          // 目录路径必须在这里解析出来：只传 id 会让 loadApiCatalogTools 因 path 缺失
-          // 直接返回空数组，桌面软件的 function_search 永远查不到函数。
-          catalog: { id: spec.catalogId, path: resolveApiCatalogPath(spec.catalogId) },
-        }),
-    ]),
-  ),
-};
+    // PKPM 的 MCP 服务名。技能正文全程用 `connect_to_server("pkpmmcp")`，
+    // 与 BIMBase 是同一实现（PKPM 建模内核即 BIMBase/PlantS）。
+    // 不登记会让技能第一步直接报「不支持的服务」。
+    pkpmmcp: () => bindPortResolver(new BimBaseLink({ serverName: "pkpmmcp" }), "pkpmmcp"),
+
+    ...Object.fromEntries(
+      listDesktopServerSpecs().map((spec) => [
+        spec.serverName,
+        () =>
+          new ComSoftwareLink({
+            serverName: spec.serverName,
+            productName: spec.productName,
+            exeName: spec.exeName,
+            featurePaths: spec.featurePaths ?? [],
+            exeEnvVars: spec.exeEnvVars,
+            rootEnvVars: spec.rootEnvVars,
+            windowsOnly: true,
+            progId: spec.progId,
+            bridgeLabel: BRIDGE_LABELS[spec.bridge],
+            note: spec.note,
+            // 目录路径必须在这里解析出来：只传 id 会让 loadApiCatalogTools 因 path 缺失
+            // 直接返回空数组，桌面软件的 function_search 永远查不到函数。
+            catalog: { id: spec.catalogId, path: resolveApiCatalogPath(spec.catalogId) },
+          }),
+      ]),
+    ),
+  };
+  return factories;
+}
+
+/**
+ * 丢弃已构建的工厂表，让下次连接重新读取服务端目录。
+ *
+ * 同步器写完文件后调用它：否则已运行的长会话会一直用启动时那份清单。
+ * 已建立的连接实例不受影响（`activeLinks` 独立持有），只有新连接走新表。
+ */
+export function invalidateEngineeringFactories(): void {
+  factories = undefined;
+}
 
 const activeLinks = new Map<string, BaseMCPLink>();
 
 /** 已支持连接的 server name 列表。 */
 export function listSupportedServers(): string[] {
-  return Object.keys(FACTORIES);
+  return Object.keys(linkFactories());
 }
 
 /** 连接指定 server；已连接时幂等返回成功。 */
@@ -296,7 +388,7 @@ export async function connectToServer(
   serverName: string,
   options: DiscoveryOverrides = {},
 ): Promise<ConnectResult> {
-  const factory = FACTORIES[serverName];
+  const factory = linkFactories()[serverName];
   if (!factory) {
     return `不支持的服务：${serverName}。可用：${listSupportedServers().join("、")}`;
   }

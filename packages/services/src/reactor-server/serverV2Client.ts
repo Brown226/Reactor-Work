@@ -351,6 +351,18 @@ export function createServerV2Client(options: ServerV2ClientOptions) {
         { accessToken },
       ),
 
+    /**
+     * 本机工程软件连接器目录（transport=local）。
+     *
+     * 只下发「有哪些软件、怎么发现安装、走什么接口」；MCP 执行体仍在客户端本机，
+     * 服务端不代理。见 Server-V2 internal/mcp/engineering.go。
+     */
+    engineeringConnectors: (accessToken: string) =>
+      request<{ revision?: string; connectors?: readonly Record<string, unknown>[] }>(
+        "/api/v1/engineering/connectors",
+        { accessToken },
+      ),
+
     installSkill: (accessToken: string, id: string) =>
       request<ServerV2MutationResult>(`/api/v1/skills/${encodeURIComponent(id)}/install`, {
         method: "POST",

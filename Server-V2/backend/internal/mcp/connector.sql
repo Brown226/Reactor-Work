@@ -51,7 +51,8 @@ LIMIT (sqlc.arg(filter)::jsonb ->> 'limit')::integer;
 
 -- name: CreateResource :exec
 INSERT INTO connectors (name, description, url, authorization_mode, authorization_method, oauth_config,
-    oauth_client_secret, auth_header_name, enabled, config_revision, connection_status, id, owner_user_id, ownership_type, proxy_id, skip_tls_verify)
+    oauth_client_secret, auth_header_name, enabled, config_revision, connection_status, id, owner_user_id, ownership_type, proxy_id, skip_tls_verify,
+    transport, local_spec)
     VALUES (
         CASE WHEN sqlc.arg(DATA)::jsonb ? 'name' THEN
             (sqlc.arg(DATA)::jsonb ->> 'name')::text
@@ -74,7 +75,9 @@ INSERT INTO connectors (name, description, url, authorization_mode, authorizatio
         ELSE
             'unknown'
 	END, (sqlc.arg(DATA)::jsonb ->> 'id')::uuid, (sqlc.arg(DATA)::jsonb ->>
-	    'actor_id')::uuid, COALESCE(sqlc.arg(DATA)::jsonb ->> 'ownership_type', 'system'), COALESCE(sqlc.arg(DATA)::jsonb ->> 'proxy_id', ''), COALESCE((sqlc.arg(DATA)::jsonb ->> 'skip_tls_verify')::boolean, false));
+	    'actor_id')::uuid, COALESCE(sqlc.arg(DATA)::jsonb ->> 'ownership_type', 'system'), COALESCE(sqlc.arg(DATA)::jsonb ->> 'proxy_id', ''), COALESCE((sqlc.arg(DATA)::jsonb ->> 'skip_tls_verify')::boolean, false),
+	    COALESCE(sqlc.arg(DATA)::jsonb ->> 'transport', 'remote'),
+	    COALESCE(NULLIF(sqlc.arg(DATA)::jsonb -> 'local_spec', 'null'::jsonb), '{}'::jsonb));
 
 -- name: UpdateResource :exec
 UPDATE
@@ -126,6 +129,12 @@ SET
     proxy_id = CASE WHEN sqlc.arg(DATA)::jsonb ? 'proxy_id' THEN
         (sqlc.arg(DATA)::jsonb ->> 'proxy_id')::text
     ELSE proxy_id END,
+    transport = CASE WHEN sqlc.arg(DATA)::jsonb ? 'transport' THEN
+        (sqlc.arg(DATA)::jsonb ->> 'transport')::text
+    ELSE transport END,
+    local_spec = CASE WHEN sqlc.arg(DATA)::jsonb ? 'local_spec' THEN
+        COALESCE(NULLIF(sqlc.arg(DATA)::jsonb -> 'local_spec', 'null'::jsonb), '{}'::jsonb)
+    ELSE local_spec END,
     auth_header_name = CASE WHEN sqlc.arg(DATA)::jsonb ? 'auth_header_name' THEN
         (sqlc.arg(DATA)::jsonb ->> 'auth_header_name')::text
     ELSE auth_header_name END,

@@ -11,7 +11,8 @@ import (
 
 const createResource = `-- name: CreateResource :exec
 INSERT INTO connectors (name, description, url, authorization_mode, authorization_method, oauth_config,
-    oauth_client_secret, auth_header_name, enabled, config_revision, connection_status, id, owner_user_id, ownership_type, proxy_id, skip_tls_verify)
+    oauth_client_secret, auth_header_name, enabled, config_revision, connection_status, id, owner_user_id, ownership_type, proxy_id, skip_tls_verify,
+    transport, local_spec)
     VALUES (
         CASE WHEN $1::jsonb ? 'name' THEN
             ($1::jsonb ->> 'name')::text
@@ -34,7 +35,9 @@ INSERT INTO connectors (name, description, url, authorization_mode, authorizatio
         ELSE
             'unknown'
 	END, ($1::jsonb ->> 'id')::uuid, ($1::jsonb ->>
-	    'actor_id')::uuid, COALESCE($1::jsonb ->> 'ownership_type', 'system'), COALESCE($1::jsonb ->> 'proxy_id', ''), COALESCE(($1::jsonb ->> 'skip_tls_verify')::boolean, false))
+	    'actor_id')::uuid, COALESCE($1::jsonb ->> 'ownership_type', 'system'), COALESCE($1::jsonb ->> 'proxy_id', ''), COALESCE(($1::jsonb ->> 'skip_tls_verify')::boolean, false),
+	    COALESCE($1::jsonb ->> 'transport', 'remote'),
+	    COALESCE(NULLIF($1::jsonb -> 'local_spec', 'null'::jsonb), '{}'::jsonb))
 `
 
 func (q *Queries) CreateResource(ctx context.Context, data []byte) error {
@@ -258,6 +261,12 @@ SET
     proxy_id = CASE WHEN $1::jsonb ? 'proxy_id' THEN
         ($1::jsonb ->> 'proxy_id')::text
     ELSE proxy_id END,
+    transport = CASE WHEN $1::jsonb ? 'transport' THEN
+        ($1::jsonb ->> 'transport')::text
+    ELSE transport END,
+    local_spec = CASE WHEN $1::jsonb ? 'local_spec' THEN
+        COALESCE(NULLIF($1::jsonb -> 'local_spec', 'null'::jsonb), '{}'::jsonb)
+    ELSE local_spec END,
     auth_header_name = CASE WHEN $1::jsonb ? 'auth_header_name' THEN
         ($1::jsonb ->> 'auth_header_name')::text
     ELSE auth_header_name END,

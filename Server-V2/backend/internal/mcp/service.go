@@ -57,7 +57,7 @@ func NewService(store *resource.Store, publicURL string) *Service {
 	s.Connectors = resource.NewCRUD(store, resource.Definition{
 		Kind: "connector", Path: "/connectors",
 		Repository:           func(q resource.Queryer) resource.Repository { return connector.New(q) },
-		Fields:               []string{"name", "description", "url", "authorization_mode", "authorization_method", "oauth_config", "oauth_client_secret", "auth_header_name", "proxy_id", "skip_tls_verify", "enabled", "config_revision", "connection_status"},
+		Fields:               []string{"name", "description", "url", "authorization_mode", "authorization_method", "oauth_config", "oauth_client_secret", "auth_header_name", "proxy_id", "skip_tls_verify", "enabled", "config_revision", "connection_status", "transport", "local_spec"},
 		UserFields:           []string{"name", "description", "url", "skip_tls_verify", "authorization_mode", "authorization_method", "oauth_config", "oauth_client_secret", "tag_ids"},
 		OverrideFields:       []string{"name", "description", "url", "proxy_id", "skip_tls_verify", "authorization_mode", "authorization_method", "oauth_config", "oauth_client_secret", "auth_header_name", "tag_ids"},
 		Hidden:               []string{"oauth_client_secret", "icon_s3_key"},
@@ -93,6 +93,20 @@ func (s *Service) validateConnector(ctx context.Context, tx pgx.Tx, in, old reso
 		if _, ok := in[key]; !ok {
 			in[key] = old[key]
 		}
+	}
+	// Reactor：local 连接器表示「本机工程软件」（AutoCAD/Tekla/…），只用于下发
+	// 目录与发现规则，不经过服务端网关代理。它没有远端地址，也不接受认证配置，
+	// 因此走独立校验分支——否则下面的 validURL 会把它当成非法远端连接器拒掉。
+	transport := in.String("transport")
+	if transport == "" {
+		transport = old.String("transport")
+	}
+	if transport == "" {
+		transport = "remote"
+	}
+	in["transport"] = transport
+	if transport == "local" {
+		return s.validateLocalConnector(in, old)
 	}
 	if !validURL(in.String("url")) {
 		return resource.InvalidCode("mcp_url_invalid", "MCP URL 无效")
@@ -204,6 +218,75 @@ func (s *Service) validateConnector(ctx context.Context, tx pgx.Tx, in, old reso
 	return nil
 }
 
+// localBridgeKinds 是工程软件到目标软件的桥接方式，与客户端
+// DesktopServerSpec.bridge 一一对应（见 packages/services/src/engineering/
+// mcp-link/registry.ts）。多一个 mcp 表示建模内核（BIMBase/PKPM）走 MCP 握手。
+var localBridgeKinds = map[string]struct{}{
+	"com": {}, "dotnet": {}, "http": {}, "ruby": {}, "python": {}, "mcp": {},
+}
+
+// validateLocalConnector 校验本机工程软件连接器。
+//
+// 这类连接器没有远端地址，也不需要服务端凭据：执行完全发生在用户机器上
+// （MCP stdio server + Python 执行器 Dispatch 本机 COM 对象）。服务端只负责
+// 下发「有哪些软件、怎么发现安装、走什么接口」，因此这里只校验这些描述性字段。
+func (s *Service) validateLocalConnector(in, old resource.Object) error {
+	// 远端专属字段一律清空，避免脏数据被网关误当成远端连接器去代理。
+	// 迁移里的 connectors_local_no_remote_auth_check 约束也要求这三项为空。
+	in["url"] = ""
+	in["authorization_mode"] = "none"
+	in["authorization_method"] = nil
+	in["oauth_config"] = resource.Object{}
+	in["oauth_client_secret"] = ""
+	in["proxy_id"] = ""
+
+	spec, ok := in["local_spec"].(resource.Object)
+	if !ok {
+		if raw, isMap := in["local_spec"].(map[string]any); isMap {
+			spec = resource.Object(raw)
+		} else {
+			spec = resource.Object{}
+		}
+	}
+	// 编辑时未提交 local_spec 表示沿用旧值，不能当成"清空"。
+	if len(spec) == 0 {
+		if previous, ok := old["local_spec"].(resource.Object); ok {
+			spec = previous
+		}
+	}
+	// 字段缺失时 spec[key] 是 nil，fmt.Sprint 会得到 "<nil>" 这种非空串，
+	// 导致校验形同虚设。必须显式取字符串。
+	exeName, _ := spec["exeName"].(string)
+	exeName = strings.TrimSpace(exeName)
+	if exeName == "" {
+		return resource.InvalidCode("mcp_local_spec_invalid", "本机软件连接器必须填写可执行文件名（exeName）")
+	}
+	bridge, _ := spec["bridge"].(string)
+	bridge = strings.TrimSpace(bridge)
+	if _, ok := localBridgeKinds[bridge]; !ok {
+		return resource.InvalidCode("mcp_local_spec_invalid",
+			"桥接方式（bridge）必须是 com / dotnet / http / ruby / python / mcp 之一")
+	}
+	spec["exeName"] = exeName
+	spec["bridge"] = bridge
+	in["local_spec"] = spec
+
+	revision := old.Int("config_revision")
+	if old.String("id") == "" {
+		revision = 1
+	} else if resource.Hash(in["local_spec"]) != resource.Hash(old["local_spec"]) ||
+		in.String("url") != old.String("url") {
+		revision++
+	}
+	in["config_revision"] = revision
+	// 本机连接器的可用性由客户端诊断决定，服务端无法探测，保持 unknown。
+	in["connection_status"] = old.String("connection_status")
+	if old.String("id") == "" || revision != old.Int("config_revision") {
+		in["connection_status"] = "unknown"
+	}
+	return nil
+}
+
 func (s *Service) decorateConnector(ctx context.Context, q resource.Queryer, o resource.Object) error {
 	o["callback_url"], o["icon_path"] = "", ""
 	if o.String("authorization_method") == "oauth" {
@@ -290,6 +373,8 @@ func (s *Service) RegisterAgent(r chi.Router) {
 	s.Connectors.RegisterAgent(r)
 	s.routes(r, false)
 	s.iconRoutes(r, false)
+	// Reactor：本机工程软件连接器目录下发（只读，可见性复用连接器授权语义）。
+	r.Get("/engineering/connectors", s.engineeringConnectors)
 }
 func (s *Service) routes(r chi.Router, admin bool) {
 	s.credentialRoutes(r, admin)

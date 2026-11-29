@@ -2865,3 +2865,18 @@ ALTER TABLE plugin_marketplace
     ADD COLUMN icon_s3_key text NOT NULL DEFAULT '',
     ADD COLUMN icon_content_type text NOT NULL DEFAULT '',
     ADD COLUMN icon_size_bytes bigint NOT NULL DEFAULT 0;
+
+ALTER TABLE connectors
+    ADD COLUMN transport text NOT NULL DEFAULT 'remote',
+    ADD COLUMN local_spec jsonb NOT NULL DEFAULT '{}'::jsonb;
+
+ALTER TABLE connectors
+    ADD CONSTRAINT connectors_transport_check
+    CHECK (transport IN ('remote', 'local'));
+
+ALTER TABLE connectors
+    ADD CONSTRAINT connectors_local_no_remote_auth_check
+    CHECK (
+        transport <> 'local'
+        OR (btrim(url) = '' AND authorization_mode = 'none' AND authorization_method IS NULL)
+    );

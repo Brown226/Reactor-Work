@@ -626,6 +626,11 @@ import { createServerV2SkillSyncService } from "./server-skills/serverV2SkillSyn
 // 知识缓存同步：工厂同上（根 index 只导出 descriptor/类型，避免 renderer 包拉进 node:fs）。
 import { createKnowledgeSyncService } from "./knowledge/knowledgeSyncService.js";
 import type { IKnowledgeSyncService } from "./knowledge/knowledgeSyncService.js";
+import {
+  createServerV2EngineeringConnectorSync,
+  type IEngineeringConnectorSyncService,
+} from "./engineering/engineeringConnectorSync.js";
+import { invalidateEngineeringFactories } from "./engineering/mcp-link/registry.js";
 import { createSourceServerWorkspaceService } from "./source-server-workspace/sourceServerWorkspaceService.js";
 import { createUsageStatsService } from "./usage-stats/usageStatsService.js";
 import { createCodingPlanSubscriptionService } from "./coding-plan-subscription/codingPlanSubscriptionService.js";
@@ -2417,6 +2422,8 @@ export function createLocalServices(options: {
   // 知识缓存同步器的 late-bind holder：登录钩子在 reactorServer 构造时就绑定了，
   // 而同步器依赖 reactorServer 实例，只能用闭包回填（与 serverAgentSyncHolder 同一个理由）。
   let knowledgeSyncHolder: IKnowledgeSyncService | null = null;
+  // 工程软件连接器目录同步器的 late-bind holder：与上面两个同一理由。
+  let engineeringConnectorSyncHolder: IEngineeringConnectorSyncService | null = null;
   // P4.1b 用量事件源的 late-bind holder：reactorServer 先建（它是登录态与企业 provider 的所有者），
   // agent 服务后建，而订阅入口在 agent 服务上（`onDynamicUsageFact`），只能用闭包回填。
   // 订阅只会在登录成功 / 启动补一次时安装，届时 agent 服务必然已经构造完成。
@@ -2434,6 +2441,8 @@ export function createLocalServices(options: {
       // 登录后台补齐审查知识缓存：审查端（CLI 工具）只读本地缓存，这里不补就等于自检没有依据。
       // fire-and-forget：钩子失败只记日志，绝不阻断登录。
       void knowledgeSyncHolder?.sync();
+      // 工程软件连接器目录：失败保留上一份（同步器内部处理），不阻断登录。
+      void engineeringConnectorSyncHolder?.refresh();
     },
     onLogout: () => serverAgentSyncHolder?.clearLocal(),
     // 用量事实源：CLI 的 `usage.delta`（含 providerId/modelId/token 分项）。只做字段搬运，
@@ -2521,6 +2530,18 @@ export function createLocalServices(options: {
         reactorServer: reactorServerService,
       });
   serverAgentSyncHolder = serverAgentSyncService;
+
+  // 工程软件连接器目录同步：服务端下发「有哪些软件、怎么发现安装、走什么接口」，
+  // 落 ~/.reactor/engineering/connectors.json。三个消费方（设置页诊断、市场页、
+  // MCP 子进程的注册表）都读同一份文件——MCP 子进程不感知企业服务端，无法自己发请求。
+  // 执行体（stdio MCP server + Python）仍在客户端本机，服务端只下发目录。
+  const engineeringConnectorSync = serverV2Service
+    ? createServerV2EngineeringConnectorSync({
+        reactorServer: serverV2Service,
+        onCatalogUpdated: invalidateEngineeringFactories,
+      })
+    : null;
+  engineeringConnectorSyncHolder = engineeringConnectorSync;
 
   // 知识缓存同步（文件审查）：标准清单 / 术语白名单 / 规范库 → 用户数据目录 knowledge/。
   // 只读 reactor:* 凭据，不碰 provider；消费面只要求登录态，不校验角色（见方案 §4.4.3）。

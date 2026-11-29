@@ -99,6 +99,15 @@ func (s *Service) RegisterGateway(router chi.Router, keys KeyAuthenticator, bill
 			rpcFail(r.Context(), w, in.ID, err)
 			return
 		}
+		// Reactor：local 连接器是本机工程软件（AutoCAD/Tekla/…），执行完全发生在
+		// 用户机器上，服务端没有它的地址可代理。必须明确拒绝，否则会拿空 url 去发请求。
+		if connector.String("transport") == "local" {
+			rpcReply(r.Context(), w, 200, in.ID, nil, &rpcError{
+				Code:    -32602,
+				Message: "本机工程软件连接器由客户端本机执行，不经过服务端网关",
+			})
+			return
+		}
 		credentialID := chi.URLParam(r, "credentialID")
 		if connector.String("authorization_mode") != "none" && credentialID == "" {
 			rpcFail(r.Context(), w, in.ID, selectionRequired)

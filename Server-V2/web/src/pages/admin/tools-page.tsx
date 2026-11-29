@@ -122,6 +122,14 @@ import {
   CollapsibleTrigger,
 } from "@/components/ui/collapsible"
 import type { AuthorizationSelection } from "@/lib/authorization-groups"
+import { LocalSpecFields } from "@/components/connector-local-spec-fields"
+import {
+  EMPTY_LOCAL_SPEC,
+  localSpecPayload,
+  toLocalSpecDraft,
+  type ConnectorTransport,
+  type LocalSpecDraft,
+} from "@/lib/connector-local-spec"
 
 type McpServerType = "system" | "user"
 type McpAuthorizationMode = "none" | "independent" | "centralized"
@@ -220,6 +228,10 @@ type McpServer = {
   enabled: boolean
   toolCount: number
   enabledToolCount: number
+  /** Reactor：远端 MCP 服务 或 本机工程软件。 */
+  transport: ConnectorTransport
+  /** transport=local 时的发现规格（服务端原样回传的 jsonb）。 */
+  localSpec: Record<string, unknown>
 }
 
 function toServer(row: ResourceRow, language: string): McpServer {
@@ -260,6 +272,11 @@ function toServer(row: ResourceRow, language: string): McpServer {
     enabledToolCount: row.enabled_tool_count ?? 0,
     oauthConfig: row.oauth_config ?? {},
     callbackURL: row.callback_url ?? "",
+    transport: row.transport === "local" ? "local" : "remote",
+    localSpec:
+      row.local_spec && typeof row.local_spec === "object"
+        ? (row.local_spec as Record<string, unknown>)
+        : {},
   }
 }
 
@@ -292,6 +309,10 @@ export function ToolsPage() {
   const [editingServer, setEditingServer] = useState<McpServer | null>(null)
   const [serverPendingDeletion, setServerPendingDeletion] =
     useState<McpServer | null>(null)
+  // Reactor：连接器分两类。remote = 远端 MCP 服务（走网关代理，现有行为）；
+  // local = 本机工程软件（AutoCAD/Tekla/…），只下发目录与发现规则，服务端不代理。
+  const [transport, setTransport] = useState<ConnectorTransport>("remote")
+  const [localSpec, setLocalSpec] = useState<LocalSpecDraft>(EMPTY_LOCAL_SPEC)
   const [authorizationMode, setAuthorizationMode] =
     useState<McpAuthorizationMode>("none")
   const [authorizationMethod, setAuthorizationMethod] =
@@ -407,6 +428,18 @@ export function ToolsPage() {
         .join(" · "),
     })),
   ]
+  const transportItems = [
+    {
+      value: "remote" as const,
+      label: t("pages.tools.transportRemote", { defaultValue: "远端 MCP 服务" }),
+    },
+    {
+      value: "local" as const,
+      label: t("pages.tools.transportLocal", {
+        defaultValue: "本机工程软件",
+      }),
+    },
+  ]
   const toolPolicyItems = [
     {
       value: "allow" as const,
@@ -436,6 +469,8 @@ export function ToolsPage() {
     setEditingServer(null)
     setAdvancedOpen(false)
     setSkipTLSVerify(false)
+    setTransport("remote")
+    setLocalSpec(EMPTY_LOCAL_SPEC)
     setAuthorizationMode("none")
     setAuthorizationMethod("httpHeader")
     setOAuthClientMode("dynamic")
@@ -458,6 +493,8 @@ export function ToolsPage() {
     setAdvancedOpen(false)
     setSkipTLSVerify(server.skipTLSVerify)
     setAvatarDraft(null)
+    setTransport(server.transport)
+    setLocalSpec(toLocalSpecDraft(server.localSpec))
     setAuthorizationMode(server.authorizationMode)
     setAuthorizationMethod(server.authorizationMethod ?? "httpHeader")
     setOAuthClientMode(
@@ -561,9 +598,40 @@ export function ToolsPage() {
     }
     const name = String(formData.get("name") ?? "").trim()
     const description = String(formData.get("description") ?? "").trim()
-    const url = String(formData.get("url") ?? "").trim()
-    if (!name || !url || editingServer?.type === "user")
+    if (!name || editingServer?.type === "user")
       throw new Error(t("resources.credentialConnectorRequired"))
+
+    // Reactor：本机工程软件连接器没有远端地址，也没有服务端凭据。
+    // 只提交描述性规格，服务端会清空 url / 授权字段（并有库级约束兜底）。
+    if (transport === "local") {
+      if (!localSpec.exeName.trim()) {
+        throw new Error(
+          t("pages.tools.localSpec.exeNameRequired", {
+            defaultValue: "请填写可执行文件名（exeName）",
+          })
+        )
+      }
+      const savedLocal = await saveResource(
+        editingServer ? `/connectors/${editingServer.id}` : "/connectors",
+        {
+          name,
+          description,
+          transport: "local",
+          local_spec: localSpecPayload(localSpec),
+          url: "",
+          authorization_mode: "none",
+          authorization_method: null,
+          tag_ids: tagIds,
+          grants: grants(authorization),
+        },
+        editingServer?.revision
+      )
+      setEditingServer(toServer(savedLocal, i18n.language))
+      return toServer(savedLocal, i18n.language)
+    }
+
+    const url = String(formData.get("url") ?? "").trim()
+    if (!url) throw new Error(t("resources.credentialConnectorRequired"))
     const secret = String(formData.get("oauthClientSecret") ?? "")
     let saved = await saveResource(
       editingServer ? `/connectors/${editingServer.id}` : "/connectors",
@@ -571,6 +639,7 @@ export function ToolsPage() {
         name,
         description,
         url,
+        transport: "remote",
         ...(credential ? { credential } : {}),
         skip_tls_verify: skipTLSVerify,
         proxy_id: String(formData.get("proxyId") ?? "").replace(
@@ -881,6 +950,59 @@ export function ToolsPage() {
                           }
                         />
                       </div>
+                      <Field>
+                        <FieldLabel htmlFor="mcp-transport">
+                          {t("pages.tools.transport", {
+                            defaultValue: "连接器类型",
+                          })}
+                        </FieldLabel>
+                        <Select
+                          items={transportItems}
+                          value={transport}
+                          disabled={remote.pending}
+                          onValueChange={(value) => {
+                            if (value) setTransport(value as ConnectorTransport)
+                          }}
+                        >
+                          <SelectTrigger id="mcp-transport" className="w-full">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {transportItems.map((item) => (
+                              <SelectItem
+                                key={item.value}
+                                value={item.value}
+                                label={item.label}
+                              >
+                                {item.label}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                        <FieldDescription>
+                          {transport === "local"
+                            ? t("pages.tools.transportLocalHint", {
+                                defaultValue:
+                                  "本机工程软件：只下发目录与发现规则，执行发生在用户机器上，不经过服务端网关。",
+                              })
+                            : t("pages.tools.transportRemoteHint", {
+                                defaultValue:
+                                  "远端 MCP 服务：由服务端代理转发，可配置认证与凭据。",
+                              })}
+                        </FieldDescription>
+                      </Field>
+                      {transport === "local" ? (
+                        <fieldset
+                          disabled={editorPending}
+                          className="contents"
+                        >
+                          <LocalSpecFields
+                            value={localSpec}
+                            onChange={setLocalSpec}
+                          />
+                        </fieldset>
+                      ) : (
+                      <>
                       <fieldset disabled={editorPending} className="contents">
                         <Field>
                           <FieldLabel htmlFor="mcp-url">
@@ -1307,6 +1429,8 @@ export function ToolsPage() {
                           )}
                         </Field>
                       </div>
+                      </>
+                      )}
                       <Collapsible
                         open={advancedOpen}
                         onOpenChange={setAdvancedOpen}
@@ -1575,6 +1699,18 @@ export function ToolsPage() {
                         />
                         {server.origin === "package" && (
                           <ResourcePackageBadge kind="connector" />
+                        )}
+                        {/* Reactor：本机工程软件与远端 MCP 服务的执行位置不同，
+                            必须一眼可辨，否则管理员会以为它也会走服务端网关。 */}
+                        {server.transport === "local" && (
+                          <Badge
+                            variant="outline"
+                            className="border-sky-200 bg-sky-50 text-sky-800 dark:border-sky-800 dark:bg-sky-950 dark:text-sky-200"
+                          >
+                            {t("pages.tools.transportLocalBadge", {
+                              defaultValue: "本机",
+                            })}
+                          </Badge>
                         )}
                         <Badge
                           variant="outline"

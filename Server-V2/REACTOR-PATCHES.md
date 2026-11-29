@@ -59,6 +59,8 @@
 
 | 49 | `backend/reactor/license/*`（新模块）、`backend/cmd/server/main.go`、`backend/scripts/verify-functions.sh` | **放开品牌自定义并补上品牌写接口**：新增 `reactor/license` 模块，① 实现 `license.Reader` 提供自建部署的能力位（`REACTOR_ALLOW_CUSTOM_BRANDING` 默认 true、`REACTOR_ALLOW_HOST_INSTALLATION` 默认 true、`REACTOR_ALLOW_CLOUD_COMPUTER` 默认 false，均可用环境变量覆盖）；② 实现 `extension.Branding` 让 `GET /api/auth/v1/branding` 读到真实配置；③ 补 `PUT /api/admin/v1/settings/branding`（JSON 与 multipart 两种格式，后者带 Logo 上传）、`DELETE /api/admin/v1/settings/branding/logo`、免登录 `GET /api/v1/branding/logo`（`immutable` 缓存、`nosniff`）；直接读写 `settings` 表 key='branding' 行 | 上游把「自定义品牌」绑在商业 License 上：未导入 License 时 `allow_custom_branding` 恒 false，管理台「其他设置 → 品牌信息」整块禁用；更关键的是**写接口随商业模块一起被裁掉了**——`setting.Put` 对 key='branding' 硬编码返回 `ErrUnknownKey`，`putSetting` 直接 404，且 `setting.BrandingReader` 全仓没有任何实现，所以即使放开能力位也改不了品牌。Reactor 是内网自建部署，没有也不需要上游商业授权文件 | applied |
 
+| 50 | `backend/migrations/000101_reactor_engineering_connector.*`（新增）、`backend/internal/mcp/{service.go,gateway.go,engineering.go,connector.sql,sqlc/connector/*}`、`backend/schema/schema.sql`、`backend/scripts/verify-functions.sh`；客户端 `packages/services/src/engineering/engineeringConnectorSync.ts`（新增）、`packages/services/src/engineering/mcp-link/registry.ts`、`packages/services/src/reactor-server/serverV2Client.ts`、`packages/services/src/node.ts`；管理台 `web/src/pages/admin/tools-page.tsx`、`web/src/components/connector-local-spec-fields.tsx`（新增）、`web/src/lib/connector-local-spec.ts`（新增）、`web/src/lib/resources.ts` | **工程软件连接器改为服务端下发**：`connectors` 表加 `transport`（remote/local）与 `local_spec` jsonb，配两条 CHECK（local 必须 url 空、认证 none；transport 枚举）+ 部分索引；`validateConnector` 走 local 分支只校验 `exeName`/`bridge` 并清空远端字段；网关对 local 明确返回 `-32602`「由客户端本机执行」；新增 `GET /api/v1/engineering/connectors` 下发 `{revision, connectors[]}`（形状对齐客户端 `DesktopServerSpec`，可见性复用 `connectorVisible`）；客户端新增同步器落 `~/.reactor/engineering/connectors.json`（原子写、失败保留上一份、单飞），`registry.ts` 的 `listDesktopServerSpecs()` 改为内置默认 + 服务端按 server name 合并，`FACTORIES` 改惰性构建 + `invalidateEngineeringFactories()` 供同步后刷新；管理台连接器表单加「连接器类型」，local 时换成工程软件字段组，列表加「本机」徽标 | 11 个工程软件连接器（BIMBase/PKPM、SAP2000、ETABS、AutoCAD、Rhino、Tekla、MIDAS、SketchUp、STAAD.Pro、Abaqus）此前硬编码在 `registry.ts`，支持新软件或改 ProgID 都要发客户端版本，内网部署下是实打实的运维负担。**边界**：只下发目录与发现规则；MCP stdio server 与 Python 执行器必须留在本机（要 Dispatch 本机 COM 对象、读本机注册表、按 PID 反查本机端口），这是物理约束 | applied |
+
 ## 已知上游问题
 
 - `internal/identity/authorization_test.go` 的 `TestEnvironmentScopesAreExplicitAndUnavailableToRuntime`
@@ -235,3 +237,17 @@
   服务端正确地拒绝损坏字符——那是终端问题，断言中文只会假失败。改用 ASCII 值
   验证链路，中文由插件测试单独覆盖；PNG 生成器也不能用 `\x89` 字面量
   （heredoc 会把反斜杠转义破坏），改用 `bytes([137, 80, 78, 71, ...])`。
+- 2026-11-29：应用 #50（工程软件连接器服务端下发）。迁移 000101 在本机 PostgreSQL 实际执行；
+  `go build ./...`、`go test ./internal/mcp/`、`sqlcschema` + `sqlc generate`、`npx tsc --noEmit -p tsconfig.app.json`
+  通过；管理台浏览器验收（连接器页 → 添加 → 切「本机工程软件」→ 字段组切换、列表「本机」徽标）；
+  `scripts/verify-functions.sh` 新增 6 项工程连接器断言，现为 **90/90 通过**。
+  **踩坑记录**：
+  ① `resource.CRUD` 的 `Fields` 白名单是静态的：`transport`/`local_spec` 不加进去会被 `resource.save`
+  静默丢弃（与 #45 技能包同一个坑），且 `connector.sql` 的 INSERT/UPDATE 也要补，然后 `sqlc generate`；
+  ② 校验里不能用 `fmt.Sprint(spec["exeName"])` 取字符串——字段缺失时得到 `"<nil>"` 这个非空串，
+  校验形同虚设（本轮实测把缺 exeName 的请求放过去了），必须 `.(string)` 类型断言；
+  ③ 网关会无条件按 `connector.url` 代理，local 连接器没有 URL，不显式拒绝就会拿空地址发请求；
+  ④ 客户端工程目录有三个消费方跨两个进程（desktop main 的诊断/市场页、独立 CLI 子进程里的 MCP 工具），
+  后者不感知企业服务端，所以只能走「services 同步到磁盘、三处读同一文件」，与 `server-skills` 同构；
+  ⑤ `registry.ts` 的 `FACTORIES` 原本在模块加载时展开，MCP 子进程启动可能早于同步落盘，
+  已改为惰性构建并在同步完成后 `invalidateEngineeringFactories()`。

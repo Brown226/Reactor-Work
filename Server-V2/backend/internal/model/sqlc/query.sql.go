@@ -19,7 +19,7 @@ INSERT INTO models (ownership_type, owner_user_id, model_id, display_name, proto
     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17,
         $19, $18, TRUE)
 RETURNING
-    id, ownership_type, owner_user_id, model_id, display_name, protocol, base_url, api_key, advanced_config, credit_multiplier, enabled, created_at, updated_at, deleted_at, kind, provider, provider_options, image_config, image_pricing, video_config, video_pricing, proxy_id, embedding_config, fallback_model_id
+    id, ownership_type, owner_user_id, model_id, display_name, protocol, base_url, api_key, advanced_config, credit_multiplier, enabled, created_at, updated_at, deleted_at, kind, provider, provider_options, image_config, image_pricing, video_config, video_pricing, proxy_id, embedding_config, fallback_model_id, provider_ref, direct_enabled
 `
 
 type CreateModelParams struct {
@@ -92,6 +92,8 @@ func (q *Queries) CreateModel(ctx context.Context, arg CreateModelParams) (Model
 		&i.ProxyID,
 		&i.EmbeddingConfig,
 		&i.FallbackModelID,
+		&i.ProviderRef,
+		&i.DirectEnabled,
 	)
 	return i, err
 }
@@ -133,7 +135,7 @@ func (q *Queries) DeleteModel(ctx context.Context, arg DeleteModelParams) (pgcon
 
 const getModel = `-- name: GetModel :one
 SELECT
-    id, ownership_type, owner_user_id, model_id, display_name, protocol, base_url, api_key, advanced_config, credit_multiplier, enabled, created_at, updated_at, deleted_at, kind, provider, provider_options, image_config, image_pricing, video_config, video_pricing, proxy_id, embedding_config, fallback_model_id
+    id, ownership_type, owner_user_id, model_id, display_name, protocol, base_url, api_key, advanced_config, credit_multiplier, enabled, created_at, updated_at, deleted_at, kind, provider, provider_options, image_config, image_pricing, video_config, video_pricing, proxy_id, embedding_config, fallback_model_id, provider_ref, direct_enabled
 FROM
     models
 WHERE
@@ -169,13 +171,15 @@ func (q *Queries) GetModel(ctx context.Context, id string) (Model, error) {
 		&i.ProxyID,
 		&i.EmbeddingConfig,
 		&i.FallbackModelID,
+		&i.ProviderRef,
+		&i.DirectEnabled,
 	)
 	return i, err
 }
 
 const getModelByIdentity = `-- name: GetModelByIdentity :one
 SELECT
-    id, ownership_type, owner_user_id, model_id, display_name, protocol, base_url, api_key, advanced_config, credit_multiplier, enabled, created_at, updated_at, deleted_at, kind, provider, provider_options, image_config, image_pricing, video_config, video_pricing, proxy_id, embedding_config, fallback_model_id
+    id, ownership_type, owner_user_id, model_id, display_name, protocol, base_url, api_key, advanced_config, credit_multiplier, enabled, created_at, updated_at, deleted_at, kind, provider, provider_options, image_config, image_pricing, video_config, video_pricing, proxy_id, embedding_config, fallback_model_id, provider_ref, direct_enabled
 FROM
     models
 WHERE
@@ -224,6 +228,8 @@ func (q *Queries) GetModelByIdentity(ctx context.Context, arg GetModelByIdentity
 		&i.ProxyID,
 		&i.EmbeddingConfig,
 		&i.FallbackModelID,
+		&i.ProviderRef,
+		&i.DirectEnabled,
 	)
 	return i, err
 }
@@ -302,7 +308,7 @@ WITH RECURSIVE user_groups (
             AND g.deleted_at IS NULL
 )
 SELECT
-    m.id, m.ownership_type, m.owner_user_id, m.model_id, m.display_name, m.protocol, m.base_url, m.api_key, m.advanced_config, m.credit_multiplier, m.enabled, m.created_at, m.updated_at, m.deleted_at, m.kind, m.provider, m.provider_options, m.image_config, m.image_pricing, m.video_config, m.video_pricing, m.proxy_id, m.embedding_config, m.fallback_model_id
+    m.id, m.ownership_type, m.owner_user_id, m.model_id, m.display_name, m.protocol, m.base_url, m.api_key, m.advanced_config, m.credit_multiplier, m.enabled, m.created_at, m.updated_at, m.deleted_at, m.kind, m.provider, m.provider_options, m.image_config, m.image_pricing, m.video_config, m.video_pricing, m.proxy_id, m.embedding_config, m.fallback_model_id, m.provider_ref, m.direct_enabled
 FROM
     models m
 WHERE
@@ -371,6 +377,8 @@ func (q *Queries) ListAvailable(ctx context.Context, arg ListAvailableParams) ([
 			&i.ProxyID,
 			&i.EmbeddingConfig,
 			&i.FallbackModelID,
+			&i.ProviderRef,
+			&i.DirectEnabled,
 		); err != nil {
 			return nil, err
 		}
@@ -383,7 +391,7 @@ func (q *Queries) ListAvailable(ctx context.Context, arg ListAvailableParams) ([
 }
 
 const listFallbackCandidates = `-- name: ListFallbackCandidates :many
-SELECT m.id, m.ownership_type, m.owner_user_id, m.model_id, m.display_name, m.protocol, m.base_url, m.api_key, m.advanced_config, m.credit_multiplier, m.enabled, m.created_at, m.updated_at, m.deleted_at, m.kind, m.provider, m.provider_options, m.image_config, m.image_pricing, m.video_config, m.video_pricing, m.proxy_id, m.embedding_config, m.fallback_model_id
+SELECT m.id, m.ownership_type, m.owner_user_id, m.model_id, m.display_name, m.protocol, m.base_url, m.api_key, m.advanced_config, m.credit_multiplier, m.enabled, m.created_at, m.updated_at, m.deleted_at, m.kind, m.provider, m.provider_options, m.image_config, m.image_pricing, m.video_config, m.video_pricing, m.proxy_id, m.embedding_config, m.fallback_model_id, m.provider_ref, m.direct_enabled
 FROM models m
 WHERE m.ownership_type = 'system'
     AND m.enabled
@@ -437,6 +445,8 @@ func (q *Queries) ListFallbackCandidates(ctx context.Context, arg ListFallbackCa
 			&i.ProxyID,
 			&i.EmbeddingConfig,
 			&i.FallbackModelID,
+			&i.ProviderRef,
+			&i.DirectEnabled,
 		); err != nil {
 			return nil, err
 		}
@@ -538,7 +548,7 @@ func (q *Queries) ListGroups(ctx context.Context) ([]ListGroupsRow, error) {
 
 const listModels = `-- name: ListModels :many
 SELECT
-    id, ownership_type, owner_user_id, model_id, display_name, protocol, base_url, api_key, advanced_config, credit_multiplier, enabled, created_at, updated_at, deleted_at, kind, provider, provider_options, image_config, image_pricing, video_config, video_pricing, proxy_id, embedding_config, fallback_model_id
+    id, ownership_type, owner_user_id, model_id, display_name, protocol, base_url, api_key, advanced_config, credit_multiplier, enabled, created_at, updated_at, deleted_at, kind, provider, provider_options, image_config, image_pricing, video_config, video_pricing, proxy_id, embedding_config, fallback_model_id, provider_ref, direct_enabled
 FROM
     models
 WHERE
@@ -583,6 +593,8 @@ func (q *Queries) ListModels(ctx context.Context, dollar_1 string) ([]Model, err
 			&i.ProxyID,
 			&i.EmbeddingConfig,
 			&i.FallbackModelID,
+			&i.ProviderRef,
+			&i.DirectEnabled,
 		); err != nil {
 			return nil, err
 		}
@@ -743,7 +755,7 @@ func (q *Queries) LockOwned(ctx context.Context, arg LockOwnedParams) (string, e
 }
 
 const pageModels = `-- name: PageModels :many
-SELECT id, ownership_type, owner_user_id, model_id, display_name, protocol, base_url, api_key, advanced_config, credit_multiplier, enabled, created_at, updated_at, deleted_at, kind, provider, provider_options, image_config, image_pricing, video_config, video_pricing, proxy_id, embedding_config, fallback_model_id
+SELECT id, ownership_type, owner_user_id, model_id, display_name, protocol, base_url, api_key, advanced_config, credit_multiplier, enabled, created_at, updated_at, deleted_at, kind, provider, provider_options, image_config, image_pricing, video_config, video_pricing, proxy_id, embedding_config, fallback_model_id, provider_ref, direct_enabled
 FROM models
 WHERE deleted_at IS NULL
     AND ($1::jsonb ->> 'ownership' = ''
@@ -790,6 +802,8 @@ func (q *Queries) PageModels(ctx context.Context, filter []byte) ([]Model, error
 			&i.ProxyID,
 			&i.EmbeddingConfig,
 			&i.FallbackModelID,
+			&i.ProviderRef,
+			&i.DirectEnabled,
 		); err != nil {
 			return nil, err
 		}
@@ -861,7 +875,7 @@ WITH RECURSIVE user_groups(group_id) AS (
     JOIN groups parent ON parent.id = g.parent_id
     WHERE parent.deleted_at IS NULL AND g.deleted_at IS NULL
 )
-SELECT m.id, m.ownership_type, m.owner_user_id, m.model_id, m.display_name, m.protocol, m.base_url, m.api_key, m.advanced_config, m.credit_multiplier, m.enabled, m.created_at, m.updated_at, m.deleted_at, m.kind, m.provider, m.provider_options, m.image_config, m.image_pricing, m.video_config, m.video_pricing, m.proxy_id, m.embedding_config, m.fallback_model_id
+SELECT m.id, m.ownership_type, m.owner_user_id, m.model_id, m.display_name, m.protocol, m.base_url, m.api_key, m.advanced_config, m.credit_multiplier, m.enabled, m.created_at, m.updated_at, m.deleted_at, m.kind, m.provider, m.provider_options, m.image_config, m.image_pricing, m.video_config, m.video_pricing, m.proxy_id, m.embedding_config, m.fallback_model_id, m.provider_ref, m.direct_enabled
 FROM models m
 JOIN users u ON u.id = $1
 WHERE m.id = $2::uuid
@@ -910,6 +924,8 @@ func (q *Queries) ResolveFallback(ctx context.Context, arg ResolveFallbackParams
 		&i.ProxyID,
 		&i.EmbeddingConfig,
 		&i.FallbackModelID,
+		&i.ProviderRef,
+		&i.DirectEnabled,
 	)
 	return i, err
 }
@@ -930,7 +946,7 @@ WITH RECURSIVE user_groups(group_id) AS (
     JOIN groups parent ON parent.id = g.parent_id
     WHERE parent.deleted_at IS NULL AND g.deleted_at IS NULL
 )
-SELECT m.id, m.ownership_type, m.owner_user_id, m.model_id, m.display_name, m.protocol, m.base_url, m.api_key, m.advanced_config, m.credit_multiplier, m.enabled, m.created_at, m.updated_at, m.deleted_at, m.kind, m.provider, m.provider_options, m.image_config, m.image_pricing, m.video_config, m.video_pricing, m.proxy_id, m.embedding_config, m.fallback_model_id
+SELECT m.id, m.ownership_type, m.owner_user_id, m.model_id, m.display_name, m.protocol, m.base_url, m.api_key, m.advanced_config, m.credit_multiplier, m.enabled, m.created_at, m.updated_at, m.deleted_at, m.kind, m.provider, m.provider_options, m.image_config, m.image_pricing, m.video_config, m.video_pricing, m.proxy_id, m.embedding_config, m.fallback_model_id, m.provider_ref, m.direct_enabled
 FROM models m
 JOIN users u ON u.id = $1
 WHERE (m.model_id || '@' || m.id::text = $2::text
@@ -986,6 +1002,8 @@ func (q *Queries) ResolveModel(ctx context.Context, arg ResolveModelParams) (Mod
 		&i.ProxyID,
 		&i.EmbeddingConfig,
 		&i.FallbackModelID,
+		&i.ProviderRef,
+		&i.DirectEnabled,
 	)
 	return i, err
 }
@@ -1001,7 +1019,7 @@ WHERE
     AND ownership_type = 'system'
     AND deleted_at IS NULL
 RETURNING
-    id, ownership_type, owner_user_id, model_id, display_name, protocol, base_url, api_key, advanced_config, credit_multiplier, enabled, created_at, updated_at, deleted_at, kind, provider, provider_options, image_config, image_pricing, video_config, video_pricing, proxy_id, embedding_config, fallback_model_id
+    id, ownership_type, owner_user_id, model_id, display_name, protocol, base_url, api_key, advanced_config, credit_multiplier, enabled, created_at, updated_at, deleted_at, kind, provider, provider_options, image_config, image_pricing, video_config, video_pricing, proxy_id, embedding_config, fallback_model_id, provider_ref, direct_enabled
 `
 
 type SetEnabledParams struct {
@@ -1037,6 +1055,8 @@ func (q *Queries) SetEnabled(ctx context.Context, arg SetEnabledParams) (Model, 
 		&i.ProxyID,
 		&i.EmbeddingConfig,
 		&i.FallbackModelID,
+		&i.ProviderRef,
+		&i.DirectEnabled,
 	)
 	return i, err
 }
@@ -1083,7 +1103,7 @@ WHERE
     AND owner_user_id = $10
     AND deleted_at IS NULL
 RETURNING
-    id, ownership_type, owner_user_id, model_id, display_name, protocol, base_url, api_key, advanced_config, credit_multiplier, enabled, created_at, updated_at, deleted_at, kind, provider, provider_options, image_config, image_pricing, video_config, video_pricing, proxy_id, embedding_config, fallback_model_id
+    id, ownership_type, owner_user_id, model_id, display_name, protocol, base_url, api_key, advanced_config, credit_multiplier, enabled, created_at, updated_at, deleted_at, kind, provider, provider_options, image_config, image_pricing, video_config, video_pricing, proxy_id, embedding_config, fallback_model_id, provider_ref, direct_enabled
 `
 
 type UpdateModelParams struct {
@@ -1160,6 +1180,8 @@ func (q *Queries) UpdateModel(ctx context.Context, arg UpdateModelParams) (Model
 		&i.ProxyID,
 		&i.EmbeddingConfig,
 		&i.FallbackModelID,
+		&i.ProviderRef,
+		&i.DirectEnabled,
 	)
 	return i, err
 }
