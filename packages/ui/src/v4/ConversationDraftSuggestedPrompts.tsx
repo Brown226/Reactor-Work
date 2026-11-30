@@ -32,7 +32,7 @@ const PLUGIN_SUCCESS_ROLL_TRANSITION = {
   ease: [0.4, 0, 0.2, 1],
 } as const;
 
-function DraftSuggestedPromptIcon({ name }: { name?: string }) {
+export function DraftSuggestedPromptIcon({ name }: { name?: string }) {
   return (
     <ClientSceneLucideIcon
       name={name}
@@ -108,8 +108,6 @@ interface ConversationDraftSuggestedPromptsProps {
   layout?: "chips" | "list";
   /** 推荐项列表；由上层从 Client Scenes 映射后下发。 */
   items?: DraftSuggestedPromptItem[];
-  /** 固定审查类型卡片；与 items 并列展示，不分页、不轮换。 */
-  reviewItems?: DraftSuggestedPromptItem[];
   /** 点击回调；完整配置交给上层解析 prompt 与 Plugin catalog。 */
   onSelect?: (item: DraftSuggestedPromptItem) => void;
   disabled?: boolean;
@@ -237,7 +235,6 @@ export function ConversationDraftSuggestedPrompts({
   className,
   layout = "chips",
   items = [],
-  reviewItems = [],
   onSelect,
   disabled = false,
   onRefresh,
@@ -248,17 +245,17 @@ export function ConversationDraftSuggestedPrompts({
   const { locale, intl } = useZCodeIntl();
   const [confirmClose, setConfirmClose] = useState(false);
 
-  if (items.length === 0 && reviewItems.length === 0) return null;
+  if (items.length === 0) return null;
 
-  // 办公档（含审查卡）整体走列表分支：推荐池渲染为行式列表（主动池 3 条 / 关闭后的场景池），
-  // 审查卡在池下方横排 chip。编程档（reviewItems 为空）保留 chips 分支的小型场景入口。
-  if (layout === "list" || reviewItems.length > 0) {
+  // 办公档推荐池走列表分支（主动池 3 条 / 关闭后的场景池按 chips）；编程档保留 chips 分支。
+  // 审查类型卡片已拆到 composer 上方的 DraftReviewQuickActions，不在此组件内渲染。
+  if (layout === "list") {
     return (
       <div
         data-v4-draft-suggested-prompts="true"
         className={cn("w-full min-w-0 px-2 py-4", className)}
       >
-        {/* 推荐池被关闭时只剩常驻审查卡：此时不该出现「换一批」和「关闭」，它们只作用于推荐池。 */}
+        {/* 「换一批 / 关闭」只作用于推荐池；items 为空时组件已在上面整体返回 null。 */}
         {items.length > 0 ? (
           <div className="flex items-center justify-between gap-2 px-3 pb-2 text-ui-sm text-foreground-subtle">
             <span>{intl.formatMessage({ id: "occupationOnboarding.suggestionsHeading" })}</span>
@@ -315,52 +312,6 @@ export function ConversationDraftSuggestedPrompts({
           locale={locale}
           pluginActionPopover={pluginActionPopover}
         />
-        {reviewItems.length > 0 ? (
-          <div data-v4-draft-review-prompts="true" className="mt-3 border-t border-border/60 pt-3">
-            <div className="px-3 pb-2 text-ui-sm text-foreground-subtle">
-              {intl.formatMessage({ id: "chat.draft.review.heading" })}
-            </div>
-            {/* 审查卡横排 chip：与编程档场景 chips 同一视觉语言（outline 按钮 + 图标 + 文案）。
-                用 flex-wrap 而不是横向滚动——审查卡的产品语义是「5 类全部可见」，滚动会藏起部分入口。 */}
-            <div className="flex flex-wrap gap-2 px-3">
-              {reviewItems.map((item, index) => {
-                const label = resolveDraftSuggestedPromptText(item.label, locale);
-                return (
-                  <Button
-                    key={item.id}
-                    type="button"
-                    variant="outline"
-                    size="lg"
-                    data-draft-suggested-prompt={item.id}
-                    aria-label={label}
-                    title={label}
-                    disabled={!onSelect || disabled}
-                    onClick={onSelect ? () => onSelect(item) : undefined}
-                    className="zcode-draft-prompt-waterfall h-8 min-w-0 justify-start gap-1.5 overflow-hidden rounded-lg px-3 text-left text-ui-caption font-normal leading-4.5 text-foreground"
-                    style={
-                      {
-                        "--zcode-draft-prompt-waterfall-delay": `${index * 65}ms`,
-                      } as CSSProperties
-                    }
-                  >
-                    <span
-                      data-draft-suggested-prompt-icon="true"
-                      className="flex size-4 shrink-0 items-center justify-center text-foreground opacity-70 transition-opacity group-hover/button:opacity-100 motion-reduce:transition-none"
-                    >
-                      <DraftSuggestedPromptIcon name={item.iconName} />
-                    </span>
-                    <span
-                      data-draft-suggested-prompt-text="true"
-                      className="min-w-0 max-w-64 truncate text-ui-base text-foreground opacity-70 transition-opacity group-hover/button:opacity-100 motion-reduce:transition-none"
-                    >
-                      {label}
-                    </span>
-                  </Button>
-                );
-              })}
-            </div>
-          </div>
-        ) : null}
       </div>
     );
   }

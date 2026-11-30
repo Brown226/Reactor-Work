@@ -6,7 +6,6 @@ import {
   subscribeRecommendedPrompts,
   unregisterRecommendedPromptPane,
 } from "@/v4/featureSuggestedPromptRotation.js";
-import { getRecommendedPromptPool } from "@/v4/featureSuggestedPrompts.js";
 import { useZCodeStoreWithDefault } from "@/store/StoreProvider.js";
 import { useSettings } from "@/hooks/useSettingService.js";
 /* oxlint-disable eslint(max-lines) -- 推荐 Prompt 同时收口 latest-wins、取消、可信解析、操作反馈和 Composer 收尾，拆分会打散这条状态机。 */
@@ -140,13 +139,11 @@ export function ConversationDraftSuggestedPromptsContainer({
     rpcReady: resolution.rpcReady,
     workspaceKey,
   });
-  // 审查类型卡片已并入办公档：它始终是固定菜单（5 类全部可见），不参与「换一批」轮换，
-  // 也不受「主动任务推荐」开关约束。
-  const isOfficeMode = recommendationMode === "office";
+  // 推荐池内容按开关取；审查类型卡片已拆到 composer 上方的 DraftReviewQuickActions，
+  // 不在此容器内渲染。
   const items = useMemo(
     () =>
-      // 「主动任务推荐」开关只决定推荐池内容：开=主动推荐池，关=场景推荐池；
-      // 它不再决定推荐区是否出现，审查卡由 reviewItems 无条件叠加。
+      // 「主动任务推荐」开关只决定推荐池内容：开=主动推荐池，关=场景推荐池。
       (proactive ? recommendedItems : allItems).filter(
         (item) =>
           !item.actions?.some(
@@ -156,11 +153,6 @@ export function ConversationDraftSuggestedPromptsContainer({
           ) || Boolean(onOpenAutomations),
       ),
     [allItems, onOpenAutomations, proactive, recommendedItems],
-  );
-  // 审查卡常驻办公档，与主动推荐开关无关。
-  const reviewItems = useMemo(
-    () => (isOfficeMode ? getRecommendedPromptPool("review") : []),
-    [isOfficeMode],
   );
   const {
     clearPluginActionPopover,
@@ -743,16 +735,14 @@ export function ConversationDraftSuggestedPromptsContainer({
   return (
     <div
       data-v4-draft-suggested-prompts-slot="true"
-      // 固定 32px 槽位只适用于编程档的场景 chips；办公档含常驻审查列表，必须由内容撑高，
-      // 否则 5 张审查卡会被压进一行并裁切。
-      className={cn(!proactive && !isOfficeMode && "h-8", className)}
+      // 固定 32px 槽位只适用于较小的场景 chips 行（编程档 / 办公档关闭推荐后）；
+      // 主动推荐列表必须由内容撑高，否则多行会溢出并覆盖下方内容。
+      className={cn(!proactive && "h-8", className)}
     >
       <ConversationDraftSuggestedPrompts
         // 绝对定位让推荐区脱离 Composer 的正常结构，调试和间距语义都不直观。
-        // 旧场景推荐保留固定槽位；主动推荐列表必须由内容撑高，否则多行会溢出并覆盖下方内容。
+        // 旧场景推荐保留固定槽位；主动推荐列表必须由内容撑高。
         items={items}
-        // 审查能力已并入办公档：固定 5 类审查卡片与推荐池并列，不参与换一批/关闭。
-        reviewItems={reviewItems}
         layout={proactive ? "list" : "chips"}
         onSelect={handleSelect}
         onRefresh={

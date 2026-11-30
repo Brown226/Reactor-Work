@@ -224,6 +224,7 @@ import { ConversationFileRewindDialog } from "@/v4/ConversationFileRewindDialog.
 import { useConversationPanePresentation } from "@/side-pane-full-view/index.js";
 import { ConversationDraftEmptyState } from "@/v4/ConversationDraftEmptyState.js";
 import { DraftInterfaceModeToggle } from "@/v4/DraftInterfaceModeToggle.js";
+import { DraftReviewQuickActions } from "@/v4/DraftReviewQuickActions.js";
 import { ConversationDraftSuggestedPromptsContainer } from "@/v4/ConversationDraftSuggestedPromptsContainer.js";
 import { ConversationSecurityDisclaimer } from "@/v4/ConversationSecurityDisclaimer.js";
 import { ConversationHeader, type PaneWorkspaceBadge } from "@/v4/ConversationHeader.js";
@@ -6933,6 +6934,16 @@ export function SessionPane({
                             />
                           </div>
                           <DraftInterfaceModeToggle />
+                          {/* 审查快捷行放在 composer 上方（办公档专属）：推荐池仍留在 composer 下方，
+                              审查卡不再与推荐列表混在同一个滚动块里。 */}
+                          {isOfficeMode && !isFloatingPresentation ? (
+                            <DraftReviewQuickActions
+                              className="mt-4"
+                              workspacePath={workspacePath}
+                              workspaceIdentity={workspaceIdentity}
+                              isDesktop={isDesktop}
+                            />
+                          ) : null}
                         </div>
                       ) : null
                     }
