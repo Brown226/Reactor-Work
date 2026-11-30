@@ -134,6 +134,8 @@ import {
   isWorkspaceFilePathInside,
 } from "@/workspace-file-tree/model.js";
 import type { WorkspaceShellLayoutProps } from "@/app-shell/types.js";
+// [本地定制] Bot 主视图下左上角「切换侧边栏」转发给 Bot 自己的侧栏开关。
+import { toggleBotSidebar } from "@/bot/adapters/sidebarBridge.js";
 import { isWorkspaceTab } from "@/store/tabStore.js";
 import { isSameWorkspaceTab } from "@/store/tabWorkspaceIdentity.js";
 import { useTabStore, useTabStoreApi } from "@/store/TabStoreProvider.js";
@@ -3379,7 +3381,14 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
             hideTaskNavigationButtons={isWebCollapsed || simplifyHeaderForNarrowRemote}
             appLogoUrl={appLogoUrl}
             platform={platform}
-            onToggleSidebar={handleToggleSidebar}
+            // [本地定制] Bot 主视图下 Reactor 自己的侧栏是强制收起的，左上角这个按钮
+            // 翻转的正是那条不生效的布尔值，点下去毫无反应。这里转发给 Bot 侧栏的
+            // 开关（`actions.toggleLeftHidden`，见 bot/adapters/sidebarBridge.ts）；
+            // 没有注册（非 Bot 视图 / 尚未挂载）时保持原行为。
+            onToggleSidebar={() => {
+              if (isBotMainView && toggleBotSidebar()) return;
+              handleToggleSidebar();
+            }}
             onCreateTask={handleCreateTaskInChat}
             onGoBack={primaryNavigationBack}
             onGoForward={handleTaskNavForward}

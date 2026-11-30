@@ -140,6 +140,15 @@ const SHEETS = [
 ];
 
 /**
+ * 已注入到 `document.head` 的样式表 tag。
+ *
+ * 为什么放在模块作用域而不是组件里：集群视图每次进出都会重新挂载，组件内的
+ * `useRef` 随之重置，于是每进一次就再叠一份全部样式表。样式是纯文本、与实例
+ * 无关，按 tag 记一次即可；这里也不做卸载——样式表在整窗口生命周期内都有效。
+ */
+const installedSheets = new Set<string>();
+
+/**
  * Agents 集群的挂载边界。
  *
  * 为什么这里要自带一层 `ZCodeIntlProvider`：集群是整棵第三方前端子树，它的
@@ -201,7 +210,6 @@ function BotClusterMain({
   // effect 里就会读桥，渲染期同步绑定，保证首帧的通知点击订阅指向正确平台。
   bindNotifyPlatform(platform);
   const { locale } = useZCodeIntl();
-  const installed = useRef(false);
   const [isDark, setIsDark] = useState(false);
   // 宿主 Registry 的首选模型（`provider/model`）。由 listProviders 读取时写入，
   // 供同步端口 defaultModel() 使用；不放进 store 状态，避免多一份事实源。
@@ -253,12 +261,17 @@ function BotClusterMain({
   };
 
   // 1) 样式 + 语言：全局只装一次，重复安装会堆叠 <style>。
+  //    守卫必须放在**模块作用域**：集群视图每次进出都会重新挂载，组件内的 useRef
+  //    会随之重置，于是每进一次就再叠 24 份样式表（进出十次就是 240 个 <style>，
+  //    每次样式重算都要过一遍）。样式本身是纯文本、与实例无关，按 tag 记住即可。
   useEffect(() => {
-    if (installed.current) return;
-    installed.current = true;
     installLocale(createLocale(locale));
     document.documentElement.lang = locale;
-    for (const [tag, text] of SHEETS) installStyles(text, tag);
+    for (const [tag, text] of SHEETS) {
+      if (installedSheets.has(tag)) continue;
+      installedSheets.add(tag);
+      installStyles(text, tag);
+    }
   }, [locale]);
 
   // 1b) 离屏 / 空闲动画停帧。与上面的样式不同，这里必须**可撤销**：
@@ -266,6 +279,87 @@ function BotClusterMain({
   //     要把它摘掉，否则 Reactor 主界面自己的动画也会被它按住。
   //     放在本视图而不是 shell：它只该管 DS-Bot 渲染出来的那些无限循环动画。
   useEffect(() => installMotionRest(), []);
+
+  // 1c) 把侧栏与集群盒子的几何同步给样式层。
+  //
+  // 两个值，各修一个真实缺陷：
+  // - `--reactor-bot-side-w`：`.dsb-frame` 的栅格第一列宽度。侧栏可拖（264–420 / rail 88），
+  //   栅格写死任何一个值都会在侧栏边缘留出空带。
+  // - `--reactor-bot-box-*`：`.bt-leftcol` 是 `createPortal(..., document.body)` 的，
+  //   上游给它 `position:fixed`（钉窗口左上角）。放进 Reactor 主区后它会压在 Reactor
+  //   自己的窗口顶栏之上。这里量出集群盒子的实际位置写进变量，让样式层把它贴回来。
+  const clusterRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    const root = clusterRef.current;
+    if (!root) return;
+    // 标记「当前在 Bot 视图」：`.bt-leftcol` / `.bt-title-toggle` 都 portal 到 body，
+    // `.bot-cluster` 的后代选择器够不到它们，样式层只能靠 html 上的标记限定作用域。
+    // 挂载期间写入，卸载时摘掉（否则会误伤 Reactor 其它视图）。
+    const html = document.documentElement;
+    html.setAttribute("data-reactor-bot-view", "");
+    const sync = () => {
+      // 侧栏 portal 到 body，所以从 document 里找，不在 root 子树内。
+      const side = document.querySelector<HTMLElement>(".bt-leftcol");
+      // Bugfix：收起时上游不是隐藏节点，而是**整个不渲染** `LeftColumn`
+      // （sidebar.js: `shown === "hidden" ? null : h(LeftColumn, ...)`），节点直接消失。
+      // 早前这里写成 `if (side) { ... }`，节点不在时整段跳过，`--reactor-bot-side-w`
+      // 就停在收起前的 420px，`.dsb-frame` 的栅格第一列照样占着 420px ——
+      // 会话区被推到 x=427，左边留一条 420px 的空白死带。
+      // 节点不存在 = 侧栏可见宽度为 0，必须显式写 0。
+      const hidden =
+        !side || side.getAttribute("data-left") === "hidden";
+      const width = hidden ? 0 : Math.round(side.getBoundingClientRect().width);
+      root.style.setProperty("--reactor-bot-side-w", `${width}px`);
+      const box = root.getBoundingClientRect();
+      root.style.setProperty("--reactor-bot-box-left", `${Math.round(box.left)}px`);
+      root.style.setProperty("--reactor-bot-box-top", `${Math.round(box.top)}px`);
+      root.style.setProperty("--reactor-bot-box-height", `${Math.round(box.height)}px`);
+      // `.bt-leftcol` 是 `body` 的直接子节点，CSS 变量必须写在 html 上它才继承得到
+      // （写在 .bot-cluster 上只有集群子树能读到）。离开集群时由 cleanup 清掉。
+      html.style.setProperty("--reactor-bot-box-left", `${Math.round(box.left)}px`);
+      html.style.setProperty("--reactor-bot-box-top", `${Math.round(box.top)}px`);
+      html.style.setProperty("--reactor-bot-box-height", `${Math.round(box.height)}px`);
+    };
+    sync();
+    const observer =
+      typeof ResizeObserver === "function" ? new ResizeObserver(sync) : null;
+    observer?.observe(root);
+    const observed = new Set<Element>();
+    const watch = (node: Element | null) => {
+      if (!node || observed.has(node)) return;
+      observed.add(node);
+      observer?.observe(node);
+    };
+    watch(document.querySelector(".bt-leftcol"));
+    // 侧栏在 rail / open 之间切换时会换节点（React 重挂），重新观察一次。
+    const mutations =
+      typeof MutationObserver === "function"
+        ? new MutationObserver(() => {
+            watch(document.querySelector(".bt-leftcol"));
+            sync();
+          })
+        : null;
+    mutations?.observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      // 侧栏收起/展开只改这一个属性（`data-left`），不必监听全部属性变化。
+      attributeFilter: ["data-left"],
+    });
+    // 窗口尺寸变化与集群盒子移动（Reactor 侧栏动画）都要重算。
+    window.addEventListener("resize", sync);
+    return () => {
+      observer?.disconnect();
+      mutations?.disconnect();
+      window.removeEventListener("resize", sync);
+      // 变量与标记都写在 html 上，离开集群必须摘掉，否则 Reactor 其它视图会继承到
+      // 一组过期的盒子坐标，样式层也会继续按 Bot 视图的口径改 `.bt-title-toggle`。
+      html.removeAttribute("data-reactor-bot-view");
+      html.style.removeProperty("--reactor-bot-box-left");
+      html.style.removeProperty("--reactor-bot-box-top");
+      html.style.removeProperty("--reactor-bot-box-height");
+    };
+  }, []);
 
   // 2) store：Agent = VirtualProject，话题 = 该项目下的 task（见 adapters/botStore.ts）。
   const store = useMemo(() => {
@@ -711,13 +805,16 @@ function BotClusterMain({
   //    它的 App 组件内部自己管自己的尺寸，这里只给一个撑满的容器。
   return (
     <div
+      ref={clusterRef}
       className="bot-cluster"
       data-testid="agents-cluster"
       data-dark={isDark ? "" : undefined}
     >
       {/* 返回按钮：本视图下 Reactor 外层侧栏是收起的，用户需要一个不依赖侧栏的出口。
-          位置让开 DS-Bot 自己的左上角控件（窄侧栏的「展开侧边栏」按钮就在 left-2/top-2），
-          否则本按钮的 z-50 会盖住它，点展开实际点到返回（实测踩过）。 */}
+          放右上角而不是左上角：左侧栏（DS-Bot 自己的品牌行 + 四个圆形图标按钮）已经
+          占满左上，压在上面会同时盖住侧栏和它的「新建」按钮（实测：返回按钮正好叠在
+          Agent 头像上方）。右上角在集群内是空的——Reactor 的窗口控制按钮在更外层的
+          顶栏里，不冲突。 */}
       {onExit ? (
         <button
           type="button"
@@ -725,7 +822,7 @@ function BotClusterMain({
           title="返回对话"
           aria-label="返回对话"
           data-testid="agents-cluster-exit"
-          className="absolute left-16 top-2 z-50 flex size-8 items-center justify-center rounded-full bg-black/25 text-white backdrop-blur-sm transition hover:bg-black/40"
+          className="absolute right-3 top-2 z-50 flex size-8 items-center justify-center rounded-full bg-black/25 text-white backdrop-blur-sm transition hover:bg-black/40"
         >
           <svg
             width="16"

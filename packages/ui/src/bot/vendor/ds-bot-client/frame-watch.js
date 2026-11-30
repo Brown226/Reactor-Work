@@ -3,8 +3,21 @@
 // margins (our own column on the left, the Bot panel on the right).
 import { installStyles } from './styles.js'
 
+// [Reactor 本地定制] 侧栏轨道宽度。
+//
+// 上游这里量的是 DSH 外壳的 `_sidebarCol`。在 Reactor 里那个选择器会先命中
+// **Reactor 自己的工作区侧栏**（它也带 `_sidebarCol`），而 Bot 视图下那条侧栏是收起的
+// （6px）——于是 `collapsedWidth` 被记成 6，`chatRoom.setLeft(pushed - 6)` 把整条
+// Bot 侧栏宽度又当额外位移推了一次，而 `.dsb-frame` 的栅格已经给它留了一列，
+// 会话区因此被二次右推（实测多出 274px 空带）。
+//
+// Bot 视图的侧栏是插件自己的 `.bt-leftcol`（portal 到 body），所以先量它。
 export const sidebarTrackWidth = () =>
-  typeof document === 'undefined' ? null : document.querySelector('[class*="_sidebarCol"]')?.getBoundingClientRect().width ?? null
+  typeof document === 'undefined'
+    ? null
+    : (document.querySelector('.bt-leftcol')?.getBoundingClientRect().width
+      ?? document.querySelector('[class*="_sidebarCol"]')?.getBoundingClientRect().width
+      ?? null)
 
 // The shell frame marks itself [data-sidebar-collapsed]; null when no frame is found.
 // [Reactor 本地定制] Reactor 的工作区侧栏也带 `_sidebarCol` 类名，会被这里误认成

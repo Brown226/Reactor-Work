@@ -1656,6 +1656,31 @@ const fill = (text, params) => (params
   ? text.replace(/\{(\w+)\}/g, (match, name) => (name in params ? String(params[name]) : match))
   : text)
 
+// [Reactor 本地定制] 品牌归一化：上游文案里的宿主品牌名一律换成 Reactor 的说法。
+//
+// 为什么放在 t() 出口而不是逐条改字典：品牌词散落在中文词典、6 个语言包（每个 70+
+// 处）以及 vendor 里若干直接写死的 t('...') 键中。逐条改必漏，且上游每次升级都要
+// 重放一遍。出口处统一替换，覆盖所有路径、只有一处。
+//
+// 只动展示层：键名、存储键、CSS 类名、DOM id 一律不变，避免影响持久化与选择器。
+//
+// 「DSH」是上游宿主（DSH Desktop）的名字。Reactor 里没有这个宿主，用户在界面上
+// 看到「重启 DSH」「DSH 更新」会完全无法对应到任何东西，所以一并换成 Reactor。
+// 注意替换顺序：先换更长的「DS Bot」，再换「DSH」，否则不会互相影响。
+const BRAND_REPLACEMENTS = [
+  ['DS Bot', 'Reactor Bot'],
+  ['DSH Desktop', 'Reactor'],
+  ['DSH', 'Reactor'],
+]
+const brandText = (text) => {
+  if (typeof text !== 'string') return text
+  let out = text
+  for (const [from, to] of BRAND_REPLACEMENTS) {
+    if (out.includes(from)) out = out.split(from).join(to)
+  }
+  return out
+}
+
 let service = null
 let bound = null
 
@@ -1692,17 +1717,19 @@ const EXTRA_LOCALES = {
 }
 
 export function t(key, params) {
-  return bound ? bound(key, params) : fill(key, params)
+  // [Reactor 本地定制] 品牌归一化在出口做（见 brandText 的注释）：词典键与语言包
+  // 都还是上游原文，展示层统一成 Reactor Bot。
+  return brandText(bound ? bound(key, params) : fill(key, params))
 }
 
 // A message from the host, in the interface language.
 export function hostText(message) {
-  if (!language().startsWith('zh')) return message
+  if (!language().startsWith('zh')) return brandText(message)
   if (Object.hasOwn(ZH, message)) return t(message)
   for (const [pattern, template] of HOST_ERRORS) {
-    if (pattern.test(message)) return message.replace(pattern, template)
+    if (pattern.test(message)) return brandText(message.replace(pattern, template))
   }
-  return message
+  return brandText(message)
 }
 
 // The active DSH language tag, for dates and times.

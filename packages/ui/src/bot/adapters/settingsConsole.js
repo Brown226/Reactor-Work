@@ -87,15 +87,12 @@ export function navGroups(hidden = new Set()) {
         ].filter(([id]) => keep(id)),
       },
       { id: "usage", label: "Usage", icon: "usage", pages: [["usage", "Usage"]] },
-      {
-        id: "about",
-        label: "About DS Bot",
-        icon: "about",
-        pages: [
-          ["about", "About"],
-          ["feedback", "Feedback"],
-        ].filter(([id]) => keep(id)),
-      },
+      // [本地定制] 不设「关于 Reactor Bot」分组。
+      //
+      // 上游这个分组装的是 DS-Bot 自身的版本更新、GitHub Star、报 Bug 链接——
+      // 那是第三方产品的元信息。Reactor 的 Bot 视图是内置能力，用户在这里看到
+      // 「检查更新」「在 GitHub 上点 Star」既无意义也会把人带到别的项目去。
+      // Reactor 自己的关于/更新在应用级「设置 → 关于」里。
     ]
       // 一组里一页都没有就不显示：空分组只是噪音。
       .filter((group) => group.pages.length > 0)

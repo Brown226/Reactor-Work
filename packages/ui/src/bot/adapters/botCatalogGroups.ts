@@ -119,14 +119,30 @@ export function createCatalogGroups(deps: CatalogDeps, invalidate: () => void) {
     },
 
     async providers() {
+      // [本地定制] 必须带 `available` / `addable`，否则 models 页是空的。
+      //
+      // providers-page.js 第 26 行是 `if (!view.available) return 拒绝文案`。
+      // 早前这里只返回 `{ providers }`，`view.available` 是 undefined → 页面直接
+      // 渲染「这个 Reactor 不能设置模型服务商」，用户看到的就是一片空白。
+      // 上游形状是 `{ available, providers, addable }`；`addable` 为空也必须给，
+      // 否则 `view.addable.length` 抛错。
+      //
+      // 每项还要带 `key`（{configured, writable}）与 `removable`，否则 ProviderRow
+      // 的 `keyState(provider.key)` 取不到状态、删除按钮也不出现。
       const providers = await deps.listProviders();
       return {
+        available: true,
+        addable: [],
         providers: providers.map((provider) => ({
           id: provider.providerId,
           name: provider.providerName ?? provider.providerId,
           needsKey: provider.needsKey === true,
+          // Reactor 的 API key 由应用级「模型和 API Key」设置页统一管理，不在这里读写。
+          key: { configured: provider.needsKey !== true, writable: false },
+          removable: false,
           models: provider.models.map((model) => ({
             id: model.modelId,
+            ref: `${provider.providerId}/${model.modelId}`,
             name: model.label ?? model.modelId,
           })),
         })),

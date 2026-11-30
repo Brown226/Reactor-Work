@@ -48,6 +48,49 @@
 .dsb-frame{display:grid;grid-template-columns:280px minmax(0,1fr);height:100%}
 .dsb-frame[data-rail]{grid-template-columns:56px minmax(0,1fr)}
 
+/* [Reactor 本地定制] 侧栏改为相对 Bot 视图定位。
+ *
+ * 上游的 `.bt-leftcol` 是 `position:fixed` 且 portal 到 `document.body`——在 DSH 里
+ * 它就该钉在窗口左上角。放进 Reactor 主区后这层定位把它抬到了 Reactor 的窗口顶栏
+ * 之上（截图里侧栏压住了顶栏），同时 `.dsb-frame` 又按固定 280px 给它留了一列，
+ * 同一块空间算两遍。
+ *
+ * 这里只改定位，不改 portal 目标：`.bt-leftcol` 仍挂在 body 下，但用
+ * `position:absolute` + 由 BotClusterView 量出来写入的 `--reactor-bot-box-*`
+ * 贴到集群盒子上，视觉上就等于挂在集群里。
+ */
+body > .bt-leftcol {
+  position: absolute;
+  top: var(--reactor-bot-box-top, 0);
+  left: var(--reactor-bot-box-left, 0);
+  height: var(--reactor-bot-box-height, 100vh);
+  bottom: auto;
+}
+
+/* [Reactor 本地定制] 侧栏完全收起时，上游会再画一个 `.bt-title-toggle`
+ * （`position:fixed; left:12px; top:6px; z-index:30`）作为「把侧栏叫回来」的入口。
+ * 它 portal 到 body，恰好压在 Reactor 左上角那个 logo/侧栏开关上（实测
+ * 12,6 36×36 vs 13,17 28×28，z-index 30 > 20），用户看到的是被盖住的通用图标。
+ *
+ * 两个按钮做的事完全相同：都调 `actions.toggleLeftHidden`（Reactor 那个经
+ * `adapters/sidebarBridge.ts` 转发）。所以只留 Reactor 自己的那个，把上游这个隐藏，
+ * 避免「一个位置上两个控件」。
+ *
+ * 用 html 上的标记限定作用域：`.bt-title-toggle` 挂在 body 下，`.bot-cluster` 的
+ * 后代选择器够不到它；标记由 BotClusterView 在挂载期间写入、卸载时摘掉。 */
+html[data-reactor-bot-view] body > .bt-title-toggle {
+  display: none;
+}
+
+/* 栅格第一列跟随侧栏真实宽度（`--reactor-bot-side-w` 由 BotClusterView 量出来写入），
+ * 侧栏边缘与会话区左缘严丝合缝，rail 与拖拽调宽也都跟着走。 */
+.bot-cluster .dsb-frame {
+  grid-template-columns: var(--reactor-bot-side-w, 280px) minmax(0, 1fr);
+}
+.bot-cluster .dsb-frame[data-rail] {
+  grid-template-columns: var(--reactor-bot-side-w, 88px) minmax(0, 1fr);
+}
+
 /* The window has no title bar. A band along the top of the sidebar and of the conversation
    moves the window (BAND in src/main.mjs); its first row of controls sits centered in it.
    The system draws its window buttons over the band: at the right end on Windows and Linux

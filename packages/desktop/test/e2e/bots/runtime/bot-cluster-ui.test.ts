@@ -61,6 +61,146 @@ describe("BOT-E2E-UI-02 absorbed interactions in the real renderer", () => {
     expect(rendered.main).toBe(true);
   });
 
+  it("collapses the Reactor sidebar so the cluster owns the whole main area", async () => {
+    // 用户可见行为：点「Agents 集群」后 Reactor 外层侧栏自动收起，集群铺满整个主区。
+    // 为什么必须断言几何：`isSidebarPanelVisible = isSidebarVisible && !isBotMainView`
+    // 只表示「面板不可见」，宽度仍由 CSS 变量 `--workspace-sidebar-panel-width` 决定，
+    // 面板宽度写错时 `opacity-0` 依旧成立——只有量宽度才能证明它真的让出了位置。
+    const measure = () =>
+      browser.execute(() => {
+        const panel = document.querySelector<HTMLElement>(
+          "[data-workspace-sidebar-panel]",
+        );
+        const cluster = document.querySelector<HTMLElement>(
+          '[data-testid="agents-cluster"]',
+        );
+        return {
+          sidebarWidth: panel?.getBoundingClientRect().width ?? -1,
+          clusterLeft: cluster?.getBoundingClientRect().left ?? -1,
+          clusterWidth: cluster?.getBoundingClientRect().width ?? -1,
+          viewport: window.innerWidth,
+        };
+      });
+
+    // Bot 侧栏（`.bt-leftcol`）与 Reactor 侧栏是两套导航，本用例额外守住它们的分工：
+    // 展开时栅格第一列 = Bot 侧栏实际宽度，收起时第一列必须是 0。
+    // 收起时上游**整个不渲染** `.bt-leftcol`（sidebar.js: `shown === "hidden" ? null : …`），
+    // 早前按「节点存在才量」写，节点消失后变量停在收起前的 420px，会话区被推到 x=427，
+    // 左边留一条 420px 空白死带。所以这里必须量栅格与会话区左缘，不能只看节点在不在。
+    const measureBotSide = () =>
+      browser.execute(() => {
+        const frame = document.querySelector<HTMLElement>(".dsb-frame");
+        const main = document.querySelector<HTMLElement>(".dsb-main");
+        const leftcol = document.querySelector<HTMLElement>(".bt-leftcol");
+        const titleToggle = document.querySelector<HTMLElement>(".bt-title-toggle");
+        return {
+          gridFirstCol: frame
+            ? Number.parseFloat(getComputedStyle(frame).gridTemplateColumns)
+            : -1,
+          mainLeft: main?.getBoundingClientRect().left ?? -1,
+          frameLeft: frame?.getBoundingClientRect().left ?? -1,
+          leftcolWidth: leftcol?.getBoundingClientRect().width ?? 0,
+          // 上游在侧栏收起时画的「叫回侧栏」按钮：与 Reactor 左上角 logo 按钮同位，
+          // 必须被隐藏，否则用户看到的是被盖住的通用图标。
+          titleToggleDisplay: titleToggle
+            ? getComputedStyle(titleToggle).display
+            : "absent",
+          pref: JSON.parse(
+            localStorage.getItem("ds-bot:sidebar") ?? "{}",
+          ).pref as string | undefined,
+        };
+      });
+
+    // 先退到对话视图，量一次「侧栏展开」的基线。
+    await browser.execute(() => {
+      (document.querySelector('[data-testid="agents-cluster-exit"]') as HTMLElement | null)?.click();
+    });
+    await browser.waitUntil(
+      async () =>
+        await browser.execute(
+          () => !document.querySelector('[data-testid="agents-cluster"]'),
+        ),
+      { timeout: 15_000, timeoutMsg: "集群视图没有退出" },
+    );
+    const expanded = await measure();
+    expect(expanded.sidebarWidth).toBeGreaterThan(100);
+
+    // 点侧栏入口进入集群。
+    expect(await openCluster()).toBe(true);
+    const collapsed = await measure();
+    // 收起后只剩桌面面板内缩（Windows 6px），远小于展开态。
+    expect(collapsed.sidebarWidth).toBeLessThan(16);
+    // 集群从最左侧开始铺开，宽度基本等于视口（留内缩余量）。
+    expect(collapsed.clusterLeft).toBeLessThan(16);
+    expect(collapsed.clusterWidth).toBeGreaterThanOrEqual(collapsed.viewport - 32);
+
+    // 退出后侧栏必须恢复原来的展开态——收的是「本页例外」，不是改用户偏好。
+    await browser.execute(() => {
+      (document.querySelector('[data-testid="agents-cluster-exit"]') as HTMLElement | null)?.click();
+    });
+    await browser.waitUntil(
+      async () =>
+        await browser.execute(
+          () => !document.querySelector('[data-testid="agents-cluster"]'),
+        ),
+      { timeout: 15_000, timeoutMsg: "集群视图没有退出" },
+    );
+    const restored = await measure();
+    expect(restored.sidebarWidth).toBeGreaterThan(100);
+
+    // 回到集群，后续用例都在里面跑。
+    expect(await openCluster()).toBe(true);
+
+    // Bot 侧栏展开态：栅格第一列必须等于侧栏真实宽度，会话区紧贴它的右缘。
+    // 早前 `sidebarTrackWidth()` 先命中 Reactor 自己的 `_sidebarCol`（收起态 6px），
+    // `chatRoom.setLeft(420-6)` 把整条宽度又当额外位移推了一次，会话区多出 274px 空带。
+    const botOpen = await measureBotSide();
+    if (botOpen.pref === "open") {
+      expect(botOpen.leftcolWidth).toBeGreaterThan(100);
+      expect(Math.abs(botOpen.gridFirstCol - botOpen.leftcolWidth)).toBeLessThanOrEqual(2);
+      expect(Math.abs(botOpen.mainLeft - (botOpen.frameLeft + botOpen.leftcolWidth))).toBeLessThanOrEqual(2);
+    }
+
+    // 收起态：栅格第一列归零，会话区左缘回到栅格起点（不再留死带）。
+    await browser.execute(() => {
+      (document.querySelector(".bt-side-collapse") as HTMLElement | null)?.click();
+    });
+    // 等待条件必须看 DOM，不能看 localStorage：`pref` 是 action 里**同步写入**的，
+    // 早于 React 重渲染，`pref === "hidden"` 会在点击那一帧就成立，量到的还是收起前的
+    // 栅格（实测 280 = CSS 兜底值），断言随即误报。
+    await browser.waitUntil(
+      async () => (await measureBotSide()).gridFirstCol === 0,
+      { timeout: 10_000, timeoutMsg: "Bot 侧栏收起后栅格第一列没有归零（留了死带）" },
+    );
+    const botHidden = await measureBotSide();
+    expect(botHidden.gridFirstCol).toBe(0);
+    expect(Math.abs(botHidden.mainLeft - botHidden.frameLeft)).toBeLessThanOrEqual(2);
+    // 上游那个「叫回侧栏」的按钮与 Reactor 左上角 logo 同位，必须让位。
+    expect(botHidden.titleToggleDisplay).toBe("none");
+
+    // 用 Reactor 左上角的按钮把 Bot 侧栏叫回来——Bot 视图下那是唯一入口。
+    await browser.execute(() => {
+      (document.querySelector('[data-testid="desktop-top-logo-sidebar-toggle"]') as HTMLElement | null)?.click();
+    });
+    await browser.waitUntil(
+      async () => (await measureBotSide()).gridFirstCol > 100,
+      { timeout: 10_000, timeoutMsg: "Reactor 左上角按钮没有驱动 Bot 侧栏" },
+    );
+
+    // 顺带守住样式注入的幂等：本用例已经进出各两次，每个 tag 仍只该有一份 <style>。
+    // 组件内的 useRef 守卫会随重新挂载重置，曾导致每进一次就再叠一整套样式表
+    // （进出十次 = 240 个 <style>，每次样式重算都要过一遍）。
+    const duplicates = await browser.execute(() => {
+      const counts: Record<string, number> = {};
+      for (const node of document.querySelectorAll("style[data-dsh-bot]")) {
+        const tag = node.getAttribute("data-dsh-bot") ?? "";
+        counts[tag] = (counts[tag] ?? 0) + 1;
+      }
+      return Object.entries(counts).filter(([, count]) => count > 1);
+    });
+    expect(duplicates).toEqual([]);
+  });
+
   it("installs every stylesheet the vendor components are drawn with", async () => {
     // 为什么单独一条：上游把这份样式清单放在 `vendor/ds-bot-client/index.js` 的
     // `apply(ctx)` 里，而那是 DSH 插件入口、Reactor 从不执行。漏掉任何一张表，

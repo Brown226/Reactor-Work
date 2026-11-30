@@ -2394,7 +2394,9 @@ export function BrandMark({ size = 24 }) {
   return h("span", { className: "bt-brand-whale" }, h(BotMark, { look: MAIN_LOOK, size }));
 }
 export function BrandName() {
-  return h("span", { style: { fontWeight: 600, fontSize: 14 } }, "DS Bot");
+  // [Reactor 本地定制] 走 t() 而不是写死：品牌名由 i18n 出口统一成「Reactor Bot」
+  // （见 i18n.js 的 brandText），这里写死字符串会绕过那层归一化。
+  return h("span", { style: { fontWeight: 600, fontSize: 14 } }, t("DS Bot"));
 }
 
 // With the whale holding the settings seat, the Bot row is just the account menu;

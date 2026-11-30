@@ -72,6 +72,8 @@
 8. **侧栏分组可用**：新建分组、把 Agent 移入/移出分组、拖动排序都生效，刷新后保持。
 9. **不可用能力有说明**：点击「连接器」等桌面入口，给「该功能只在桌面版提供」的可读提示，不出现红字 `bot/unsupported`。
 10. **设置项持久**：主题、强调色、消息布局、气泡宽度、回车发送、记忆开关保存后刷新保持。
+11. **进入即让位**：点侧栏「Agents 集群」后 Reactor 外层侧栏自动收起，集群铺满整个主区（侧栏面板宽度降到桌面内缩值、集群左缘贴齐视口）；点「返回对话」后侧栏恢复进入前的展开态——收起只作用于本视图，不改用户偏好。
+12. **Bot 侧栏收起不留死带**：点集群内「收起侧边栏」后，Bot 会话区左缘贴齐集群左缘（不再留一条等于侧栏宽度的空白）；Reactor 左上角的 logo 按钮成为唯一入口，点它能把侧栏叫回来。详见 §10.2。
 
 ## 7. 原排除项（已全部补全，2026-11-23）
 
@@ -212,3 +214,50 @@
 - 通知的开关与免打扰仍由 `notify.js` 的 `ds-bot:notify` localStorage 策略决定，适配层只负责「是否可发 + 怎么发 + 点击回到哪个会话」，不重复实现 `notifyKind`。
 
 **验收边界**：Web 端验证桥已注入、`notify`/`setBadge`/`notifyStatus` 经适配层调用不抛错、点击回调链路注册成功；桌面端原生通知与点击跳转以接口签名核对为主（运行环境是 Web，未做桌面端点验）。
+
+## 10. 与 Reactor 外壳的布局关系（2026-11-29 记录）
+
+集群不是 iframe、也不是独立窗口：它是 **Reactor 主区里的一棵 React 子树**，和 Reactor 共用同一个 `document`（所以 DS-Bot 的 `createPortal(..., document.body)` 浮层能正常工作）。
+
+链路：
+
+1. 侧栏入口 `data-testid="agents-cluster-open"` → `App.tsx` 的 `handleOpenBot` → `setWorkspaceMainView("bot")`。
+2. `WorkspaceShellLayout.tsx` 的 `workspaceMainView === "bot"` 分支渲染 `<main class="flex h-full min-h-0 flex-1 flex-col">`，内包 `ScopedErrorBoundary scope="agents-cluster"` 与 `<BotClusterView/>`。
+3. 同一文件里 `isBotMainView = workspaceMainView === "bot"`、`isSidebarPanelVisible = isSidebarVisible && !isBotMainView`：
+   - 侧栏面板宽度走 CSS 变量 `--workspace-sidebar-panel-width`，收起时取 `collapsedSidebarWidthPx`（0；Windows 桌面面板内缩 6px），并叠加 `opacity-0 pointer-events-none`；
+   - 收起用 `forceHidden` 表达，**不改用户偏好**；退出集群（`onExit` → `onWorkspaceMainViewChange("chat")`）后原展开态自动恢复。
+4. `BotClusterView` 负责装样式/语言/主题并渲染 `<DsBotApp/>`，自带「返回对话」按钮（`data-testid="agents-cluster-exit"`）——侧栏收起后这是唯一不依赖侧栏的出口。
+
+**为什么不套面包屑框**：集群自带两栏导航（DS-Bot 侧栏 + 对话区），再叠 Reactor 顶部条会出现两条工具栏。
+
+**已知边界**：主区右侧那个浮动把手（`reserveFloatingToggleGutter` 预留的槽位）仍会留在集群视图上；它是 Reactor 主区常驻控件，不属于左侧栏，本次不处理。
+
+### 10.1 2026-11-29 修正：侧栏双重定位、返回按钮、品牌名
+
+用户验收时发现三处问题，根因与修法记录如下（前两条属同一类「接线写在 Reactor 不执行的文件里」）：
+
+1. **侧栏压在 Reactor 顶栏上，且会话区右侧多一条空带**。两个独立原因：
+   - `.bt-leftcol` 是 `createPortal(..., document.body)`，上游给 `position:fixed`（钉窗口左上角）。放进 Reactor 主区后它抬到了 Reactor 顶栏之上。修法：`BotClusterView` 量出集群盒子写入 `--reactor-bot-box-{left,top,height}`，样式层用 `position:absolute` 把它贴回盒子。
+   - `installFrameWatch(frame)` 只在上游 `vendor/ds-bot-client/index.js` 里调用，而 Reactor 不执行那个文件。于是 `frameSnap.collapsedWidth` 恒为 0，`chatRoom.setLeft(pushed - 0)` 把整条侧栏宽度**又推了一遍**（`.dsb-frame` 栅格已给它留了一列）。修法：`shell/team.js` 建 `frame` 源（`createSource`，`sidebarWidth` 取 `readSidebar().width`）、`start()` 里装 `installFrameWatch` 并在清理时摘除、`hooks` 暴露 `useFrame`。
+   - 效果：`mainMarginLeft` 从 `280px` → `0px`，`.dsb-main` 起点 567 → 287（= 7 + 280）。
+2. **返回按钮压住 Agent 头像**。原 `left-16 top-2` 落在侧栏第一行图标区。改到 `right-3 top-2`——集群内右上角是空白，Reactor 的窗口按钮在更外层顶栏。
+3. **品牌名 DS Bot → Reactor Bot**。做法是在 `i18n.js` 的 `t()` 与 `hostText()` **出口**统一替换，而不是逐条改字典：品牌词散落在中文词典、6 个语言包（各 70+ 处）与若干写死键里。同时 `DSH` → `Reactor`（用户界面上「重启 DSH」「DSH 更新」无法对应任何对象）。只动展示层：键名、存储键、CSS 类名、DOM id 不变。
+
+顺带修：**样式表重复注入**。原守卫是组件内 `useRef`，集群每次进出都重新挂载、`useRef` 随之重置，进出十次即叠 240 个 `<style>`。改为模块级 `Set<tag>`，并在 E2E 里断言「每个 tag 只有一份」。
+
+### 10.2 2026-11-29 修正（第二轮）：Bot 侧栏收起后的死带与按钮重叠
+
+用户反馈「原生 Bot 侧栏和 Reactor 侧栏冲突」，用 CDP 量运行时 DOM 定位到两个独立缺陷：
+
+1. **Bot 侧栏收起后，会话区左边留一条 420px 空白死带。**
+   - 现象：收起 Bot 侧栏后 `.dsb-frame` 栅格仍是 `420px 768.8px`，`.dsb-main` 从 x=427 才开始。
+   - 根因：上游收起时**整个不渲染** `LeftColumn`（`sidebar.js` 的 `shown === "hidden" ? null : h(LeftColumn, …)`），节点直接消失。`BotClusterView` 的几何同步写的是 `if (side) { …写变量… }`，节点不在时整段跳过，`--reactor-bot-side-w` 就停在收起前的 420px，栅格第一列照样占位。
+   - 修法：节点不存在等同于可见宽度 0，显式写 0（`const hidden = !side || side.getAttribute("data-left") === "hidden"`）。
+   - 效果：栅格 `420px 768.8px` → `0px 1522.4px`，`.dsb-main` 起点 427 → 7。
+2. **Bot 侧栏收起时，上游的「叫回侧栏」按钮压在 Reactor 左上角 logo 按钮上。**
+   - 现象：`.bt-title-toggle` 在 `(12, 6)` 36×36、`z-index:30`；Reactor 的 logo 开关在 `(13, 17)` 28×28、`z-index:20`。点击落在 Bot 的通用图标上，Reactor 的 logo 被盖住。
+   - 两者做的事完全相同（都走 `actions.toggleLeftHidden`，Reactor 那个经 `adapters/sidebarBridge.ts` 转发），属于「一个位置两个控件」。
+   - 修法：Bot 视图挂载期间在 `<html>` 写 `data-reactor-bot-view`，样式层 `html[data-reactor-bot-view] body > .bt-title-toggle { display: none }` 让位；Reactor 左上角按钮成为唯一入口。标记随视图卸载摘除。
+   - 为什么标记写在 `<html>`：`.bt-title-toggle` 与 `.bt-leftcol` 都 portal 到 `document.body`，`.bot-cluster` 的后代选择器够不到它们。
+
+两条都补进 E2E（`bot-cluster-ui` 的侧栏用例）：展开态断言「栅格第一列 ≈ `.bt-leftcol` 实际宽度」且「`.dsb-main` 左缘 ≈ 栅格起点 + 侧栏宽度」；收起态断言「第一列 = 0」「`.dsb-main` 左缘 = 栅格起点」「`.bt-title-toggle` 为 `display:none`」；再点 Reactor 左上角按钮，断言 `pref` 回到 `open`。

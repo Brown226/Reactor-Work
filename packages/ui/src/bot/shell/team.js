@@ -16,7 +16,16 @@ import { createSource, EMPTY_ROSTER, indexRoster } from "@/bot/vendor/ds-bot-cli
 import { STORAGE, migrateStorage } from "@/bot/vendor/ds-bot-client/storage.js";
 import { teamActions } from "@/bot/vendor/ds-bot-client/team-actions.js";
 import { currentPart } from "@/bot/vendor/ds-bot-client/text.js";
-import { DSH_NARROW } from "@/bot/vendor/ds-bot-client/frame-layout.js";
+import {
+  DSH_NARROW,
+  readSidebar,
+  toggledPref,
+  writeSidebar,
+} from "@/bot/vendor/ds-bot-client/frame-layout.js";
+// [Reactor 本地定制] 外壳几何观察器（上游在孤儿 index.js 里装，见下方 frame 源的注释）。
+import { installFrameWatch } from "@/bot/vendor/ds-bot-client/frame-watch.js";
+// [Reactor 本地定制] 把 Bot 侧栏开关交给外壳左上角按钮（见 adapters/sidebarBridge.ts）。
+import { registerBotSidebarToggle } from "@/bot/adapters/sidebarBridge.js";
 import { registry } from "@/bot/vendor/ds-bot-client/themes.js";
 // [Reactor 本地定制] 空闲轮询节流（上游 0.3.8 #1462）。上游在
 // `vendor/ds-bot-client/index.js` 的 `apply(ctx)` 里用它给 roster 轮询退避，
@@ -113,6 +122,24 @@ export function createTeam() {
   // 跟随 DSH 自己的窄屏阈值（frame-layout.js 的 DSH_NARROW = 1024）。
   const wideAt = () => (typeof window === "undefined" ? true : window.innerWidth >= DSH_NARROW);
   const layout = createSource({ wide: wideAt() });
+  // [Reactor 本地定制] 外壳几何源。
+  //
+  // 上游在 `vendor/ds-bot-client/index.js` 里 `createSource(frame)` + `installFrameWatch(frame)`
+  // 并把它当 `useFrame` 传给侧栏与浮层。那个文件是 DSH 插件入口，Reactor 从不执行，
+  // 于是 `useFrame` 缺失、`installFrameWatch` 从未跑过：侧栏拿到的 fallback 里
+  // `collapsedWidth` 恒为 0，`chatRoom.setLeft(pushed - 0)` 就把整条侧栏宽度又当额外
+  // 位移推一次（`.dsb-frame` 的栅格已经给它留了一列），会话区被二次右推。
+  //
+  // 这里按上游同样的形状建源并装观察器；`sidebarWidth` 取用户上次拖出的宽度。
+  let sidebarSaved = readSidebar();
+  const frame = createSource({
+    viewport: typeof window === "undefined" ? 0 : window.innerWidth,
+    sidebarWidth: sidebarSaved.width,
+    collapsedWidth: 0,
+    collapsed: false,
+  });
+  // 侧栏的三档偏好（open / rail / hidden），与 `frame` 一起由侧栏读写。
+  const sidebarPref = createSource(sidebarSaved.pref);
   // The Session facts: the list (each one's latest entry and change, and which one fills
   // the main view), the status (running, a reply not yet seen) and what was just sent.
   const sessions = createSource({ ids: [], byId: {} });
@@ -281,7 +308,40 @@ export function createTeam() {
       show(partFor(id));
     },
     landOn: (id) => show(partFor(id)),
+    // [Reactor 本地定制] 侧栏偏好与几何。上游这几个动作定义在孤儿
+    // `vendor/ds-bot-client/index.js` 里，Reactor 从不执行它，于是：
+    // - 侧栏顶部的「收起侧边栏」按钮调 `toggleLeftHidden?.()` → 可选链直接跳过，点了没反应；
+    // - `useSidebarPref` 缺失，`TeamSidebar` 的 `pref` 恒为 "open"，`frameLayout` 永远算不出 hidden。
+    // 这几个动作必须在这里真实现，并且要写回 localStorage（与上游同一份 `STORAGE.sidebar`）。
     toggleSidebar: () => layout.set((state) => ({ ...state, wide: !state.wide })),
+    setSidebarPref: (pref) => {
+      const next = pref === "rail" || pref === "hidden" ? pref : "open";
+      sidebarSaved = {
+        ...sidebarSaved,
+        pref: next,
+        ...(next === "hidden" ? {} : { shown: next }),
+      };
+      writeSidebar(sidebarSaved);
+      sidebarPref.set(next);
+    },
+    // 顶部那个按钮：把整列收起，再点时回到收起前的那一档（open / rail）。
+    toggleLeftHidden: () => {
+      ui.set((state) =>
+        state.leftDrawer || state.panelYield
+          ? { ...state, leftDrawer: false, panelYield: false }
+          : state,
+      );
+      actions.setSidebarPref(toggledPref(sidebarPref.getSnapshot(), sidebarSaved.shown));
+    },
+    setSidebarWidth: (width) => {
+      sidebarSaved = { ...sidebarSaved, width };
+      writeSidebar(sidebarSaved);
+      frame.set((state) => (state.sidebarWidth === width ? state : { ...state, sidebarWidth: width }));
+    },
+    setLeftDrawer: (on) =>
+      ui.set((state) => (state.leftDrawer === on ? state : { ...state, leftDrawer: on })),
+    setPanelYield: (on) =>
+      ui.set((state) => (state.panelYield === on ? state : { ...state, panelYield: on })),
     markUnread: (id) => writeUnread(id, true),
     clearUnread: (id) => writeUnread(id, false),
     beginVisit: (id) => {
@@ -408,6 +468,10 @@ export function createTeam() {
 
   const start = () => {
     let stopped = false;
+    // [Reactor 本地定制] 把 Bot 侧栏的开关交给 Reactor 外壳的左上角按钮。
+    // 那个按钮在 Bot 视图下翻转的是 Reactor 自己那条被强制收起的侧栏，
+    // 不转发的话点下去毫无反应（见 adapters/sidebarBridge.ts）。
+    const unregisterSidebar = registerBotSidebarToggle(actions.toggleLeftHidden);
     // [Reactor 本地定制] roster 轮询 + 空闲退避（上游 0.3.8 #1462）。
     // 为什么需要这个循环：Reactor 的 feed 是本地广播（见 botBridge 的 openFeed），
     // 只有本窗口自己改过东西才会收到 revision/hello。别的窗口或 Agent 侧产生的
@@ -478,6 +542,10 @@ export function createTeam() {
     );
     const onPageHide = () => leaveVisits(Object.keys(ui.getSnapshot().visits ?? {}));
     window.addEventListener("pagehide", onPageHide);
+    // [Reactor 本地定制] 外壳几何：视口、Reactor 侧栏收起后的轨道宽度、收起标志。
+    // 不装这个，侧栏的 `frameSnap.collapsedWidth` 恒为 0，`chatRoom.setLeft()` 会
+    // 把整条侧栏宽度当额外位移再推一次（见 frame 源的注释）。
+    const stopFrameWatch = installFrameWatch(frame);
     return () => {
       stopped = true;
       closeFeed();
@@ -487,6 +555,8 @@ export function createTeam() {
       // 后面的 removeEventListener 永远不执行。删掉死代码，只清真实存在的计时器。
       clearInterval(chatTimer);
       window.removeEventListener("pagehide", onPageHide);
+      unregisterSidebar();
+      stopFrameWatch();
     };
   };
 
@@ -508,6 +578,14 @@ export function createTeam() {
     useSessionStatus: use(status),
     useSessionRetainInfo: (id, selector) => useSelect(sessions, (list) => selector(list.byId[id])),
     useLayout: use(layout),
+    // [Reactor 本地定制] 外壳几何（视口 / Reactor 侧栏轨道宽度 / 收起标志）。
+    // 上游从孤儿 index.js 传进来，Reactor 侧必须自己提供，否则侧栏与浮层都退回
+    // `collapsedWidth: 0` 的 fallback。
+    useFrame: use(frame),
+    // [Reactor 本地定制] 侧栏三档偏好（open / rail / hidden）。
+    // 上游从孤儿 index.js 传入；缺它时 TeamSidebar 的 pref 恒为 "open"，
+    // 侧栏上的「收起侧边栏」按钮点了不会算成 hidden。
+    useSidebarPref: use(sidebarPref),
     useShown: use(shown),
   };
   // The Session one view shows, as DSH hands it to a view: what was just sent there.

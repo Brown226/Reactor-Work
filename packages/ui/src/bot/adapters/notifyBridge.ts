@@ -54,7 +54,8 @@ const bridge: ReactorNotifyBridge = {
       platform.showTaskNotification({
         taskId: notice.sessionId,
         status: statusOf(notice.kind),
-        title: notice.title || "DS Bot",
+        // [本地定制] 系统通知的默认标题面向用户，用本产品名而不是上游品牌名。
+        title: notice.title || "Reactor Bot",
         body: notice.body || "",
       });
     } catch {

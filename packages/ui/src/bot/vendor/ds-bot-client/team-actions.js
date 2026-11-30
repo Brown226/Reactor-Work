@@ -150,9 +150,20 @@ export function teamActions({
     closeMemory: () => {
       ui.set((state) => (state.memory ? { ...state, memory: null } : state));
     },
-    // [Reactor 本地定制] 连接器页只在桌面版提供；Web 版明确拒绝，避免打开空设置页。
-    // 注意这里必须返回 rejected Promise，调用方的 async 包装只等待 Promise，同步 throw 会漏出去。
-    openConnectors: () => Promise.reject(new Error("该功能只在桌面版提供，Web 版暂不可用。")),
+    // [Reactor 本地定制] 连接器入口。
+    //
+    // 上游这页管的是「DS-Bot 宿主的 IM / MCP / 邮箱连接器」，Reactor 没有那套宿主，
+    // 桌面端也没有——早前的文案「该功能只在桌面版提供」是**错的**：用户在桌面端
+    // 看到它只会困惑。这里改成如实说明，并指向 Reactor 真实存在的连接器入口
+    // （插件市场 → 连接器，只读诊断工程软件连接）。
+    //
+    // 必须返回 rejected Promise：调用方的 async 包装只等待 Promise，同步 throw 会漏出去。
+    openConnectors: () =>
+      Promise.reject(
+        new Error(
+          "Bot 集群不管理连接器。Reactor 的连接器在「插件市场 → 连接器」里查看。",
+        ),
+      ),
     setPanelView: (view) => {
       if (view !== "details" && view !== "browser" && view !== "side") return;
       ui.set((state) =>
