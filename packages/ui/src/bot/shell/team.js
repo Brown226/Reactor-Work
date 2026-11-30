@@ -19,13 +19,10 @@ import { currentPart } from "@/bot/vendor/ds-bot-client/text.js";
 import {
   DSH_NARROW,
   readSidebar,
-  toggledPref,
   writeSidebar,
 } from "@/bot/vendor/ds-bot-client/frame-layout.js";
 // [Reactor 本地定制] 外壳几何观察器（上游在孤儿 index.js 里装，见下方 frame 源的注释）。
 import { installFrameWatch } from "@/bot/vendor/ds-bot-client/frame-watch.js";
-// [Reactor 本地定制] 把 Bot 侧栏开关交给外壳左上角按钮（见 adapters/sidebarBridge.ts）。
-import { registerBotSidebarToggle } from "@/bot/adapters/sidebarBridge.js";
 import { registry } from "@/bot/vendor/ds-bot-client/themes.js";
 // [Reactor 本地定制] 空闲轮询节流（上游 0.3.8 #1462）。上游在
 // `vendor/ds-bot-client/index.js` 的 `apply(ctx)` 里用它给 roster 轮询退避，
@@ -319,19 +316,36 @@ export function createTeam() {
       sidebarSaved = {
         ...sidebarSaved,
         pref: next,
-        ...(next === "hidden" ? {} : { shown: next }),
+        // `shown` 的语义是「处于 hidden 时，把侧栏叫回来该回到哪一档」，只记展开档。
+        //
+        // Bugfix：早前写成 `next === "hidden" ? {} : { shown: next }`，切到 rail 也会把
+        // `shown` 覆盖成 "rail"。于是 rail → 展开时读 `shown` 拿到 "rail"、`pref` 被写回
+        // "rail"，界面纹丝不动 —— 表现就是「能收起、再点展不开」（用户实测）。
+        // 现在只在切到 open 时更新，rail / hidden 都保留上一次的展开档。
+        ...(next === "open" ? { shown: "open" } : {}),
       };
       writeSidebar(sidebarSaved);
       sidebarPref.set(next);
     },
     // 顶部那个按钮：把整列收起，再点时回到收起前的那一档（open / rail）。
+    // [Reactor 本地定制] 顶部那个方形图标：在「展开的宽栏」和「图标栏 rail」之间切换。
+    //
+    // 上游是 open ↔ hidden（hidden 时 `LeftColumn` 整个不渲染，只剩一个游离的
+    // `.bt-title-toggle` 做回路）。Reactor 里要的是收成 88px 图标栏——品牌头像、
+    // 各个 Agent 的图标、底部 +/设置都还在，随时能点回去，也不会出现「整块消失、
+    // 找不到入口」的观感。
+    //
+    // `hidden` 仍然保留：它是用户拖到最左或显式收起时的结果，frameLayout 会自己算，
+    // 只是这个按钮不再主动进那一档。
     toggleLeftHidden: () => {
       ui.set((state) =>
         state.leftDrawer || state.panelYield
           ? { ...state, leftDrawer: false, panelYield: false }
           : state,
       );
-      actions.setSidebarPref(toggledPref(sidebarPref.getSnapshot(), sidebarSaved.shown));
+      // open（含 drawer）→ rail；rail → 回到上次的展开档。
+      const current = sidebarPref.getSnapshot();
+      actions.setSidebarPref(current === "rail" ? sidebarSaved.shown : "rail");
     },
     setSidebarWidth: (width) => {
       sidebarSaved = { ...sidebarSaved, width };
@@ -468,10 +482,6 @@ export function createTeam() {
 
   const start = () => {
     let stopped = false;
-    // [Reactor 本地定制] 把 Bot 侧栏的开关交给 Reactor 外壳的左上角按钮。
-    // 那个按钮在 Bot 视图下翻转的是 Reactor 自己那条被强制收起的侧栏，
-    // 不转发的话点下去毫无反应（见 adapters/sidebarBridge.ts）。
-    const unregisterSidebar = registerBotSidebarToggle(actions.toggleLeftHidden);
     // [Reactor 本地定制] roster 轮询 + 空闲退避（上游 0.3.8 #1462）。
     // 为什么需要这个循环：Reactor 的 feed 是本地广播（见 botBridge 的 openFeed），
     // 只有本窗口自己改过东西才会收到 revision/hello。别的窗口或 Agent 侧产生的
@@ -555,7 +565,6 @@ export function createTeam() {
       // 后面的 removeEventListener 永远不执行。删掉死代码，只清真实存在的计时器。
       clearInterval(chatTimer);
       window.removeEventListener("pagehide", onPageHide);
-      unregisterSidebar();
       stopFrameWatch();
     };
   };

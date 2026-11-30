@@ -6,6 +6,9 @@ Apache-2.0（见 `LICENSE-ds-bot.txt`）。
 - 基线：**v0.3.2** 的 `ds-bot/src/client/`（102 个文件 / 24,976 行）。
 - 已按能力从 **v0.3.8 / v0.3.9 / v0.3.10** 回补部分文件，清单与逐项判定见
   [`docs/specs/bot-upstream-absorption.md`](../../../../../docs/specs/bot-upstream-absorption.md)。
+- 第二轮从 **v0.4.3** 吸收 6 个纯前端模块（diff / 高亮 / 数学 / 文件引用 / 图片灯箱与缓存），
+  见 [`docs/specs/bot-upstream-0.4.3-absorption.md`](../../../../../docs/specs/bot-upstream-0.4.3-absorption.md)。
+  注意 0.4.0 起上游客户端从 `src/client/` 挪到 `app/ui/src/`，**不能按路径对应**，只能按能力筛。
 - `ds-bot-app.css`：自上游 `app/ui/src/app.css`（窗口外壳样式）。
 
 ## 升级方式：**不再是整目录覆盖**
@@ -16,6 +19,14 @@ Apache-2.0（见 `LICENSE-ds-bot.txt`）。
   拖拽排序、设置台分组导航等）。
 - 另有 7 个从上游回补的文件（`overlay-boundary.js` / `reading.js` / `motion-rest.js` /
   `polling.js` / `bot-tasks.js` / `bot-model-batch.js` / `bot-models-page.js`）。
+- 以及第二轮从 0.4.3 吸收的 9 个（`myers-diff.js` / `code-highlight.js` / `math-render.js` /
+  `file-references.js` / `image-lightbox.js` / `image-cache.js` /
+  `composer-trigger.js` / `approval-shortcut.js` / `approval-helpers.js`），
+  其中 `math-render.js` / `code-highlight.js` / `enter-key.js` / `overlay-hooks.js`
+  有本地改动（见各自文件头注释）。
+- `composer-trigger.js` 与 `approval-shortcut.js` 是**从上游大文件里摘出来的子集**
+  （上游 `composer-menus.js` 520 行 / `approval-dock.js` 400+ 行，其余部分依赖
+  DSH 宿主，Reactor 用不上）。文件名与上游不同，升级时要回原文件找对应函数。
 
 升级时必须：
 

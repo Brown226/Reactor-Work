@@ -67,19 +67,46 @@ body > .bt-leftcol {
   bottom: auto;
 }
 
-/* [Reactor 本地定制] 侧栏完全收起时，上游会再画一个 `.bt-title-toggle`
- * （`position:fixed; left:12px; top:6px; z-index:30`）作为「把侧栏叫回来」的入口。
- * 它 portal 到 body，恰好压在 Reactor 左上角那个 logo/侧栏开关上（实测
- * 12,6 36×36 vs 13,17 28×28，z-index 30 > 20），用户看到的是被盖住的通用图标。
+/* [Reactor 本地定制] 侧栏完全收起后，把 Bot 侧栏叫回来的入口。
  *
- * 两个按钮做的事完全相同：都调 `actions.toggleLeftHidden`（Reactor 那个经
- * `adapters/sidebarBridge.ts` 转发）。所以只留 Reactor 自己的那个，把上游这个隐藏，
- * 避免「一个位置上两个控件」。
+ * 上游收起时**整个不渲染** `LeftColumn`（`sidebar.js`: `shown === "hidden" ? null : …`），
+ * 集群内那个方形图标 `.bt-side-collapse` 跟着一起消失。上游为此另画一个
+ * `.bt-title-toggle`（`position:fixed; left:12px; top:6px; z-index:30`）作为回路。
+ *
+ * 早前这里直接 `display:none` 把它藏掉，理由是它压在 Reactor 左上角 logo 上——
+ * 但那样一来收起后**再也没有任何展开入口**（用户实测：收起来就回不去了）。
+ *
+ * 正确做法是挪位而不是藏掉：
+ * - 往右让开 Reactor 的 logo 按钮（那个只管 Reactor 自己的侧栏，位置 ~13,17 28×28）；
+ * - 竖向对齐到 Bot 集群的内容区，做成和侧栏里同款的小圆钮。
+ * 这样两个按钮各占一处、各管一个对象，收起后仍有回路。
  *
  * 用 html 上的标记限定作用域：`.bt-title-toggle` 挂在 body 下，`.bot-cluster` 的
  * 后代选择器够不到它；标记由 BotClusterView 在挂载期间写入、卸载时摘掉。 */
 html[data-reactor-bot-view] body > .bt-title-toggle {
-  display: none;
+  position: absolute;
+  /* Reactor logo 按钮 13..41，再留 8px 间隙 */
+  left: calc(var(--reactor-bot-box-left, 0px) + 48px);
+  top: calc(var(--reactor-bot-box-top, 0px) + 8px);
+  width: 36px;
+  height: 36px;
+  z-index: 26;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  /* 底色不能取 --bt-main：暗色主题下它就是 #141414，与集群背景同色，
+     只剩 8% 白的细边，按钮几乎看不见（实测 backgroundColor 与 parent 完全相同）。
+     用侧栏底色 + 实边，和侧栏里那个圆钮同款可辨度。 */
+  border: 1px solid var(--bt-line-2, var(--bt-line));
+  border-radius: 50%;
+  background: var(--bt-sidebar);
+  color: var(--bt-ink);
+  cursor: pointer;
+  transition: background-color .12s ease;
+}
+html[data-reactor-bot-view] body > .bt-title-toggle:hover {
+  background: var(--bt-hover);
 }
 
 /* 栅格第一列跟随侧栏真实宽度（`--reactor-bot-side-w` 由 BotClusterView 量出来写入），
@@ -211,3 +238,164 @@ body[data-bt-room] [data-composer-card]:has(.dsb-send:disabled) .bt-mic:not([ari
 .md-code pre{margin:0;padding:10px 12px;border-radius:10px;background:color-mix(in srgb,var(--bt-ink) 5%,transparent);overflow-x:auto;font-size:13px;line-height:20px}
 .md-copy{position:absolute;top:6px;right:6px;padding:2px 8px;border:0;border-radius:6px;background:var(--bt-main);color:var(--bt-ink-2);font:inherit;font-size:12px;line-height:18px;cursor:pointer;opacity:0;transition:opacity .12s ease}
 .md-code:hover .md-copy,.md-copy:focus-visible{opacity:1}
+
+/* [Reactor 本地定制] 改动审查的行级 diff（上游 0.4.3 `myers-diff.js` 的渲染层）。
+ *
+ * 结构：`.bt-diff` > (`.bt-diff-hunk` | `.bt-diff-gap`)，hunk 内每行 `.bt-diff-line`，
+ * 行内依次是旧行号 / 新行号 / 增删标记 / 正文。
+ * 颜色取 --bt-* 主题变量，深浅色都跟得上。 */
+.bt-diff{
+  font-family:var(--bt-mono,ui-monospace,SFMono-Regular,Menlo,Consolas,monospace);
+  font-size:12.5px;
+  line-height:19px;
+  border:1px solid var(--bt-line);
+  border-radius:10px;
+  overflow:hidden;
+  background:color-mix(in srgb,var(--bt-ink) 3%,transparent);
+}
+.bt-diff-hunk + .bt-diff-hunk{border-top:1px solid var(--bt-line)}
+.bt-diff-line{display:flex;align-items:baseline;white-space:pre-wrap;word-break:break-all;padding-right:10px}
+.bt-diff-num{
+  flex:none;
+  min-width:38px;
+  padding:0 6px;
+  text-align:right;
+  color:var(--bt-ink-2);
+  opacity:.45;
+  user-select:none;
+}
+.bt-diff-mark{flex:none;width:16px;text-align:center;user-select:none;opacity:.6}
+.bt-diff-text{flex:1 1 auto;min-width:0}
+/* 增行 / 删行：底色淡、左侧一道竖线，保证深浅主题下都读得清。 */
+.bt-diff-add{background:color-mix(in srgb,#3fb950 14%,transparent)}
+.bt-diff-add .bt-diff-mark{color:#3fb950;opacity:1}
+.bt-diff-del{background:color-mix(in srgb,#f85149 14%,transparent)}
+.bt-diff-del .bt-diff-mark{color:#f85149;opacity:1}
+.bt-diff-gap{
+  display:flex;
+  align-items:center;
+  gap:8px;
+  padding:3px 10px;
+  color:var(--bt-ink-2);
+  background:color-mix(in srgb,var(--bt-ink) 6%,transparent);
+  font-size:12px;
+  user-select:none;
+}
+.bt-diff-gap::before,.bt-diff-gap::after{
+  content:"";
+  flex:1 1 auto;
+  height:1px;
+  background:var(--bt-line-2);
+}
+
+/* [Reactor 本地定制] 可点开的图片（消息内联图）与代码高亮 token 配色。 */
+.rk-chat-markdown-zoomable{cursor:zoom-in}
+/* highlight.js 的语义 token 类。上游 code-highlight.js 输出 hljs-* 类名，
+   这里映射到 --bt-* 主题变量，深浅色自动跟随。 */
+.hljs-comment,.hljs-quote{color:var(--bt-ink-2);opacity:.72;font-style:italic}
+.hljs-keyword,.hljs-selector-tag,.hljs-literal,.hljs-type{color:#c678dd}
+.hljs-string,.hljs-doctag,.hljs-regexp,.hljs-addition{color:#98c379}
+.hljs-number,.hljs-built_in,.hljs-builtin-name,.hljs-symbol{color:#d19a66}
+.hljs-title,.hljs-section,.hljs-name,.hljs-selector-id{color:#61afef}
+.hljs-attr,.hljs-attribute,.hljs-variable,.hljs-template-variable{color:#e06c75}
+.hljs-meta,.hljs-deletion{color:#abb2bf}
+.hljs-emphasis{font-style:italic}
+.hljs-strong{font-weight:600}
+
+/* [Reactor 本地定制] 图片灯箱与工具卡缩略图（上游 0.4.3 `app/ui/src/app.css`）。
+ *
+ * 为什么必须补：`ImageLightbox` 已经在消息里渲染，但缺这组样式时它只是一个
+ * 没有遮罩、没有定位、没有关闭按钮位置的裸 <img> —— 功能"接了"但用户看到的
+ * 完全不是灯箱。这是第一轮 §7.6「组件在、样式全无」的同类问题。
+ *
+ * 上游的 `html[data-windows-titlebar]` 变体（窗口标题栏拖拽带、关闭按钮下移）
+ * 没有拷：Reactor 不用 DS-Bot 的窗口标题栏，`data-windows-titlebar` 从不存在。 */
+.dsb-lightbox{position:fixed;inset:0;z-index:90;display:grid;place-items:center;padding:24px;background:rgba(0,0,0,.72)}
+.dsb-lightbox-close{position:fixed;top:16px;right:16px;width:36px;height:36px;padding:0;border:0;border-radius:50%;display:inline-grid;place-items:center;background:var(--bt-card);color:var(--bt-ink);cursor:pointer;box-shadow:var(--bt-glass-shadow)}
+.dsb-lightbox-close:hover{background:var(--bt-hover)}
+.dsb-lightbox-close:focus-visible{outline:2px solid var(--bt-accent);outline-offset:2px}
+.dsb-lightbox-fig{margin:0;display:flex;flex-direction:column;align-items:center;gap:10px;max-width:min(92vw,1200px);max-height:90vh}
+.dsb-lightbox-img{max-width:min(92vw,1200px);max-height:82vh;border-radius:12px;object-fit:contain;box-shadow:0 12px 36px rgba(0,0,0,.4)}
+.dsb-lightbox-cap{padding:4px 12px;border-radius:999px;background:var(--bt-card);color:var(--bt-ink-2);font-size:12px;line-height:16px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;box-shadow:var(--bt-glass-shadow)}
+
+/* 工具卡图片缩略图（`ToolImageThumb`）。当前 Bot 集群不画工具卡，但这组规则
+ * 与灯箱同源、体量小，先一并补齐，避免将来接工具卡时又出现"组件在、样式全无"。 */
+.dsb-timg-wrap{display:flex;flex-direction:column;gap:4px;max-width:100%;min-width:0}
+.dsb-timg-wrap.is-compact{width:136px}
+.dsb-timg-btn{position:relative;display:flex;flex-direction:column;padding:0;border:0;border-radius:10px;overflow:hidden;background:var(--bt-sidebar);box-shadow:inset 0 0 0 1px var(--bt-line-2);cursor:zoom-in;max-width:min(360px,100%);line-height:0;text-align:left;transition:box-shadow .12s ease,transform .12s ease}
+.dsb-timg-btn:hover{box-shadow:inset 0 0 0 1.5px var(--bt-accent)}
+.dsb-timg-btn:focus-visible{outline:2px solid var(--bt-accent);outline-offset:2px}
+.dsb-timg{display:block;max-width:100%;max-height:220px;width:auto;height:auto;object-fit:contain;background:var(--bt-sidebar)}
+.dsb-timg-wrap.is-compact .dsb-timg{width:136px;height:172px;object-fit:cover;object-position:top center}
+.dsb-timg-label{display:block;padding:4px 8px;background:var(--bt-card);border-top:1px solid var(--bt-line);font-size:11px;line-height:15px;color:var(--bt-ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dsb-timg-meta{font-size:11px;line-height:15px;color:var(--bt-ink-3);font-variant-numeric:tabular-nums}
+.dsb-timg-placeholder{display:inline-flex;align-items:center;gap:8px;padding:10px 12px;border-radius:10px;background:color-mix(in srgb,var(--bt-ink) 3.5%,transparent);box-shadow:inset 0 0 0 1px var(--bt-line);color:var(--bt-ink-3);font-size:12px;line-height:16px}
+.dsb-timg-placeholder.is-compact{flex-direction:column;justify-content:center;width:136px;height:140px;text-align:center;box-sizing:border-box}
+.dsb-timg-ph-ico{display:inline-flex;color:var(--bt-ink-3)}
+.dsb-timg-ph-ico svg{width:16px;height:16px}
+.dsb-timg-ph-meta{font-size:11px;color:var(--bt-ink-3)}
+
+/* [Reactor 本地定制] 文件/文件夹引用 chip（上游 0.4.3 `message-parity.css`）。
+ *
+ * `remarkFileReferences` 把正文里的路径转成 `dsb-file://` 链接，`FileRefChip` 渲染成
+ * 这个内联按钮。没有这组样式时它会退化成裸 <button>（有边框、有背景、字体不跟随），
+ * 在正文里非常突兀。
+ *
+ * 上游的 `:is(.bt-ubody,.bt-ububble)` 用户消息变体保留：Reactor 的 Bot 视图有同样的
+ * 用户气泡类名。 */
+.dsb-file-ref{
+  display:inline-flex;
+  align-items:center;
+  gap:4px;
+  max-width:100%;
+  vertical-align:baseline;
+  padding:1px 6px;
+  margin:0 1px;
+  border:.5px solid color-mix(in srgb,currentColor 20%,transparent);
+  border-radius:6px;
+  background:color-mix(in srgb,currentColor 6%,transparent);
+  color:inherit;
+  font:inherit;
+  font-size:.9em;
+  line-height:1.4;
+  text-decoration:none;
+  cursor:pointer;
+  transition:background-color .14s ease,border-color .14s ease,color .14s ease;
+}
+.dsb-file-ref-code{
+  font-family:var(--bt-mono,ui-monospace,"SF Mono",Menlo,Consolas,monospace);
+  font-size:.86em;
+}
+.dsb-file-ref:hover{
+  background:color-mix(in srgb,var(--bt-accent) 12%,transparent);
+  border-color:color-mix(in srgb,var(--bt-accent) 48%,transparent);
+  color:var(--bt-accent);
+}
+:is(.bt-ubody,.bt-ububble) .dsb-file-ref{
+  border-color:color-mix(in srgb,currentColor 26%,transparent);
+  background:color-mix(in srgb,currentColor 12%,transparent);
+}
+:is(.bt-ubody,.bt-ububble) .dsb-file-ref:hover{
+  background:color-mix(in srgb,currentColor 22%,transparent);
+  border-color:color-mix(in srgb,currentColor 45%,transparent);
+  color:inherit;
+}
+.dsb-file-ref:focus-visible{
+  outline:2px solid var(--bt-accent);
+  outline-offset:1px;
+}
+.dsb-file-ref-ico{
+  flex:none;
+  display:inline-flex;
+  align-items:center;
+  color:inherit;
+  opacity:.72;
+}
+.dsb-file-ref:hover .dsb-file-ref-ico{opacity:1}
+.dsb-file-ref-ico svg{width:13px;height:13px}
+.dsb-file-ref-label{
+  min-width:0;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+}

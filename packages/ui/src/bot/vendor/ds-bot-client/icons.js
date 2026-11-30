@@ -37,6 +37,22 @@ export function CloseIcon() {
   return h('svg', { width: 16, height: 16, viewBox: '0 0 20 20', 'aria-hidden': true }, h('path', { d: 'M5 5l10 10M15 5L5 15', stroke: 'currentColor', strokeWidth: 1.6, strokeLinecap: 'round' }))
 }
 
+// [Reactor 本地定制] 从上游 0.4.3 回补：`image-lightbox.js` 的占位图需要它。
+export function ImageIcon() {
+  return h('svg', { width: 18, height: 18, viewBox: '0 0 20 20', fill: 'none', stroke: 'currentColor', strokeWidth: 1.5, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true },
+    h('rect', { x: 3, y: 4, width: 14, height: 12, rx: 2.5 }),
+    h('circle', { cx: 7.5, cy: 8.5, r: 1.25 }),
+    h('path', { d: 'M3.5 14l4-4 3 3 2.5-2.5 3.5 3.5' }))
+}
+
+// [Reactor 本地定制] 从上游 0.4.3 回补：`file-references.js` 的 chip 需要它。
+// （`FolderIcon` 本文件下面已有 lineIcon 版本，不重复定义。）
+export function FileIcon() {
+  return h('svg', { width: 14, height: 14, viewBox: '0 0 20 20', fill: 'none', stroke: 'currentColor', strokeWidth: 1.5, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true },
+    h('path', { d: 'M5 2.75h6L15.5 7v10.25H5z' }),
+    h('path', { d: 'M11 2.75V7h4.5' }))
+}
+
 export const ChevronLeftIcon = () => h('svg', { width: 16, height: 16, viewBox: '0 0 20 20', fill: 'none', stroke: 'currentColor', strokeWidth: 1.6, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true }, h('path', { d: 'M12.5 4.5L7 10l5.5 5.5' }))
 export const ChevronRightIcon = () => h('svg', { width: 14, height: 14, viewBox: '0 0 20 20', fill: 'none', stroke: 'currentColor', strokeWidth: 1.6, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true }, h('path', { d: 'M7.5 4.5L13 10l-5.5 5.5' }))
 export const ChevronDownIcon = () => h('svg', { width: 14, height: 14, viewBox: '0 0 20 20', fill: 'none', stroke: 'currentColor', strokeWidth: 1.6, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true }, h('path', { d: 'M5 7.5L10 12.5L15 7.5' }))

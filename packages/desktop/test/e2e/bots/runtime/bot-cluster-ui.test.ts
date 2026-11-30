@@ -100,8 +100,9 @@ describe("BOT-E2E-UI-02 absorbed interactions in the real renderer", () => {
           mainLeft: main?.getBoundingClientRect().left ?? -1,
           frameLeft: frame?.getBoundingClientRect().left ?? -1,
           leftcolWidth: leftcol?.getBoundingClientRect().width ?? 0,
-          // 上游在侧栏收起时画的「叫回侧栏」按钮：与 Reactor 左上角 logo 按钮同位，
-          // 必须被隐藏，否则用户看到的是被盖住的通用图标。
+          // 侧栏收起时上游会画 `.bt-title-toggle` 作为「把侧栏叫回来」的唯一入口
+          // （此时 `LeftColumn` 整个不渲染，方形图标也跟着消失）。
+          // 节点不存在记作 "absent"——与 "none" 区分开，避免隐藏态被误判成缺失。
           titleToggleDisplay: titleToggle
             ? getComputedStyle(titleToggle).display
             : "absent",
@@ -161,31 +162,104 @@ describe("BOT-E2E-UI-02 absorbed interactions in the real renderer", () => {
       expect(Math.abs(botOpen.mainLeft - (botOpen.frameLeft + botOpen.leftcolWidth))).toBeLessThanOrEqual(2);
     }
 
-    // 收起态：栅格第一列归零，会话区左缘回到栅格起点（不再留死带）。
+    // 收起态：收成 88px 图标栏（rail），不是整个消失。
+    //
+    // 产品要求（用户 2026-11-30）：点方形图标后要看到「品牌头像 + 各 Agent 图标 +
+    // 底部 +/设置」这条窄栏，随时能点回去；不能是整块消失只剩一个游离按钮。
+    // 所以 `toggleLeftHidden` 在 open ↔ rail 之间切换，不再进 `hidden`。
     await browser.execute(() => {
       (document.querySelector(".bt-side-collapse") as HTMLElement | null)?.click();
     });
     // 等待条件必须看 DOM，不能看 localStorage：`pref` 是 action 里**同步写入**的，
-    // 早于 React 重渲染，`pref === "hidden"` 会在点击那一帧就成立，量到的还是收起前的
+    // 早于 React 重渲染，`pref === "rail"` 会在点击那一帧就成立，量到的还是收起前的
     // 栅格（实测 280 = CSS 兜底值），断言随即误报。
     await browser.waitUntil(
-      async () => (await measureBotSide()).gridFirstCol === 0,
-      { timeout: 10_000, timeoutMsg: "Bot 侧栏收起后栅格第一列没有归零（留了死带）" },
+      async () => {
+        const now = await measureBotSide();
+        return now.gridFirstCol > 0 && now.gridFirstCol < 120;
+      },
+      { timeout: 10_000, timeoutMsg: "Bot 侧栏没有收成 rail 图标栏" },
     );
-    const botHidden = await measureBotSide();
-    expect(botHidden.gridFirstCol).toBe(0);
-    expect(Math.abs(botHidden.mainLeft - botHidden.frameLeft)).toBeLessThanOrEqual(2);
-    // 上游那个「叫回侧栏」的按钮与 Reactor 左上角 logo 同位，必须让位。
-    expect(botHidden.titleToggleDisplay).toBe("none");
+    const botRail = await measureBotSide();
+    // rail 宽 88（RAIL_WIDTH）。断言区间而不是精确值：上游改 RAIL_WIDTH 时不该误报。
+    expect(botRail.gridFirstCol).toBeGreaterThan(60);
+    expect(botRail.gridFirstCol).toBeLessThan(120);
+    // rail 态下 LeftColumn 照常渲染（含方形按钮），所以不需要游离的 .bt-title-toggle。
+    const railState = await browser.execute(() => {
+      const leftcol = document.querySelector<HTMLElement>(".bt-leftcol");
+      return {
+        mode: leftcol?.getAttribute("data-left") ?? null,
+        hasCollapseButton: Boolean(leftcol?.querySelector(".bt-side-collapse")),
+        // 图标栏里必须有可交互控件（底部的 +/设置常驻）。这里刻意**不**断言 Agent
+        // 条目数：那是异步加载的，E2E 环境里可能还没到，用它当「没收没了」的证据
+        // 会变成假失败（实测 entryCount=0 而侧栏其实正常）。
+        controlCount: leftcol?.querySelectorAll("button").length ?? 0,
+      };
+    });
+    expect(railState.mode).toBe("rail");
+    expect(railState.hasCollapseButton).toBe(true);
+    // 至少还有方形按钮 + 底部 +/设置这几个，证明是「收成图标栏」而不是「收没了」。
+    expect(railState.controlCount).toBeGreaterThan(1);
 
-    // 用 Reactor 左上角的按钮把 Bot 侧栏叫回来——Bot 视图下那是唯一入口。
+    // 再点一次同一个方形按钮，回到展开的宽栏。
+    await browser.execute(() => {
+      (document.querySelector(".bt-side-collapse") as HTMLElement | null)?.click();
+    });
+    await browser.waitUntil(
+      async () => (await measureBotSide()).gridFirstCol > 100,
+      { timeout: 10_000, timeoutMsg: "点方形按钮没有从 rail 回到展开态" },
+    );
+
+    // 连续切换必须每次都生效。
+    //
+    // Bugfix 回归网：`setSidebarPref` 早前写成 `next === "hidden" ? {} : { shown: next }`，
+    // 切到 rail 时把 `shown` 也覆盖成 "rail"。于是 rail → 展开读 `shown` 拿到 "rail"、
+    // `pref` 又写回 rail，界面纹丝不动 —— 用户实测「能收起、再点展不开」。
+    // 单次往返测不出来（第一次收起会存对），所以这里连点两轮。
+    const widths: number[] = [];
+    for (let round = 0; round < 2; round += 1) {
+      await browser.execute(() => {
+        (document.querySelector(".bt-side-collapse") as HTMLElement | null)?.click();
+      });
+      await browser.waitUntil(
+        async () => {
+          const now = await measureBotSide();
+          return now.gridFirstCol > 0 && now.gridFirstCol < 120;
+        },
+        { timeout: 10_000, timeoutMsg: `第 ${round + 1} 轮收起没有生效` },
+      );
+      widths.push((await measureBotSide()).gridFirstCol);
+
+      await browser.execute(() => {
+        (document.querySelector(".bt-side-collapse") as HTMLElement | null)?.click();
+      });
+      await browser.waitUntil(
+        async () => (await measureBotSide()).gridFirstCol > 100,
+        { timeout: 10_000, timeoutMsg: `第 ${round + 1} 轮展开没有生效（rail → open 卡住）` },
+      );
+      widths.push((await measureBotSide()).gridFirstCol);
+    }
+    // 交替为「窄、宽、窄、宽」。
+    expect(widths[0]).toBeLessThan(120);
+    expect(widths[1]).toBeGreaterThan(100);
+    expect(widths[2]).toBeLessThan(120);
+    expect(widths[3]).toBeGreaterThan(100);
+
+    // Reactor 左上角按钮在集群里必须只动 Reactor 侧栏，不碰 Bot 侧栏。
+    const botWidthBefore = (await measureBotSide()).gridFirstCol;
     await browser.execute(() => {
       (document.querySelector('[data-testid="desktop-top-logo-sidebar-toggle"]') as HTMLElement | null)?.click();
     });
     await browser.waitUntil(
-      async () => (await measureBotSide()).gridFirstCol > 100,
-      { timeout: 10_000, timeoutMsg: "Reactor 左上角按钮没有驱动 Bot 侧栏" },
+      async () =>
+        await browser.execute(() => {
+          const panel = document.querySelector<HTMLElement>("[data-workspace-sidebar-panel]");
+          return (panel?.getBoundingClientRect().width ?? 0) > 100;
+        }),
+      { timeout: 10_000, timeoutMsg: "Reactor 左上角按钮没有展开 Reactor 自己的侧栏" },
     );
+    // Bot 侧栏宽度不受影响。
+    expect(Math.abs((await measureBotSide()).gridFirstCol - botWidthBefore)).toBeLessThanOrEqual(2);
 
     // 顺带守住样式注入的幂等：本用例已经进出各两次，每个 tag 仍只该有一份 <style>。
     // 组件内的 useRef 守卫会随重新挂载重置，曾导致每进一次就再叠一整套样式表

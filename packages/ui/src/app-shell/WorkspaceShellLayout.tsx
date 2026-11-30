@@ -134,8 +134,6 @@ import {
   isWorkspaceFilePathInside,
 } from "@/workspace-file-tree/model.js";
 import type { WorkspaceShellLayoutProps } from "@/app-shell/types.js";
-// [本地定制] Bot 主视图下左上角「切换侧边栏」转发给 Bot 自己的侧栏开关。
-import { toggleBotSidebar } from "@/bot/adapters/sidebarBridge.js";
 import { isWorkspaceTab } from "@/store/tabStore.js";
 import { isSameWorkspaceTab } from "@/store/tabWorkspaceIdentity.js";
 import { useTabStore, useTabStoreApi } from "@/store/TabStoreProvider.js";
@@ -886,11 +884,15 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
     activeTaskTitle?.trim() || intl.formatMessage({ id: "taskList.untitled" });
   // 完整视图保留左侧任务列表与左上角按钮组，侧栏显隐只由用户开关决定。
   //
-  // [本地定制] Agents 集群例外：那一页自带完整的两栏导航（DS-Bot 侧栏 + 对话），
-  // 再叠加 Reactor 的侧栏就是两套导航并排，视觉上必然混乱。这里在 Bot 主视图下
-  // 收起外层侧栏；用 forceHidden 而不是改用户偏好，切回对话时原状态自动恢复。
+  // [本地定制] Agents 集群：那一页自带完整的两栏导航（Bot 侧栏 + 对话），
+  // 进入时把 Reactor 侧栏收起，避免两套导航并排。
+  //
+  // 这里**不再**用渲染层的 `&& !isBotMainView` 强制隐藏：那会让左上角按钮翻转
+  // 一个不生效的布尔值（点下去毫无反应），用户也没法在集群里把 Reactor 侧栏调回来。
+  // 改成「进入时一次性收起、退出时恢复」——写的是真实的 `isSidebarVisible`，
+  // 于是左上角按钮在集群里正常工作；退出时还原进入前的展开状态。
   const isBotMainView = workspaceMainView === "bot";
-  const isSidebarPanelVisible = isSidebarVisible && !isBotMainView;
+  const isSidebarPanelVisible = isSidebarVisible;
   const {
     panelRef: terminalPanelRef,
     panelElementRef: terminalPanelElementRef,
@@ -937,6 +939,37 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
       workspaceKey,
     };
   }, [handleToggleSidebar, handleToggleSidePane, isSidebarVisible, isSidePaneOpen, workspaceKey]);
+
+  // [本地定制] 进入 Agents 集群时收起 Reactor 侧栏，离开时还原。
+  //
+  // 为什么用「一次性写入 + 还原」而不是渲染层强制隐藏：
+  // - 强制隐藏会让左上角按钮翻转一个不生效的布尔值，点下去毫无反应；
+  // - 用户也没法在集群里把 Reactor 侧栏调回来（他想同时看两套导航时应该允许）。
+  //
+  // 用 ref 记住进入前的展开态，靠 toggle 精确还原——`handleToggleSidebar` 是
+  // 唯一的写入入口（没有暴露 setter），只有在状态与目标不一致时才调它，
+  // 所以用户中途手动开合过也不会被这次还原覆盖成错的。
+  const sidebarVisibleBeforeBotRef = useRef<boolean | null>(null);
+  const isSidebarVisibleRef = useRef(isSidebarVisible);
+  const toggleSidebarRef = useRef(handleToggleSidebar);
+  isSidebarVisibleRef.current = isSidebarVisible;
+  toggleSidebarRef.current = handleToggleSidebar;
+  useEffect(() => {
+    if (isBotMainView) {
+      // 只在进入的那一次记录并收起；之后用户在集群里手动开合都算他的意图。
+      if (sidebarVisibleBeforeBotRef.current === null) {
+        sidebarVisibleBeforeBotRef.current = isSidebarVisibleRef.current;
+        if (isSidebarVisibleRef.current) toggleSidebarRef.current();
+      }
+      return;
+    }
+    // 离开集群：还原进入前的状态（仅在确实被我们改过时）。
+    const before = sidebarVisibleBeforeBotRef.current;
+    sidebarVisibleBeforeBotRef.current = null;
+    if (before !== null && isSidebarVisibleRef.current !== before) {
+      toggleSidebarRef.current();
+    }
+  }, [isBotMainView]);
 
   useEffect(() => {
     if (workspaceMainView !== "chat") {
@@ -3279,20 +3312,33 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
                                   // 桌面真接入与 Web 降级。
                                   isDesktop={Boolean(isDesktop)}
                                   onExit={() => onWorkspaceMainViewChange("chat")}
+                                  // [本地定制] 文件引用 chip 的「打开文件」端口。
+                                  // 集群内消息里的 `src/foo.ts:12` 会渲染成可点击 chip，
+                                  // 点击落到 Reactor 右侧的代码查看器。
+                                  //
+                                  // 只传 `type: "file"`：`FileCodeViewerSource` 没有 `line`
+                                  // 字段（行号定位只在 `quoteHighlight` 里，那是审查场景）。
+                                  // 带行号的跳转等代码查看器支持后再接，现在至少能打开文件。
+                                  onOpenFile={(target) =>
+                                    handleOpenCodeViewer({
+                                      type: "file",
+                                      title: target.path.split(/[\\/]/).pop() ?? target.path,
+                                      path: target.path,
+                                      workspacePath: workspaceAbsPath,
+                                      ...(workspaceIdentity ? { workspaceIdentity } : {}),
+                                    })
+                                  }
                                 />
                               </ScopedErrorBoundary>
                             </main>
                           ) : workspaceMainView === "knowledge" ? (
-                            // [本地定制] 知识库主视图：引擎在服务器（WeKnora），
-                            // 本端只承载它的前端并注入登录态（见 knowledge/KnowledgeView.tsx）。
-                            // 与 my-space 不同：知识库是**第三方整页界面**，顶部的
-                            // h-12 拖拽/面包屑空带会切出一道黑边、且页面自带标题栏，
-                            // 所以这里去掉顶带让 webview 撑满；浮层让位也不需要。
+                            // [本地定制] 知识库主视图：第一方本地知识库（引擎在本机
+                            // sidecar，见 knowledge/KnowledgeView.tsx）。不再是第三方
+                            // 整页界面，顶部的拖拽/面包屑带恢复正常高度。
                             <main className="flex h-full min-h-0 flex-1 flex-col bg-background">
                               <AutomationsMainBreadcrumbFrame
                                 isDesktop={Boolean(isDesktop)}
-                                showTopStrip={false}
-                                reserveFloatingToggleGutter={false}
+                                showTopStrip={Boolean(isDesktop) || isSidebarVisible}
                                 sectionLabel={intl.formatMessage({ id: "workspaceHeader.knowledge" })}
                                 ariaLabel={intl.formatMessage({ id: "workspaceHeader.knowledge" })}
                               >
@@ -3381,14 +3427,9 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
             hideTaskNavigationButtons={isWebCollapsed || simplifyHeaderForNarrowRemote}
             appLogoUrl={appLogoUrl}
             platform={platform}
-            // [本地定制] Bot 主视图下 Reactor 自己的侧栏是强制收起的，左上角这个按钮
-            // 翻转的正是那条不生效的布尔值，点下去毫无反应。这里转发给 Bot 侧栏的
-            // 开关（`actions.toggleLeftHidden`，见 bot/adapters/sidebarBridge.ts）；
-            // 没有注册（非 Bot 视图 / 尚未挂载）时保持原行为。
-            onToggleSidebar={() => {
-              if (isBotMainView && toggleBotSidebar()) return;
-              handleToggleSidebar();
-            }}
+            // 左上角按钮只管 Reactor 自己的侧栏，Bot 视图下也一样（进入时已自动收起，
+            // 用户可以随时把它调回来）。Bot 侧栏的开关是集群内那个方形图标，两者互不越界。
+            onToggleSidebar={handleToggleSidebar}
             onCreateTask={handleCreateTaskInChat}
             onGoBack={primaryNavigationBack}
             onGoForward={handleTaskNavForward}

@@ -226,3 +226,197 @@ declare module "@/bot/vendor/ds-bot-client/avatar-library.js" {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   export const AVATAR_LIBRARY_CSS: any;
 }
+
+/* ------------------------------------------------------------------ *
+ * 上游 DS-Bot 0.4.3 吸收的模块（见 docs/specs/bot-upstream-0.4.3-absorption.md）
+ * ------------------------------------------------------------------ */
+
+declare module "@/bot/vendor/ds-bot-client/myers-diff.js" {
+  export interface DiffRow {
+    kind: "ctx" | "add" | "del";
+    text: string;
+    oldNum?: number;
+    newNum?: number;
+  }
+  export interface DiffHunkBlock {
+    type: "hunk" | "gap";
+    id: string;
+    start: number;
+    end: number;
+    count?: number;
+    oldStart?: number;
+    newStart?: number;
+  }
+  export const ASYNC_DIFF_LINE_THRESHOLD: number;
+  export const ASYNC_DIFF_CHAR_THRESHOLD: number;
+  export function isLargeDiff(oldText: string, newText: string): boolean;
+  export function computeLineDiff(
+    oldText: string | null,
+    newText: string,
+  ): { rows: DiffRow[]; added: number; removed: number };
+  export function computeLineDiffAsync(
+    oldText: string | null,
+    newText: string,
+    options?: { signal?: AbortSignal; onProgress?: (done: number, total: number) => void; sliceMs?: number },
+  ): Promise<{ rows: DiffRow[]; added: number; removed: number }>;
+  export function buildDiffHunks(rows: DiffRow[], options?: { context?: number }): DiffHunkBlock[];
+}
+
+declare module "@/bot/vendor/ds-bot-client/code-highlight.js" {
+  export function normalizeLanguage(raw: string | null | undefined): string;
+  export function isLanguageLoaded(lang: string): boolean;
+  export function ensureLanguage(raw: string | null | undefined): Promise<boolean>;
+  export function highlightSync(code: string, rawLang: string | null | undefined): string | null;
+  export function useHighlightedCode(
+    code: string,
+    rawLang: string | null | undefined,
+  ): string | null;
+  export function useHighlightedLines(
+    code: string,
+    rawLang: string | null | undefined,
+  ): Array<Array<{ className: string; text: string }>> | null;
+}
+
+declare module "@/bot/vendor/ds-bot-client/math-render.js" {
+  export function registerMathStyleLoader(fn: (() => void) | null): void;
+  export function isKatexLoaded(): boolean;
+  export function ensureKatex(): Promise<boolean>;
+  export function renderKatexSync(tex: string, display?: boolean): string;
+  export function normalizeMathDelimiters(text: string): string;
+  export function escapeCurrencyDollars(text: string): string;
+  export function remarkCjkFriendlyStrong(): void;
+  export function remarkGuardCurrencyMath(): void;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  export const MathExpression: any;
+  export function serializeMathCopySelection(selection: Selection, container: Element): string | null;
+}
+
+declare module "@/bot/vendor/ds-bot-client/file-references.js" {
+  export interface FileRefTarget {
+    path: string;
+    display: string;
+    line?: number;
+    endLine?: number;
+    isDir?: boolean;
+  }
+  export function parseFileTarget(raw: string): FileRefTarget | null;
+  export function parseLocalFileHref(href: string): FileRefTarget | null;
+  export function isInlineCodeFilePath(raw: string): boolean;
+  export function matchFileMention(raw: string, fileMentions: unknown): FileRefTarget | null;
+  export function extractUserFileRefs(text: string): FileRefTarget[];
+  export function extractProseFileRefs(text: string): Array<{
+    start: number;
+    end: number;
+    raw: string;
+    target: FileRefTarget;
+  }>;
+  export function remarkFileReferences(): (tree: unknown) => void;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  export const FileRefChip: any;
+}
+
+declare module "@/bot/vendor/ds-bot-client/image-cache.js" {
+  export function computeImageCacheBudgetBytes(deviceMemory?: number): number;
+  export function decodeBase64ToBytes(base64: string): Uint8Array;
+  export function buildImageUrl(
+    mime: string,
+    base64: string,
+    options?: { blob?: boolean; createObjectURL?: (blob: Blob) => string },
+  ): string;
+  export function revokeBlobUrl(url: string, revokeObjectURL?: (url: string) => void): void;
+  export function createImageCache(options?: {
+    maxBytes?: number;
+    revokeObjectURL?: (url: string) => void;
+  }): {
+    // 与实现对齐（`image-cache.js:111-135`）：`get` 未命中返回 null 而不是 undefined；
+    // `set` 收一个描述对象 `{ url, bytes, isBlob }`，不是 (mime, base64) 两个字符串。
+    // 早前声明写成三参版本，接上时会踩——声明必须照实现写，不能照猜。
+    get(key: string): string | null;
+    peek(key: string): string | null;
+    has(key: string): boolean;
+    set(key: string, entry: { url: string; bytes?: number; isBlob?: boolean }): string;
+    clear(): void;
+    readonly size: number;
+    readonly totalBytes: number;
+  };
+  export const previewImageCache: ReturnType<typeof createImageCache>;
+  export function fileSizeText(bytes: number): string;
+}
+
+declare module "@/bot/vendor/ds-bot-client/image-lightbox.js" {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  export const ImageLightbox: any;
+  export function imageMetaLabel(attachment: unknown): string;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  export const ToolImageThumb: any;
+}
+
+declare module "@/bot/adapters/markdownText.js" {
+  export interface BotFileTarget {
+    path: string;
+    line?: number;
+    isDir?: boolean;
+  }
+  export interface BotFilePort {
+    openFile(target: BotFileTarget): void;
+    revealFolder?(target: { path: string }): void;
+  }
+  /** 注册「打开文件」端口；返回注销函数（只注销自己注册的那一个）。 */
+  export function registerBotFilePort(port: BotFilePort | null): () => void;
+  /** 当前是否已接上文件端口。 */
+  export function hasBotFilePort(): boolean;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  export const MarkdownText: any;
+}
+
+declare module "@/bot/vendor/ds-bot-client/composer-trigger.js" {
+  export interface ComposerTrigger {
+    kind: "command" | "mention";
+    start: number;
+    end: number;
+    query: string;
+    quoted?: boolean;
+  }
+  /** 找出光标处正在输入的 `/` 或 `@` 触发器。 */
+  export function activeComposerTrigger(
+    text: string,
+    caret?: number,
+    options?: { fileMentions?: boolean },
+  ): ComposerTrigger | null;
+  /** 替换触发器区间，返回新文本与光标位置。 */
+  export function applyTriggerText(
+    text: string,
+    trigger: { start: number; end: number },
+    replacement: string,
+  ): { text: string; caret: number };
+}
+
+declare module "@/bot/vendor/ds-bot-client/approval-shortcut.js" {
+  /** 审批卡键盘语义：`Enter` = allow，`Escape` = reject，其余 null。 */
+  export function matchApprovalShortcut(
+    event: KeyboardEvent,
+    options?: {
+      cardEl?: Element | null;
+      doc?: Document | null;
+      escapeLayerOpen?: boolean;
+      composing?: boolean;
+      compositionEnded?: boolean;
+    },
+  ): "allow" | "reject" | null;
+  /** 只取前台 DM / Classic 的审批（排除群聊与后台任务）。 */
+  export function foregroundApprovalsOf<T extends Record<string, unknown>>(
+    approvals: readonly T[],
+    botId: string | null | undefined,
+    sessionId?: string | null,
+  ): readonly T[];
+}
+
+declare module "@/bot/vendor/ds-bot-client/approval-helpers.js" {
+  export function resolveApprovalReason(entry: unknown, lang?: string): string;
+  export function cleanApprovalReason(
+    entry: unknown,
+    duplicateText?: string,
+    lang?: string,
+  ): string;
+  export function alwaysAllowScopeLabel(alwaysAllow: unknown): string;
+}

@@ -14,9 +14,16 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   DEFAULT_LOCALE,
   generateTraceId,
-  getConversationMessageProjectionPolicy,
 } from "@zcode/shared";
 import { useServices } from "@/hooks/useServices.js";
+// [本地定制] 消息投影与 per-turn 改动读取（从本文件拆出，见对应 adapter）。
+import { toDsBotChatItems } from "@/bot/adapters/botChatItems.js";
+import {
+  readTurnChanges,
+  readTurnFileChangesFromSnapshot,
+  type TurnChanges,
+  type TurnFileChange,
+} from "@/bot/adapters/botTurnChanges.js";
 import { useOptionalPlatform } from "@/hooks/usePlatform.js";
 import {
   useOptionalZCodeIntl,
@@ -40,6 +47,8 @@ import { installLocale } from "@/bot/vendor/ds-bot-client/i18n.js";
 // 而那是 DSH 插件入口——Reactor 从不调用该文件（整个 index.js 在 Reactor 侧零引用）。
 // 只拷模块不接线等于功能从未生效，这正是 E2E §6.7 抓到的缺陷。
 import { installMotionRest } from "@/bot/vendor/ds-bot-client/motion-rest.js";
+// [本地定制] 文件引用 chip 的「打开文件」端口（见下方 1b-2 effect）。
+import { registerBotFilePort } from "@/bot/adapters/markdownText.js";
 import { installStyles } from "@/bot/vendor/ds-bot-client/styles.js";
 import { ABOUT_CSS } from "@/bot/vendor/ds-bot-client/about.js";
 import { BOT_SETTINGS_CSS } from "@/bot/vendor/ds-bot-client/bot-settings.js";
@@ -171,6 +180,11 @@ export function BotClusterView(props: {
   isDesktop?: boolean;
   /** 返回 Reactor 对话主视图。外层侧栏在本视图下是收起的，必须留这条路径。 */
   onExit?: () => void;
+  /**
+   * 打开文件（消息里 `dsb-file://` 引用 chip 的点击端口）。
+   * 由外层注入 Reactor 的代码查看器；不传时 chip 仍渲染但不响应点击。
+   */
+  onOpenFile?: (target: { path: string; line?: number; isDir?: boolean }) => void;
 }) {
   const parentIntl = useOptionalZCodeIntl();
   // 父层缺上下文时，用宿主 locale 偏好兜底；缺失时退回默认语言，而不是抛错。
@@ -193,6 +207,7 @@ function BotClusterMain({
   workspaceIdentity,
   isDesktop = false,
   onExit,
+  onOpenFile,
 }: {
   workspacePath: string;
   workspaceIdentity?: string;
@@ -200,6 +215,8 @@ function BotClusterMain({
   isDesktop?: boolean;
   /** 返回 Reactor 对话主视图。外层侧栏在本视图下是收起的，必须留这条路径。 */
   onExit?: () => void;
+  /** 打开文件（见 BotClusterView 的说明）。 */
+  onOpenFile?: (target: { path: string; line?: number; isDir?: boolean }) => void;
 }) {
   const services = useServices();
   // [本地定制] 桌面端才能调用的原生能力（更新/CUA/截图/浏览器/供应商/IM）。
@@ -214,6 +231,17 @@ function BotClusterMain({
   // 宿主 Registry 的首选模型（`provider/model`）。由 listProviders 读取时写入，
   // 供同步端口 defaultModel() 使用；不放进 store 状态，避免多一份事实源。
   const preferredModel = useRef<string | null>(null);
+  // [本地定制] per-turn 改动摘要缓存。`readChat` 每 7.5s 轮询一次，不能每次拉完整快照；
+  // 用「消息数 + 最后一条 messageId + 完成时间」做签名，没变就复用。按 taskId 分开存。
+  const turnChangesCache = useRef(
+    new Map<string, { signature: string; data: TurnChanges | undefined }>(),
+  );
+  // [本地定制] 按轮次读文件快照的缓存（改动审查端点用）。
+  // key = `${taskId}:${turnIndex}`；一轮的文件快照不会随着后续轮次变化，
+  // 所以可以永久缓存到集群视图卸载。避免用户每次点卡片都重新拉完整 snapshot。
+  const turnFileCache = useRef(
+    new Map<string, { files: TurnFileChange[] }>(),
+  );
   // 模型 → 思考档位。Host 的 createTask 要求「需要思考档位的模型」必须显式带档位，
   // 否则首条消息会报 `Reasoning level is required`；DS-Bot 的模型菜单只保存
   // provider/model（effort 单独存），所以这里保留一份 Registry 声明用于补默认档。
@@ -279,6 +307,15 @@ function BotClusterMain({
   //     要把它摘掉，否则 Reactor 主界面自己的动画也会被它按住。
   //     放在本视图而不是 shell：它只该管 DS-Bot 渲染出来的那些无限循环动画。
   useEffect(() => installMotionRest(), []);
+
+  // 1b-2) 文件引用端口。消息里的 `src/foo.ts:12` 由 `remarkFileReferences` 转成
+  //       `dsb-file://` 链接、渲染成可点击 chip；点击落到 Reactor 右侧的代码查看器。
+  //       用模块级注册表而不是 React context：`MarkdownText` 在 vendor 的渲染树深处，
+  //       穿过整棵 DS-Bot 组件传 prop 会把第三方代码全污染一遍。
+  useEffect(() => {
+    if (!onOpenFile) return undefined;
+    return registerBotFilePort({ openFile: onOpenFile });
+  }, [onOpenFile]);
 
   // 1c) 把侧栏与集群盒子的几何同步给样式层。
   //
@@ -554,12 +591,63 @@ function BotClusterMain({
             ...(cursor ? { afterMessageId: cursor } : {}),
           },
         );
+        // [本地定制] 把「这一轮改了哪些文件」挂到 assistant 消息上。
+        //
+        // 为什么需要它：`ChangesCard` 是改动审查的唯一入口（`cells.js` 的
+        // `GroupMessage` 读 `changes` prop → `openChanges` → 浮层）。但 Reactor 侧
+        // 从来没给这个 prop 赋过值，于是整个改动审查在真实路径上不可达 ——
+        // `myers-diff` 的行级渲染白做。
+        //
+        // 数据来源：`getTaskSnapshot()` 返回的 `ZCodeTaskSnapshot`（= `ZCodeSessionFile`）
+        // 同时带 `messages[].turnIndex` 与按 turn 分组的 `fileChanges`，
+        // 用宿主自己的 `buildPerTurnChangeSummaries` 算每轮摘要即可，不重造 diff 逻辑。
+        //
+        // 失败时静默降级：拿不到快照只是不显示改动卡，不该影响聊天本身。
+        //
+        // 缓存签名用「消息数 + 最后一条 messageId + 完成时间」：流式过程中最后一条
+        // 消息的 id 不变、completed 为空；轮次结束写入 completed 时签名变化，
+        // 正好重新拉一次文件快照。避免 7.5s 轮询每次都拉完整 snapshot。
+        const lastInfo = (messages.at(-1) as { info?: { messageId?: unknown; time?: { completed?: unknown } } } | undefined)?.info;
+        const signature = [
+          messages.length,
+          typeof lastInfo?.messageId === "string" ? lastInfo.messageId : "",
+          typeof lastInfo?.time?.completed === "number" ? lastInfo.time.completed : "",
+        ].join(":");
+        const cached = turnChangesCache.current.get(taskId);
+        const turnChanges =
+          cached?.signature === signature
+            ? cached.data
+            : await readTurnChanges(services, {
+                taskId,
+                workspacePath,
+                ...(workspaceIdentity ? { workspaceIdentity } : {}),
+              });
+        turnChangesCache.current.set(taskId, { signature, data: turnChanges });
         return {
           sessionId: taskId,
-          items: toDsBotChatItems(messages),
+          items: toDsBotChatItems(messages, turnChanges, taskId),
           // Reactor 侧返回全部历史，没有更早一页；null 表示到底。
           cursor: null,
         };
+      },
+      // [本地定制] 按轮次读文件快照：改动审查卡片把 taskId + turnIndex 传下去，
+      // `changes-summary` / `changes-diff` 用这个端口读同一轮的内容，不再退化成
+      // 「工作区当前未暂存改动」。结果按 taskId:turnIndex 缓存，点几次卡片只拉一次。
+      readTurnFileChanges: async ({ taskId, turnIndex }) => {
+        const key = `${taskId}:${turnIndex}`;
+        const cached = turnFileCache.current.get(key);
+        if (cached) return cached;
+        const result = await readTurnFileChangesFromSnapshot(
+          services,
+          {
+            taskId,
+            workspacePath,
+            ...(workspaceIdentity ? { workspaceIdentity } : {}),
+          },
+          turnIndex,
+        );
+        if (result) turnFileCache.current.set(key, result);
+        return result;
       },
       listProviders: async () => {
         const view = await services.modelSelectionService.getView();
@@ -855,14 +943,6 @@ export function reportBotClusterError(error: unknown): void {
 }
 
 /**
- * Reactor 的会话消息 → DS-Bot 的 chat item 形状。
- *
- * 上游的 item 是 `{ kind: 'user' | 'bot' | 'tool', text, time, ... }`（见
- * vendor/ds-bot-client/cells.js 的 Bubbles）。这里只映射两种主角色：
- * user / assistant；工具调用、推理等上游用别的 kind，Reactor 的消息里它们也是
- * 独立 part，首版先按文本投影，避免视图拿到不认识的 kind 白屏。
- */
-/**
  * 把 `providerId/modelId` 拆成 ModelSelection。
  *
  * modelId 本身允许含斜杠（例如宿主 Provider Registry 里的
@@ -893,60 +973,4 @@ function reasoningOf(model: {
     efforts: values.map((value) => ({ id: value, name: value })),
     defaultEffort: values[values.length - 1],
   };
-}
-
-function toDsBotChatItems(messages: unknown[]) {
-  const items = [];
-  for (const message of messages ?? []) {
-    const info = (message as any)?.info;
-    if (!info) continue;
-    const role = info.role;
-    if (role !== "user" && role !== "assistant") continue;
-    // 会话里有一批「provider context」消息（SessionStart hook、AGENTS.md、环境说明等），
-    // 它们是模型输入而不是用户说的话。主会话用同一套投影策略把它们判成
-    // providerContextOnly / hiddenSynthetic；这里必须复用，否则 Bot 聊天区会把
-    // 几万字的系统上下文当成用户气泡显示。
-    const rawParts = Array.isArray((message as any)?.parts)
-      ? (message as any).parts
-      : [];
-    const policy = getConversationMessageProjectionPolicy({
-      info,
-      parts: rawParts.filter(Boolean),
-    } as never);
-    if (policy !== "realUserInput" && policy !== "visibleAssistant") continue;
-    const text = extractText(message as any);
-    if (!text) continue;
-    items.push({
-      kind: role === "user" ? "user" : "bot",
-      text,
-      time: Number(
-        (message as any)?.info?.time?.created ??
-          (message as any)?.createdAt ??
-          Date.now(),
-      ),
-      ...(((message as any)?.info?.id ?? (message as any)?.id)
-        ? { id: String((message as any).info?.id ?? (message as any).id) }
-        : {}),
-    });
-  }
-  return items;
-}
-
-/** 从消息里取纯文本：只取 type='text' 的正文片段，跳过 reasoning / tool 等。 */
-function extractText(message: any) {
-  const parts = (message as any)?.parts ?? (message as any)?.content;
-  if (typeof parts === "string") return parts;
-  if (!Array.isArray(parts)) return "";
-  const texts = [];
-  for (const part of parts) {
-    if (typeof part === "string") texts.push(part);
-    else if (
-      part?.type === "text" &&
-      part?.synthetic !== true &&
-      part?.ignored !== true &&
-      typeof part.text === "string"
-    )
-      texts.push(part.text);
-  }
-  return texts.join("\n");
 }

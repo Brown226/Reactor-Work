@@ -271,6 +271,9 @@ export {
   type ClientScenesResponse,
 } from "./client-scenes/clientScenes.js";
 export { isValidCronExpr } from "./session/automationCronValidation.js";
+// 按轮次聚合文件改动摘要。主会话（`statusFormatting`）与 Bot 集群的改动卡共用同一套
+// 计算逻辑，导出给渲染层直接调用，避免两边各写一份 diff 口径。
+export { buildPerTurnChangeSummaries } from "./session/taskChangeSummary.js";
 // 闲时任务管理服务（与 automation 服务面独立）；接口/描述符 browser-safe。
 export { IOffPeakTaskService } from "./session/offPeakTask.js";
 export type { OffPeakUpdateTaskParams } from "./session/offPeakTask.js";

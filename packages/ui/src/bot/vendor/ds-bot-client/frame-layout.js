@@ -81,7 +81,11 @@ export function readSidebar(storage = globalThis.localStorage) {
   try {
     const saved = JSON.parse(storage.getItem(STORAGE.sidebar) ?? 'null')
     const pref = PREFS.includes(saved?.pref) ? saved.pref : 'open'
-    const shown = saved?.shown === 'rail' ? 'rail' : 'open'
+    // [Reactor 本地定制] `shown` 是「hidden 时该回到哪一档」，只可能是两个展开档之一。
+    // 兼容被污染的历史值：早前 `setSidebarPref` 在切 rail 时也覆盖了 `shown`，存成了
+    // 'rail'。那会让 rail → 展开读回 'rail'、`pref` 又写回 rail，界面纹丝不动
+    // （用户实测「能收起、展不开」）。读到 rail 一律按 open 处理。
+    const shown = 'open'
     const width = Number.isFinite(saved?.width) ? Math.max(SIDEBAR_MIN, Math.min(SIDEBAR_MAX, saved.width)) : FALLBACK_SIDEBAR_WIDTH
     return { pref, shown, width }
   } catch { return { pref: 'open', shown: 'open', width: FALLBACK_SIDEBAR_WIDTH } }

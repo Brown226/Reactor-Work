@@ -17,6 +17,8 @@
  */
 import { createElement as h } from "react";
 import { t } from "./i18nText.js";
+// [本地定制] 上游 0.4.3 的触发器解析（纯函数，见 vendor 里同名的模块头注释）。
+import { activeComposerTrigger } from "@/bot/vendor/ds-bot-client/composer-trigger.js";
 
 /**
  * 命令表。`arg` 是插入后的参数占位提示（null 表示无参数）。
@@ -40,12 +42,21 @@ export const BOT_SLASH_COMMANDS: readonly SlashCommand[] = [
   { name: "stop", arg: null, label: "Stop the running work" },
 ];
 
-/** 当前输入是否处于「刚打出一个 `/` 词」的状态；是则返回前缀。 */
+/**
+ * 当前输入是否处于「刚打出一个 `/` 词」的状态；是则返回前缀。
+ *
+ * [本地定制] 改用上游 0.4.3 的 `activeComposerTrigger`（见
+ * `vendor/ds-bot-client/composer-trigger.js`）。早前这里是自己写的
+ * `^\/([a-zA-Z]*)$`，只认纯字母——`/bot-models`、`/v2` 这类带连字符或数字的
+ * 命令打一半就掉补全。上游的实现用 `[A-Za-z0-9_-]` 取 token，语义更完整。
+ *
+ * 保留本函数签名（返回 `string | null`）是为了不动调用方：`matchCommands`
+ * 只关心前缀本身。
+ */
 export function slashPrefix(text: unknown): string | null {
   if (typeof text !== "string") return null;
-  const match = /^\/([a-zA-Z]*)$/u.exec(text);
-  // noUncheckedIndexedAccess：match[1] 在正则命中时必然存在，但类型上仍是可选。
-  return match?.[1]?.toLowerCase() ?? null;
+  const trigger = activeComposerTrigger(text, text.length);
+  return trigger?.kind === "command" ? trigger.query.toLowerCase() : null;
 }
 
 /** 按前缀过滤命令表。大小写不敏感。 */

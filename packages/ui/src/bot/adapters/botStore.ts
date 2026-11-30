@@ -75,6 +75,23 @@ export interface DsBotChatItem {
   /** 群聊消息的发言人（chatRow 的 `post` 分支按 botId + name 渲染）。 */
   botId?: string;
   name?: string;
+  /**
+   * [本地定制] 本轮的改动摘要（`ChangesCard` 的 `changes` prop）。
+   *
+   * 由 `BotClusterView` 的 `readChat` 从 `getTaskSnapshot().fileChanges` 按 turn 算出，
+   * 只挂到 assistant item 上。缺省表示该轮没有文件改动。
+   */
+  changes?: {
+    fileCount: number;
+    total: number;
+    added: number;
+    removed: number;
+    deleted: number;
+    files: Array<{ path: string; added: number; removed: number }>;
+    /** 审查端点按这两个字段读同一轮的文件快照。 */
+    taskId?: string;
+    turnIndex?: number;
+  };
 }
 
 /** DS-Bot 的 chat 端点返回形状（见 vendor/ds-bot-client 的 chat 分页用法）。 */
@@ -94,6 +111,23 @@ export interface BotStoreDeps {
   sendMessage(input: { taskId: string; text: string }): Promise<void>;
   /** 读取某个会话的消息流（已转成 DS-Bot 的 item 形状）。 */
   readChat(input: { taskId: string; cursor?: string }): Promise<DsBotChatPage>;
+  /**
+   * [本地定制] 按 taskId + turnIndex 读该轮文件快照（改动审查端点用）。
+   * 由 BotClusterView 从 `getTaskSnapshot().fileChanges` 提供。
+   */
+  readTurnFileChanges?(input: {
+    taskId: string;
+    turnIndex: number;
+  }): Promise<{
+    files: Array<{
+      path: string;
+      display: string;
+      added: number;
+      deleted: number;
+      beforeContent: string | null;
+      afterContent: string;
+    }>;
+  } | null>;
   /** 当前可用模型。 */
   listModels(): Promise<{ ref: string; label?: string }[]>;
   defaultModel(): string | null;
@@ -423,6 +457,9 @@ export function createBotStore(deps: BotStoreDeps) {
     workspacePath: deps.workspacePath,
     ...(deps.memoryService ? { memoryService: deps.memoryService } : {}),
     ...(deps.gitService ? { gitService: deps.gitService } : {}),
+    ...(deps.readTurnFileChanges
+      ? { readTurnFileChanges: deps.readTurnFileChanges }
+      : {}),
     readChat: (input) => deps.readChat(input),
   });
   featureGroups._bindRoster(() => cached);

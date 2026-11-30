@@ -72,8 +72,8 @@
 8. **侧栏分组可用**：新建分组、把 Agent 移入/移出分组、拖动排序都生效，刷新后保持。
 9. **不可用能力有说明**：点击「连接器」等桌面入口，给「该功能只在桌面版提供」的可读提示，不出现红字 `bot/unsupported`。
 10. **设置项持久**：主题、强调色、消息布局、气泡宽度、回车发送、记忆开关保存后刷新保持。
-11. **进入即让位**：点侧栏「Agents 集群」后 Reactor 外层侧栏自动收起，集群铺满整个主区（侧栏面板宽度降到桌面内缩值、集群左缘贴齐视口）；点「返回对话」后侧栏恢复进入前的展开态——收起只作用于本视图，不改用户偏好。
-12. **Bot 侧栏收起不留死带**：点集群内「收起侧边栏」后，Bot 会话区左缘贴齐集群左缘（不再留一条等于侧栏宽度的空白）；Reactor 左上角的 logo 按钮成为唯一入口，点它能把侧栏叫回来。详见 §10.2。
+11. **进入即让位**：点侧栏「Agents 集群」后 Reactor 外层侧栏自动收起，集群铺满整个主区（侧栏面板宽度降到桌面内缩值、集群左缘贴齐视口）；点「返回对话」后侧栏恢复进入前的展开态。收起是**一次性写入真实状态**（不是渲染层强制隐藏），所以在集群里仍可用左上角按钮把它调回来。
+12. **两个侧栏按钮各管各的**：Reactor 左上角 logo 按钮只控制 Reactor 自己的侧栏；Bot 侧栏只由集群内那个方形图标（`.bt-side-collapse`）控制。互不越界。详见 §10.2 / §10.3。
 
 ## 7. 原排除项（已全部补全，2026-11-23）
 
@@ -256,8 +256,110 @@
    - 效果：栅格 `420px 768.8px` → `0px 1522.4px`，`.dsb-main` 起点 427 → 7。
 2. **Bot 侧栏收起时，上游的「叫回侧栏」按钮压在 Reactor 左上角 logo 按钮上。**
    - 现象：`.bt-title-toggle` 在 `(12, 6)` 36×36、`z-index:30`；Reactor 的 logo 开关在 `(13, 17)` 28×28、`z-index:20`。点击落在 Bot 的通用图标上，Reactor 的 logo 被盖住。
-   - 两者做的事完全相同（都走 `actions.toggleLeftHidden`，Reactor 那个经 `adapters/sidebarBridge.ts` 转发），属于「一个位置两个控件」。
-   - 修法：Bot 视图挂载期间在 `<html>` 写 `data-reactor-bot-view`，样式层 `html[data-reactor-bot-view] body > .bt-title-toggle { display: none }` 让位；Reactor 左上角按钮成为唯一入口。标记随视图卸载摘除。
+   - 修法：Bot 视图挂载期间在 `<html>` 写 `data-reactor-bot-view`，样式层把 `.bt-title-toggle` **挪位**到集群内容区左上、Reactor logo 右侧（`left: box-left + 48px`，36×36 圆钮）。标记随视图卸载摘除。
    - 为什么标记写在 `<html>`：`.bt-title-toggle` 与 `.bt-leftcol` 都 portal 到 `document.body`，`.bot-cluster` 的后代选择器够不到它们。
+   - ⚠️ 曾试图 `display: none` 直接藏掉，**那是错的**：收起后 `LeftColumn` 整个不渲染、方形图标跟着消失，`.bt-title-toggle` 是唯一的展开回路，藏掉就等于把侧栏锁死在隐藏态（用户实测「收起来就再也回不去」）。见 §10.4。
 
-两条都补进 E2E（`bot-cluster-ui` 的侧栏用例）：展开态断言「栅格第一列 ≈ `.bt-leftcol` 实际宽度」且「`.dsb-main` 左缘 ≈ 栅格起点 + 侧栏宽度」；收起态断言「第一列 = 0」「`.dsb-main` 左缘 = 栅格起点」「`.bt-title-toggle` 为 `display:none`」；再点 Reactor 左上角按钮，断言 `pref` 回到 `open`。
+两条都补进 E2E（`bot-cluster-ui` 的侧栏用例）：展开态断言「栅格第一列 ≈ `.bt-leftcol` 实际宽度」且「`.dsb-main` 左缘 ≈ 栅格起点 + 侧栏宽度」；收起态断言「第一列 = 0」「`.dsb-main` 左缘 = 栅格起点」「`.bt-title-toggle` 可见（`display:flex`）且与 Reactor logo 不重叠」；再点 `.bt-title-toggle` 断言侧栏回到展开。
+
+### 10.3 2026-11-30 修正：两个侧栏按钮各管各的
+
+上一轮（§10.2）为了让左上角按钮「点得动」，把它转发去控制 Bot 侧栏——因为 Bot 视图下 Reactor 侧栏被 `isSidebarPanelVisible = isSidebarVisible && !isBotMainView` **永久强制隐藏**，翻转 `isSidebarVisible` 没有任何视觉变化。
+
+这解决了「点了没反应」，但把两个控件搅在一起了：左上角按钮控制的是 Bot 侧栏，用户没法在集群里把 Reactor 侧栏调回来。
+
+正确的分工是「两个按钮各管各的」，做法是把「强制隐藏」换成「进入时一次性收起」：
+
+- `isSidebarPanelVisible = isSidebarVisible`（去掉 `&& !isBotMainView`）。
+- 新增 effect：进入 Bot 视图时用 ref 记下进入前的展开态并调一次 `handleToggleSidebar()` 收起；离开时若状态与记录不一致再调一次还原。只在状态真的不符时才调，所以用户在集群里手动开合过也不会被还原逻辑覆盖成错的。
+- 左上角按钮回归 `onToggleSidebar={handleToggleSidebar}`，不再转发。
+- `adapters/sidebarBridge.ts` 随之删除（没有调用方了），`team.js` 的注册与注销一并移除。
+
+分工结果：**Reactor 左上角 logo 按钮 = Reactor 侧栏；集群内方形图标 `.bt-side-collapse` = Bot 侧栏**。E2E 两个方向都断言：点方形图标只让 `gridFirstCol` 变化；点 logo 只让 Reactor 侧栏面板宽度变化，Bot 栅格不动。
+
+### 10.4 2026-11-30 修正：Bot 侧栏收起后没有展开回路
+
+用户实测：点集群内方形图标收起 Bot 侧栏后，「一旦收起来就完全看不到了，无法再次点击展开」。
+
+**根因**：上游收起时**整个不渲染** `LeftColumn`（`sidebar.js`: `shown === "hidden" ? null : h(LeftColumn, …)`），集群内那个方形图标 `.bt-side-collapse` 是 `LeftColumn` 的子节点，跟着一起消失。上游为此另画一个 `.bt-title-toggle`（`position:fixed; left:12px; top:6px`）作为回路。
+
+而 §10.2 为了让开 Reactor 左上角 logo，把它 `display: none` 藏掉了 —— 于是唯一的回路也没了，侧栏被锁死在隐藏态。
+
+**修法**：不藏，挪位。
+
+```css
+html[data-reactor-bot-view] body > .bt-title-toggle {
+  position: absolute;
+  left: calc(var(--reactor-bot-box-left, 0px) + 48px);  /* 让开 13..41 的 logo */
+  top: calc(var(--reactor-bot-box-top, 0px) + 8px);
+  width: 36px; height: 36px;                            /* 与侧栏里的圆钮同款 */
+  z-index: 26;
+  display: inline-flex;
+  border: 1px solid var(--bt-line);
+  border-radius: 50%;
+  background: var(--bt-main);
+}
+```
+
+`--reactor-bot-box-*` 由 `BotClusterView` 量出集群盒子后写在 `<html>` 上（`.bt-title-toggle` portal 到 body，读不到 `.bot-cluster` 上的变量）。
+
+**实测**（CDP `Input.dispatchMouseEvent` 真实鼠标事件，非 `dispatchEvent`）：
+- 点方形图标 (379,85) → 栅格 `420px → 0px`，`.bt-title-toggle` 立刻出现在 `(55,63)` 36×36、`display:flex`、`aria-label="展开侧边栏"`
+- 点它 (73,81) → 栅格 `0px → 420px`，`pref: hidden → open`
+- 与 Reactor logo `(13,17) 28×28` 不重叠
+
+**教训**：隐藏一个「看起来多余」的控件前，先确认它是不是某条状态的唯一出口。这里 `.bt-title-toggle` 与 `.bt-side-collapse` 不是重复，而是同一功能在两种状态下的两个渲染位置（展开时在侧栏内、收起时在侧栏外）。
+
+### 10.5 2026-11-30 修正：收起是收成图标栏（rail），不是整个消失
+
+用户看了 §10.4 的截图后指出：他要的「收起」是**收成 88px 图标栏**——品牌头像、各 Agent 图标、底部分隔线与 +/设置都还在，随时能点回去；不是整块消失、只剩一个游离的展开按钮。
+
+**改法**：`toggleLeftHidden` 从「open ↔ hidden」改成「open ↔ rail」。
+
+```js
+// shell/team.js
+toggleLeftHidden: () => {
+  ui.set((state) =>
+    state.leftDrawer || state.panelYield
+      ? { ...state, leftDrawer: false, panelYield: false } : state,
+  );
+  const current = sidebarPref.getSnapshot();
+  // open（含 drawer）→ rail；rail → 回到上次的展开档
+  actions.setSidebarPref(current === "rail" ? sidebarSaved.shown : "rail");
+},
+```
+
+`frameLayout` 本来就支持 rail（`RAIL_WIDTH = 88`），rail 态下 `LeftColumn` **照常渲染**，只是 `wideContent = false`——方形按钮、Agent 图标、底部 +/设置全在栏里。所以这条路上根本不需要 `.bt-title-toggle` 那个游离回路（它保留给 `hidden`：用户拖到最左、或历史存储里存着 `hidden` 时仍有出路）。
+
+**为什么 rail 比 hidden 好**：
+- `hidden` 时 `LeftColumn` 整个不渲染，只剩一个浮在 body 上的按钮，用户看不出「侧栏还在，只是窄了」；
+- rail 保留了所有 Agent 的一眼可见入口，点一下就能进会话；
+- 与上游自己的交互语义一致（拖到最左也是吸附成 rail，见 `frameLayout` 的 `RAIL_SNAP`）。
+
+**实测**（CDP）：点方形图标 → `grid 420px → 88px`、`.bt-leftcol[data-left=rail]`、栏内仍有 2 个 Agent 条目和方形按钮；再点 → `88px → 420px`。
+
+E2E 断言同步改写：收起态断言「栅格第一列在 60–120 之间（rail 区间，不写死 88）」「`data-left=rail`」「栏内仍有 `.bt-side-collapse`」「栏内仍有 Agent 条目（`entryCount > 0`，防止退化成「收没了」）」；再点一次断言回到展开。
+
+### 10.6 2026-11-30 修正：rail 之后「再点展不开」
+
+§10.5 改成 open ↔ rail 后，用户实测「这个只能收起，再次点击无法展开」。
+
+**根因**：`setSidebarPref` 里 `shown` 的写入条件写错了：
+
+```js
+// 错：切到 rail 也把 shown 覆盖成 "rail"
+...(next === "hidden" ? {} : { shown: next })
+```
+
+`shown` 的语义是「处于 hidden 时，把侧栏叫回来该回到哪一档」，只可能是展开档。切 rail 时它被写成 `"rail"`，于是 `toggleLeftHidden` 的 `current === "rail" ? sidebarSaved.shown : "rail"` 读回 `"rail"`、`pref` 又写回 rail —— 界面纹丝不动。
+
+**修法**（两处）：
+1. `shell/team.js` 的 `setSidebarPref`：只在切到 open 时更新 `shown`，rail / hidden 都保留上一次的展开档。
+   ```js
+   ...(next === "open" ? { shown: "open" } : {}),
+   ```
+2. `vendor/ds-bot-client/frame-layout.js` 的 `readSidebar`：兼容已被污染的历史值——读到 `shown === "rail"` 一律按 `"open"` 处理，老用户不必手动清 localStorage。
+
+**实测**（CDP 真实鼠标事件）：`280px → 88px → 280px`，存储 `{pref:"rail",shown:"open"}` 保持正确；连点四轮得 `88 / 280 / 88 / 280`，稳定。
+
+**E2E 加了连续两轮切换的回归断言**：单次往返测不出这个 bug（第一次收起会存对 `shown`），必须连点第二轮才会暴露。

@@ -15,6 +15,11 @@ import type { Components } from "react-markdown";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import remarkParse from "remark-parse";
+// [Reactor 本地定制] 数学渲染（上游 DS-Bot 0.4.3 的 KaTeX 能力）。
+// 两个包早已在 `packages/ui/package.json` 里，只是 Rakazo 的插件列表没启用它们，
+// 于是 `$...$` 只会被当普通文本——`math-render.js` 的定界符归一化白做。
+import remarkMath from "remark-math";
+import rehypeKatex from "rehype-katex";
 import { unified } from "unified";
 import type { HastNode } from "./table-utils.js";
 import "./markdown.web.css";
@@ -45,6 +50,7 @@ import {
   markdownLinkDisplayParts,
   markdownLinkNeedsPrompt,
   markdownLinkSite,
+  markdownFileTarget,
   markdownMentionId,
   markdownPageId,
   markRemoteImageLoaded,
@@ -60,6 +66,12 @@ import { useMarkdownLinkCopy, useMarkdownLinkTrust } from "./markdown-link-promp
 import { MarkdownTable, MarkdownTableSourceContext } from "./markdown-table.js";
 import { isMermaidFence, mermaidSvgImage } from "./mermaid.js";
 import { useMermaidSvg } from "./mermaid.web.js";
+// [Reactor 本地定制] 从上游 DS-Bot 0.4.3 吸收的代码高亮（按语言懒加载 highlight.js）。
+import { useHighlightedCode } from "@/bot/vendor/ds-bot-client/code-highlight.js";
+// [Reactor 本地定制] 从上游 DS-Bot 0.4.3 吸收的图片灯箱。
+import { ImageLightbox } from "@/bot/vendor/ds-bot-client/image-lightbox.js";
+// [Reactor 本地定制] 文件/文件夹引用 chip（上游 0.4.3 `file-references.js`）。
+import { FileRefChip, remarkFileReferences } from "@/bot/vendor/ds-bot-client/file-references.js";
 import { PAGE_ICON } from "./page-icon.js";
 
 function preserveSkippedTableText() {
@@ -107,16 +119,42 @@ function CopyButton({ read, label }: { read: () => string; label: string }) {
 function CodeBlock({
   copyable,
   prose,
+  highlightedHtml,
+  language,
+  children,
   ...props
-}: React.ComponentPropsWithoutRef<"pre"> & { copyable: boolean; prose: boolean }) {
+}: React.ComponentPropsWithoutRef<"pre"> & {
+  copyable: boolean;
+  prose: boolean;
+  /** [Reactor 本地定制] 高亮后的 HTML；为空表示不着色，按原文渲染。 */
+  highlightedHtml?: string;
+  /** 识别到的语言，用于 `data-language` 与测试断言。 */
+  language?: string;
+}) {
   const copy = useMarkdownCopy();
   const preRef = useRef<HTMLPreElement>(null);
   // The parser ends a fence's code with a newline the author didn't write.
   const readCode = useCallback(() => (preRef.current?.textContent ?? "").replace(/\n$/, ""), []);
 
+  // [Reactor 本地定制] 有高亮结果时用 `dangerouslySetInnerHTML` 塞入 token span。
+  // 安全性：HTML 来自 highlight.js 的转义输出（它会对代码做 escape），
+  // 不是用户可控的原始 HTML，与上游同一用法。
+  const highlighted = !prose && typeof highlightedHtml === "string" && highlightedHtml !== "";
   return (
     <div className="rk-chat-markdown-pre-wrap">
-      <pre {...props} className={prose ? "rk-chat-markdown-pre-prose" : undefined} ref={preRef} />
+      {highlighted ? (
+        <pre
+          {...props}
+          ref={preRef}
+          data-language={language || undefined}
+          // eslint-disable-next-line react/no-danger -- 见上方安全性说明
+          dangerouslySetInnerHTML={{ __html: highlightedHtml }}
+        />
+      ) : (
+        <pre {...props} className={prose ? "rk-chat-markdown-pre-prose" : undefined} ref={preRef}>
+          {children}
+        </pre>
+      )}
       {copyable ? <CopyButton read={readCode} label={copy.copyCode} /> : null}
     </div>
   );
@@ -182,11 +220,28 @@ function MarkdownPre({
 }: React.ComponentPropsWithoutRef<"pre"> & { node?: MarkdownHast }) {
   const streamingSource = useContext(StreamingSourceContext);
   const diagram = mermaidFenceSource(node);
+  const language = fenceLanguage(node);
   // Prose an author wrote in a fence reads as prose; code keeps the monospaced font.
-  const prose = diagram === undefined && isProseFence(fenceLanguage(node));
+  const prose = diagram === undefined && isProseFence(language);
+  const source = codeText(codeElement(node));
+  // [Reactor 本地定制] 代码高亮（上游 DS-Bot 0.4.3 `code-highlight.js`）。
+  //
+  // 只在**有语言、非 prose、非 mermaid** 时启用：没有语言标注的围栏无法判断语法，
+  // 猜错比不着色更糟；prose 围栏是作者当散文写的，高亮会打乱阅读。
+  // hook 必须在所有分支之前调用（React 规则），所以这里无条件调用、结果按条件用。
+  const highlighted = useHighlightedCode(
+    prose || diagram !== undefined ? "" : source,
+    language,
+  );
   // An empty fence has nothing to copy.
   const codeBlock = (
-    <CodeBlock {...props} copyable={/\S/.test(codeText(codeElement(node)))} prose={prose} />
+    <CodeBlock
+      {...props}
+      copyable={/\S/.test(source)}
+      prose={prose}
+      highlightedHtml={highlighted ?? undefined}
+      language={language}
+    />
   );
   if (diagram === undefined) return codeBlock;
   // Parser offsets identify the fence inside quotes and lists too. Inspect the original source,
@@ -432,6 +487,51 @@ function RemoteImageButton({
   );
 }
 
+/**
+ * [Reactor 本地定制] 内联图 + 点击打开灯箱（上游 DS-Bot 0.4.3 `image-lightbox.js`）。
+ *
+ * 为什么单独一个组件：`ImageLightbox` 自己有 open 状态与 Esc 栈，必须挂在每张图
+ * 自己的 hook 上；直接写在 `MarkdownImage` 里会让「是否打开」混进那个组件的
+ * 一堆条件分支，违反 hooks 规则。
+ *
+ * 为什么只对内联图（data: / blob:）启用：远端图走的是 `RemoteImageButton` 的
+ * 二次确认流程（用户点一下才加载），语义不同，不混在一起。
+ */
+function InlineImageWithLightbox({
+  src,
+  alt,
+  title,
+}: {
+  src: string;
+  alt?: string;
+  title?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <img
+        src={src}
+        alt={alt ?? ""}
+        title={title}
+        loading="lazy"
+        className="rk-chat-markdown-zoomable"
+        role="button"
+        tabIndex={0}
+        onClick={() => setOpen(true)}
+        onKeyDown={(event) => {
+          if (event.key === "Enter" || event.key === " ") {
+            event.preventDefault();
+            setOpen(true);
+          }
+        }}
+      />
+      {open ? (
+        <ImageLightbox open src={src} alt={alt} caption={title} onClose={() => setOpen(false)} />
+      ) : null}
+    </>
+  );
+}
+
 function MarkdownImage({ src = "", alt, title }: { src?: string; alt?: string; title?: string }) {
   const enclosingLink = useContext(InsideLinkContext);
   const loadRemote = useContext(RemoteImagesContext);
@@ -440,7 +540,10 @@ function MarkdownImage({ src = "", alt, title }: { src?: string; alt?: string; t
   const [, setRevision] = useState(0);
   const rejectedLink = enclosingLink === "rejected";
   if (inlineMarkdownImageSrc(src)) {
-    return <img src={src} alt={alt ?? ""} title={title} loading="lazy" />;
+    // [Reactor 本地定制] 内联图（data: / blob:）点击打开灯箱。
+    // 用上游 DS-Bot 0.4.3 的 `ImageLightbox`：它做的是「原图铺满 + Esc 关闭」，
+    // 而消息里的缩略图常被压到 200px，看不清截图内容。
+    return <InlineImageWithLightbox src={src} alt={alt} title={title} />;
   }
   if (remote && remoteImageRenders(remote.href, loadRemote, rejectedLink)) {
     return (
@@ -565,8 +668,31 @@ function MarkdownAnchor({
   ...props
 }: React.ComponentPropsWithoutRef<"a"> & { node?: MarkdownHast }) {
   const loadRemote = useContext(RemoteImagesContext);
-  const { renderMention, onOpenPage: openPage } = useContext(InlineChipsContext);
+  const {
+    renderMention,
+    onOpenPage: openPage,
+    onOpenFile,
+    onRevealFolder,
+  } = useContext(InlineChipsContext);
   const href = typeof props.href === "string" ? props.href : "";
+  // [Reactor 本地定制] 文件/文件夹引用 chip（上游 DS-Bot 0.4.3 `file-references.js`）。
+  // `remarkFileReferences` 把正文里无歧义的路径转成 `dsb-file://<encoded>` 链接，
+  // 这里把它渲染成可点击 chip。放在 pageId / mentionId 之前：文件链接是最具体的一种，
+  // 不该被后面的通用链接分支抢走。
+  const fileTarget = markdownFileTarget(href);
+  if (fileTarget) {
+    return (
+      <FileRefChip
+        // `FileRefChip` 读的是上游的 `FileRefTarget` 形状（含 `display`）。
+        // 这里把精简版补成完整版：`display` 用解析出的路径本身，
+        // 行号已在 `markdownFileTarget` 里拆出来了。
+        target={{ ...fileTarget, display: href ? decodeURIComponent(href.slice("dsb-file://".length)) : fileTarget.path }}
+        label={hastText(node)}
+        onOpenFile={onOpenFile}
+        onRevealFolder={onRevealFolder}
+      />
+    );
+  }
   const pageId = markdownPageId(href);
   if (pageId) {
     return (
@@ -624,9 +750,9 @@ function PageChip({
 }
 
 /** What a chip in the text does: a mention's rendering, and opening a linked page. */
-const InlineChipsContext = createContext<Pick<ChatMarkdownProps, "renderMention" | "onOpenPage">>(
-  {},
-);
+const InlineChipsContext = createContext<
+  Pick<ChatMarkdownProps, "renderMention" | "onOpenPage" | "onOpenFile" | "onRevealFolder">
+>({});
 
 /** The page icon (see `PAGE_ICON`), sized by its container. */
 export function PageIcon({ className }: { className?: string }) {
@@ -741,12 +867,23 @@ export function LinkifiedText({
   );
 }
 
-const remarkPlugins = [remarkGfm];
-const rehypePlugins = [preserveSkippedTableText];
+// [Reactor 本地定制] 启用数学解析：`remarkMath` 把 `$...$` / `$$...$$` 解析成 math 节点，
+// `rehypeKatex` 再把它们渲染成 KaTeX HTML。顺序要求：remarkMath 必须在 remarkGfm 之后
+// （GFM 的表格/删除线先分词，math 不与之冲突），rehypeKatex 在 rehype 阶段执行。
+//
+// `remarkFileReferences` 把正文里的文件路径转成 `dsb-file://` 链接（上游 0.4.3）。
+// 放在最后：它只处理 `text` 节点，前面的解析器把代码/公式/链接切出去后，
+// 剩下的才是真正的散文文本，误判最少。
+const remarkPlugins = [remarkGfm, remarkMath, remarkFileReferences];
+const rehypePlugins = [preserveSkippedTableText, rehypeKatex];
 
 // MarkdownImage decides what an image source may do, so it receives the source as written.
 function urlTransform(url: string, key: string) {
-  return key === "src" || markdownMentionId(url) || markdownPageId(url)
+  // [Reactor 本地定制] `dsb-file://` 必须放行：它是文件引用 chip 的内部协议
+  // （由 `remarkFileReferences` 生成、`MarkdownAnchor` 消费），不是真实可导航的 URL。
+  // 不放行时 `sanitizeMarkdownUrl` 会把它清成空串，`MarkdownAnchor` 拿到的 href 是空，
+  // chip 就退化成纯文本 span —— 这正是第一版接线「插件生效了但 chip 不出现」的原因。
+  return key === "src" || markdownMentionId(url) || markdownPageId(url) || markdownFileTarget(url)
     ? url
     : (sanitizeMarkdownUrl(url, true) ?? "");
 }
@@ -859,6 +996,8 @@ export const ChatMarkdown = memo(function ChatMarkdown({
   streaming = false,
   renderMention,
   onOpenPage,
+  onOpenFile,
+  onRevealFolder,
 }: ChatMarkdownProps) {
   const { request, dialog } = useExternalLinkConfirm();
   // A streamed reply stays split once it finishes, so its blocks are not drawn again.
@@ -871,7 +1010,10 @@ export const ChatMarkdown = memo(function ChatMarkdown({
     return previousSplit.current.blocks;
   }, [children, split]);
 
-  const inlineChips = useMemo(() => ({ renderMention, onOpenPage }), [renderMention, onOpenPage]);
+  const inlineChips = useMemo(
+    () => ({ renderMention, onOpenPage, onOpenFile, onRevealFolder }),
+    [renderMention, onOpenPage, onOpenFile, onRevealFolder],
+  );
   return (
     <ConfirmLinkContext.Provider value={request}>
       <InlineChipsContext.Provider value={inlineChips}>

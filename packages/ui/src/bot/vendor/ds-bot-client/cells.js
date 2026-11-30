@@ -251,7 +251,17 @@ export function ThinkingRow({ text, live, at, ms, viewKey }) {
     h('summary', null, title,
       live && at !== undefined ? h(Elapsed, { at, className: 'bt-think-time' }) : null,
       !live && ms !== undefined ? h('span', { className: 'bt-think-time' }, `· ${elapsedLabel(Math.max(1000, ms))}`) : null),
-    h('div', { ref: box, className: 'bt-think-text', role: 'region', 'aria-label': title, tabIndex: 0, 'data-fade': fade, onScroll: measure }, text))
+    // [Reactor 本地定制] 思考正文按 Markdown 渲染（上游 0.4.3 `cells.js:359-405`）。
+    //
+    // 早前这里是裸 `{ text }`：模型的思考过程里常带列表、代码片段、公式，
+    // 全都被当成纯文本挤成一段，读起来比正文还费劲。上游 0.4.3 已改成
+    // `MarkdownText`，我们跟着对齐——`MarkdownText` 在本文件顶部已 import，
+    // 改动只在这一个表达式。
+    //
+    // 为什么不用 `variant: 'compact'`：思考区在折叠面板里，字号由
+    // `.bt-think-text` 控制；传 compact 会和正文气泡的紧凑样式混在一起。
+    h('div', { ref: box, className: 'bt-think-text', role: 'region', 'aria-label': title, tabIndex: 0, 'data-fade': fade, onScroll: measure },
+      h(MarkdownText, { text: text ?? '', labels: mdLabels() })))
 }
 
 // The files a finished turn changed or delivered, linked from inline code in its
@@ -590,7 +600,11 @@ export function ChatRows({ items, sessionId, roster, actions, useUi, clock = fal
     if (item.kind === 'bot' && last?.kind === 'bot') {
       last.texts.push(item.text)
       last.end = item.time
-    } else rows.push(item.kind === 'bot' ? { kind: 'bot', texts: [item.text], time: item.time, end: item.time } : item)
+      // [Reactor 本地定制] 合并连续回复时保留改动摘要。
+      // 早前这里只并 text，`changes` 被静默丢掉 —— 一段回复被拆成多个 item 时
+      // 改动卡就不见了。多段各自带改动时取最后一个非空的（与气泡正文「后到为准」一致）。
+      if (item.changes !== undefined) last.changes = item.changes
+    } else rows.push(item.kind === 'bot' ? { kind: 'bot', texts: [item.text], time: item.time, end: item.time, changes: item.changes } : item)
   }
   let before
   return rows.flatMap((row, index) => {
@@ -623,7 +637,14 @@ function chatRow(row, key, { sessionId, selfId, roster, actions, useUi, onBtwDel
     case 'bot': {
       const bubbles = h(Bubbles, { key, texts: row.texts, roster, selfId, actions, sessionId: useUi ? sessionId : undefined, msgKey: useUi ? `${sessionId}:${row.time}` : undefined, useUi, fold: FOLD_HUGE })
       const speaker = layoutOf(roster.prefs) === 'flat' ? roster.byId[selfId] : undefined
-      return speaker ? h(Fragment, { key }, h(SpeakerHead, { bot: speaker, time: row.time }), bubbles) : bubbles
+      // [Reactor 本地定制] 单聊里也要挂改动卡。
+      //
+      // 早前只有 `GroupMessage`（群聊）读 `changes`，单聊这一支完全不看 ——
+      // 而 Bot 的主用法恰恰是单聊，于是改动审查在整个产品里都点不到。
+      // 位置与群聊一致：气泡之后、同一列。
+      const card = row.changes === undefined ? null : h(ChangesCard, { changes: row.changes, actions })
+      if (!speaker) return card === null ? bubbles : h(Fragment, { key }, bubbles, card)
+      return h(Fragment, { key }, h(SpeakerHead, { bot: speaker, time: row.time }), bubbles, card)
     }
     case 'btw': return h(BtwCardView, { key, card: row.card, sessionId, actions, onDeleted: onBtwDelete })
     case 'post': {
@@ -633,6 +654,11 @@ function chatRow(row, key, { sessionId, selfId, roster, actions, useUi, onBtwDel
         key, bot: poster, text: row.file ? stripLongNote(row.text) : row.text, texts: row.texts, room: roster.roomsById[sessionId], roster, actions,
         msgKey: `${sessionId}:post:${row.seq ?? row.time}`, time: row.time, duration: row.duration,
         whole: row.file ? { length: row.length, load: () => actions.fileText(row.file) } : undefined,
+        // [Reactor 本地定制] 本轮的改动摘要（`changes-card.js` 的入口）。
+        // 早前这里没传，`ChangesCard` 永不渲染、`openChanges` 永不被调用，
+        // 整个改动审查浮层在真实路径上不可达。数据由 `BotClusterView` 的
+        // `readChat` 按 turn 挂到 assistant item 上（见 `toDsBotChatItems`）。
+        changes: row.changes,
       })
     }
     case 'relay': {

@@ -17,7 +17,43 @@ export type ChatMarkdownProps = {
   renderMention?: (id: string, name: string) => ReactNode;
   /** Opens a page linked as `[title](page:<pageId>)`; without it the title stays plain text. */
   onOpenPage?: (pageId: string) => void;
+  /**
+   * [Reactor 本地定制] 打开 `dsb-file://` 文件引用（上游 DS-Bot 0.4.3 `file-references.js`）。
+   * 缺省时 chip 仍渲染但不响应点击——调用方没接端口时不该假装能打开。
+   */
+  onOpenFile?: (target: { path: string; line?: number; isDir?: boolean }) => void;
+  /** 在文件树里定位文件夹。缺省时回落到 `onOpenFile({ isDir: true })`。 */
+  onRevealFolder?: (target: { path: string }) => void;
 };
+
+const FILE_URL_PREFIX = "dsb-file://";
+
+/**
+ * [Reactor 本地定制] 解析 `dsb-file://<encoded>` 链接为文件目标。
+ *
+ * 编码格式与上游 `file-references.js` 一致：前缀后是 `encodeURIComponent` 过的
+ * 展示路径。展示路径可能带 `:12` / `:12-20` 行号后缀，也可能是 `dir/` 形式。
+ */
+export function markdownFileTarget(
+  href: string | undefined,
+): { path: string; line?: number; isDir?: boolean } | undefined {
+  if (!href?.startsWith(FILE_URL_PREFIX)) return undefined;
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(href.slice(FILE_URL_PREFIX.length));
+  } catch {
+    return undefined;
+  }
+  if (!decoded) return undefined;
+  const isDir = decoded.endsWith("/");
+  const lineMatch = isDir ? null : /:(\d+)(?:-\d+)?$/.exec(decoded);
+  const path = lineMatch ? decoded.slice(0, lineMatch.index) : decoded;
+  return {
+    path: isDir ? path.replace(/\/$/, "") : path,
+    ...(lineMatch ? { line: Number(lineMatch[1]) } : {}),
+    ...(isDir ? { isDir: true } : {}),
+  };
+}
 
 const PAGE_URL_PATTERN = /^page:([A-Za-z0-9_-]{1,64})$/;
 

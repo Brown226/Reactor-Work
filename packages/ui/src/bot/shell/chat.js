@@ -18,6 +18,8 @@ import {
   ComposerVoice,
 } from "@/bot/vendor/ds-bot-client/composer.js";
 import { sendsOnEnter } from "@/bot/vendor/ds-bot-client/enter-key.js";
+// [本地定制] 审批卡键盘语义（上游 0.4.3，见模块头注释）。
+import { matchApprovalShortcut } from "@/bot/vendor/ds-bot-client/approval-shortcut.js";
 import { t } from "@/bot/vendor/ds-bot-client/i18n.js";
 import { ArrowUpIcon } from "@/bot/vendor/ds-bot-client/icons.js";
 import { ModelChoiceDock } from "@/bot/vendor/ds-bot-client/model-menu.js";
@@ -346,6 +348,13 @@ function Composer({
           placeholder,
           "aria-label": placeholder,
           "data-composer-input": "",
+          // [本地定制] 上游 `enter-key.js` 的 `insertComposerNewline` 用
+          // `[data-composer-card] [role="textbox"]` 定位输入框；我们的 textarea
+          // 只有 `data-composer-input`，没有 role，于是那个函数永远返回 false，
+          // 「Enter 换行」在关闭 Enter-to-send 时不生效。补上 role 即修复，
+          // 同时这也是 textarea 的正确 ARIA 角色。
+          role: "textbox",
+          "aria-multiline": "true",
           onChange: (event) => setText(event.target.value),
           onPaste,
           onKeyDown: (event) => {
@@ -423,18 +432,32 @@ function Composer({
 // optionId 与 requestId）。
 function ChatApproval({ approval, actions }) {
   const [busy, setBusy] = useState(false);
+  const cardRef = useRef(null);
   const answer = (choice) => {
+    if (busy) return;
     setBusy(true);
     void Promise.resolve(actions.answerApproval(approval.id, choice))
       .catch((error) => actions.reportError(error, "approval"))
       .finally(() => setBusy(false));
   };
+  // [本地定制] 审批卡的键盘语义（上游 0.4.3 `approval-shortcut.js`）：
+  // Enter = 允许一次、Esc = 拒绝，但只在焦点在卡内、没有浮层、不在输入框、
+  // 非 IME 组词时才生效。这套条件上游踩过「误批权限」的坑，直接复用它的判断。
+  const onKeyDown = (event) => {
+    if (busy) return;
+    const match = matchApprovalShortcut(event, { cardEl: cardRef.current });
+    if (match === null) return;
+    event.preventDefault();
+    answer(match);
+  };
   return h(
     "div",
     {
+      ref: cardRef,
       className: "bt-mw-card",
       role: "group",
       "aria-label": t("Waiting for your approval"),
+      onKeyDown,
     },
     h("div", { className: "bt-mw-tool" }, approval.tool),
     approval.detail?.text
