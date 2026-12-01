@@ -1558,11 +1558,15 @@ export async function activateSessionRuntime(
   let persistedMessages =
     options.persistedMessages ?? (await readPersistedSessionMessages(context, params.sessionId));
   const mode = derivePersistedSessionMode(persistedMessages);
+  // 显式请求优先；冷恢复缺省时从 SessionStore 还原三态，不能把 undefined 写回数据库。
+  const knowledgeKbIds =
+    params.knowledgeKbIds ?? (session.knowledgeKbIds ? [...session.knowledgeKbIds] : undefined);
   // resume 请求不携带 shell 设置；冷恢复由 app 的 resume 入口向 Host 读取当前设置。
   const record = await materializeSessionRecord(
     context,
     {
       ...params,
+      knowledgeKbIds,
       mode,
       // 模型只由 App 的单向迁移/当前 entry 恢复，不能先用消息或调用方 hint 构造一次选择。
       model: undefined,
@@ -1595,6 +1599,13 @@ export async function activateSessionRuntime(
     record.restoredModelSelection = result.modelSelection;
     return result;
   });
+  if (params.knowledgeKbIds !== undefined) {
+    // 显式覆盖（包括 []）必须在成功恢复后落盘，否则下次冷恢复会重新读回旧范围。
+    session = await context.deps.sessionStore!.updateSession({
+      id: params.sessionId as SessionId,
+      knowledgeKbIds: params.knowledgeKbIds,
+    });
+  }
   if (options.reusePersistedMessages && resumeResult.persistedMessagesReloadRequired) {
     persistedMessages = await readPersistedSessionMessages(context, params.sessionId);
   }

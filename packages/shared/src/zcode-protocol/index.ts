@@ -163,6 +163,8 @@ export const zcodeRuntimeCapabilitiesSchema = z.object({
    * （apps/zcode-cli/docs/design/v2/conversation-input-source.md §7）。
    */
   extensionInputSource: z.boolean().optional(),
+  /** CLI 持久化并恢复 createSession.knowledgeKbIds；旧 CLI 会静默剥掉该字段。 */
+  sessionKnowledgeScope: z.boolean().optional(),
   /**
    * CLI 认识对话引用上的 comment / agent 字段（选区批注）。旧 CLI 的 quote schema 非 strict，
    * 会静默剥掉这两个字段：用户看到批注而模型收不到，所以 App 据此决定是否提供“批注”入口。

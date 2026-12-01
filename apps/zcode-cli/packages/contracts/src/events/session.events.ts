@@ -90,6 +90,7 @@ export const SessionEventType = {
   SessionCompacted: "session_compacted",
   SessionTitleUpdated: "session_title_updated",
   SessionModeChanged: "session_mode_changed",
+  SessionKnowledgeScopeChanged: "session_knowledge_scope_changed",
   SessionEnded: "session_ended",
   TurnStarted: "turn_started",
   TurnInputReceived: "turn_input_received",
@@ -751,6 +752,11 @@ export interface SessionModeChangedPayload {
   toolCallId?: ToolCallId;
 }
 
+export interface SessionKnowledgeScopeChangedPayload {
+  /** null = 继承 Agent Profile/全局范围；[] = 明确禁用；非空 = 仅允许指定库。 */
+  knowledgeKbIds: string[] | null;
+}
+
 export type TargetCompletionVerificationStatus =
   | "started"
   | "completed"
@@ -1360,6 +1366,7 @@ export type SessionEventPayload =
   | SessionCompactedPayload
   | SessionTitleUpdatedPayload
   | SessionModeChangedPayload
+  | SessionKnowledgeScopeChangedPayload
   | TurnStartedPayload
   | TurnInputReceivedPayload
   | TurnSteerQueuedPayload

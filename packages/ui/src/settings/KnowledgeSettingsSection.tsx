@@ -17,14 +17,10 @@ import { Button } from "@/components/ui/button.js";
 import { useOptionalPlatform } from "@/hooks/usePlatform.js";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 import { logger } from "@/logger.js";
+import { useKnowledgeBases } from "@/knowledge/useKnowledgeBases.js";
 import { SettingsGroupCard, SettingsRow } from "@/settings/SettingsPageParts.js";
 
 type EngineStatus = "loading" | "running" | "stopped" | "unsupported";
-
-interface KnowledgeBaseSummary {
-  id: string;
-  name: string;
-}
 
 interface KnowledgeSettingsSectionProps {
   isDesktop?: boolean;
@@ -34,10 +30,15 @@ export function KnowledgeSettingsSection({ isDesktop = false }: KnowledgeSetting
   const { intl } = useZCodeIntl();
   const platform = useOptionalPlatform();
   const [status, setStatus] = useState<EngineStatus>("loading");
-  const [bases, setBases] = useState<KnowledgeBaseSummary[]>([]);
   const [agentKbIds, setAgentKbIds] = useState<string[]>([]);
-  const [scopeLoaded, setScopeLoaded] = useState(false);
+  const {
+    bases,
+    loading: basesLoading,
+    error: basesError,
+    refresh: refreshBases,
+  } = useKnowledgeBases();
   const [scopeBusy, setScopeBusy] = useState(false);
+  const [scopeLoaded, setScopeLoaded] = useState(false);
   const [scopeError, setScopeError] = useState("");
 
   const label = useCallback((id: string) => intl.formatMessage({ id }), [intl]);
@@ -60,22 +61,14 @@ export function KnowledgeSettingsSection({ isDesktop = false }: KnowledgeSetting
     }
     const headers = { [LOCAL_KNOWLEDGE_GATEWAY_TOKEN_HEADER]: auth.token };
     try {
-      const [basesResponse, settingsResponse] = await Promise.all([
-        fetch(`${auth.url}/api/knowledge/owned/bases`, {
-          headers,
-          signal: AbortSignal.timeout(5000),
-        }),
-        fetch(`${auth.url}/api/knowledge/owned/settings`, {
-          headers,
-          signal: AbortSignal.timeout(5000),
-        }),
-      ]);
-      if (!basesResponse.ok || !settingsResponse.ok) {
-        throw new Error(`HTTP ${basesResponse.status}/${settingsResponse.status}`);
+      const settingsResponse = await fetch(`${auth.url}/api/knowledge/owned/settings`, {
+        headers,
+        signal: AbortSignal.timeout(5000),
+      });
+      if (!settingsResponse.ok) {
+        throw new Error(`HTTP ${settingsResponse.status}`);
       }
-      const basesPayload = (await basesResponse.json()) as { bases?: KnowledgeBaseSummary[] };
       const settingsPayload = (await settingsResponse.json()) as { agentKbIds?: unknown };
-      setBases(basesPayload.bases ?? []);
       setAgentKbIds(
         Array.isArray(settingsPayload.agentKbIds)
           ? settingsPayload.agentKbIds.map((id) => String(id))
@@ -100,12 +93,15 @@ export function KnowledgeSettingsSection({ isDesktop = false }: KnowledgeSetting
       const selected = new Set(agentKbIds.length ? agentKbIds : allIds);
       if (selected.has(id)) selected.delete(id);
       else selected.add(id);
-      const nextSelected = allIds.filter((kid) => selected.has(kid));
+      const nextSelected = [
+        ...allIds.filter((kid) => selected.has(kid)),
+        ...agentKbIds.filter((kid) => !allIds.includes(kid) && selected.has(kid)),
+      ];
       if (nextSelected.length === 0) {
         setScopeError(label("settings.knowledge.agentScopeAtLeastOne"));
         return;
       }
-      // 全选等价于「不限制」，存空数组，后续新增的库也会自动包含。
+      // 全选等价于「不限制」，存空数组，后续新增的库也会自动包含；历史缺失 ID 不参与全选判定。
       const payload = nextSelected.length === allIds.length ? [] : nextSelected;
       const auth = await gatewayAuth();
       if (!auth?.url) {
@@ -140,6 +136,13 @@ export function KnowledgeSettingsSection({ isDesktop = false }: KnowledgeSetting
   );
 
   const selectedScopeIds = new Set(agentKbIds.length ? agentKbIds : bases.map((base) => base.id));
+  const knownScopeIds = new Set(bases.map((base) => base.id));
+  const scopeRows = [
+    ...bases,
+    ...agentKbIds
+      .filter((id) => !knownScopeIds.has(id))
+      .map((id) => ({ id, name: `${id} (${label("knowledge.scope.unavailable")})` })),
+  ];
 
   const probe = useCallback(async () => {
     setStatus("loading");
@@ -203,6 +206,7 @@ export function KnowledgeSettingsSection({ isDesktop = false }: KnowledgeSetting
               onClick={() => {
                 void probe();
                 void loadAgentScope();
+                void refreshBases();
               }}
             >
               <RefreshCw className="size-3.5" aria-hidden />
@@ -234,17 +238,21 @@ export function KnowledgeSettingsSection({ isDesktop = false }: KnowledgeSetting
           }
         />
         <div className="space-y-2 border-t border-border px-4 py-3">
-          {scopeError ? <p className="text-ui-xs text-destructive">{scopeError}</p> : null}
-          {!scopeLoaded ? (
+          {scopeError || basesError ? (
+            <p className="text-ui-xs text-destructive">
+              {scopeError || label("settings.knowledge.agentScopeLoadFailed")}
+            </p>
+          ) : null}
+          {basesLoading || !scopeLoaded ? (
             <p className="text-ui-xs text-foreground-subtlest">
               {label("settings.knowledge.agentScopeLoading")}
             </p>
-          ) : bases.length === 0 ? (
+          ) : scopeRows.length === 0 ? (
             <p className="text-ui-xs text-foreground-subtlest">
               {label("settings.knowledge.agentScopeEmpty")}
             </p>
           ) : (
-            bases.map((base) => (
+            scopeRows.map((base) => (
               <label key={base.id} className="flex items-center gap-2 text-ui-sm text-foreground">
                 <input
                   type="checkbox"

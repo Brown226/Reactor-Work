@@ -1203,6 +1203,7 @@ describe("v4 冷恢复（集成：真 sqlite + server + binder）", () => {
       | "workflow_child"
       | "nested_workflow_child"
       | "selection_side_chat" = "interactive",
+    knowledgeKbIds?: readonly string[],
   ): Promise<void> {
     const store = await createSqliteSessionStore({ dbPath });
     try {
@@ -1217,6 +1218,7 @@ describe("v4 冷恢复（集成：真 sqlite + server + binder）", () => {
         path: WORKSPACE_PATH,
         title: "Cold resume session",
         version: "test-version",
+        ...(knowledgeKbIds !== undefined ? { knowledgeKbIds } : {}),
         time: { created: 1, updated: 4 },
       });
       await saveUserTextMessage(store, SESSION_ID, "msg_cold_user_1" as MessageId, "历史问题一", 1);
@@ -1327,6 +1329,77 @@ describe("v4 冷恢复（集成：真 sqlite + server + binder）", () => {
     });
     return { server, store };
   }
+
+  it("declares session knowledge scope support in runtime capabilities", async () => {
+    const dbPath = join(tempRoot, "knowledge-capabilities.db");
+    await seedPersistedSession(dbPath);
+    const { server, store } = await bootRestartedServer(dbPath, []);
+    try {
+      const capabilities = await requestResult(server, {
+        id: "knowledge-capabilities",
+        method: zcodeProtocolMethods.runtimeCapabilities,
+        params: {},
+      });
+      expect(capabilities).toMatchObject({ sessionKnowledgeScope: true });
+    } finally {
+      store.close();
+    }
+  });
+
+  it.each([
+    {
+      name: "restores persisted scope when resume omits it",
+      persisted: ["kb-a"],
+      requested: undefined,
+      expected: ["kb-a"],
+      writes: false,
+    },
+    {
+      name: "explicit empty scope overrides and persists disabled",
+      persisted: ["kb-a"],
+      requested: [],
+      expected: [],
+      writes: true,
+    },
+    {
+      name: "explicit selected scope overrides and persists",
+      persisted: undefined,
+      requested: ["kb-b"],
+      expected: ["kb-b"],
+      writes: true,
+    },
+  ])("$name", async ({ persisted, requested, expected, writes }) => {
+    const dbPath = join(
+      tempRoot,
+      `knowledge-${expected.length}-${persisted?.join("-") ?? "inherit"}.db`,
+    );
+    await seedPersistedSession(dbPath, undefined, "interactive", persisted);
+    const createdAppOptions: ZCodeAppOptions[] = [];
+    const { server, store } = await bootRestartedServer(dbPath, [], undefined, createdAppOptions);
+    const updateSession = vi.spyOn(store, "updateSession");
+    try {
+      await requestResult(server, {
+        id: "resume-knowledge-scope",
+        method: zcodeProtocolMethods.sessionResume,
+        params: {
+          sessionId: SESSION_ID,
+          ...(requested !== undefined ? { knowledgeKbIds: requested } : {}),
+        },
+      });
+      expect(createdAppOptions[0]?.runtimeConfig?.knowledgeKbIds).toEqual(expected);
+      expect((await store.getSession(SESSION_ID))?.knowledgeKbIds).toEqual(expected);
+      if (writes) {
+        expect(updateSession).toHaveBeenCalledWith({
+          id: SESSION_ID,
+          knowledgeKbIds: requested,
+        });
+      } else {
+        expect(updateSession).not.toHaveBeenCalled();
+      }
+    } finally {
+      store.close();
+    }
+  });
 
   it.each(["restart", "ensureReady"] as const)(
     "冷打开的启动读取未返回时 %s 共享生命周期并最终完成",

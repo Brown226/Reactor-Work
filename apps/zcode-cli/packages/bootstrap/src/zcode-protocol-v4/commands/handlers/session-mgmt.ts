@@ -59,6 +59,7 @@ async function createSession(
     workspaceId: payload.workspaceId,
     ...(payload.cwd ? { cwd: payload.cwd } : {}),
     ...(payload.permissionScope ? { permissionScope: payload.permissionScope } : {}),
+    ...(payload.knowledgeKbIds !== undefined ? { knowledgeKbIds: payload.knowledgeKbIds } : {}),
     mcpServers: payload.mcpServers,
     offPeakToolEnabled: payload.offPeakToolEnabled,
     dynamicWorkflowEnabled: payload.dynamicWorkflowEnabled,

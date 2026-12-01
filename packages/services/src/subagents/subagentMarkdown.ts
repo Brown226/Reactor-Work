@@ -77,6 +77,9 @@ export function parseSubagentMarkdown(
   const tools = parseToolSpecList(frontmatter.tools);
   const disallowedTools = parseToolSpecList(frontmatter.disallowedTools);
   const skills = parseStringList(frontmatter.skills);
+  const knowledgeBases = parseKnowledgeBaseList(
+    frontmatter.knowledgeBases ?? frontmatter.knowledge_bases,
+  );
   const background = parseOptionalBoolean(frontmatter.background);
   const injectAgentsMd = parseOptionalBoolean(frontmatter.injectAgentsMd);
   const mcpServers = Array.isArray(frontmatter.mcpServers) ? frontmatter.mcpServers : undefined;
@@ -92,6 +95,7 @@ export function parseSubagentMarkdown(
       ...(tools ? { tools } : {}),
       ...(disallowedTools ? { disallowedTools } : {}),
       ...(skills ? { skills } : {}),
+      ...(knowledgeBases ? { knowledgeBases } : {}),
       ...(permissionMode ? { permissionMode } : {}),
       ...(maxTurns ? { maxTurns } : {}),
       ...(background !== undefined ? { background } : {}),
@@ -122,6 +126,14 @@ export function serializeSubagentMarkdown(config: SubAgentConfig): string {
   appendList(frontmatterLines, "tools", config.tools);
   appendList(frontmatterLines, "disallowedTools", config.disallowedTools);
   appendList(frontmatterLines, "skills", config.skills);
+  // 缺省字段必须省略；[] 是明确的禁用语义，不能按普通列表静默丢失。
+  if (config.knowledgeBases !== undefined) {
+    if (config.knowledgeBases.length === 0) {
+      frontmatterLines.push("knowledgeBases: []");
+    } else {
+      appendList(frontmatterLines, "knowledgeBases", config.knowledgeBases);
+    }
+  }
   appendScalar(frontmatterLines, "permissionMode", config.permissionMode);
   if (config.maxTurns !== undefined) {
     frontmatterLines.push(`maxTurns: ${config.maxTurns}`);
@@ -334,6 +346,20 @@ function parseStringList(value: unknown): string[] | undefined {
       .map((item) => item.trim())
       .filter(Boolean),
   );
+}
+
+function parseKnowledgeBaseList(value: unknown): string[] | undefined {
+  if (Array.isArray(value)) {
+    return value
+      .filter((item): item is string => typeof item === "string")
+      .map((item) => item.trim())
+      .filter(Boolean);
+  }
+  if (typeof value !== "string") return undefined;
+  return value
+    .split(/[,\s]+/u)
+    .map((item) => item.trim())
+    .filter(Boolean);
 }
 
 function parseToolSpecList(value: unknown): string[] | undefined {

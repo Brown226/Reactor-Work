@@ -41,7 +41,8 @@ export class ToolExecutorImpl implements ToolExecutor {
       registerResidencyBlockingWork: options.registerResidencyBlockingWork,
       sessionId: options.sessionId,
       turnId: options.turnId,
-      knowledgeScope: options.knowledgeScope,
+      getKnowledgeScope:
+        options.getKnowledgeScope ?? (() => options.knowledgeScope),
       defaultTimeoutMs: options.defaultTimeoutMs ?? 300000,
       permissionTimeoutMs: options.permissionTimeoutMs,
       logger: options.logger,

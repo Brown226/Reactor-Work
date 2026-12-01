@@ -185,6 +185,7 @@ import {
   type ComposerSubmissionConfig,
 } from "@/v4/composer/composerSubmissionConfig.js";
 import { useDraftSessionPrewarm } from "@/v4/composer/useDraftSessionPrewarm.js";
+import { useSessionKnowledgeScopeSupport } from "@/knowledge/useKnowledgeBases.js";
 import { projectSessionConfigToTaskConfigOptions } from "@/v4/composer/sessionConfigTaskCache.js";
 import { useDraftRuntimeRebuildGate } from "@/v4/composer/useDraftRuntimeRebuildGate.js";
 import { useDraftModelReadinessGate } from "@/v4/composer/useDraftModelReadinessGate.js";
@@ -1876,6 +1877,12 @@ export function SessionPane({
     Boolean(composerProjectId);
   const draftAgentStartupAllowed =
     providerAgentStartupAllowed && remoteAvailable && draftProjectReady;
+  const knowledgeScopeSupport = useSessionKnowledgeScopeSupport(
+    workspacePath,
+    workspaceIdentity,
+    draftAgentStartupAllowed,
+  );
+  const knowledgeScopeSupported = knowledgeScopeSupport === "supported";
 
   // composer 编辑态：草稿切到 edit scope（docs/ui/composer-edit-mode.md），原草稿留在原 scope。
   const composerEditScopeId = useComposerEditStore((store) =>
@@ -1894,6 +1901,7 @@ export function SessionPane({
     handleDraftSelectModel,
     handleDraftSelectThought,
     handleDraftSwitchMode,
+    handleDraftSelectKnowledgeScope,
     observeDraftPermissionGrant,
     promoteComposerDraft,
     captureAcceptedModelSelection,
@@ -2552,6 +2560,65 @@ export function SessionPane({
     ],
   );
   dispatchCommandRef.current = dispatchCommand;
+
+  const [knowledgeScopePending, setKnowledgeScopePending] = useState(false);
+  const knowledgeScopePendingRef = useRef(false);
+  const handleSelectKnowledgeScope = useCallback(
+    async (knowledgeKbIds: string[] | null) => {
+      if (!knowledgeScopeSupported || knowledgeScopePendingRef.current) return;
+      if (sessionId === null) {
+        handleDraftSelectKnowledgeScope(knowledgeKbIds);
+        // 范围属于预热创建输入；变化后旧未提升会话必须回收，不能继续复用旧权限边界。
+        useZCodeSessionStore
+          .getState()
+          .invalidateDraftRuntime(workspacePath, workspaceIdentity);
+        return;
+      }
+      const targetSessionId = sessionId;
+      const previous = draftConfigRef.current.knowledgeKbIds ?? null;
+      knowledgeScopePendingRef.current = true;
+      setKnowledgeScopePending(true);
+      handleDraftSelectKnowledgeScope(knowledgeKbIds);
+      try {
+        const ack = await dispatchCommand(
+          "setSessionKnowledgeScope",
+          { knowledgeKbIds },
+          targetSessionId,
+        );
+        if (
+          ack.status !== "accepted" &&
+          ack.status !== "noop" &&
+          ack.status !== "duplicate"
+        ) {
+          throw new Error(ack.reasonCode ?? "setSessionKnowledgeScope 被拒绝");
+        }
+        // 成功以后不再写第二份会话事实；ACK/快照负责收敛工具栏与运行时。
+      } catch (error) {
+        if (
+          sessionIdRef.current === targetSessionId &&
+          JSON.stringify(draftConfigRef.current.knowledgeKbIds ?? null) ===
+            JSON.stringify(knowledgeKbIds)
+        ) {
+          handleDraftSelectKnowledgeScope(previous);
+        }
+        logger.warn("[v4-pane] 设置会话知识库范围失败", error);
+        toast(intl.formatMessage({ id: "knowledge.scope.saveFailed" }));
+      } finally {
+        knowledgeScopePendingRef.current = false;
+        setKnowledgeScopePending(false);
+      }
+    },
+    [
+      dispatchCommand,
+      draftConfigRef,
+      handleDraftSelectKnowledgeScope,
+      intl,
+      knowledgeScopeSupported,
+      sessionId,
+      workspaceIdentity,
+      workspacePath,
+    ],
+  );
 
   const handleFetchFileChanges = useCallback(
     (target: ConversationRowTarget, options: ConversationFileChangesRequestOptions) => {
@@ -3396,10 +3463,19 @@ export function SessionPane({
   // ── 草稿态 v4 draft session 预热（m5）──
   // pane 未绑定会话时后台建 phase=draft 会话作预热载体：配置写 CAS 直达、首发复用。
   // 对外绑定语义不变（shell activeTaskId 仍 null），预热会话只是 pane 内部 effective 订阅目标。
+  const resolveInitialKnowledgeScope = useCallback(
+    () =>
+      knowledgeScopeSupported ? draftConfigRef.current.knowledgeKbIds : undefined,
+    [draftConfigRef, knowledgeScopeSupported],
+  );
   const { binding: prewarmBinding, waitForSession: waitForDraftSession } = useDraftSessionPrewarm({
     // worktree 草稿不预热：会话要等 worktree 建好后由 Host 创建，cwd 一次确定（§3.2）。
     enabled:
-      sessionId === null && draftAgentStartupAllowed && !recoveringDraft && !draftWorktreeEnabled,
+      sessionId === null &&
+      draftAgentStartupAllowed &&
+      knowledgeScopeSupport !== "checking" &&
+      !recoveringDraft &&
+      !draftWorktreeEnabled,
     workspaceKey,
     paneId,
     invalidationVersion: draftRuntimeInvalidationVersion,
@@ -3409,6 +3485,7 @@ export function SessionPane({
     dispatchCommand,
     // 预热会话只消费当前 Root Composer Draft 的一次性初始化结果。
     resolveInitialConfig: resolveInitialDraftConfig,
+    resolveInitialKnowledgeScope,
   });
   const prewarmBindingRef = useRef(prewarmBinding);
   prewarmBindingRef.current = prewarmBinding;
@@ -4076,6 +4153,10 @@ export function SessionPane({
           sessionId: null,
           payload: {
             workspaceId: workspaceKey,
+            ...(knowledgeScopeSupported &&
+            Array.isArray(draftConfigRef.current.knowledgeKbIds)
+              ? { knowledgeKbIds: draftConfigRef.current.knowledgeKbIds }
+              : {}),
             firstInput: {
               text,
               ...(readyAttachments.length > 0 ? { attachments: readyAttachments } : {}),
@@ -6401,6 +6482,9 @@ export function SessionPane({
       onStop={handleStopFromButton}
       onSelectModel={handleSelectModel}
       onSelectThought={handleSelectThought}
+      knowledgeScopeSupported={knowledgeScopeSupported}
+      knowledgeScopePending={knowledgeScopePending}
+      onSelectKnowledgeScope={handleSelectKnowledgeScope}
       onSwitchMode={handleSwitchMode}
       onOpenRunningBackgroundWorks={
         sessionId && runningBackgroundWorkCount > 0 ? handleOpenRunningBackgroundWorks : undefined

@@ -768,6 +768,11 @@ export interface ZCodeApp {
     previousMode: CollaborationMode;
     traceId: TraceContext["traceId"];
   }>;
+  setKnowledgeScope(knowledgeKbIds: readonly string[] | null): Promise<{
+    previousKnowledgeKbIds: readonly string[] | null | undefined;
+    knowledgeKbIds: string[] | null;
+    traceId: TraceContext["traceId"];
+  }>;
   setModelIoFullRetentionEnabled?(enabled: boolean): void;
   setModel(
     modelId: string | ModelSelection,

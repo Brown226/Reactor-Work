@@ -641,6 +641,8 @@ async function persistSession(
       permission: {
         mode: this.config.mode ?? "build",
       },
+      // 会话范围必须与 runtime 同源落盘；缺省/null 继承，[] 与非空数组原样保存。
+      knowledgeKbIds: this.config.knowledgeKbIds ?? undefined,
     });
     // 初始模型过去只写进首条 user message，没有写稳定的 session selection。
     // 冷恢复从末尾 assistant 反推时只能得到 provider/model，必选 reasoning 会丢失，

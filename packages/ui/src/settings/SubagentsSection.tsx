@@ -92,6 +92,11 @@ import {
 import { PluginStoreAvatar } from "@/settings/PluginStoreAvatar.js";
 import type { StorePluginItem } from "@/settings/pluginStoreListing.js";
 import { usePluginManagementStore } from "@/store/pluginManagementStore.js";
+import {
+  KnowledgeBaseScopeOptions,
+  KnowledgeBaseScopePicker,
+} from "@/knowledge/KnowledgeBaseScopePicker.js";
+import { useKnowledgeBases } from "@/knowledge/useKnowledgeBases.js";
 
 const AGENT_COLORS: AgentColor[] = [...SUBAGENT_COLORS];
 const MODEL_ITEM_NEVER_LOCKED = () => false;
@@ -133,6 +138,7 @@ export interface SubagentFormInitialState {
   inheritAllTools: boolean;
   selectedTools: string[];
   preservedTools: string[];
+  knowledgeBases?: string[];
   systemPrompt: string;
 }
 
@@ -322,6 +328,7 @@ export function createSubagentFormInitialState(
     | "color"
     | "modelSelection"
     | "tools"
+    | "knowledgeBases"
     | "systemPrompt"
     | "injectAgentsMd"
   >,
@@ -336,6 +343,7 @@ export function createSubagentFormInitialState(
     inheritAllTools: initial?.tools === undefined || initial.tools.length === 0,
     selectedTools: getKnownTools(initial?.tools),
     preservedTools: getPreservedTools(initial?.tools),
+    knowledgeBases: initial?.knowledgeBases,
     systemPrompt: initial?.systemPrompt ?? "",
   };
 }
@@ -867,6 +875,10 @@ function SubagentForm({
   const [injectAgentsMd, setInjectAgentsMd] = useState(initialFormState.injectAgentsMd);
   const [inheritAllTools, setInheritAllTools] = useState(initialFormState.inheritAllTools);
   const [selectedTools, setSelectedTools] = useState<string[]>(initialFormState.selectedTools);
+  const [knowledgeBases, setKnowledgeBases] = useState<string[] | null | undefined>(
+    initialFormState.knowledgeBases,
+  );
+  const knowledgeBasesRead = useKnowledgeBases();
   const [systemPrompt, setSystemPrompt] = useState(initialFormState.systemPrompt);
   const [nameError, setNameError] = useState<string | null>(null);
   const [descriptionError, setDescriptionError] = useState<string | null>(null);
@@ -955,6 +967,7 @@ function SubagentForm({
     setInjectAgentsMd(nextInitialState.injectAgentsMd);
     setInheritAllTools(nextInitialState.inheritAllTools);
     setSelectedTools(nextInitialState.selectedTools);
+    setKnowledgeBases(nextInitialState.knowledgeBases);
     setSystemPrompt(nextInitialState.systemPrompt);
     setNameError(null);
     setDescriptionError(null);
@@ -1058,6 +1071,7 @@ function SubagentForm({
         : mergeTools(selectedTools, initialFormState.preservedTools),
       disallowedTools: initial?.disallowedTools,
       skills: initial?.skills,
+      knowledgeBases: knowledgeBases ?? undefined,
       permissionMode: initial?.permissionMode,
       ...(initial?.maxTurns ? { maxTurns: initial.maxTurns } : {}),
       ...(initial?.background !== undefined ? { background: initial.background } : {}),
@@ -1244,6 +1258,37 @@ function SubagentForm({
             </div>
           </div>
         )}
+      </div>
+
+      <div className="space-y-2">
+        <FormFieldLabel>
+          {intl.formatMessage({ id: "settings.subagents.form.knowledgeBases.label" })}
+        </FormFieldLabel>
+        <div className="flex flex-wrap items-center gap-2">
+          <KnowledgeBaseScopePicker
+            value={knowledgeBases}
+            onChange={setKnowledgeBases}
+            bases={knowledgeBasesRead.bases}
+            disabled={saving}
+            align="start"
+          />
+          <span className="text-ui-sm text-foreground-subtle">
+            {intl.formatMessage({ id: "settings.subagents.form.knowledgeBases.description" })}
+          </span>
+        </div>
+        {knowledgeBases != null && knowledgeBases.length > 0 ? (
+          <div className="rounded-lg border border-border bg-card p-1">
+            <KnowledgeBaseScopeOptions
+              value={knowledgeBases}
+              onChange={setKnowledgeBases}
+              bases={knowledgeBasesRead.bases}
+              loading={knowledgeBasesRead.loading}
+              error={knowledgeBasesRead.error}
+              onRefresh={() => void knowledgeBasesRead.refresh()}
+              disabled={saving}
+            />
+          </div>
+        ) : null}
       </div>
 
       <div className="space-y-1.5">

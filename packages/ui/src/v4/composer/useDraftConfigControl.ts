@@ -95,6 +95,30 @@ export function shouldHydrateWorkspaceCatalog(params: {
 
 export type ComposerDraftContent = Pick<V4ComposerDraft, "text" | "editorStateJson" | "mention">;
 
+function readKnowledgeKbIds(
+  config: Partial<SessionConfigState>,
+): string[] | null | undefined {
+  return (config as Partial<SessionConfigState> & { knowledgeKbIds?: string[] | null })
+    .knowledgeKbIds;
+}
+
+function sameKnowledgeKbIds(
+  left: string[] | null | undefined,
+  right: string[] | null | undefined,
+): boolean {
+  if (left === right) return true;
+  const normalizedLeft = left ?? null;
+  const normalizedRight = right ?? null;
+  if (normalizedLeft === normalizedRight) return true;
+  if (
+    normalizedLeft === null ||
+    normalizedRight === null ||
+    normalizedLeft.length !== normalizedRight.length
+  )
+    return false;
+  return normalizedLeft.every((id, index) => id === normalizedRight[index]);
+}
+
 export interface ComposerSubmissionDraftTransactionResult {
   current: boolean;
   applied: boolean;
@@ -141,6 +165,7 @@ export interface DraftConfigControl {
   handleDraftSelectModel: (modelProvider: string, model: string, reasoningLevel?: string) => void;
   handleDraftSelectThought: (thought: string) => void;
   handleDraftSwitchMode: (mode: string) => void;
+  handleDraftSelectKnowledgeScope: (knowledgeKbIds: string[] | null) => void;
   /** composer 编辑提交已结算：退出编辑态回到原草稿时保留编辑态的模型与 mode（Plan 不保留）。 */
   keepEditConfigOnExit: (editScopeId: string) => void;
   /** 预热身份就绪后观察所属草稿的新授权，不改变 Composer 的 root scope。 */
@@ -174,6 +199,7 @@ interface ComposerState {
     sourceSessionId?: string;
     permissionGrantId?: string;
     planTransitionId?: string;
+    knowledgeKbIds?: string[] | null;
   };
   promotedSessionId?: string;
   /** 本次打开 Root 草稿时模型的来源与原选择；只有它们参与服务端草稿模型迁移。 */
@@ -368,6 +394,7 @@ export function useDraftConfigControl(params: {
     const observedConfig = {
       permissionGrantId: sessionConfig.permissionGrant?.interactionId,
       planTransitionId: sessionConfig.planTransition?.toolCallId,
+      knowledgeKbIds: readKnowledgeKbIds(sessionConfig),
     };
     const firstSnapshot = !previous;
     const mode = submissionModeSchema.safeParse(sessionConfig.mode);
@@ -381,6 +408,7 @@ export function useDraftConfigControl(params: {
         mode: currentMode,
         planEnabled: currentPlan,
         modelSelection: sessionConfig.modelSelection,
+        knowledgeKbIds: readKnowledgeKbIds(sessionConfig),
       };
     } else if (previous) {
       // 只处理本次打开后出现的新关联；使用最新快照值，不能从历史事件推导固定 yolo/Plan。
@@ -390,17 +418,23 @@ export function useDraftConfigControl(params: {
       const planChanged =
         observedConfig.planTransitionId &&
         observedConfig.planTransitionId !== previous.planTransitionId;
-      if (permissionChanged || planChanged)
+      const knowledgeChanged = !sameKnowledgeKbIds(
+        observedConfig.knowledgeKbIds,
+        previous.knowledgeKbIds,
+      );
+      if (permissionChanged || planChanged || knowledgeChanged)
         draft = {
           ...draft,
           ...(permissionChanged ? { mode: currentMode } : {}),
           ...(planChanged ? { planEnabled: currentPlan } : {}),
+          ...(knowledgeChanged ? { knowledgeKbIds: observedConfig.knowledgeKbIds } : {}),
         };
     }
     if (
       firstSnapshot ||
       observedConfig.permissionGrantId !== previous.permissionGrantId ||
-      observedConfig.planTransitionId !== previous.planTransitionId
+      observedConfig.planTransitionId !== previous.planTransitionId ||
+      !sameKnowledgeKbIds(observedConfig.knowledgeKbIds, previous.knowledgeKbIds)
     ) {
       currentState = { ...currentState, observedConfig };
     }
@@ -430,10 +464,12 @@ export function useDraftConfigControl(params: {
       provider: effectiveSelection?.providerId ?? "",
       model: effectiveSelection?.modelId ?? "",
       thought: effectiveSelection?.options?.reasoningLevel ?? "",
+      knowledgeKbIds: draft.knowledgeKbIds,
     }),
     [
       draft.mode,
       draft.planEnabled,
+      draft.knowledgeKbIds,
       effectiveSelection,
       currentState.initialization,
       currentState.observedConfig,
@@ -607,6 +643,7 @@ export function useDraftConfigControl(params: {
         provider: selection?.providerId ?? "",
         model: selection?.modelId ?? "",
         thought: selection?.options?.reasoningLevel ?? "",
+        knowledgeKbIds: next.knowledgeKbIds,
       };
       setStoredState(nextState);
       persistDraft(next);
@@ -622,6 +659,7 @@ export function useDraftConfigControl(params: {
         ...current,
         mode: mode.success ? mode.data : current.mode,
         modelSelection: next.modelSelection,
+        knowledgeKbIds: next.knowledgeKbIds,
         // 导入等待目录期间的显式选择也是有效选择，不能再被默认初始化覆盖。
         ...(current.mode ? {} : { mode: mode.success ? mode.data : "build" }),
       }));
@@ -1232,6 +1270,13 @@ export function useDraftConfigControl(params: {
     [updateComposerDraft],
   );
 
+  const handleDraftSelectKnowledgeScope = useCallback(
+    (knowledgeKbIds: string[] | null) => {
+      updateComposerDraft((current) => ({ ...current, knowledgeKbIds }));
+    },
+    [updateComposerDraft],
+  );
+
   const keepEditConfigOnExit = useCallback(
     (editScopeId: string) => {
       // 只认当前仍在的 edit scope；ACK 迟到时已离开该 scope，不能改写回到的原草稿。
@@ -1259,6 +1304,7 @@ export function useDraftConfigControl(params: {
     handleDraftSelectModel,
     handleDraftSelectThought,
     handleDraftSwitchMode,
+    handleDraftSelectKnowledgeScope,
     keepEditConfigOnExit,
     observeDraftPermissionGrant,
     modelMigrationNotice: visibleMigrationNotice?.notice ?? null,

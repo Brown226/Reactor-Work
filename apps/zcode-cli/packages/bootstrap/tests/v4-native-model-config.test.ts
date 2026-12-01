@@ -92,6 +92,74 @@ function envelope(sessionId: string, payload: unknown): CommandEnvelope {
   } as unknown as CommandEnvelope;
 }
 
+describe("v4 原生 setSessionKnowledgeScope", () => {
+  function knowledgeApp(initial: readonly string[] | null | undefined = undefined) {
+    const app = makeApp();
+    let scope = initial;
+    const order: string[] = [];
+    return {
+      app,
+      order,
+      runtime: {
+        ...app.runtime,
+        getKnowledgeKbIds: vi.fn(() => scope),
+      },
+      setKnowledgeScope: vi.fn(async (ids: string[] | null) => {
+        order.push("setKnowledgeScope");
+        scope = ids;
+      }),
+    };
+  }
+
+  function knowledgeEnvelope(ids: string[] | null): CommandEnvelope {
+    return {
+      type: "setSessionKnowledgeScope",
+      payload: { knowledgeKbIds: ids },
+      sessionId: "s1",
+      commandId: "cmd-knowledge",
+      baseRevision: 0,
+    } as unknown as CommandEnvelope;
+  }
+
+  it.each([
+    [undefined, null],
+    [null, null],
+    [[], []],
+    [["a", "b"], ["b", "a"]],
+    [["a", "a"], ["a"]],
+  ])("同值/同集合 %j → %j 返回 config.unchanged noop", async (initial, requested) => {
+    const probe = knowledgeApp(initial);
+    const record = { ...makeRecord(probe.app), app: probe as never };
+    await expect(
+      new V4CommandExecutor(makeHost(record)).execute(knowledgeEnvelope(requested as string[] | null)),
+    ).rejects.toMatchObject({ reasonCode: "config.unchanged" });
+    expect(probe.setKnowledgeScope).not.toHaveBeenCalled();
+  });
+
+  it.each([null, [], ["kb-a", "kb-b"]])("不同值 %j 经 App 唯一入口切换", async (ids) => {
+    const probe = knowledgeApp(["old"]);
+    const record = { ...makeRecord(probe.app), app: probe as never };
+    await new V4CommandExecutor(makeHost(record)).execute(knowledgeEnvelope(ids as string[] | null));
+    expect(probe.setKnowledgeScope).toHaveBeenCalledWith(ids);
+    expect(probe.order).toEqual(["setKnowledgeScope"]);
+  });
+
+  it("命令 schema 拒绝空 ID 与超大数组", () => {
+    for (const knowledgeKbIds of [[""], Array.from({ length: 257 }, (_, i) => `kb-${i}`)]) {
+      const parsed = parseCommandEnvelope({
+        commandId: "c",
+        clientId: "client",
+        sessionId: "s1",
+        baseRevision: 0,
+        type: "setSessionKnowledgeScope",
+        payload: { knowledgeKbIds },
+        issuedAt: "2026-12-01T00:00:00.000Z",
+      });
+      expect(parsed.ok).toBe(false);
+    }
+  });
+});
+
 describe("v4 原生 switchModelConfig", () => {
   it("跨模型一次提交完整选择，不在换模后另写档位", async () => {
     const app = makeApp();

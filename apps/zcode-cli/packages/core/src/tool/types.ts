@@ -152,10 +152,10 @@ export interface ToolExecutionContext {
   /**
    * 会话级知识库范围（runtimeConfig.knowledgeKbIds）。
    *
-   * undefined = 未绑定，knowledge 工具回退全局设置；[] = 明确禁止；
+   * undefined/null = 未绑定，knowledge 工具回退全局设置；[] = 明确禁止；
    * 非空 = 只允许这些库。
    */
-  knowledgeScope?: readonly string[];
+  knowledgeScope?: readonly string[] | null;
   /**
    * 当前 Tool 的实时观测写入器。Handler 只能通过窄接口写事实，不能接触原始 OTel Span。
    */

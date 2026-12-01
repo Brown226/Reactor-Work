@@ -48,6 +48,19 @@ function decodeSessionTitleSource(value: string | null | undefined): SessionTitl
     : "first_input";
 }
 
+function decodeKnowledgeKbIds(value: string | null): readonly string[] | undefined {
+  if (value === null) return undefined;
+  try {
+    const decoded = decodeJson<unknown>(value);
+    return Array.isArray(decoded) && decoded.every((id) => typeof id === "string")
+      ? decoded
+      : undefined;
+  } catch {
+    // 损坏的历史 JSON 不能进入 runtime 触发 spread；按缺省范围降级，保持会话可读取。
+    return undefined;
+  }
+}
+
 export function decodeSessionRow(row: SessionRow): SessionInfo {
   return {
     id: row.id as SessionId,
@@ -71,6 +84,7 @@ export function decodeSessionRow(row: SessionRow): SessionInfo {
     summaryDiffs: decodeJson<FileDiff[]>(row.summary_diffs),
     revert: decodeJson<SessionRevert>(row.revert),
     permission: decodeJson<PermissionRuleset>(row.permission),
+    knowledgeKbIds: decodeKnowledgeKbIds(row.knowledge_kb_ids_json),
     time: {
       created: row.time_created,
       updated: row.time_updated,

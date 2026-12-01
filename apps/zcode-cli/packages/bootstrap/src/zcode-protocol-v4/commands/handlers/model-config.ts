@@ -14,8 +14,34 @@ import { runSessionModelConfigMutation } from "../../model-config-mutation.js";
 import { requireRecord } from "../record-access.js";
 import type { V4CommandCoreHost, V4SessionRecordView } from "../types.js";
 
-/** 同值切换的 noop reasonCode。 */
+/** 同值切换的 noop reasonCode；null 与 undefined 都表示继承。 */
 const CONFIG_UNCHANGED = "config.unchanged";
+
+function sameKnowledgeScope(
+  left: readonly string[] | null | undefined,
+  right: readonly string[] | null,
+): boolean {
+  const a = left ?? null;
+  const b = right ?? null;
+  // 范围是集合：顺序变化不算修改；重复 ID 不改变权限集合。
+  return a === b || (a !== null && b !== null && new Set(a).size === new Set(b).size && a.every((id) => b.includes(id)));
+}
+
+/** 运行中切换会话知识库范围；串行链内先比较，再经 App 唯一入口持久化并发布事件。 */
+async function setSessionKnowledgeScope(
+  host: V4CommandCoreHost,
+  envelope: CommandEnvelope,
+): Promise<CommandResult | undefined> {
+  const payload = envelope.payload as CommandPayloadMap["setSessionKnowledgeScope"];
+  const record = requireRecord(host, envelope.sessionId);
+  return runSessionModelConfigMutation(record.app, async () => {
+    if (sameKnowledgeScope(record.app.runtime.getKnowledgeKbIds(), payload.knowledgeKbIds)) {
+      throw new V4CommandNoopError(CONFIG_UNCHANGED);
+    }
+    await record.app.setKnowledgeScope(payload.knowledgeKbIds);
+    return undefined;
+  });
+}
 
 /**
  * 目标 Provider 不在当前 Environment Registry。Gateway 将其映射为 failed ACK；
@@ -262,4 +288,8 @@ export async function applyRequestedSessionConfig(
   }
 }
 
-export const modelConfigHandlers = { switchModelConfig, switchCollaborationMode };
+export const modelConfigHandlers = {
+  switchModelConfig,
+  switchCollaborationMode,
+  setSessionKnowledgeScope,
+};

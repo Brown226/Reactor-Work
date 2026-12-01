@@ -224,6 +224,10 @@ async function executeToolCallImpl(
     };
   try {
     const mode = deps.getMode();
+    // 调用准入即冻结范围：hook/权限等待之后才进入 handler 的在飞调用也不能被运行中切换改写到新范围。
+    const knowledgeScope = deps.getKnowledgeScope
+      ? cloneKnowledgeScope(deps.getKnowledgeScope())
+      : deps.knowledgeScope;
 
     if (options?.signal?.aborted) {
       const result = createErrorResult(
@@ -506,7 +510,7 @@ async function executeToolCallImpl(
       });
       const context: ToolExecutionContext = {
         toolCallId: canonicalToolCall.id,
-        knowledgeScope: deps.knowledgeScope,
+        knowledgeScope,
         toolSearch: options?.toolSearch,
         telemetry,
         logger: deps.logger,
@@ -821,6 +825,10 @@ async function executeToolCallImpl(
   } finally {
     lifetime?.release();
   }
+}
+
+function cloneKnowledgeScope(scope: readonly string[] | null | undefined): readonly string[] | null | undefined {
+  return scope === null || scope === undefined ? scope : [...scope];
 }
 
 function resolveModelOutputEntry(entry: ToolEntry, output: unknown): ToolEntry {

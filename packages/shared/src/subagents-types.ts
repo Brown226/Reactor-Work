@@ -63,6 +63,7 @@ export interface AgentSummary {
   disallowedTools?: string[];
   injectAgentsMd?: boolean;
   skills?: string[];
+  knowledgeBases?: string[];
   permissionMode?: AgentPermissionMode;
   maxTurns?: number;
   background?: boolean;
@@ -108,6 +109,7 @@ export interface SubAgentConfig {
   disallowedTools?: string[];
   injectAgentsMd?: boolean;
   skills?: string[];
+  knowledgeBases?: string[];
   permissionMode?: AgentPermissionMode;
   maxTurns?: number;
   background?: boolean;

@@ -106,6 +106,19 @@ export function setSessionModelSelection(
   this.sessionModelSelection = selection && cloneModelSelection(selection);
 }
 
+export function getKnowledgeKbIds(this: AgentRuntimeInternal): string[] | null | undefined {
+  const ids = this.config.knowledgeKbIds;
+  return ids === null || ids === undefined ? ids : [...ids];
+}
+
+export function setKnowledgeScope(
+  this: AgentRuntimeInternal,
+  knowledgeKbIds: readonly string[] | null,
+): void {
+  // 防御外部修改数组；执行器只在新调用入口读取，已冻结的 context 不受影响。
+  this.config.knowledgeKbIds = knowledgeKbIds === null ? null : [...knowledgeKbIds];
+}
+
 export function getProjectId(this: AgentRuntimeInternal): ProjectId {
   // Bash cd 会改变执行 cwd，但 project identity 不能随工具内 cwd 漂移。
   // 受管 worktree 会话按映射回源仓库的路径派生，与项目共用权限记录（docs/git/worktree.md §6.6.3）。

@@ -31,9 +31,9 @@ export function createSession(db: DatabaseSync, input: CreateSessionInput): Sess
         id, project_id, workspace_id, parent_id, trace_id, task_type, slug, directory, path,
         title, title_source, title_message_id, version,
         share_url, summary_additions, summary_deletions, summary_files, summary_diffs,
-        revert, permission, time_created, time_updated, time_title_updated,
+        revert, permission, knowledge_kb_ids_json, time_created, time_updated, time_title_updated,
         time_compacting
-      ) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, null, null, null, null, null, ?, ?, ?, ?, null)
+      ) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, null, null, null, null, null, ?, ?, ?, ?, ?, null)
       on conflict(id) do update set
         project_id = excluded.project_id,
         workspace_id = excluded.workspace_id,
@@ -49,6 +49,8 @@ export function createSession(db: DatabaseSync, input: CreateSessionInput): Sess
         version = excluded.version,
         share_url = excluded.share_url,
         permission = coalesce(excluded.permission, session.permission),
+        -- 迟到 upsert 不能把已持久化的会话范围清成继承；显式 [] 是 "[]"，仍会覆盖。
+        knowledge_kb_ids_json = coalesce(excluded.knowledge_kb_ids_json, session.knowledge_kb_ids_json),
         time_title_updated = excluded.time_title_updated,
         time_updated = excluded.time_updated
       `,
@@ -68,6 +70,7 @@ export function createSession(db: DatabaseSync, input: CreateSessionInput): Sess
     input.version,
     input.shareURL ?? null,
     encodeJson(input.permission),
+    encodeJson(input.knowledgeKbIds),
     timeCreated,
     timeUpdated,
     input.titleSource || input.titleMessageID ? timeUpdated : null,
@@ -103,6 +106,9 @@ export async function updateSession(
   }
   if (input.revert !== undefined) set("revert", encodeJson(input.revert));
   if (input.permission !== undefined) set("permission", encodeJson(input.permission));
+  // null 是清除覆盖的显式命令；undefined 表示本次更新不拥有该列，必须保持原值。
+  if (input.knowledgeKbIds !== undefined)
+    set("knowledge_kb_ids_json", encodeJson(input.knowledgeKbIds));
   set("time_compacting", input.timeCompacting);
   if (
     input.title !== undefined ||

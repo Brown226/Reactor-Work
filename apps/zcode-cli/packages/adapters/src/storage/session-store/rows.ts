@@ -19,6 +19,7 @@ export interface SessionRow {
   summary_diffs: string | null;
   revert: string | null;
   permission: string | null;
+  knowledge_kb_ids_json: string | null;
   time_created: number;
   time_updated: number;
   time_title_updated: number | null;

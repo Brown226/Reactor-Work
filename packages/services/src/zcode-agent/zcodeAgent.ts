@@ -769,6 +769,8 @@ export interface IZCodeAgentService {
    * （apps/zcode-cli/docs/design/v2/conversation-input-source.md §7）。
    */
   supportsExtensionInputSource?(target: ZCodeAgentWorkspaceTarget): Promise<boolean>;
+  /** 该 workspace 的 CLI 是否持久化并恢复 createSession.knowledgeKbIds。 */
+  supportsSessionKnowledgeScope?(target: ZCodeAgentWorkspaceTarget): Promise<boolean>;
   /**
    * 该 workspace 的 CLI 是否在 runtime/capabilities 中声明 conversationQuoteComment。
    * renderer 据此决定是否提供选区“批注”入口；未实现（旧 Host / 远端）按不支持处理。

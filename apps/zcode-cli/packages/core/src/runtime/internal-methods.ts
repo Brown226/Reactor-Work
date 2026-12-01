@@ -88,6 +88,8 @@ export interface AgentRuntimeCoreMethods {
     traceContext?: TraceContext,
   ): Promise<void>;
   getSessionModelSelection(): ModelSelection | undefined;
+  getKnowledgeKbIds(): string[] | null | undefined;
+  setKnowledgeScope(knowledgeKbIds: readonly string[] | null): void;
   setSessionModelSelection(selection: ModelSelection | undefined): void;
   getProjectId(): ProjectId;
   setWorkingDirectory(cwd: string): void;

@@ -146,6 +146,40 @@ describe("session persistence", () => {
     },
   );
 
+  it.each([
+    { name: "inherit", ids: undefined },
+    { name: "disabled", ids: [] },
+    { name: "selected", ids: ["kb-a", "kb-b"] },
+  ])("persists the $name knowledge scope on first session write", async ({ ids }) => {
+    const store = await createSqliteSessionStore({ dbPath: ":memory:" });
+    const sessionId = createSessionId(`bootstrap-knowledge-${ids?.length ?? "inherit"}`);
+    try {
+      const app = await createZCodeApp({
+        env: {},
+        modelExecutor: {
+          async generateText() {
+            return {
+              finishReason: "stop",
+              text: "done",
+              usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 },
+            };
+          },
+        } as never,
+        runtimeConfig: {
+          workingDirectory: process.cwd(),
+          ...(ids !== undefined ? { knowledgeKbIds: ids } : {}),
+        },
+        sessionId,
+        sessionStore: store,
+        skipUserConfig: true,
+      });
+      await app.submitPrompt("hello");
+      expect((await store.getSession(sessionId))?.knowledgeKbIds).toEqual(ids);
+    } finally {
+      store.close();
+    }
+  });
+
   it("persists Highspeed metadata in the user message data", async () => {
     const store = await createSqliteSessionStore({ dbPath: ":memory:" });
     const sessionId = createSessionId("highspeed-message-metadata");

@@ -1724,6 +1724,8 @@ export function createZCodeAgentService(
    * （apps/zcode-cli/docs/design/v2/conversation-input-source.md §7）。
    */
   const extensionInputSourceClients = new WeakSet<ZCodeProtocolClient>();
+  /** 在 runtime/capabilities 中声明 sessionKnowledgeScope 的 CLI 连接。 */
+  const sessionKnowledgeScopeClients = new WeakSet<ZCodeProtocolClient>();
   /** 在 runtime/capabilities 中声明 conversationQuoteComment 的 CLI 连接（选区批注）。 */
   const conversationQuoteCommentClients = new WeakSet<ZCodeProtocolClient>();
   function cancelWaitingWorkspaceStartup(workspaceKey: string): void {
@@ -4195,6 +4197,10 @@ export function createZCodeAgentService(
         // 扩展来源只发给声明该能力的 CLI：旧 CLI 对 sendText 整条拒绝，对 createSession.firstInput
         // 静默剥掉来源，消息会被当成用户亲自输入。
         if (capabilities.extensionInputSource === true) extensionInputSourceClients.add(client);
+        // 旧 CLI 会静默剥掉知识库范围；只有协商成功后才能发送该字段。
+        if (capabilities.sessionKnowledgeScope === true) {
+          sessionKnowledgeScopeClients.add(client);
+        }
         // 旧 CLI 会静默剥掉引用上的 comment / agent：用户看到批注而模型收不到，入口只对声明者开放。
         if (capabilities.conversationQuoteComment === true) {
           conversationQuoteCommentClients.add(client);
@@ -4811,6 +4817,10 @@ export function createZCodeAgentService(
       }
       const startedAt = Date.now();
       const client = await getClient(params);
+      if (params.knowledgeKbIds !== undefined && !sessionKnowledgeScopeClients.has(client)) {
+        // 旧 CLI 会静默丢弃范围并退回全局权限，不能把这种响应伪装成创建成功。
+        throw new Error("session.knowledge-scope-unsupported");
+      }
       await ensureAccountProviderConfigSynced({
         client,
         reason: "session_create",
@@ -7131,6 +7141,15 @@ export function createZCodeAgentService(
         }
       };
       const client = await measure("host.runtime", () => getClient(params));
+      const createPayload = params.envelope.payload as { knowledgeKbIds?: unknown } | null;
+      if (
+        params.envelope.type === "createSession" &&
+        createPayload?.knowledgeKbIds !== undefined &&
+        !sessionKnowledgeScopeClients.has(client)
+      ) {
+        // V4 createSession 在旧 CLI 上会静默剥掉范围；必须在发命令前拒绝，不能伪成继承成功。
+        throw new Error("session.knowledge-scope-unsupported");
+      }
       // 新 Host 可能连接旧 CLI；先检查执行端，避免 z.object 静默丢弃状态后仍执行用户输入。
       const genUiContext = (params.envelope.payload as { genUiContext?: unknown } | null)
         ?.genUiContext;
@@ -7998,6 +8017,11 @@ export function createZCodeAgentService(
       // 与 supportsWorktreeCwd 同一启动屏障；CLI 换代后 getClient 返回新连接，结果随之重算。
       const client = await getClient(target);
       return extensionInputSourceClients.has(client);
+    },
+
+    async supportsSessionKnowledgeScope(target) {
+      const client = await getClient(target);
+      return sessionKnowledgeScopeClients.has(client);
     },
 
     async supportsConversationQuoteComment(target) {

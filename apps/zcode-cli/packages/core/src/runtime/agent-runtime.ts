@@ -573,6 +573,8 @@ export interface AgentRuntime {
     traceContext?: TraceContext,
   ): Promise<void>;
   getSessionModelSelection(): ModelSelection | undefined;
+  getKnowledgeKbIds(): string[] | null | undefined;
+  setKnowledgeScope(knowledgeKbIds: readonly string[] | null): void;
   setSessionModelSelection(selection: ModelSelection | undefined): void;
   getProjectId(): ProjectId;
   ensureSessionPersistedForExternalActivity(

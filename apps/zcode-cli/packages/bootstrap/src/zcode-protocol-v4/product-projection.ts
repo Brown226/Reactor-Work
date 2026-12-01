@@ -260,6 +260,7 @@ export interface SessionConfigSeed {
   thought?: string;
   thoughtLevels?: readonly string[];
   mode?: string;
+  knowledgeKbIds?: readonly string[] | null;
 }
 
 export interface SessionUsageSeed {
@@ -296,6 +297,16 @@ function cloneSparseModelSelection(
     modelId: selection.modelId,
     ...(selection.options ? { options: { ...selection.options } } : {}),
   };
+}
+
+function sameKnowledgeScope(
+  left: readonly string[] | null | undefined,
+  right: readonly string[] | null | undefined,
+): boolean {
+  const a = left ?? null;
+  const b = right ?? null;
+  // 范围是集合：顺序变化不产 delta，重复 ID 不改变权限集合。
+  return a === b || (a !== null && b !== null && new Set(a).size === new Set(b).size && a.every((id) => b.includes(id)));
 }
 
 function sameSparseModelSelection(
@@ -753,6 +764,7 @@ export class ProductProjection {
   // 又避免后续种子覆盖新事件已原子发布的模型能力。
   private configThoughtLevelsTouchedByEvent = false;
   private configModeTouchedByEvent = false;
+  private configKnowledgeScopeTouchedByEvent = false;
   // assistant 守恒：非运行期拒收的正文流计数（gateway 据此置 stale）。
   private droppedContentStreamEventCount = 0;
   // 读取期 legacy fallback 必须可观测；否则 normalizer 缺字段后仍会退化为“可见但不可寻址”。
@@ -901,6 +913,17 @@ export class ProductProjection {
       config.planEnabled !== seed.planEnabled
     ) {
       config.planEnabled = seed.planEnabled;
+      changed = true;
+    }
+    if (
+      !this.configKnowledgeScopeTouchedByEvent &&
+      Object.hasOwn(seed, "knowledgeKbIds") &&
+      !sameKnowledgeScope(config.knowledgeKbIds, seed.knowledgeKbIds)
+    ) {
+      config.knowledgeKbIds =
+        seed.knowledgeKbIds === null || seed.knowledgeKbIds === undefined
+          ? null
+          : [...seed.knowledgeKbIds];
       changed = true;
     }
     if (changed) {
@@ -1515,6 +1538,7 @@ export class ProductProjection {
     clone.configModelTouchedByEvent = this.configModelTouchedByEvent;
     clone.configThoughtLevelsTouchedByEvent = this.configThoughtLevelsTouchedByEvent;
     clone.configModeTouchedByEvent = this.configModeTouchedByEvent;
+    clone.configKnowledgeScopeTouchedByEvent = this.configKnowledgeScopeTouchedByEvent;
     clone.droppedContentStreamEventCount = this.droppedContentStreamEventCount;
     clone.normalizationDiagnostics = [...this.normalizationDiagnostics];
     return clone;
@@ -1563,6 +1587,7 @@ export class ProductProjection {
     this.configModelTouchedByEvent = candidate.configModelTouchedByEvent;
     this.configThoughtLevelsTouchedByEvent = candidate.configThoughtLevelsTouchedByEvent;
     this.configModeTouchedByEvent = candidate.configModeTouchedByEvent;
+    this.configKnowledgeScopeTouchedByEvent = candidate.configKnowledgeScopeTouchedByEvent;
     this.droppedContentStreamEventCount = candidate.droppedContentStreamEventCount;
     this.normalizationDiagnostics = candidate.normalizationDiagnostics;
   }
@@ -1918,6 +1943,8 @@ export class ProductProjection {
         return this.onQueueAutoDrainChanged(event);
       case SessionEventType.FollowupModeChanged:
         return this.onFollowupModeChanged(event);
+      case SessionEventType.SessionKnowledgeScopeChanged:
+        return this.onSessionKnowledgeScopeChanged(event);
       case SessionEventType.SessionModeChanged:
         return this.onSessionModeChanged(event);
       case SessionEventType.TurnComplete:
@@ -4643,6 +4670,23 @@ export class ProductProjection {
         patch: {
           config: nextConfig,
           inputRouting: computeInputRouting(context, mode),
+        },
+      },
+    ];
+  }
+
+  /** setSessionKnowledgeScope：仅投影会话事实，不改变可用性或输入路由。 */
+  private onSessionKnowledgeScopeChanged(event: SessionEvent): ConversationDelta[] {
+    const payload = event.payload as { knowledgeKbIds?: string[] | null };
+    if (!Object.hasOwn(payload, "knowledgeKbIds")) return [];
+    this.configKnowledgeScopeTouchedByEvent = true;
+    const knowledgeKbIds = payload.knowledgeKbIds ?? null;
+    if (sameKnowledgeScope(this.snapshot.config.knowledgeKbIds, knowledgeKbIds)) return [];
+    return [
+      {
+        op: "state.updated",
+        patch: {
+          config: { ...this.snapshot.config, knowledgeKbIds: knowledgeKbIds === null ? null : [...knowledgeKbIds] },
         },
       },
     ];

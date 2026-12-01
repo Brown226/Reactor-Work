@@ -114,6 +114,10 @@ import {
   resolveDraftModelThoughtOption,
   resolveDraftThoughtCurrentValue,
 } from "@/v4/composer/draftWorkspaceDefaults.js";
+import {
+  KnowledgeBaseScopePickerPanel,
+} from "@/knowledge/KnowledgeBaseScopePicker.js";
+import { useKnowledgeBases } from "@/knowledge/useKnowledgeBases.js";
 
 // 拆分件再导出（模式选择移居 V4ComposerModeControls，超行数拆分）：
 // 既有消费方（ConversationComposer）继续从本模块入口 import，接口面不变。
@@ -431,6 +435,10 @@ export interface V4ComposerToolbarProps {
   ) => void | Promise<void>;
   /** 选中思考深度；modelContext 固定本次用户操作的目标模型。 */
   onSelectThought: (thought: string, modelContext: { provider: string; model: string }) => void;
+  /** 当前 CLI 不支持会话知识库范围时禁用入口。 */
+  knowledgeScopeSupported?: boolean;
+  knowledgeScopePending?: boolean;
+  onSelectKnowledgeScope: (knowledgeKbIds: string[] | null) => void | Promise<void>;
   onSwitchMode: (mode: string) => void;
   /** prepare/configOptions 失败时，custom provider 选择走 workspace recovery 链。 */
   onRecoverCustomModelSelection?: (
@@ -469,10 +477,14 @@ function V4ComposerModelControlsImpl({
   onConfigPickerOpenChange,
   onSelectModel,
   onSelectThought,
+  knowledgeScopeSupported = true,
+  knowledgeScopePending = false,
+  onSelectKnowledgeScope,
   onSendCompressionCommand,
   onRecoverCustomModelSelection,
 }: V4ComposerToolbarProps) {
   const { intl, locale } = useZCodeIntl();
+  const knowledgeBasesRead = useKnowledgeBases();
   const { openCodingPlanUpgrade } = useCodingPlanUpgradeDialog();
   const displayProvider = provider ?? ZCODE_AGENT_PROVIDER;
   // 配置面读取：workspace 缺省目录（taskId=null），不读旧会话态。
@@ -1144,6 +1156,14 @@ function V4ComposerModelControlsImpl({
     [effectiveConfig, onSelectThought],
   );
 
+  const handleKnowledgePickerOpenChange = useCallback(
+    (open: boolean) => {
+      onConfigPickerOpenChange("knowledge", open);
+    },
+    [onConfigPickerOpenChange],
+  );
+  const knowledgeKbIds = draftConfig?.knowledgeKbIds;
+
   // Ctrl+T 热键：按目录顺序循环下一次 Submission 的思考深度。
   const handleCycleThoughtLevel = useCallback(() => {
     if (!thoughtOption || thoughtOption.type !== "select") {
@@ -1301,6 +1321,29 @@ function V4ComposerModelControlsImpl({
         data-usage-max={usage?.contextWindow?.maxTokens ?? ""}
         className="hidden"
       />
+      {/* 会话范围是唯一权威 snapshot/draft 的投影；选择结果由 SessionPane 写回命令或草稿。 */}
+      <span
+        className="inline-flex min-w-0"
+        title={
+          knowledgeScopeSupported
+            ? undefined
+            : intl.formatMessage({ id: "knowledge.scope.unsupported" })
+        }
+      >
+        <KnowledgeBaseScopePickerPanel
+          value={knowledgeKbIds}
+          onChange={onSelectKnowledgeScope}
+          bases={knowledgeBasesRead.bases}
+          loading={knowledgeBasesRead.loading}
+          error={knowledgeBasesRead.error}
+          onRefresh={() => void knowledgeBasesRead.refresh()}
+          disabled={disabled || !knowledgeScopeSupported || knowledgeScopePending}
+          open={activeConfigPicker === "knowledge"}
+          onOpenChange={handleKnowledgePickerOpenChange}
+          align="end"
+          triggerClassName="px-1.5"
+        />
+      </span>
       {/* Highspeed 卡激活即锁定模型；不能等动效交接完成才隐藏，否则 usage 圈圈会短暂闪现。 */}
       {!modelLocked ? (
         <ChatContextUsage

@@ -10,6 +10,46 @@ import { createSessionFacade } from "../src/app/session-facade.js";
 
 import { deferred } from "./session-facade-fixture.js";
 
+describe("session facade knowledge scope", () => {
+  function fixture(updateSession = vi.fn(async () => undefined)) {
+    const calls: string[] = [];
+    const facade = createSessionFacade({
+      configResult: { config: DefaultRuntimeConfig },
+      sessionId: "knowledge-session",
+      traceContext: { traceId: "knowledge-trace" },
+      runtime: {
+        getKnowledgeKbIds: () => ["old"],
+        setKnowledgeScope: (ids: readonly string[] | null) => calls.push(`runtime:${JSON.stringify(ids)}`),
+        appendEvent: async (event: { type: string; payload: unknown }) => {
+          calls.push(`event:${event.type}:${JSON.stringify(event.payload)}`);
+        },
+      },
+      logger: { info: vi.fn(), warn: vi.fn() },
+      sessionStore: { updateSession },
+    } as never);
+    return { facade, calls, updateSession };
+  }
+
+  it("持久化优先，再更新 runtime 并发布事件；数组复制", async () => {
+    const { facade, calls, updateSession } = fixture(vi.fn(async () => { calls.push("store"); }));
+    const ids = ["kb-a"];
+    await facade.setKnowledgeScope(ids);
+    ids.push("external-mutation");
+    expect(updateSession).toHaveBeenCalledWith({ id: "knowledge-session", knowledgeKbIds: ["kb-a"] });
+    expect(calls).toEqual([
+      "store",
+      'runtime:["kb-a"]',
+      'event:session_knowledge_scope_changed:{"knowledgeKbIds":["kb-a"]}',
+    ]);
+  });
+
+  it("store 失败时不修改 runtime、不发事件", async () => {
+    const { facade, calls } = fixture(vi.fn(async () => { throw new Error("disk full"); }));
+    await expect(facade.setKnowledgeScope([])).rejects.toThrow("disk full");
+    expect(calls).toEqual([]);
+  });
+});
+
 describe("session facade shutdown", () => {
   it("keeps group mode changes in the session rather than the project", async () => {
     const saveProjectPermissionMode = vi.fn();

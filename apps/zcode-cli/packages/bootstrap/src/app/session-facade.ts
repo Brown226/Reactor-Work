@@ -4,6 +4,7 @@ import {
   resolveMcpToolVisibility,
   SESSION_ENTRY_MODEL_SELECTION,
   traceContextToLogContext,
+  createSessionEvent,
   type CollaborationMode,
   type ExecutionPort,
   type GoalStatus,
@@ -14,6 +15,7 @@ import {
   type McpServerConfig,
   type MessageId,
   type ProjectId,
+  SessionEventType,
   type SessionId,
   type SessionStorePort,
   type SupportedLocale,
@@ -94,6 +96,7 @@ type SessionFacade = Pick<
   | "readTarget"
   | "setCustomSessionTitle"
   | "setMode"
+  | "setKnowledgeScope"
   | "setModel"
   | "setThoughtLevel"
   | "setLocale"
@@ -634,6 +637,27 @@ export function createSessionFacade(deps: CreateSessionFacadeDeps): SessionFacad
       return {
         mode: deps.runtime.getMode(),
         previousMode,
+        traceId: deps.traceContext.traceId,
+      };
+    },
+    setKnowledgeScope: async (knowledgeKbIds) => {
+      const previousKnowledgeKbIds = deps.runtime.getKnowledgeKbIds();
+      const nextIds = knowledgeKbIds === null ? null : [...knowledgeKbIds];
+      // 持久化优先：store 失败时不得改 runtime；事件失败至少存储与 runtime 已一致。
+      await deps.sessionStore.updateSession({ id: deps.sessionId, knowledgeKbIds: nextIds });
+      deps.runtime.setKnowledgeScope(nextIds);
+      await deps.runtime.appendEvent(
+        createSessionEvent(
+          SessionEventType.SessionKnowledgeScopeChanged,
+          deps.sessionId,
+          { knowledgeKbIds: nextIds },
+          { traceId: deps.traceContext.traceId },
+        ),
+        deps.traceContext,
+      );
+      return {
+        previousKnowledgeKbIds,
+        knowledgeKbIds: nextIds,
         traceId: deps.traceContext.traceId,
       };
     },

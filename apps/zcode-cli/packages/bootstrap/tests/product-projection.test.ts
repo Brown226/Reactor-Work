@@ -128,6 +128,62 @@ function inputTextAppends(deltas: readonly ConversationDelta[]): string[] {
   );
 }
 
+describe("ProductProjection 知识库范围（L1）", () => {
+  it("三态事件生成标准 config delta 与 revision，重复集合无 delta", () => {
+    const projection = new ProductProjection("session-1", "epoch-1");
+    const log = new EventLog();
+    const scopes: Array<string[] | null> = [["kb-a"], [], null];
+    for (const knowledgeKbIds of scopes) {
+      const before = projection.getSnapshot();
+      const deltas = projection.applyEvent(
+        log.push(SessionEventType.SessionKnowledgeScopeChanged, { knowledgeKbIds }),
+      );
+      expect(deltas).toEqual([
+        {
+          op: "state.updated",
+          patch: { config: { ...before.config, knowledgeKbIds }, revision: before.revision + 1 },
+        },
+      ]);
+      expect(projection.getSnapshot().revision).toBe(before.revision + 1);
+      expect(projection.getSnapshot().seq).toBe(before.seq + 1);
+    }
+    const before = projection.getSnapshot();
+    expect(
+      projection.applyEvent(
+        log.push(SessionEventType.SessionKnowledgeScopeChanged, { knowledgeKbIds: null }),
+      ),
+    ).toEqual([]);
+    expect(projection.getSnapshot().revision).toBe(before.revision);
+  });
+
+  it("冷种子从 runtime 三态注入且事件日志优先", () => {
+    const projection = new ProductProjection("session-1", "epoch-1");
+    projection.seedConfig({ knowledgeKbIds: ["kb-a"] });
+    expect(projection.getSnapshot().config.knowledgeKbIds).toEqual(["kb-a"]);
+    projection.applyEvent(
+      new EventLog().push(SessionEventType.SessionKnowledgeScopeChanged, { knowledgeKbIds: [] }),
+    );
+    projection.seedConfig({ knowledgeKbIds: ["stale"] });
+    expect(projection.getSnapshot().config.knowledgeKbIds).toEqual([]);
+    const inherited = new ProductProjection("session-1", "epoch-1");
+    inherited.seedConfig({ knowledgeKbIds: ["old"] });
+    inherited.seedConfig({ knowledgeKbIds: undefined });
+    expect(inherited.getSnapshot().config.knowledgeKbIds).toBeNull();
+  });
+
+  it("旧快照缺少 knowledgeKbIds 可解析，nullable 三态可往返", () => {
+    const snapshot = new ProductProjection("session-1", "epoch-1").getSnapshot();
+    expect(conversationSnapshotSchema.parse(snapshot).config.knowledgeKbIds).toBeUndefined();
+    for (const knowledgeKbIds of [null, [], ["kb-a"]]) {
+      const parsed = conversationSnapshotSchema.parse({
+        ...snapshot,
+        config: { ...snapshot.config, knowledgeKbIds },
+      });
+      expect(parsed.config.knowledgeKbIds).toEqual(knowledgeKbIds);
+    }
+  });
+});
+
 // ── A 组：基础 turn 生命周期 ──
 
 describe("ProductProjection 黄金测试（L1）", () => {

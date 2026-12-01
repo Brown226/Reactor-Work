@@ -100,6 +100,8 @@ export const commandPayloadSchemas = {
     // 与 cwd 同时出现：CLI 把它写成第一轮的 "已创建 worktree" timeline part。
     worktreeCreation: worktreeCreationRecordSchema.optional(),
     permissionScope: z.literal("session").optional(),
+    // 会话级知识库范围：缺省继承，[] 明确禁用，非空只允许指定库。
+    knowledgeKbIds: z.array(z.string().min(1)).max(256).optional(),
     firstInput: z
       .object({
         text: z.string(),
@@ -352,6 +354,9 @@ export const commandPayloadSchemas = {
   switchCollaborationMode: z.object({
     mode: z.enum(["build", "edit", "plan", "yolo", "guarded"]),
   }),
+  setSessionKnowledgeScope: z.object({
+    knowledgeKbIds: z.array(z.string().min(1)).max(256).nullable(),
+  }),
   setFollowupMode: z.object({ mode: z.enum(["queue", "guide"]) }),
   pauseGoal: z.object({}),
   resumeGoal: z.object({}),
@@ -417,6 +422,7 @@ export const COMMANDS_REQUIRING_BASE_REVISION: ReadonlySet<CommandType> = new Se
   "setAutoDrain",
   "switchModelConfig",
   "switchCollaborationMode",
+  "setSessionKnowledgeScope",
   "setFollowupMode",
   "pauseGoal",
   "resumeGoal",

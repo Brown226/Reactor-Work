@@ -5,6 +5,7 @@ import { SESSION_DATABASE_IDENTITY_MIGRATION } from "@zcode/shared/sqlite-migrat
 
 import { OFFICIAL_GLM_SELECTION_MIGRATION_SQL } from "./migrations/0021-official-glm-selection.js";
 import { BACKFILLED_SESSION_REASONING_MIGRATION_SQL } from "./migrations/0022-backfilled-session-reasoning.js";
+import { SESSION_KNOWLEDGE_SCOPE_MIGRATION_SQL } from "./migrations/0026-session-knowledge-scope.js";
 
 export const SQLITE_MIGRATIONS: readonly SqliteMigration[] = [
   {
@@ -1100,5 +1101,21 @@ export const SQLITE_MIGRATIONS: readonly SqliteMigration[] = [
         )
         .join("\n")}
     `,
+  },
+  {
+    id: "0026_session_knowledge_scope",
+    appVersion: "0.17.1",
+    touchedTables: ["session"],
+    apply(db) {
+      // 表级恢复可能已保留加法 schema；迁移账本重跑时只补缺失列。
+      const columns = new Set(
+        db
+          .prepare("pragma table_info(session)")
+          .all()
+          .map((row) => row.name),
+      );
+      if (!columns.has("knowledge_kb_ids_json")) db.exec(this.sql);
+    },
+    sql: SESSION_KNOWLEDGE_SCOPE_MIGRATION_SQL,
   },
 ];

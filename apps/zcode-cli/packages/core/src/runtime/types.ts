@@ -176,7 +176,7 @@ export interface AgentRuntimeConfig {
    * 非空 = 只允许这些库。由 session/create 的 runtimeConfig 或 Agent Profile
    * 下发，最终在 ToolExecutionContext.knowledgeScope 里做交集。
    */
-  knowledgeKbIds?: readonly string[];
+  knowledgeKbIds?: readonly string[] | null;
   /**
    * Defaults to main. Explore child runtimes use the explore toolset to opt into
    * 只读探索工具白名单；是否包含 direct Glob/Grep 由 embedded search branch 决定。

@@ -168,6 +168,7 @@ export interface SessionInfo {
   summaryDiffs?: FileDiff[];
   revert?: SessionRevert;
   permission?: PermissionRuleset;
+  knowledgeKbIds?: readonly string[];
   time: {
     created: number;
     updated: number;
@@ -193,6 +194,7 @@ export interface CreateSessionInput {
   version: string;
   shareURL?: string;
   permission?: PermissionRuleset;
+  knowledgeKbIds?: readonly string[];
   time?: {
     created?: number;
     updated?: number;
@@ -288,6 +290,8 @@ export interface UpdateSessionInput {
   } | null;
   revert?: SessionRevert | null;
   permission?: PermissionRuleset | null;
+  /** null 清除会话覆盖，恢复 Agent Profile / 全局范围继承。 */
+  knowledgeKbIds?: readonly string[] | null;
   timeCompacting?: number | null;
 }
 

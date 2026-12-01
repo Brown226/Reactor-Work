@@ -143,6 +143,23 @@ describe("v4 原生 createSession", () => {
     );
   });
 
+  it.each([
+    { name: "inherit", payload: {}, expected: {} },
+    { name: "disabled", payload: { knowledgeKbIds: [] }, expected: { knowledgeKbIds: [] } },
+    {
+      name: "selected",
+      payload: { knowledgeKbIds: ["kb-a", "kb-b"] },
+      expected: { knowledgeKbIds: ["kb-a", "kb-b"] },
+    },
+  ])("创建前透传知识库范围（$name）", async ({ payload, expected }) => {
+    const record = makeRecord({ persistence: "deferred" });
+    const { host, createSessionRecord } = makeCreateHost(record);
+    await new V4CommandExecutor(host).execute(
+      envelope("createSession", { workspaceId: "/w", ...payload }, "draft"),
+    );
+    expect(createSessionRecord).toHaveBeenCalledWith({ workspaceId: "/w", ...expected });
+  });
+
   it("受管 worktree：透传 cwd，记录 worktreeCreation 等首轮落盘（docs/git/worktree.md §6.6.4）", async () => {
     const recordPendingWorktreeCreation = vi.fn();
     const app = makeApp({

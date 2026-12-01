@@ -670,6 +670,8 @@ export const MEMORY_ONLY_EVENT_TYPES = new Set<string>([
   SessionEventType.SessionResumed,
   SessionEventType.SessionTitleUpdated,
   SessionEventType.SessionModeChanged,
+  // 知识库范围由 SessionStore/runtime 恢复，不属于 message/part transcript。
+  SessionEventType.SessionKnowledgeScopeChanged,
   SessionEventType.PermissionRequested,
   SessionEventType.PermissionResolved,
   SessionEventType.PermissionDenied,

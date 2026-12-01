@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { knowledgeToolEntry } from "../src/tool/handlers/knowledge.js";
 import type { ToolExecutionContext } from "../src/tool/types.js";
 
-function context(knowledgeScope?: readonly string[]): ToolExecutionContext {
+function context(knowledgeScope?: readonly string[] | null): ToolExecutionContext {
   return { knowledgeScope } as ToolExecutionContext;
 }
 
@@ -126,6 +126,23 @@ describe("knowledge tool runtime scope", () => {
     };
 
     expect(output.bases?.map((base) => base.id)).toEqual(["kb_b"]);
+  });
+
+  it("treats null like an unbound session and falls back to the global scope", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = requestUrl(input);
+      if (url.endsWith("/settings")) return jsonResponse({ agentKbIds: ["kb_global"] });
+      if (url.endsWith("/bases")) {
+        return jsonResponse({ bases: [{ id: "kb_global", name: "Global" }] });
+      }
+      throw new Error(`unexpected request: ${url}`);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const output = (await knowledgeToolEntry.handler({ action: "list" }, context(null))) as {
+      bases?: Array<{ id: string }>;
+    };
+    expect(output.bases?.map((base) => base.id)).toEqual(["kb_global"]);
   });
 
   it("adds a clickable citation markdown to search hits", async () => {

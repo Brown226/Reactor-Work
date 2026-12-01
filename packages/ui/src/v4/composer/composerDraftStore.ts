@@ -32,6 +32,8 @@ export interface V4ComposerDraft {
   lastPlanTransitionId?: string;
   lastPermissionGrantId?: string;
   modelSelection?: ModelSelection;
+  /** null=继承 Profile/全局；[]=禁用；非空=指定本地知识库。 */
+  knowledgeKbIds?: string[] | null;
   updatedAt: number;
 }
 
@@ -272,6 +274,13 @@ function readDraft(value: unknown): V4ComposerDraft | null {
       ? identity.data
       : undefined;
   const mention = value.mention;
+  const knowledgeKbIds =
+    value.knowledgeKbIds === null
+      ? null
+      : Array.isArray(value.knowledgeKbIds) &&
+          value.knowledgeKbIds.every((id) => typeof id === "string")
+        ? value.knowledgeKbIds
+        : undefined;
   const hasMention =
     isRecord(mention) &&
     ["id", "category", "label", "value", "markdown"].every(
@@ -305,6 +314,7 @@ function readDraft(value: unknown): V4ComposerDraft | null {
       ? { lastPermissionGrantId: value.lastPermissionGrantId }
       : {}),
     ...(modelSelection ? { modelSelection } : {}),
+    ...(knowledgeKbIds !== undefined ? { knowledgeKbIds } : {}),
     updatedAt:
       typeof value.updatedAt === "number" && Number.isFinite(value.updatedAt) ? value.updatedAt : 0,
   };
@@ -380,6 +390,7 @@ export function persistV4ComposerDraft(
   // 正文/模型各自更新草稿时不能抹掉项目意图；显式新建传 null 才清除项目归属。
   const savedGroupId = file.scopes[scopeId]?.taskGroupId;
   const savedProjectId = file.scopes[scopeId]?.projectId;
+  const savedKnowledgeKbIds = file.scopes[scopeId]?.knowledgeKbIds;
   const next = {
     ...draft,
     ...(draft.taskGroupId === undefined && savedGroupId !== undefined
@@ -387,6 +398,9 @@ export function persistV4ComposerDraft(
       : {}),
     ...(draft.projectId === undefined && savedProjectId !== undefined
       ? { projectId: savedProjectId }
+      : {}),
+    ...(draft.knowledgeKbIds === undefined && savedKnowledgeKbIds !== undefined
+      ? { knowledgeKbIds: savedKnowledgeKbIds }
       : {}),
   };
   // promotion 以后任务归属由 Host 查询；浏览器 Session 草稿不保留组织态副本。

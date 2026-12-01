@@ -145,6 +145,11 @@ export class EventReducer {
       };
     },
 
+    [EventTypes.SessionKnowledgeScopeChanged]: (p, e) => ({
+      ...p,
+      updatedAt: e.timestamp,
+    }),
+
     [EventTypes.CompactBoundary]: (p, e) => {
       return applyCompactBoundary(p, e.payload, e.timestamp);
     },

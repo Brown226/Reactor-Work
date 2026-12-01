@@ -120,7 +120,7 @@ async function resolveKnowledgeScope(
   context?: ToolExecutionContext,
 ): Promise<KnowledgeScope> {
   const runtimeIds = context?.knowledgeScope;
-  if (runtimeIds !== undefined) {
+  if (runtimeIds !== undefined && runtimeIds !== null) {
     return {
       restricted: true,
       ids: runtimeIds.map((id) => String(id)).filter(Boolean),

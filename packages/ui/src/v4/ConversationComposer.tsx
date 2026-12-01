@@ -502,6 +502,10 @@ export interface ConversationComposerProps {
   ) => void | Promise<void>;
   /** 选中思考深度；同时带上用户操作时看到的模型，避免异步回流后把 thought 归到另一模型。 */
   onSelectThought: (thought: string, modelContext: { provider: string; model: string }) => void;
+  /** 当前 CLI 是否支持会话知识库范围。 */
+  knowledgeScopeSupported?: boolean;
+  knowledgeScopePending?: boolean;
+  onSelectKnowledgeScope: (knowledgeKbIds: string[] | null) => void | Promise<void>;
   onSwitchMode: (mode: string) => void;
   /** 打开当前 session 的 Status panel，并直达 Running 明细。 */
   onOpenRunningBackgroundWorks?: () => void;
@@ -626,6 +630,9 @@ function ConversationComposerImpl({
   onStop,
   onSelectModel,
   onSelectThought,
+  knowledgeScopeSupported = true,
+  knowledgeScopePending = false,
+  onSelectKnowledgeScope,
   onSwitchMode,
   onOpenRunningBackgroundWorks,
   backgroundWorkOpenTarget = "panel",
@@ -2709,6 +2716,9 @@ function ConversationComposerImpl({
               onConfigPickerOpenChange={handleConfigPickerOpenChange}
               onSelectModel={handleSelectModelTrace}
               onSelectThought={onSelectThought}
+              knowledgeScopeSupported={knowledgeScopeSupported}
+              knowledgeScopePending={knowledgeScopePending}
+              onSelectKnowledgeScope={onSelectKnowledgeScope}
               onSwitchMode={onSwitchMode}
               onRecoverCustomModelSelection={onRecoverCustomModelSelection}
               onSendCompressionCommand={onSendCompressionCommand}
@@ -2793,6 +2803,9 @@ function ConversationComposerImpl({
       modelSelectionState,
       modelSelectionView,
       onSelectThought,
+      knowledgeScopeSupported,
+      knowledgeScopePending,
+      onSelectKnowledgeScope,
       onRecoverCustomModelSelection,
       onSendCompressionCommand,
       onSwitchMode,
