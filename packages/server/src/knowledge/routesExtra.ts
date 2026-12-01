@@ -14,7 +14,7 @@
  * sidecar 的 `owned.owned_api.REGISTRY`。方法名与 EvoFlow 前端原有约定一致，
  * 所以前端调用点一行都不用改。
  */
-import { readFile } from "node:fs/promises";
+import { readFile, unlink } from "node:fs/promises";
 import type { Context } from "hono";
 import type { Hono } from "hono";
 
@@ -323,6 +323,19 @@ export function registerKnowledgeExtraRoutes(app: Hono, client: KnowledgeClient)
     }),
   );
 
+  // ── 批量文档操作 ──────────────────────────────────────────────────────
+  app.post("/api/knowledge/owned/documents/batch", async (c) =>
+    handle(c, client, "kb.batchDocs", async () => {
+      const body = await c.req.json<Record<string, unknown>>();
+      return {
+        action: body.action,
+        docIds: Array.isArray(body.docIds) ? body.docIds : [],
+        folderPath: body.folderPath ?? "",
+        tags: Array.isArray(body.tags) ? body.tags : [],
+      };
+    }),
+  );
+
   // ── 重建索引 / 重试解析 ───────────────────────────────────────────────
   // EvoFlow 的「重建索引」按钮和文档失败行的「重试」都走这里。
   app.post("/api/knowledge/owned/bases/:kbId/reindex", async (c) =>
@@ -369,6 +382,36 @@ export function registerKnowledgeExtraRoutes(app: Hono, client: KnowledgeClient)
           "Cache-Control": "no-store",
         },
       });
+    } catch (error) {
+      return gatewayError(c, error);
+    }
+  });
+
+  // ── 知识库导出 ────────────────────────────────────────────────────────
+  // sidecar 把 zip 写到 KB 的 exports/ 目录，这里直读字节并流回；读完即删，
+  // 避免把大文件塞进 JSON-RPC（单行 8MB 上限）。
+  app.get("/api/knowledge/owned/bases/:kbId/export", async (c) => {
+    try {
+      const result = (await client.call("kb.export", {
+        kbId: c.req.param("kbId"),
+      })) as { path?: string; fileName?: string };
+      if (!result?.path) {
+        return c.json({ error: "导出失败：sidecar 未返回文件", code: "EXPORT_FAILED" }, 500);
+      }
+      try {
+        const bytes = await readFile(result.path);
+        const fileName = result.fileName || "knowledge-export.zip";
+        return new Response(new Uint8Array(bytes), {
+          status: 200,
+          headers: {
+            "Content-Type": "application/zip",
+            "Content-Disposition": `attachment; filename*=UTF-8''${encodeURIComponent(fileName)}`,
+            "Cache-Control": "no-store",
+          },
+        });
+      } finally {
+        await unlink(result.path).catch(() => {});
+      }
     } catch (error) {
       return gatewayError(c, error);
     }

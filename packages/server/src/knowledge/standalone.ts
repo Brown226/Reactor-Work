@@ -80,6 +80,8 @@ export function startKnowledgeGateway(
       origin: (origin) => origin ?? "*",
       allowMethods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
       allowHeaders: ["Content-Type", LOCAL_KNOWLEDGE_GATEWAY_TOKEN_HEADER],
+      // 导出接口要靠 Content-Disposition 取文件名；跨源 fetch 默认读不到该头。
+      exposeHeaders: ["Content-Disposition"],
       maxAge: 600,
     }),
   );

@@ -15,6 +15,10 @@ export interface WorkspaceFileTreeProps {
   onClose?: () => void;
   onOpenBrowserUrl?: (url: string) => void;
   onOpenPreview?: (source: CodeViewerSource) => void;
+  /** 可选批量选择能力；普通 workspace 文件树不传时保持原行为。 */
+  selectionMode?: boolean;
+  isFileSelected?: (path: string) => boolean;
+  onToggleSelectFile?: (path: string) => void;
 }
 
 export interface WorkspaceFileTreeWatcherRegistration {

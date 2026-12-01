@@ -1,5 +1,6 @@
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
+import { USER_DATA_DIR_NAME } from "@zcode/shared";
 import { DEFAULT_WORKSPACE } from "./desktop-app.js";
 
 export const HOOKS_CASE_MARKERS = {
@@ -73,7 +74,7 @@ export const HOOKS_RELATIVE_PATHS = {
 const HOOKS_CASE_ROOT = join(DEFAULT_WORKSPACE, "hooks-full-e2e");
 
 const WORKSPACE_ZCODE_DIR = join(DEFAULT_WORKSPACE, ".zcode");
-const USER_CONFIG_DIR = join(dirname(DEFAULT_WORKSPACE), ".zcode", "cli");
+const USER_CONFIG_DIR = join(dirname(DEFAULT_WORKSPACE), USER_DATA_DIR_NAME, "cli");
 const CONFIG_PATH = join(USER_CONFIG_DIR, "config.json");
 const RECORDER_PATH = join(WORKSPACE_ZCODE_DIR, "hooks-full-e2e-recorder.mjs");
 const TRACE_PATH = join(WORKSPACE_ZCODE_DIR, "hooks-full-e2e-trace.jsonl");

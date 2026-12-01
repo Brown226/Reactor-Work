@@ -7,6 +7,7 @@
  */
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
+import { USER_DATA_DIR_NAME } from "@zcode/shared";
 import {
   TID_EXTENSION_COMPOSER_STATUS,
   TID_EXTENSION_VIEW,
@@ -21,7 +22,7 @@ export async function writePluginDirsConfig(
   dirs: readonly string[],
   pluginIds: readonly string[],
 ): Promise<void> {
-  const configPath = join(getE2EAppDataPaths().homeDir, ".zcode", "cli", "config.json");
+  const configPath = join(getE2EAppDataPaths().homeDir, USER_DATA_DIR_NAME, "cli", "config.json");
   const config = JSON.parse(await readFile(configPath, "utf8").catch(() => "{}")) as Record<
     string,
     unknown

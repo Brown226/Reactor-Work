@@ -2,6 +2,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, relative, resolve } from "node:path";
+import { USER_DATA_DIR_NAME } from "@zcode/shared";
 import { describe, expect, it } from "vitest";
 import {
   findE2EBashOutputPath,
@@ -87,10 +88,19 @@ describe("Desktop E2E runtime paths", () => {
     ).toBe(resolve("root", "explicit-home"));
   });
 
-  it("keeps the E2E CLI storage under the legacy .zcode directory", () => {
+  it("keeps the E2E CLI storage under the product user data directory", () => {
     const homeDir = resolve("root", "isolated-e2e-home");
 
-    expect(resolveE2EStorageRoot(homeDir)).toBe(join(homeDir, ".zcode"));
+    expect(resolveE2EStorageRoot(homeDir)).toBe(join(homeDir, USER_DATA_DIR_NAME));
+  });
+
+  it("keeps WDIO startup fixtures under the product user data directory", () => {
+    const source = readFileSync(new URL("../wdio.conf.ts", import.meta.url), "utf8");
+
+    expect(source).toContain(
+      "const E2E_STORAGE_ROOT = resolve(E2E_HOME_DIR, USER_DATA_DIR_NAME);",
+    );
+    expect(source).not.toContain('const E2E_STORAGE_ROOT = resolve(E2E_HOME_DIR, ".zcode");');
   });
 
   it("accepts only runner-isolated E2E HOME directories for fixture-writing guards", () => {

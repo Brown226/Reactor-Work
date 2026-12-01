@@ -4,6 +4,7 @@ import { createServer, type ServerResponse } from "node:http";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { USER_DATA_DIR_NAME } from "@zcode/shared";
 import {
   seedPersonalDefaultModelSelection,
   seedPersonalProviderConfig,
@@ -27,7 +28,7 @@ export async function createToolSearchCliFixture(
   const repoRoot = resolve(process.cwd(), "../..");
   const root = await mkdtemp(join(tmpdir(), "zcode-toolsearch-process-"));
   const workspace = join(root, "workspace");
-  const configPath = join(root, ".zcode", "cli", "config.json");
+  const configPath = join(root, USER_DATA_DIR_NAME, "cli", "config.json");
   const personalPath = join(root, "provider.json");
   const requests: CliWireRequest[] = [];
   const active = new Set<ReturnType<typeof spawn>>();
@@ -59,7 +60,7 @@ export async function createToolSearchCliFixture(
   if (!address || typeof address === "string") throw new Error("CLI fixture failed to listen");
   const port = address.port;
   await mkdir(workspace, { recursive: true });
-  await mkdir(join(root, ".zcode", "cli"), { recursive: true });
+  await mkdir(join(root, USER_DATA_DIR_NAME, "cli"), { recursive: true });
   let config = {
     features: { memory: false, skill: false, mcp: false, subagent: false },
     permission: { mode: "yolo", allowedTools: [] as string[], disallowedTools: [] as string[] },

@@ -144,6 +144,12 @@ def retry_document(params: dict[str, Any]) -> dict[str, Any]:
     )
 
 
+def export_base(params: dict[str, Any]) -> dict[str, Any]:
+    from knowledge_sidecar.owned.owned_export import export_base as _export
+
+    return _export(params)
+
+
 # ── 文档 ─────────────────────────────────────────────────────────────────
 
 
@@ -196,6 +202,35 @@ def list_chunks(params: dict[str, Any]) -> dict[str, Any]:
 def delete_document(params: dict[str, Any]) -> dict[str, Any]:
     svc.delete_document(_require(params, "docId"))
     return {"deleted": True}
+
+
+def batch_documents(params: dict[str, Any]) -> dict[str, Any]:
+    """Apply delete / move / tags to many documents with per-item results."""
+    action = _opt(params, "action")
+    if action not in ("delete", "move", "tags"):
+        raise StorageError("INVALID_PARAM", f"不支持的批量操作：{action}")
+    raw_ids = params.get("docIds")
+    if not isinstance(raw_ids, list) or not raw_ids:
+        raise StorageError("MISSING_PARAM", "docIds 不能为空")
+    folder_path = _safe_path(params, "folderPath") if action == "move" else ""
+    raw_tags = params.get("tags")
+    tags = [str(tag) for tag in raw_tags if str(tag or "").strip()] if isinstance(raw_tags, list) else []
+    items: list[dict[str, Any]] = []
+    for raw in raw_ids[:500]:
+        doc_id = str(raw or "").strip()
+        if not doc_id:
+            continue
+        try:
+            if action == "delete":
+                svc.delete_document(doc_id)
+            elif action == "move":
+                svc.move_document(doc_id, folder_path)
+            else:
+                svc.set_document_tags(doc_id, tags)
+            items.append({"docId": doc_id, "ok": True})
+        except Exception as exc:  # noqa: BLE001 — 单项失败不能中断整批
+            items.append({"docId": doc_id, "ok": False, "error": str(exc)})
+    return {"items": items}
 
 
 def resolve_document_file(params: dict[str, Any]) -> dict[str, Any]:
@@ -648,6 +683,7 @@ REGISTRY: dict[str, Any] = {
     "kb.update": update_base,
     "kb.delete": delete_base,
     "kb.reindex": reindex_base,
+    "kb.export": export_base,
     "kb.retryDoc": retry_document,
     # 文档
     "kb.listDocs": list_documents,
@@ -656,6 +692,7 @@ REGISTRY: dict[str, Any] = {
     "kb.updateDocContent": update_document_content,
     "kb.listChunks": list_chunks,
     "kb.deleteDoc": delete_document,
+    "kb.batchDocs": batch_documents,
     "kb.docFile": resolve_document_file,
     "kb.asset": read_asset,
     "kb.upload": upload_file,

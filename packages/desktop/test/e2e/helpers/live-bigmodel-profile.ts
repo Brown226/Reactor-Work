@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { platform, userInfo } from "node:os";
 import { resolve } from "node:path";
+import { USER_DATA_DIR_NAME } from "@zcode/shared";
 import { createCredentialService, setDataBaseDir } from "@zcode/services/node";
 import { createCredentialCipherProvider } from "../../../../services/src/credential/providers/credentialCipherProvider.js";
 import { getE2EAppDataPaths } from "#e2e/helpers/desktop-app";
@@ -43,7 +44,7 @@ export async function importLiveBigModelCredentials(caseMarker: string): Promise
     },
   });
   const original = JSON.parse(
-    await readFile(resolve(sourceHome, ".zcode", "v2", "credentials.json"), "utf8"),
+    await readFile(resolve(sourceHome, USER_DATA_DIR_NAME, "v2", "credentials.json"), "utf8"),
   ) as Record<string, string>;
   const values = new Map<string, string>();
   for (const [key, value] of Object.entries(original)) {
@@ -87,7 +88,7 @@ export async function importLiveBigModelCredentials(caseMarker: string): Promise
     if (!(key in written)) throw new Error(`${caseMarker}: 凭据未写入隔离 profile: ${key}`);
   }
   const sourceSettings = JSON.parse(
-    await readFile(resolve(sourceHome, ".zcode", "v2", "setting.json"), "utf8"),
+    await readFile(resolve(sourceHome, USER_DATA_DIR_NAME, "v2", "setting.json"), "utf8"),
   ) as Record<string, unknown>;
   const sourceSelection = (
     sourceSettings.providerFamilyConnectionSelections as Record<string, unknown> | undefined

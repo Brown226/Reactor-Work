@@ -1,5 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api, hasKnowledgeDirectoryPicker, selectKnowledgeDirectory } from "./kb-api.js";
+import {
+  api,
+  hasKnowledgeDirectoryPicker,
+  saveKnowledgeExport,
+  selectKnowledgeDirectory,
+} from "./kb-api.js";
 import { showConfirm, showPrompt } from "./kb-modal.js";
 import KnowledgeForceGraph from "./knowledge-force-graph.jsx";
 import {
@@ -42,6 +47,7 @@ import "./knowledge-source-tabs.css";
  * 确定性力导向 SVG（Wiki 链接图 / 文档链接图 / 实体图都兼容）。
  */
 const KB_GRAPH_UI_ENABLED = true;
+const BATCH_DOC_LIMIT = 500;
 
 // 图组件本身很轻（纯 SVG，无额外依赖），直接静态挂载；保留 Lazy 名字，
 // 避免改动下方已有的渲染分支与 Suspense 结构。
@@ -530,6 +536,9 @@ function CatalogTreeNodes({
   expanded,
   onToggle,
   selectedDocId,
+  selectionMode,
+  selectedDocIds,
+  onToggleSelectDoc,
   onSelectDoc,
   onRenameFolder,
   onDeleteFolder,
@@ -647,6 +656,9 @@ function CatalogTreeNodes({
                 onSelectDoc={onSelectDoc}
                 onToggle={onToggle}
                 selectedDocId={selectedDocId}
+                selectionMode={selectionMode}
+                selectedDocIds={selectedDocIds}
+                onToggleSelectDoc={onToggleSelectDoc}
                 setDragDocId={setDragDocId}
                 setDragFolderPath={setDragFolderPath}
               />
@@ -695,7 +707,24 @@ function CatalogTreeNodes({
               if (id && id !== doc.id) onDropDoc?.({ docId: id, beforeDocId: doc.id });
             }}
           >
-            <span className="ko-tree-chevron-spacer" />
+            {selectionMode ? (
+              <input
+                aria-label={`选择 ${title}`}
+                checked={Boolean(selectedDocIds?.has?.(doc.id))}
+                className="ko-tree-select"
+                onChange={() => onToggleSelectDoc?.(doc.id)}
+                onClick={(e) => e.stopPropagation()}
+                onMouseDown={(e) => e.stopPropagation()}
+                onContextMenu={(e) => e.stopPropagation()}
+                onDragStart={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                }}
+                type="checkbox"
+              />
+            ) : (
+              <span className="ko-tree-chevron-spacer" />
+            )}
             <button
               className={`ko-tree-label${active ? " is-active" : ""}`}
               onClick={() => onSelectDoc(doc.id)}
@@ -1134,6 +1163,8 @@ export default function KnowledgeOwnedPage() {
   const [toast, setToast] = useState("");
   const [listFilter, setListFilter] = useState("");
   const [docFilter, setDocFilter] = useState("");
+  const [selectionMode, setSelectionMode] = useState(false);
+  const [selectedDocIds, setSelectedDocIds] = useState(() => new Set());
   const [manualOpen, setManualOpen] = useState(false);
   const [manualTitle, setManualTitle] = useState("");
   const [manualBody, setManualBody] = useState("");
@@ -1406,6 +1437,9 @@ export default function KnowledgeOwnedPage() {
   }
 
   useEffect(() => {
+    // 切库后旧文档不能继续挂在新库详情下；清空后再加载，避免树/阅读器短暂串库。
+    setDocs([]);
+    setFolders([]);
     loadDocs(selectedId);
     setHits([]);
     setQuery("");
@@ -1513,6 +1547,12 @@ export default function KnowledgeOwnedPage() {
   // When jobs finish (or KB changes), keep the ledger closed — corner chip reappears next run.
   useEffect(() => {
     setSyncPopupDismissed(true);
+  }, [selectedId]);
+
+  // 切库时退出批量选择，避免把上一库的 docId 带到下一库。
+  useEffect(() => {
+    setSelectionMode(false);
+    setSelectedDocIds(new Set());
   }, [selectedId]);
 
   // Poll while any doc is pending/processing
@@ -1896,6 +1936,15 @@ export default function KnowledgeOwnedPage() {
     setTab("docs");
     setRightMode("reader");
     notify("该文件尚未入库索引；可在上方「再同步」后重试");
+  }
+
+  function toggleSelectDocFromTreePath(absPath) {
+    const hit = findOwnedDocByWorkspacePath(docs, localTreeRoot, absPath);
+    if (!hit?.id) {
+      notify("该文件尚未入库索引；可在上方「再同步」后重试");
+      return;
+    }
+    toggleSelectDoc(hit.id);
   }
 
   useEffect(() => {
@@ -2560,6 +2609,117 @@ export default function KnowledgeOwnedPage() {
     }
   }
 
+  async function exportKnowledgeBase() {
+    if (!selectedId) return;
+    setBusy(true);
+    try {
+      const { blob, fileName } = await api.exportOwnedKnowledgeBase(selectedId);
+      const result = await saveKnowledgeExport({
+        data: await blob.arrayBuffer(),
+        suggestedName: fileName,
+      });
+      if (result?.canceled) notify("已取消导出");
+      else if (result?.success) notify(`已导出：${result.path || fileName}`);
+      else notify(result?.error || "导出失败");
+    } catch (e) {
+      notify(e?.message || "导出失败");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const toggleSelectDoc = useCallback((docId) => {
+    setSelectedDocIds((prev) => {
+      if (!prev.has(docId) && prev.size >= BATCH_DOC_LIMIT) return prev;
+      const next = new Set(prev);
+      if (next.has(docId)) next.delete(docId);
+      else next.add(docId);
+      return next;
+    });
+  }, []);
+
+  useEffect(() => {
+    if (selectedDocIds.size >= BATCH_DOC_LIMIT) {
+      notify(`单次最多选择 ${BATCH_DOC_LIMIT} 篇文档`);
+    }
+  }, [selectedDocIds.size, notify]);
+
+  function finishBatch(items, verb) {
+    const ok = (items || []).filter((item) => item.ok).length;
+    const failed = (items || []).length - ok;
+    notify(
+      failed > 0
+        ? `${verb}完成：成功 ${ok} 篇，失败 ${failed} 篇`
+        : `已${verb} ${ok} 篇文档`,
+    );
+    setSelectedDocIds(new Set());
+    setSelectionMode(false);
+  }
+
+  async function batchDeleteDocs() {
+    const docIds = [...selectedDocIds];
+    if (!docIds.length) return;
+    if (!(await showConfirm(`删除选中的 ${docIds.length} 篇文档？不可恢复。`))) return;
+    setBusy(true);
+    try {
+      const res = await api.batchOwnedKnowledgeDocuments({ action: "delete", docIds });
+      await loadDocs(selectedId);
+      finishBatch(res.items, "删除");
+    } catch (e) {
+      notify(e?.message || "批量删除失败");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function batchMoveDocs() {
+    const docIds = [...selectedDocIds];
+    if (!docIds.length) return;
+    const target = await showPrompt(
+      `移动选中的 ${docIds.length} 篇文档到文件夹（空=根目录）`,
+      "",
+    );
+    if (target === null) return;
+    setBusy(true);
+    try {
+      const res = await api.batchOwnedKnowledgeDocuments({
+        action: "move",
+        docIds,
+        folderPath: String(target).trim(),
+      });
+      await loadDocs(selectedId);
+      finishBatch(res.items, "移动");
+    } catch (e) {
+      notify(e?.message || "批量移动失败");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function batchTagDocs() {
+    const docIds = [...selectedDocIds];
+    if (!docIds.length) return;
+    const input = await showPrompt(
+      `给选中的 ${docIds.length} 篇文档设置标签（逗号分隔，留空清除）`,
+      "",
+    );
+    if (input === null) return;
+    const tags = String(input)
+      .split(/[,，\s]+/)
+      .map((tag) => tag.trim().replace(/^#/, ""))
+      .filter(Boolean);
+    setBusy(true);
+    try {
+      const res = await api.batchOwnedKnowledgeDocuments({ action: "tags", docIds, tags });
+      await loadDocs(selectedId);
+      finishBatch(res.items, "更新标签");
+    } catch (e) {
+      notify(e?.message || "批量设置标签失败");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function editDocTags(doc) {
     const target = doc || docContent || selectedDoc;
     if (!selectedDocId || !target) return;
@@ -2707,6 +2867,7 @@ export default function KnowledgeOwnedPage() {
     <div
       className={`knowledge-owned-page${route.view === "list" ? " is-hub" : " is-detail"}`}
       data-testid="knowledge-owned-ui"
+      data-document-count={docs.length}
     >
       {route.view === "list" ? (
         <KnowledgeHubLayout
@@ -3098,6 +3259,19 @@ export default function KnowledgeOwnedPage() {
                         <path d="M8 7.2v4M6 9.2h4" stroke="currentColor" strokeLinecap="round" strokeWidth="1.2" />
                       </svg>
                     </button>
+                    <button
+                      className={`ko-icon-btn${selectionMode ? " is-primary" : ""}`}
+                      onClick={() => {
+                        setSelectionMode((value) => {
+                          if (value) setSelectedDocIds(new Set());
+                          return !value;
+                        });
+                      }}
+                      title={selectionMode ? "退出批量选择" : "批量选择文档"}
+                      type="button"
+                    >
+                      选
+                    </button>
                     <div className="ko-catalog__more" data-tauri-no-drag="" ref={detailMoreRef}>
                       <button
                         ref={detailMoreBtnRef}
@@ -3199,6 +3373,18 @@ export default function KnowledgeOwnedPage() {
                           >
                             复制 Agent 绑定配置
                           </button>
+                          <button
+                            disabled={busy}
+                            onClick={() => {
+                              setDetailMoreOpen(false);
+                              void exportKnowledgeBase();
+                            }}
+                            role="menuitem"
+                            title="导出原始文档、正文与图片，生成可离线保存的 zip"
+                            type="button"
+                          >
+                            导出知识库
+                          </button>
                           <div className="ko-more-menu__sep" role="separator" />
                           <button
                             className="ko-more-menu__mobile-only"
@@ -3292,10 +3478,57 @@ export default function KnowledgeOwnedPage() {
                     </div>
                   </div>
                 </div>
+                {selectionMode ? (
+                  <div className="ko-batch-bar" data-testid="ko-batch-bar">
+                    <span className="ko-batch-bar__count" title={`单次最多 ${BATCH_DOC_LIMIT} 篇`}>
+                      已选 {selectedDocIds.size} 篇
+                    </span>
+                    <div className="ko-batch-bar__actions">
+                      <button
+                        disabled={busy || !selectedDocIds.size || Boolean(localTreeRoot)}
+                        title={localTreeRoot ? "同步目录请直接在文件管理器中移动源文件" : undefined}
+                        onClick={() => void batchMoveDocs()}
+                        type="button"
+                      >
+                        移动
+                      </button>
+                      <button
+                        disabled={busy || !selectedDocIds.size}
+                        onClick={() => void batchTagDocs()}
+                        type="button"
+                      >
+                        标签
+                      </button>
+                      <button
+                        disabled={busy || !selectedDocIds.size || Boolean(localTreeRoot)}
+                        title={localTreeRoot ? "同步目录请直接在文件管理器中删除源文件" : undefined}
+                        onClick={() => void batchDeleteDocs()}
+                        type="button"
+                      >
+                        删除
+                      </button>
+                      <button
+                        onClick={() => {
+                          setSelectionMode(false);
+                          setSelectedDocIds(new Set());
+                        }}
+                        type="button"
+                      >
+                        取消
+                      </button>
+                    </div>
+                  </div>
+                ) : null}
                 {localTreeRoot ? (
                   <KnowledgeV4FileTree
                     activePreviewPath={treeRevealPath}
                     onOpenFile={openDocFromTreePath}
+                    selectionMode={selectionMode}
+                    isFileSelected={(path) => {
+                      const hit = findOwnedDocByWorkspacePath(docs, localTreeRoot, path);
+                      return Boolean(hit?.id && selectedDocIds.has(hit.id));
+                    }}
+                    onToggleSelectFile={toggleSelectDocFromTreePath}
                     workspacePath={localTreeRoot}
                   />
                 ) : (
@@ -3320,6 +3553,9 @@ export default function KnowledgeOwnedPage() {
                         }}
                         onToggle={toggleFolder}
                         selectedDocId={selectedDocId}
+                        selectionMode={selectionMode}
+                        selectedDocIds={selectedDocIds}
+                        onToggleSelectDoc={toggleSelectDoc}
                         setDragDocId={setDragDocId}
                         setDragFolderPath={setDragFolderPath}
                       />

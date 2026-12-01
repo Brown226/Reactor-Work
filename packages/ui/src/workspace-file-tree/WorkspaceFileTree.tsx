@@ -99,6 +99,9 @@ export function WorkspaceFileTree({
   onClose,
   onOpenBrowserUrl,
   onOpenPreview,
+  selectionMode = false,
+  isFileSelected,
+  onToggleSelectFile,
 }: WorkspaceFileTreeProps) {
   const { intl } = useZCodeIntl();
   // HTML 单击打开方式是本机界面偏好；远端 workspace 下也读本机设置。
@@ -802,6 +805,9 @@ export function WorkspaceFileTree({
             onOpenPreview={handleOpenPreview}
             onOpenBrowserUrl={onOpenBrowserUrl}
             onKeyDown={handleRowKeyDown}
+            selectionMode={selectionMode}
+            isFileSelected={isFileSelected}
+            onToggleSelectFile={onToggleSelectFile}
           />
         </div>
       </div>

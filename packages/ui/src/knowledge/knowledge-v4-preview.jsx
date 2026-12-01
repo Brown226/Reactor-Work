@@ -345,6 +345,9 @@ export function KnowledgeV4FileTree({
   workspacePath,
   activePreviewPath = null,
   onOpenFile,
+  selectionMode = false,
+  isFileSelected,
+  onToggleSelectFile,
   className = "",
 }) {
   const root = String(workspacePath || "").trim();
@@ -369,6 +372,9 @@ export function KnowledgeV4FileTree({
         acceptFileName={acceptFileName}
         acceptDirectoryName={acceptDirectoryName}
         hideEmptyDirectories
+        selectionMode={selectionMode}
+        isFileSelected={isFileSelected}
+        onToggleSelectFile={onToggleSelectFile}
         onClose={() => {}}
         onOpenCodeViewer={(source) => {
           const path =

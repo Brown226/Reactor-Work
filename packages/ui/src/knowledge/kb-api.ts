@@ -19,7 +19,11 @@
  *   不伪造空成功 —— 那会让 UI 显示「0 个文档」而用户以为传成功了。
  * - 新增后端能力时只改这张表，不碰 UI。
  */
-import { LOCAL_KNOWLEDGE_GATEWAY_TOKEN_HEADER } from "@zcode/shared";
+import {
+  LOCAL_KNOWLEDGE_GATEWAY_TOKEN_HEADER,
+  type SaveFileRequest,
+  type SaveFileResult,
+} from "@zcode/shared";
 
 import { logger } from "../logger.js";
 
@@ -91,6 +95,7 @@ async function gatewayHeaders(extra: Record<string, string> = {}): Promise<Recor
 export interface KnowledgeHostBridge {
   selectDirectory?(): Promise<string | null>;
   revealPath?(path: string): Promise<{ success: boolean; error?: string }>;
+  saveFile?(payload: SaveFileRequest): Promise<SaveFileResult>;
 }
 
 let hostBridge: KnowledgeHostBridge = {};
@@ -101,6 +106,13 @@ export function setKnowledgeHostBridge(bridge: KnowledgeHostBridge | null): void
 
 export function hasKnowledgeDirectoryPicker(): boolean {
   return typeof hostBridge.selectDirectory === "function";
+}
+
+/** 让宿主弹出系统保存对话框；Web / 不支持时抛错。 */
+export async function saveKnowledgeExport(payload: SaveFileRequest): Promise<SaveFileResult> {
+  const save = hostBridge.saveFile;
+  if (!save) throw new Error("当前环境不支持保存文件");
+  return await save(payload);
 }
 
 /** 返回选中的绝对路径；用户取消或宿主不支持时返回 null。 */
@@ -267,6 +279,17 @@ export const api = {
       `/documents/${encodeURIComponent(docId)}/tags`,
       { tags },
     ).then((res) => res.doc),
+  batchOwnedKnowledgeDocuments: (input: {
+    action: "delete" | "move" | "tags";
+    docIds: string[];
+    folderPath?: string;
+    tags?: string[];
+  }) =>
+    request<{ items: Array<{ docId: string; ok: boolean; error?: string }> }>(
+      "POST",
+      "/documents/batch",
+      input,
+    ),
   /** 分块面板读的是 `{ items }`；sidecar 返回 `{ chunks }`，在适配层统一。 */
   listOwnedKnowledgeChunks: async (docId: string) => {
     const res = await request<{ chunks?: unknown[] }>(
@@ -489,6 +512,29 @@ export const api = {
   },
 
   // ── 宿主能力（桌面端「打开所在目录」）─────────────────────────────────
+  /**
+   * 导出整库 zip。
+   *
+   * 网关直接回二进制；这里取 blob 与 Content-Disposition 文件名，交给宿主
+   * `saveFile` 弹系统保存对话框。
+   */
+  exportOwnedKnowledgeBase: async (kbId: string) => {
+    const [base, auth] = await Promise.all([resolveBaseUrl(), resolveAuth()]);
+    const response = await fetch(`${base}/bases/${encodeURIComponent(kbId)}/export`, {
+      headers: auth?.token ? { [LOCAL_KNOWLEDGE_GATEWAY_TOKEN_HEADER]: auth.token } : {},
+      signal: AbortSignal.timeout(120_000),
+    });
+    if (!response.ok) {
+      const payload = (await response.json().catch(() => null)) as { error?: string } | null;
+      throw new Error(payload?.error ?? `导出失败：HTTP ${response.status}`);
+    }
+    const disposition = response.headers.get("content-disposition") ?? "";
+    const match = /filename\*=UTF-8''([^;]+)/iu.exec(disposition);
+    return {
+      blob: await response.blob(),
+      fileName: match?.[1] ? decodeURIComponent(match[1]) : `${kbId}.zip`,
+    };
+  },
   revealPathInFileManager: async (path: string) => {
     const reveal = hostBridge.revealPath;
     if (!reveal) {

@@ -87,6 +87,9 @@ export function WorkspaceFileTreeRowView({
   onOpenPreview,
   onOpenBrowserUrl,
   onKeyDown,
+  selectionMode = false,
+  checked = false,
+  onToggleSelectFile,
 }: {
   layout?: "absolute" | "static";
   row: WorkspaceFileTreeRow;
@@ -109,6 +112,9 @@ export function WorkspaceFileTreeRowView({
   onOpenPreview: (row: WorkspaceFileTreeRow) => void;
   onOpenBrowserUrl?: (url: string) => void;
   onKeyDown: (event: KeyboardEvent<HTMLDivElement>, row: WorkspaceFileTreeRow) => void;
+  selectionMode?: boolean;
+  checked?: boolean;
+  onToggleSelectFile?: (path: string) => void;
 }) {
   const platform = usePlatform();
   const fileApplications = useFileApplications(
@@ -255,7 +261,7 @@ export function WorkspaceFileTreeRowView({
           "group/file-tree-row relative flex h-7 w-full min-w-0 items-center gap-1.5 rounded-lg border pr-2 py-1 text-left text-ui-base text-foreground outline-none transition-[background-color,border-color,box-shadow]",
           isDeletedFile ? "cursor-default" : "cursor-pointer",
           "pl-[calc(var(--workspace-file-tree-depth)*0.75rem+0.5rem)]",
-          selected
+          selected || checked
             ? "border-input-border-focused bg-transparent hover:bg-surface-hover"
             : "border-transparent hover:bg-surface-hover",
           "focus-visible:border-border-hover",
@@ -301,6 +307,26 @@ export function WorkspaceFileTreeRowView({
             className="pointer-events-none absolute -inset-y-px left-2.5"
             data-workspace-file-tree-hierarchy-guides={row.depth}
             style={hierarchyGuideStyle}
+          />
+        ) : null}
+        {selectionMode && row.type === "file" ? (
+          <input
+            type="checkbox"
+            className="ko-tree-select size-3.5 shrink-0"
+            checked={checked}
+            aria-label={`选择 ${row.name}`}
+            onClick={(event) => event.stopPropagation()}
+            onMouseDown={(event) => event.stopPropagation()}
+            onContextMenu={(event) => event.stopPropagation()}
+            onDoubleClick={(event) => event.stopPropagation()}
+            onDragStart={(event) => {
+              event.preventDefault();
+              event.stopPropagation();
+            }}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" || event.key === " ") event.stopPropagation();
+            }}
+            onChange={() => onToggleSelectFile?.(row.path)}
           />
         ) : null}
         {isDirectory ? (

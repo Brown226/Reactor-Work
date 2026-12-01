@@ -113,6 +113,9 @@ export function KnowledgeView(): React.JSX.Element {
     setKnowledgeHostBridge({
       selectDirectory: () => platform.selectDirectory(),
       revealPath: (path) => platform.openInFileManager(path),
+      ...(platform.saveFile
+        ? { saveFile: (payload) => platform.saveFile!(payload) }
+        : {}),
     });
     return () => setKnowledgeHostBridge(null);
   }, [platform]);

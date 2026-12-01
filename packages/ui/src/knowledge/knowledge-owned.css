@@ -1413,6 +1413,57 @@ html.evopanel-tauri-frameless .ko-topbar--immersive {
   flex-shrink: 0;
 }
 
+/* 批量选择 */
+.ko-tree-select {
+  width: 14px;
+  height: 14px;
+  margin: 0 4px;
+  flex-shrink: 0;
+  accent-color: var(--kb-blue);
+}
+
+.ko-batch-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--ko-line-soft);
+  background: var(--ko-surface);
+}
+
+.ko-batch-bar__count {
+  font-size: 12px;
+  color: var(--ko-muted);
+  white-space: nowrap;
+}
+
+.ko-batch-bar__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.ko-batch-bar__actions button {
+  appearance: none;
+  border: 1px solid var(--ko-line-soft);
+  border-radius: 6px;
+  padding: 2px 8px;
+  background: transparent;
+  color: var(--ko-ink);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.ko-batch-bar__actions button:hover:not(:disabled) {
+  background: var(--ko-hover);
+}
+
+.ko-batch-bar__actions button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
 .ko-tree-chevron {
   appearance: none;
   border: 0;

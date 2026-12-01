@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { setTimeout as pause } from "node:timers/promises";
-import { createOfficialMcpTrustedOriginRegistry } from "@zcode/shared";
+import { createOfficialMcpTrustedOriginRegistry, USER_DATA_DIR_NAME } from "@zcode/shared";
 import { createZCodeAgentService, getDataBaseDir, setDataBaseDir } from "@zcode/services/node";
 import {
   getTasksIndexDatabasePath,
@@ -22,7 +22,7 @@ export async function runOfficialMcpRoutingRuntime(artifactDir: string): Promise
   const origin = process.env.ZCODE_E2E_OFFICIAL_AUTH_ROUTING_URL;
   assert(origin, "Missing controlled MCP origin");
   const evidenceFile = join(home, "rejected-requests.ndjson");
-  const cliRoot = join(home, ".zcode", "cli");
+  const cliRoot = join(home, USER_DATA_DIR_NAME, "cli");
   const workspaceA = join(home, "project-a");
   const workspaceB = join(home, "project-b");
   await Promise.all(

@@ -70,6 +70,9 @@ export function WorkspaceFileTreeList({
   onOpenPreview,
   onOpenBrowserUrl,
   onKeyDown,
+  selectionMode = false,
+  isFileSelected,
+  onToggleSelectFile,
 }: {
   rootError: Error | null;
   showInitialLoading: boolean;
@@ -93,6 +96,9 @@ export function WorkspaceFileTreeList({
   onOpenPreview: (row: WorkspaceFileTreeRow) => void;
   onOpenBrowserUrl?: (url: string) => void;
   onKeyDown: (event: KeyboardEvent<HTMLDivElement>, row: WorkspaceFileTreeRow) => void;
+  selectionMode?: boolean;
+  isFileSelected?: (path: string) => boolean;
+  onToggleSelectFile?: (path: string) => void;
 }) {
   const { intl } = useZCodeIntl();
   if (rootError) {
@@ -143,6 +149,9 @@ export function WorkspaceFileTreeList({
       onOpenPreview={onOpenPreview}
       onOpenBrowserUrl={onOpenBrowserUrl}
       onKeyDown={onKeyDown}
+      selectionMode={selectionMode}
+      checked={selectionMode && row.type === "file" && Boolean(isFileSelected?.(row.path))}
+      onToggleSelectFile={onToggleSelectFile}
     />
   );
   const listStyle: CSSProperties & Record<typeof WORKSPACE_FILE_TREE_MASK_OFFSET_PROPERTY, string> =

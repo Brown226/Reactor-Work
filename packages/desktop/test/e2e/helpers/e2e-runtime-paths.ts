@@ -1,6 +1,7 @@
 import { join, posix, resolve } from "node:path";
 import { readdir, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
+import { USER_DATA_DIR_NAME } from "@zcode/shared";
 
 export const E2E_RUNTIME_RELATIVE_ROOT = ".zcode-e2e";
 export const E2E_RUNTIME_ROOT_REPLAY_TOKEN = "{{e2eRuntimeRoot}}";
@@ -37,9 +38,8 @@ export function isIsolatedE2EHomeDir(home: string | undefined): home is string {
 }
 
 export function resolveE2EStorageRoot(e2eHomeDir = resolveE2EHomeDir()): string {
-  // Bug 根因：回滚 storage profile 时删除了仍被 E2E 用例依赖的路径 helper。
-  // E2E 继续隔离 HOME，但 CLI 根固定使用历史目录 .zcode，不再区分 dev/stable profile。
-  return join(e2eHomeDir, ".zcode");
+  // 用户级 CLI/应用数据必须与产品同源；工作区内的 .zcode 配置不在此路径下。
+  return join(e2eHomeDir, USER_DATA_DIR_NAME);
 }
 
 export function resolveE2ERuntimeRoot(e2eHomeDir = resolveE2EHomeDir()): string {

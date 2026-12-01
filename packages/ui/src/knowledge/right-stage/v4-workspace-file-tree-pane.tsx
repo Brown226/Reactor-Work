@@ -54,6 +54,10 @@ export function V4WorkspaceFileTreePane(props: {
   acceptDirectoryName?: (dirName: string) => boolean;
   /** When true with acceptFileName, hide dirs that contain no accepted files. */
   hideEmptyDirectories?: boolean;
+  /** 可选批量选择；普通 workspace 文件树不传时保持原行为。 */
+  selectionMode?: boolean;
+  isFileSelected?: (path: string) => boolean;
+  onToggleSelectFile?: (path: string) => void;
 }): React.JSX.Element {
   const {
     workspacePath,
@@ -64,6 +68,9 @@ export function V4WorkspaceFileTreePane(props: {
     acceptFileName,
     acceptDirectoryName,
     hideEmptyDirectories = false,
+    selectionMode = false,
+    isFileSelected,
+    onToggleSelectFile,
   } = props;
   // 访问器按 thread + workspace root 建，相对路径带 root 解析。
   const partialServices = useMemo(() => {
@@ -179,6 +186,9 @@ export function V4WorkspaceFileTreePane(props: {
                   activePreviewPath={activePreviewPath ?? undefined}
                   onClose={onClose}
                   onOpenPreview={(source: CodeViewerSource) => onOpenCodeViewer?.(source)}
+                  selectionMode={selectionMode}
+                  isFileSelected={isFileSelected}
+                  onToggleSelectFile={onToggleSelectFile}
                 />
               </TooltipProvider>
             </div>

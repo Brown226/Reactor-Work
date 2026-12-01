@@ -1,5 +1,6 @@
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { USER_DATA_DIR_NAME } from "@zcode/shared";
 import { seedProviderReadinessHistoryFixture } from "./provider-readiness-history-fixture.js";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -103,7 +104,7 @@ async function seedHistory(
 }
 
 function appUsageDatabasePath(e2eHomeDir: string): string {
-  return join(e2eHomeDir, ".zcode", "cli", "db", "db.sqlite");
+  return join(e2eHomeDir, USER_DATA_DIR_NAME, "cli", "db", "db.sqlite");
 }
 
 function insertUsage(
