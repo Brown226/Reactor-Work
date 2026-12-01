@@ -72,7 +72,7 @@ execFileSync(
     rid,
     "--self-contained",
     "true",
-    "-p:PublishSingleFile=true",
+    "-p:PublishSingleFile=false",
     "-p:IncludeNativeLibrariesForSelfExtract=true",
     "-p:EnableCompressionInSingleFile=true",
     "-o",

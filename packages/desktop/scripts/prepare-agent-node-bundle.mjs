@@ -520,7 +520,10 @@ function stageOfficialPlugins() {
     const extraTopLevelPaths = plugin.runtimeTopLevelPaths ?? [];
     const topLevelPaths = [
       ...includedOfficialPluginTopLevelPaths,
-      ...extraTopLevelPaths.filter((p) => !includedOfficialPluginTopLevelPaths.includes(p)),
+      // 修复原因（2026-11-30）：includedOfficialPluginTopLevelPaths 是 Set，没有 includes()。
+      // 之前所有插件的 runtimeTopLevelPaths 都为空（生成片段漏输出该字段），回调从未执行，
+      // 这个误用一直没暴露；补齐 payload/mcp/references 后必然抛 TypeError。
+      ...extraTopLevelPaths.filter((p) => !includedOfficialPluginTopLevelPaths.has(p)),
     ];
     for (const entryName of topLevelPaths) {
       const sourcePath = resolve(sourceRoot, entryName);

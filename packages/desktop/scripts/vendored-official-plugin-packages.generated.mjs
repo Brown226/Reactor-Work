@@ -11,6 +11,7 @@ export const vendoredOfficialPluginPackages = [
       "payload/hooks/hooks.json",
       "payload/skills/mimosa-security-scan/SKILL.md"
     ],
+    runtimeTopLevelPaths: ["payload"],
     stagedPath: "packages/mimosa-plugin",
   },
   {
@@ -98,6 +99,7 @@ export const vendoredOfficialPluginPackages = [
       "skills/video2fullstack/SKILL.md",
       "skills/web-replicate/SKILL.md"
     ],
+    runtimeTopLevelPaths: ["mcp"],
     stagedPath: "packages/video2code-plugin",
   },
   {
@@ -158,6 +160,7 @@ export const vendoredOfficialPluginPackages = [
       "skills/setup/SKILL.md",
       "skills/workflow-run/SKILL.md"
     ],
+    runtimeTopLevelPaths: ["references"],
     stagedPath: "packages/github-plugin",
   },
   {
@@ -169,6 +172,7 @@ export const vendoredOfficialPluginPackages = [
       "skills/glab/SKILL.md",
       "skills/setup/SKILL.md"
     ],
+    runtimeTopLevelPaths: ["references"],
     stagedPath: "packages/gitlab-plugin",
   },
   {

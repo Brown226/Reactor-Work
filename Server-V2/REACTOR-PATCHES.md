@@ -266,3 +266,7 @@
   ② 一度以为要降低内置技能根优先级才能让服务端覆盖，实际不需要：`server-skills` 的 scope
   是 `server`，`SCOPE_RESOLUTION_PRIORITY.server = 0` 已是最高，同名技能天然覆盖内置版本。
   真正的缺口是 `resolveApiCatalogPath` 只读内置目录。
+
+| 52 | `backend/internal/identity/password.go`、`password_test.go`、`backend/go.mod` | **口令校验兼容旧服务端 bcrypt**：`verifyPassword` 识别 `$2a/$2b/$2y` 摘要，用 `bcrypt.CompareHashAndPassword` 校验，并把 cost 上限钉在 14；`needsPasswordRehash` 对 bcrypt 一律返回 true，登录成功后经既有 `upgradedPasswordHash` 升级为 `$pbkdf2-sha256$600000`；`golang.org/x/crypto` 从 indirect 提为直接依赖 | 旧 `server/` 用 bcryptjs(cost=10) 落库，新服务端只认 PBKDF2。不做兼容就只能让 811 个存量账号全部重置密码；而**登录是唯一能拿到明文的时机**，所以只在登录成功路径升级，不在迁移时伪造哈希。cost 上限防止被篡改的高 cost 摘要把单次登录变成 CPU 放大 | applied |
+
+| 53 | `backend/migrations/000102_reactor_legacy_migration.*`（新增）、`backend/reactor/legacymigrate/*`（新包）、`backend/cmd/migrate-legacy/main.go`（新增）、`docs/specs/2026-11-30-legacy-reactor-data-migration.md`（新增） | **旧服务端数据迁移工具**：`uuidv5(固定命名空间 + 类型前缀键)` 把 SERIAL/text 主键映射成稳定 UUID，映射表 `reactor_legacy_{users,groups,providers,models,skills,experts,feedbacks}` 支撑幂等重跑与回滚；`reactor_legacy_{usage_ledger,client_login}` 原结构归档；旧 `enc:v1:iv:tag:ct` 密文在内存解密后用 `secret.Seal` 重新加密；技能按旧 `content`(SKILL.md)+`skill_files` 重打 ZIP 走新库 `skill.Parse` 校验后入对象存储；`--dry-run` 只统计、`--only` 分步、`--rollback` 按映射删除业务行 | 旧库与新库主键类型、口令摘要、密钥信封、技能存储形态都不同，`pg_dump | psql` 不可行；历史用量/登录记录没有等价事实表，强行写入会让新看板与账本不一致，因此只归档不伪造 | applied |

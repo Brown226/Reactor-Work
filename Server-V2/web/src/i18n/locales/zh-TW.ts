@@ -159,7 +159,11 @@ export const zhTW = {
     noMethods: "請聯絡管理員啟用至少一種登入方式。",
     forgotPassword: "忘記密碼？",
     submit: "登入",
+    footerServer: "伺服端",
+    footerHelp: "忘記密碼請聯繫系統管理員",
     otherLoginMethods: "其他登入方式",
+    marqueeScenes: ["起草通知", "整理週報", "會議紀要", "台賬彙總", "規範查詢", "報告審查", "圖紙說明"],
+    marqueeOutputs: ["Word 文件", "Excel 表格", "PPT 簡報", "數據圖表", "檢索結論", "審查意見"],
     marqueeCapabilities: ["模型", "技能", "專家", "工具", "連接器", "知識庫"],
     marqueeSkills: [
       "程式碼審查",

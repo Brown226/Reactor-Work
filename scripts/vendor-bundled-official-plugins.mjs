@@ -232,12 +232,20 @@ ${seaLines}
 // ---- 3) desktop staging 片段 ----
 const deskLines = resolved
   .map((p) => {
+    // 修复原因（2026-11-30）：desktop staging 片段原先漏了 runtimeTopLevelPaths，
+    // 而 stageOfficialPlugins 只按该字段拷贝 payload/mcp/references 等额外顶层目录，
+    // 导致 mimosa 的 payload/.mcp.json 等 requiredSeedPaths 一定缺失、桌面构建失败。
+    // 与 bootstrap / SEA 两个片段保持一致输出。
+    const rt =
+      p.runtimeTopLevelPaths.length > 0
+        ? `    runtimeTopLevelPaths: ${q(p.runtimeTopLevelPaths)},\n`
+        : "";
     return `  {
     packageName: ${q(`@zcode/${p.dirName}`)},
     relativePath: ${q(`apps/zcode-cli/packages/${p.dirName}`)},
     requiresRuntime: false,
     requiredSeedPaths: ${JSON.stringify(p.requiredSeedPaths, null, 2).split("\n").join("\n    ")},
-    stagedPath: ${q(`packages/${p.dirName}`)},
+${rt}    stagedPath: ${q(`packages/${p.dirName}`)},
   },`;
   })
   .join("\n");

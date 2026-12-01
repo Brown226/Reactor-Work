@@ -167,7 +167,11 @@ export const koKR = {
     noMethods: "관리자에게 문의하여 로그인 방법을 하나 이상 활성화하세요.",
     forgotPassword: "비밀번호를 잊으셨나요?",
     submit: "로그인",
+    footerServer: "서버",
+    footerHelp: "비밀번호를 잊으셨다면 관리자에게 문의하세요",
     otherLoginMethods: "다른 로그인 방법",
+    marqueeScenes: ["공지 초안", "주간보고 정리", "회의록", "대장 집계", "규정 검색", "보고서 검토", "도면 설명"],
+    marqueeOutputs: ["Word 문서", "Excel 표", "PowerPoint", "데이터 차트", "검색 결과", "검토 의견"],
     marqueeCapabilities: [
       "모델",
       "스킬",

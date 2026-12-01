@@ -120,6 +120,13 @@ export function LoginForm({
               swirl={0.35}
               speed={0.35}
             />
+            {/* 遮罩：shader 在近白与近黑之间流动，固定浅色的胶囊文字在亮处会糊成
+                一片。压一层 60% 暗色后最亮处亮度约 102，白字对比度 ≥ 5:1，
+                同时保留渐变层次。 */}
+            <div
+              aria-hidden="true"
+              className="absolute inset-0 bg-neutral-950/60"
+            />
             <LoginMarquees />
           </div>
         </CardContent>

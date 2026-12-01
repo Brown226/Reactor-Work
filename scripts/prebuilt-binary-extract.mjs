@@ -24,7 +24,11 @@ function resolveTarArchiveArg(archivePath, cwd) {
   if (process.platform === "win32") {
     try {
       const relativeArchivePath = relative(cwd, archivePath);
-      if (relativeArchivePath && !relativeArchivePath.startsWith("..")) {
+      // 修复原因（2026-11-30）：原实现丢弃以 ".." 开头的相对路径，但这里归档位于仓库根
+      // node_modules/.cache、脚本 cwd 却在 packages/desktop，相对路径必然含 ".."，于是退回
+      // 盘符绝对路径，被 GNU tar（Git Bash）当成远程主机 "E:"，报 Cannot connect to E:。
+      // 同盘符下 ".." 相对路径 tar 完全可用；只有跨盘符时 relative() 抛错才退回绝对路径。
+      if (relativeArchivePath) {
         return toTarPosixPath(relativeArchivePath);
       }
     } catch {
@@ -55,11 +59,16 @@ export function extractPrebuiltArchive({ archivePath, archiveExt, extractDir, cw
   }
 
   const tarCwd = cwd ?? process.cwd();
-  runCommand(
-    "tar",
-    ["-xzf", resolveTarArchiveArg(archivePath, tarCwd), "-C", toTarPosixPath(extractDir)],
-    { cwd: tarCwd },
-  );
+  let archiveArg = resolveTarArchiveArg(archivePath, tarCwd);
+  // 修复原因（2026-11-30）：跨盘符时 relative() 抛错，只能退回盘符绝对路径，而 GNU tar
+  // （Git Bash）会把 "E:" 当成远程主机，报 Cannot connect to E:。此处先把归档复制进 tarCwd，
+  // 再用无盘符的相对文件名解压，GNU tar / bsdtar / Linux/macOS 行为一致。
+  if (process.platform === "win32" && /^[A-Za-z]:\//.test(archiveArg)) {
+    const localArchiveName = "prebuilt-archive.tgz";
+    copyFileSync(archivePath, join(tarCwd, localArchiveName));
+    archiveArg = localArchiveName;
+  }
+  runCommand("tar", ["-xzf", archiveArg, "-C", toTarPosixPath(extractDir)], { cwd: tarCwd });
 }
 
 export function findPrebuiltBinary(rootDir, binaryName) {

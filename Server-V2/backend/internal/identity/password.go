@@ -22,6 +22,7 @@ import (
 	"github.com/chaitin/MonkeyCode/monkeyai/backend/internal/identity/sqlc"
 	"github.com/chaitin/MonkeyCode/monkeyai/backend/member"
 	"github.com/jackc/pgx/v5"
+	"golang.org/x/crypto/bcrypt"
 )
 
 var errPasswordNotSet = errors.New("未设置密码")
@@ -37,6 +38,9 @@ const (
 	// minPasswordIterations：新哈希的强度下限；低于它的旧哈希仍可校验，但会被升级。
 	minPasswordIterations = 100_000
 	maxPasswordIterations = 2_000_000
+	// maxBcryptCost：旧 Reactor 服务端用 cost=10。这里只接受有限强度，
+	// 防止被篡改的高 cost 摘要把登录请求拖成 CPU 放大攻击。
+	maxBcryptCost = 14
 )
 
 func generatePassword() (string, error) {
@@ -187,6 +191,11 @@ func hashPassword(password string) (string, error) {
 
 // needsPasswordRehash 判断哈希是否弱于当前写入强度。
 func needsPasswordRehash(encoded string) bool {
+	// 旧 Reactor 服务端（Node bcryptjs）的摘要强度低于 PBKDF2 目标，
+	// 登录成功后统一升级，避免 bcrypt 长期留在库里。
+	if isBcryptHash(encoded) {
+		return true
+	}
 	parts := strings.Split(encoded, "$")
 	if len(parts) != 5 || parts[1] != "pbkdf2-sha256" {
 		return false
@@ -211,7 +220,32 @@ func upgradedPasswordHash(password, encoded string) string {
 	return upgraded
 }
 
+// isBcryptHash 识别旧 Reactor 服务端（Node bcryptjs）写入的摘要。
+func isBcryptHash(encoded string) bool {
+	if len(encoded) != 60 {
+		return false
+	}
+	return strings.HasPrefix(encoded, "$2a$") ||
+		strings.HasPrefix(encoded, "$2b$") ||
+		strings.HasPrefix(encoded, "$2y$")
+}
+
+// verifyBcrypt 按摘要自带的 cost 复算；cost 超限或格式非法一律拒绝。
+func verifyBcrypt(password, encoded string) bool {
+	cost, err := bcrypt.Cost([]byte(encoded))
+	if err != nil || cost > maxBcryptCost {
+		return false
+	}
+	return bcrypt.CompareHashAndPassword([]byte(encoded), []byte(password)) == nil
+}
+
 func verifyPassword(password, encoded string) bool {
+	// Reactor：旧服务端（Node bcryptjs）写入的是 $2a/$2b/$2y 摘要。
+	// 数据迁移必须保留存量口令，先按 bcrypt 校验，成功后再由
+	// upgradedPasswordHash 升级为 PBKDF2（见 passwordLogin）。
+	if isBcryptHash(encoded) {
+		return verifyBcrypt(password, encoded)
+	}
 	parts := strings.Split(encoded, "$")
 	if len(parts) != 5 || parts[1] != "pbkdf2-sha256" {
 		return false

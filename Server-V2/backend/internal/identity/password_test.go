@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+
+	"golang.org/x/crypto/bcrypt"
 )
 
 func TestPasswordHash(t *testing.T) {
@@ -85,5 +87,46 @@ func TestPasswordRehashUpgradesLegacyHash(t *testing.T) {
 	}
 	if upgradedPasswordHash(password, current) != "" {
 		t.Fatal("当前强度的哈希不应产生新哈希")
+	}
+}
+
+// 旧 Reactor 服务端用 bcrypt 落库；迁移后存量账号必须能继续用原密码登录，
+// 并在登录成功时升级为 PBKDF2。
+func TestVerifyPasswordAcceptsLegacyBcrypt(t *testing.T) {
+	const password = "legacy-bcrypt-password"
+	encoded, err := bcrypt.GenerateFromPassword([]byte(password), 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !isBcryptHash(string(encoded)) {
+		t.Fatalf("未识别为 bcrypt 摘要: %s", encoded)
+	}
+	if !verifyPassword(password, string(encoded)) {
+		t.Fatal("bcrypt 存量哈希未通过校验")
+	}
+	if verifyPassword("wrong-password", string(encoded)) {
+		t.Fatal("错误密码通过了 bcrypt 存量哈希校验")
+	}
+	if !needsPasswordRehash(string(encoded)) {
+		t.Fatal("bcrypt 摘要应被判定为需要升级")
+	}
+	upgraded := upgradedPasswordHash(password, string(encoded))
+	if upgraded == "" || !strings.Contains(upgraded, "$pbkdf2-sha256$") {
+		t.Fatalf("bcrypt 摘要升级结果不符合预期: %q", upgraded)
+	}
+	if !verifyPassword(password, upgraded) {
+		t.Fatal("升级后的哈希无法校验原密码")
+	}
+}
+
+// 高 cost 的摘要会让单次登录变成 CPU 放大，必须拒绝。
+func TestVerifyPasswordRejectsExcessiveBcryptCost(t *testing.T) {
+	const password = "legacy-bcrypt-password"
+	encoded, err := bcrypt.GenerateFromPassword([]byte(password), 15)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if verifyPassword(password, string(encoded)) {
+		t.Fatal("超过 cost 上限的摘要不应通过校验")
 	}
 }

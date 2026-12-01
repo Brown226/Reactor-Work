@@ -181,7 +181,11 @@ export const deDE = {
       "Wenden Sie sich an Ihren Administrator, um mindestens eine Anmeldemethode zu aktivieren.",
     forgotPassword: "Passwort vergessen?",
     submit: "Anmelden",
+    footerServer: "Server",
+    footerHelp: "Passwort vergessen? Wenden Sie sich an Ihre Administration",
     otherLoginMethods: "Andere Anmeldemethoden",
+    marqueeScenes: ["Mitteilungen entwerfen", "Wochenberichte", "Protokolle", "Bestandslisten", "Normensuche", "Berichtsprüfung", "Zeichnungshinweise"],
+    marqueeOutputs: ["Word-Dokumente", "Excel-Tabellen", "PowerPoint-Folien", "Diagramme", "Suchtreffer", "Prüfhinweise"],
     marqueeCapabilities: [
       "Modelle",
       "Skills",

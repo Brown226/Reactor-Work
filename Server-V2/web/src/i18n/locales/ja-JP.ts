@@ -174,7 +174,11 @@ export const jaJP = {
       "管理者に連絡して、少なくとも1つのログイン方法を有効にしてください。",
     forgotPassword: "パスワードをお忘れですか？",
     submit: "ログイン",
+    footerServer: "サーバー",
+    footerHelp: "パスワードをお忘れの場合は管理者にお問い合わせください",
     otherLoginMethods: "その他のログイン方法",
+    marqueeScenes: ["通知の下書き", "週報の整理", "議事録", "台帳集計", "規程検索", "報告書レビュー", "図面説明"],
+    marqueeOutputs: ["Word 文書", "Excel 表", "PowerPoint", "グラフ", "検索結果", "レビュー所見"],
     marqueeCapabilities: [
       "モデル",
       "スキル",

@@ -835,6 +835,10 @@ export function createServerV2SkillSyncService(options: {
       allowedTools: parseAllowedTools(contents.content),
       files,
       filesTotalBytes: files.reduce((sum, file) => sum + file.size, 0),
+      // 修复原因（2026-11-30）：ServerSkillDetail 新增必填字段 subSkills（打包技能的子技能清单），
+      // 此路径经 downloadPackage 只接受单技能包（子技能数 ≠1 时直接抛错），按类型注释
+      // 「单技能包为空数组」的语义补空数组，修复上游漏同步导致的 TS2741。
+      subSkills: [],
     };
   }
 

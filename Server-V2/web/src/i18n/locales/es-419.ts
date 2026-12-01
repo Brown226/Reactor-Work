@@ -175,7 +175,11 @@ export const es419 = {
       "Contacta a tu administrador para habilitar al menos un método de inicio de sesión.",
     forgotPassword: "¿Olvidaste tu contraseña?",
     submit: "Iniciar sesión",
+    footerServer: "Servidor",
+    footerHelp: "¿Olvidó su contraseña? Contacte al administrador",
     otherLoginMethods: "Otros métodos de inicio de sesión",
+    marqueeScenes: ["Redactar avisos", "Informes semanales", "Actas de reunión", "Resúmenes de registros", "Búsqueda de normas", "Revisión de informes", "Notas de planos"],
+    marqueeOutputs: ["Documentos Word", "Hojas de Excel", "Presentaciones PowerPoint", "Gráficos", "Resultados de búsqueda", "Observaciones de revisión"],
     marqueeCapabilities: [
       "Modelos",
       "Habilidades",

@@ -199,6 +199,11 @@ export function LoginPage() {
           onOAuthLogin={startOAuthLogin}
           onAuthenticated={acceptLogin}
         />
+        <p className="mt-4 text-center text-xs text-muted-foreground">
+          {t("login.footerServer", "服务端")} {window.location.origin}
+          <span aria-hidden="true"> · </span>
+          {t("login.footerHelp", "忘记密码请联系系统管理员")}
+        </p>
       </div>
     </main>
   )

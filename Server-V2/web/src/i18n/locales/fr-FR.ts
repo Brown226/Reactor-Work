@@ -184,7 +184,11 @@ export const frFR = {
       "Contactez votre administrateur pour activer au moins une méthode de connexion.",
     forgotPassword: "Mot de passe oublié ?",
     submit: "Se connecter",
+    footerServer: "Serveur",
+    footerHelp: "Mot de passe oublié ? Contactez votre administrateur",
     otherLoginMethods: "Autres méthodes de connexion",
+    marqueeScenes: ["Rédiger des notes", "Rapports hebdomadaires", "Comptes rendus", "Synthèses de registres", "Recherche de normes", "Relecture de rapports", "Notes de plans"],
+    marqueeOutputs: ["Documents Word", "Feuilles Excel", "Diaporamas PowerPoint", "Graphiques", "Résultats de recherche", "Avis de relecture"],
     marqueeCapabilities: [
       "Modèles",
       "Compétences",

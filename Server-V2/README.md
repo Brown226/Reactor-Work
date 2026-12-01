@@ -191,3 +191,30 @@ pnpm dev
 - [backend/README.md](backend/README.md)：后端模块、技术栈、本地启动与运维。
 - [backend/api/](backend/api/)：管理端 / Agent / Host 三份 OpenAPI 契约。
 - [docs/design/](docs/design/)：远程执行协议、知识库、MCP、计费、云环境等设计文档。
+
+## 9. 从旧服务端迁移数据（2026-11-30）
+
+旧 `server/`（TS）的数据可以用 `backend/cmd/migrate-legacy` 迁到本服务端。完整口径见
+[docs/specs/2026-11-30-legacy-reactor-data-migration.md](docs/specs/2026-11-30-legacy-reactor-data-migration.md)，
+补丁登记见 `REACTOR-PATCHES.md` #52、#53。
+
+```bash
+cd backend
+export LEGACY_DATABASE_URL='postgres://reactor:reactor@127.0.0.1:15432/reactor'
+export REACTOR_SECRET_KEY='<旧服务端 32 字节密钥>'
+export LEGACY_UPDATE_FILE_DIR=/path/to/old/updates      # 旧安装包目录副本
+export LEGACY_FEEDBACK_FILE_DIR=/path/to/old/feedback   # 旧反馈附件目录副本
+go run ./cmd/migrate-legacy --dry-run                   # 先看统计
+go run ./cmd/migrate-legacy                             # 正式执行（可重复）
+go run ./cmd/migrate-legacy --only users,groups         # 分步执行
+go run ./cmd/migrate-legacy --rollback                  # 按映射删除业务行
+```
+
+要点：
+
+- 口令保留：旧 bcrypt 摘要原样迁移，登录成功后自动升级为 PBKDF2（`REACTOR-PATCHES` #52）。
+- 主键映射：`uuidv5(固定命名空间 + 类型前缀键)`，映射表 `reactor_legacy_*` 支撑幂等重跑。
+- 密钥：旧 `enc:v1:iv:tag:ct` 在内存解密后用 `MONKEYAI_SECRET_KEY` 重新加密，明文不落库。
+- 技能：旧 `skills.content`(SKILL.md) + `skill_files` 重新打 ZIP，过新库校验后入对象存储。
+- 归档：旧 `usage_ledger` / `client_login` 只进 `reactor_legacy_*` 归档表，不伪造新事实表。
+- 迁移后重启 control/proxy，旧账号即可用原密码登录。
