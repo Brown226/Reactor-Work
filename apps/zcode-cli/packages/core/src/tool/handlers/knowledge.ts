@@ -29,10 +29,15 @@ import {
   type KnowledgeInput,
   type KnowledgeOutput,
 } from "@zcode/contracts";
+import {
+  LOCAL_KNOWLEDGE_GATEWAY_TOKEN_ENV,
+  LOCAL_KNOWLEDGE_GATEWAY_TOKEN_HEADER,
+  LOCAL_KNOWLEDGE_GATEWAY_URL_ENV,
+} from "@zcode/shared";
 
-import type { ToolEntry } from "../types.js";
+import type { ToolEntry, ToolExecutionContext } from "../types.js";
 
-/** 网关 base。与前端 kb-api.ts 保持一致。 */
+/** 网关 base。与前端 localKnowledgeApi.ts 保持一致。 */
 const GATEWAY_BASE = "/api/knowledge/owned";
 
 /** 网关请求超时：检索含一次 embedding 往返，给足 20s。 */
@@ -40,9 +45,23 @@ const GATEWAY_TIMEOUT_MS = 20_000;
 
 /** 网关地址解析：优先环境变量（桌面端会注入实际端口），否则相对路径。 */
 function resolveGatewayUrl(path: string): string {
-  const explicit = process.env["ZCODE_KNOWLEDGE_GATEWAY_URL"]?.trim();
+  const explicit = process.env[LOCAL_KNOWLEDGE_GATEWAY_URL_ENV]?.trim();
   const base = explicit ? explicit.replace(/\/+$/, "") : "";
   return `${base}${GATEWAY_BASE}${path}`;
+}
+
+/**
+ * 请求头。
+ *
+ * 桌面端注入的网关每次启动都有随机 token；没有 token 的请求会被 401。
+ * 不在日志里输出 token。
+ */
+function gatewayHeaders(extra?: Record<string, string>): Record<string, string> {
+  const token = process.env[LOCAL_KNOWLEDGE_GATEWAY_TOKEN_ENV]?.trim();
+  return {
+    ...(extra ?? {}),
+    ...(token ? { [LOCAL_KNOWLEDGE_GATEWAY_TOKEN_HEADER]: token } : {}),
+  };
 }
 
 interface GatewayError {
@@ -53,6 +72,7 @@ interface GatewayError {
 async function gatewayGet<T>(path: string): Promise<T> {
   const response = await fetch(resolveGatewayUrl(path), {
     method: "GET",
+    headers: gatewayHeaders(),
     signal: AbortSignal.timeout(GATEWAY_TIMEOUT_MS),
   });
   const payload = (await response.json().catch(() => null)) as (T & GatewayError) | null;
@@ -68,7 +88,7 @@ async function gatewayGet<T>(path: string): Promise<T> {
 async function gatewayPost<T>(path: string, body: unknown): Promise<T> {
   const response = await fetch(resolveGatewayUrl(path), {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: gatewayHeaders({ "Content-Type": "application/json" }),
     body: JSON.stringify(body),
     signal: AbortSignal.timeout(GATEWAY_TIMEOUT_MS),
   });
@@ -80,6 +100,51 @@ async function gatewayPost<T>(path: string, body: unknown): Promise<T> {
     throw error;
   }
   return (payload ?? {}) as T;
+}
+
+const AGENT_SCOPE_NOTICE = "该知识库不在 Agent 检索范围内（可在 设置 → 知识库 调整）。";
+const EMPTY_SCOPE_NOTICE = "当前会话没有可用的知识库（Agent 知识库范围为空白）。";
+
+interface KnowledgeScope {
+  /** true 表示有显式范围（会话绑定或全局设置）；false = 不限制。 */
+  restricted: boolean;
+  ids: string[];
+}
+
+/**
+ * 会话级范围优先：
+ * - runtimeConfig.knowledgeKbIds 存在（哪怕是 []）→ 以它为准，[] 明确禁止；
+ * - 未绑定时回退设置 → 知识库 的全局 agentKbIds；空数组表示不限制。
+ */
+async function resolveKnowledgeScope(
+  context?: ToolExecutionContext,
+): Promise<KnowledgeScope> {
+  const runtimeIds = context?.knowledgeScope;
+  if (runtimeIds !== undefined) {
+    return {
+      restricted: true,
+      ids: runtimeIds.map((id) => String(id)).filter(Boolean),
+    };
+  }
+  const globalIds = await fetchAgentKbIds();
+  return { restricted: globalIds.length > 0, ids: globalIds };
+}
+
+/**
+ * Agent 检索范围：设置 → 知识库 里勾选的库。
+ * 空数组表示不限制；读取失败时按不限制处理，避免网关小故障把知识库整个关死。
+ */
+async function fetchAgentKbIds(): Promise<string[]> {
+  try {
+    const res = await gatewayGet<{ agentKbIds?: unknown }>("/settings");
+    return Array.isArray(res.agentKbIds) ? res.agentKbIds.map((id) => String(id)) : [];
+  } catch {
+    return [];
+  }
+}
+
+function isKbAllowed(scope: KnowledgeScope, kbId: string): boolean {
+  return !scope.restricted || scope.ids.includes(kbId);
 }
 
 /** 检索来源。只允许契约里声明的四种，其余一律 null。 */
@@ -99,36 +164,62 @@ function toSearchItem(raw: Record<string, unknown>): NonNullable<KnowledgeOutput
     (raw["vectorScore"] as number | undefined) ??
     (raw["keywordScore"] as number | undefined) ??
     null;
+  const kbId = String(raw["kbId"] ?? "");
+  const docId = String(raw["docId"] ?? "");
+  const chunkId = String(raw["chunkId"] ?? "");
+  const title = String(raw["title"] ?? raw["fileName"] ?? "");
+  const citationMarkdown =
+    kbId && docId && chunkId
+      ? `[${(title || "知识库引用").replace(/[[\]]/gu, "")}](https://reactor.invalid/knowledge-cite?kb=${encodeURIComponent(kbId)}&doc=${encodeURIComponent(docId)}&chunk=${encodeURIComponent(chunkId)}&title=${encodeURIComponent(title)})`
+      : "";
   return {
-    chunkId: String(raw["chunkId"] ?? ""),
-    docId: String(raw["docId"] ?? ""),
-    title: String(raw["title"] ?? raw["fileName"] ?? ""),
+    chunkId,
+    docId,
+    title,
     fileName: (raw["fileName"] as string | undefined) ?? null,
     folderPath: (raw["folderPath"] as string | undefined) ?? null,
     contextHeader: (raw["contextHeader"] as string | undefined) ?? null,
     content: String(raw["content"] ?? ""),
     score: typeof score === "number" ? score : null,
     source: normalizeSource(raw["source"]),
+    citationMarkdown,
   };
 }
 
-async function knowledgeHandler(input: KnowledgeInput): Promise<KnowledgeOutput> {
+async function knowledgeHandler(
+  input: KnowledgeInput,
+  context?: ToolExecutionContext,
+): Promise<KnowledgeOutput> {
   try {
     switch (input.action) {
       case "list": {
+        const scope = await resolveKnowledgeScope(context);
+        if (scope.restricted && scope.ids.length === 0) {
+          return { action: "list", bases: [], notice: EMPTY_SCOPE_NOTICE };
+        }
         const res = await gatewayGet<{ bases?: Record<string, unknown>[] }>("/bases");
-        const bases = (res.bases ?? []).map((base) => ({
-          id: String(base["id"] ?? ""),
-          name: String(base["name"] ?? ""),
-          description: (base["description"] as string | undefined) ?? null,
-          documentCount: (base["documentCount"] as number | undefined) ?? null,
-          embeddingModel: (base["embeddingModel"] as string | undefined) ?? null,
-          embeddingDim: (base["embeddingDim"] as number | undefined) ?? null,
-        }));
+        const bases = (res.bases ?? [])
+          .filter((base) => {
+            const id = String(base["id"] ?? "");
+            return !scope.restricted || scope.ids.includes(id);
+          })
+          .map((base) => ({
+            id: String(base["id"] ?? ""),
+            name: String(base["name"] ?? ""),
+            description: (base["description"] as string | undefined) ?? null,
+            documentCount: (base["documentCount"] as number | undefined) ?? null,
+            embeddingModel: (base["embeddingModel"] as string | undefined) ?? null,
+            embeddingDim: (base["embeddingDim"] as number | undefined) ?? null,
+          }));
         return {
           action: "list",
           bases,
-          notice: bases.length === 0 ? "还没有知识库。请先在「知识库」页新建一个并上传文档。" : null,
+          notice:
+            bases.length === 0
+              ? scope.restricted
+                ? "Agent 检索范围内没有可用知识库（可在 设置 → 知识库 调整）。"
+                : "还没有知识库。请先在「知识库」页新建一个并上传文档。"
+              : null,
         };
       }
 
@@ -136,10 +227,16 @@ async function knowledgeHandler(input: KnowledgeInput): Promise<KnowledgeOutput>
         if (!input.kbId) {
           return { action: "docs", documents: [], notice: "docs 需要提供 kbId（可先用 action=list 查看）" };
         }
-        const res = await gatewayGet<{ docs?: Record<string, unknown>[] }>(
-          `/bases/${encodeURIComponent(input.kbId)}/documents`,
-        );
-        const documents = (res.docs ?? []).map((doc) => ({
+        const scope = await resolveKnowledgeScope(context);
+        if (!isKbAllowed(scope, input.kbId)) {
+          return { action: "docs", documents: [], notice: AGENT_SCOPE_NOTICE };
+        }
+        // 网关文档列表返回 { items, folders }；保留 docs 兼容旧契约。
+        const res = await gatewayGet<{
+          items?: Record<string, unknown>[];
+          docs?: Record<string, unknown>[];
+        }>(`/bases/${encodeURIComponent(input.kbId)}/documents`);
+        const documents = (res.items ?? res.docs ?? []).map((doc) => ({
           docId: String(doc["id"] ?? doc["docId"] ?? ""),
           title: String(doc["title"] ?? ""),
           fileName: String(doc["fileName"] ?? ""),
@@ -157,6 +254,19 @@ async function knowledgeHandler(input: KnowledgeInput): Promise<KnowledgeOutput>
       case "read": {
         if (!input.docId) {
           return { action: "read", content: null, notice: "read 需要提供 docId（可先用 action=docs 查看）" };
+        }
+        const scope = await resolveKnowledgeScope(context);
+        if (scope.restricted) {
+          if (scope.ids.length === 0) {
+            return { action: "read", content: null, notice: EMPTY_SCOPE_NOTICE };
+          }
+          const meta = await gatewayGet<{ doc?: { kbId?: string } }>(
+            `/documents/${encodeURIComponent(input.docId)}/meta`,
+          );
+          const kbId = String(meta.doc?.kbId ?? "");
+          if (!kbId || !isKbAllowed(scope, kbId)) {
+            return { action: "read", content: null, notice: AGENT_SCOPE_NOTICE };
+          }
         }
         const maxChars = input.maxChars ?? 12_000;
         const res = await gatewayGet<{ content?: Record<string, unknown> }>(
@@ -181,10 +291,19 @@ async function knowledgeHandler(input: KnowledgeInput): Promise<KnowledgeOutput>
         if (!input.query) {
           return { action: "search", items: [], notice: "search 需要提供 query" };
         }
+        const scope = await resolveKnowledgeScope(context);
+        if (scope.restricted && scope.ids.length === 0) {
+          return { action: "search", items: [], notice: EMPTY_SCOPE_NOTICE };
+        }
+        if (input.kbId && !isKbAllowed(scope, input.kbId)) {
+          return { action: "search", items: [], notice: AGENT_SCOPE_NOTICE };
+        }
         const body = {
           query: input.query,
           topK: input.topK ?? 8,
           mode: input.mode ?? "hybrid",
+          // 没指定单库时，把会话/全局范围传给跨库检索。
+          ...(input.kbId || !scope.restricted ? {} : { kbIds: scope.ids }),
         };
         // kbId 省略 → 搜全部库
         const path = input.kbId
@@ -237,6 +356,7 @@ const KNOWLEDGE_DESCRIPTION = [
   "action=docs 列出库里的文档；",
   "action=list 列出所有知识库。",
   "适合「资料里怎么规定的」「这个标准第几条写的什么」这类问题；查代码用 grep，查具体文件用 read。",
+  "回答中用到某条片段时，把该条结果的 citationMarkdown 原样放在相关句子后面作为来源；不要改写链接、不要编造引用。",
   "检索不到时不要臆造内容，如实说明并建议换关键词。",
 ].join("\n");
 
@@ -255,7 +375,8 @@ export const knowledgeToolEntry: ToolEntry = {
     riskLevel: "low",
     needsApproval: false,
   },
-  handler: (input: unknown) => knowledgeHandler(input as KnowledgeInput),
+  handler: (input: unknown, context: ToolExecutionContext) =>
+    knowledgeHandler(input as KnowledgeInput, context),
   inputSchema: KnowledgeInputJsonSchema,
   outputSchema: KnowledgeOutputJsonSchema,
   runtimeInputSchema: KnowledgeInputSchema,

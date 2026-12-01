@@ -78,12 +78,39 @@ function gatewayError(c: Context, error: unknown): Response {
   return c.json({ error: "知识库服务内部错误", code: "INTERNAL" }, 500);
 }
 
+/**
+ * 解析文档所属知识库。
+ *
+ * EvoFlow 前端的部分旧调用点只传 docId（删除 / 阅读），而 sidecar 的写操作
+ * 按库维度路由。`kb.getDoc` 在缺省 kbId 时会按文档全局索引反查，这里直接复用，
+ * 不要求前端为了一个 URL 参数先把所有库的文档列表拉一遍。
+ */
+async function resolveKbIdForDoc(
+  client: KnowledgeClient,
+  queryKbId: string | undefined,
+  docId: string,
+): Promise<string> {
+  const direct = String(queryKbId ?? "").trim();
+  if (direct) return direct;
+  const result = (await client.call("kb.getDoc", { docId })) as {
+    doc?: { kbId?: string };
+  };
+  const resolved = String(result.doc?.kbId ?? "").trim();
+  if (!resolved) {
+    throw new KnowledgeRpcCallError({
+      code: "DOC_NOT_FOUND",
+      message: `文档不存在：${docId}`,
+    });
+  }
+  return resolved;
+}
+
 function statusForCode(code: string): 400 | 404 | 409 | 501 {
   switch (code) {
     case "KB_NOT_FOUND":
     case "FILE_NOT_FOUND":
     case "DOC_NOT_FOUND":
-      return 404;
+    case "ASSET_NOT_FOUND":      return 404;
     case "INVALID_NAME":
     case "INVALID_MODE":
     case "INVALID_DIM":
@@ -101,7 +128,11 @@ function statusForCode(code: string): 400 | 404 | 409 | 501 {
 
 /** 把 sidecar 返回的下划线/驼峰混用字段统一成前端期望的 camelCase。 */
 function normalizeBase(base: Record<string, unknown>): Record<string, unknown> {
+  // sidecar 的 list_bases 已经补好 documentCount / documentHealth / hidden /
+  // 存储路径等派生字段；这里只补默认值，不能只挑 7 个字段重新拼一个对象，
+  // 否则首页统计恒为 0、健康度恒为「尚未上传」。
   return {
+    ...base,
     id: base.id,
     name: base.name,
     description: base.description ?? "",
@@ -124,7 +155,20 @@ export function registerKnowledgeRoutes(app: Hono, deps: KnowledgeGatewayDeps): 
   app.get("/api/knowledge/owned/bases", async (c) => {
     try {
       const result = (await client.call("kb.list")) as { bases: Record<string, unknown>[] };
-      return c.json({ bases: result.bases.map(normalizeBase) });
+      let bases = result.bases;
+      // Agent 工具用 scope=agent 取列表：设置里配置了 agentKbIds 时只返回范围库。
+      if (c.req.query("scope") === "agent") {
+        const settings = (await client.call("kb.settings.get", {})) as {
+          agentKbIds?: unknown;
+        };
+        const allowed = Array.isArray(settings.agentKbIds)
+          ? settings.agentKbIds.map((id) => String(id))
+          : [];
+        if (allowed.length) {
+          bases = bases.filter((base) => allowed.includes(String(base.id)));
+        }
+      }
+      return c.json({ bases: bases.map(normalizeBase) });
     } catch (error) {
       return gatewayError(c, error);
     }
@@ -133,12 +177,11 @@ export function registerKnowledgeRoutes(app: Hono, deps: KnowledgeGatewayDeps): 
   app.post("/api/knowledge/owned/bases", async (c) => {
     try {
       const body = await c.req.json<Record<string, unknown>>();
+      // 建库弹窗会带 chunkSize / summaryEnabled / wikiEnabled 等设置；
+      // sidecar 的 create_base 自己按白名单取值，这里原样转发即可。
       const result = (await client.call("kb.create", {
+        ...body,
         name: body.name,
-        description: body.description,
-        embeddingModel: body.embeddingModel,
-        embeddingDim: body.embeddingDim,
-        contentMode: body.contentMode,
       })) as { base: Record<string, unknown> };
       return c.json({ base: normalizeBase(result.base) }, 201);
     } catch (error) {
@@ -166,12 +209,11 @@ export function registerKnowledgeRoutes(app: Hono, deps: KnowledgeGatewayDeps): 
     try {
       const kbId = c.req.param("kbId");
       const body = await c.req.json<Record<string, unknown>>();
+      // 原样转发：停用（hidden）、摘要开关、向量模型等都靠 PATCH 更新，
+      // 只挑 name/description 会让这些按钮静默无效。
       const result = (await client.call("kb.update", {
         kbId,
-        name: body.name,
-        description: body.description,
-        embeddingModel: body.embeddingModel,
-        contentMode: body.contentMode,
+        ...body,
       })) as { base: Record<string, unknown> };
       return c.json({ base: normalizeBase(result.base) });
     } catch (error) {
@@ -260,15 +302,74 @@ export function registerKnowledgeRoutes(app: Hono, deps: KnowledgeGatewayDeps): 
   });
 
   app.delete("/api/knowledge/owned/documents/:docId", async (c) => {
-    // sidecar 的删除接口按库维度；这里用 query 传 kbId 保持 EvoFlow 的 URL 形状
+    // sidecar 的删除接口按库维度；EvoFlow 的旧调用点只传 docId，
+    // 所以 kbId 既支持 query，也支持从 sidecar 反查。
     try {
       const docId = c.req.param("docId");
-      const kbId = c.req.query("kbId") ?? "";
-      if (!kbId) {
-        return c.json({ error: "缺少 kbId 查询参数", code: "MISSING_KB_ID" }, 400);
-      }
+      const kbId = await resolveKbIdForDoc(client, c.req.query("kbId"), docId);
       await client.call("kb.deleteDoc", { kbId, docId });
       return c.json({ deleted: true, docId });
+    } catch (error) {
+      return gatewayError(c, error);
+    }
+  });
+
+  // ── 阅读器：文档元数据 + 正文 ──────────────────────────────────────────
+  // EvoFlow 前端打开一条文档时先拉正文，摘要轮询时只拉元数据 —— 元数据不能
+  // 复用正文接口，否则每 2 秒重读整篇文档。
+  app.get("/api/knowledge/owned/documents/:docId/meta", async (c) => {
+    try {
+      const docId = c.req.param("docId");
+      const result = (await client.call("kb.getDoc", { docId })) as Record<string, unknown>;
+      return c.json(result);
+    } catch (error) {
+      return gatewayError(c, error);
+    }
+  });
+
+  app.get("/api/knowledge/owned/documents/:docId/content", async (c) => {
+    try {
+      const docId = c.req.param("docId");
+      const maxCharsRaw = c.req.query("maxChars");
+      const maxChars = maxCharsRaw ? Number(maxCharsRaw) : undefined;
+      const result = (await client.call("kb.readDoc", {
+        docId,
+        ...(Number.isFinite(maxChars) && maxChars && maxChars > 0 ? { maxChars } : {}),
+      })) as Record<string, unknown>;
+      return c.json(result);
+    } catch (error) {
+      return gatewayError(c, error);
+    }
+  });
+
+  app.put("/api/knowledge/owned/documents/:docId/content", async (c) => {
+    try {
+      const docId = c.req.param("docId");
+      const body = await c.req.json<Record<string, unknown>>();
+      const result = (await client.call("kb.updateDocContent", {
+        docId,
+        content: typeof body.content === "string" ? body.content : "",
+        ...(typeof body.title === "string" ? { title: body.title } : {}),
+      })) as Record<string, unknown>;
+      return c.json(result);
+    } catch (error) {
+      return gatewayError(c, error);
+    }
+  });
+
+  // 旧阅读入口：部分调用点只传 docId（不带 kbId），由 sidecar 反查所在库。
+  app.get("/api/knowledge/owned/documents/:docId", async (c) => {
+    try {
+      const docId = c.req.param("docId");
+      const kbId = await resolveKbIdForDoc(client, c.req.query("kbId"), docId);
+      const maxCharsRaw = c.req.query("maxChars");
+      const maxChars = maxCharsRaw ? Number(maxCharsRaw) : undefined;
+      const result = (await client.call("kb.readDoc", {
+        kbId,
+        docId,
+        ...(Number.isFinite(maxChars) && maxChars && maxChars > 0 ? { maxChars } : {}),
+      })) as Record<string, unknown>;
+      return c.json(result);
     } catch (error) {
       return gatewayError(c, error);
     }
@@ -283,6 +384,7 @@ export function registerKnowledgeRoutes(app: Hono, deps: KnowledgeGatewayDeps): 
         query: body.query,
         topK: body.topK,
         mode: body.mode,
+        ...(Array.isArray(body.kbIds) ? { kbIds: body.kbIds } : {}),
       })) as Record<string, unknown>;
       return c.json(result);
     } catch (error) {
@@ -299,6 +401,7 @@ export function registerKnowledgeRoutes(app: Hono, deps: KnowledgeGatewayDeps): 
         query: body.query,
         topK: body.topK,
         mode: body.mode,
+        ...(Array.isArray(body.tags) ? { tags: body.tags } : {}),
       })) as Record<string, unknown>;
       return c.json(result);
     } catch (error) {
@@ -315,6 +418,8 @@ export function registerKnowledgeRoutes(app: Hono, deps: KnowledgeGatewayDeps): 
         query: body.query,
         topK: body.topK,
         mode: body.mode,
+        ...(typeof body.docId === "string" ? { docId: body.docId } : {}),
+        ...(typeof body.modelName === "string" ? { modelName: body.modelName } : {}),
       })) as Record<string, unknown>;
       return c.json(result);
     } catch (error) {

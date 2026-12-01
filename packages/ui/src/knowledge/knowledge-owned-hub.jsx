@@ -118,7 +118,7 @@ export function KnowledgeStats({ bases, docCounts }) {
     : summary.processing
       ? `${summary.processing} 个文档正在索引`
       : summary.vectorDegraded
-        ? `${summary.vectorDegraded} 个语义降级（关键词仍可用）`
+        ? `${summary.vectorDegraded} 个仅关键词`
         : summary.total
           ? "全部文档可检索"
           : "上传资料后开始计算";
@@ -126,8 +126,8 @@ export function KnowledgeStats({ bases, docCounts }) {
   return (
     <div className="ko-stats" data-testid="ko-stats">
       <StatCard icon={Database} label="知识库" value={bases?.length ?? 0} hint="按用途组织资料" />
-      <StatCard icon={FileText} label="文档总量" value={summary.total} hint={`${summary.ready} 个已可检索`} />
-      <StatCard icon={HardDrive} label="处理中" value={summary.processing} hint={summary.failed ? `${summary.failed} 个失败` : "等待完成后可问答"} />
+      <StatCard icon={FileText} label="文档总量" value={summary.total} hint={`${summary.ready} 个可检索`} />
+      <StatCard icon={HardDrive} label="处理中" value={summary.processing} hint={summary.failed ? `${summary.failed} 个失败` : "等待完成"} />
       <StatCard icon={Sparkles} label="可用度" value={`${health}%`} hint={healthHint} />
     </div>
   );

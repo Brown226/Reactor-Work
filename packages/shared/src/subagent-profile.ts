@@ -11,6 +11,11 @@ export interface AgentProfile {
   description: string;
   disallowedTools?: readonly string[];
   injectAgentsMd?: boolean;
+  /**
+   * 本 Agent 允许 knowledge 工具检索的知识库 id；缺省继承父会话/全局范围，
+   * 空数组表示明确不允许任何库。
+   */
+  knowledgeBases?: readonly string[];
   maxTurns?: number;
   mcpServers?: readonly string[];
   memory?: AgentMemoryScope;
@@ -61,6 +66,7 @@ export const agentProfileSchema = z
     maxTurns: z.number().int().positive().optional(),
     tools: z.array(z.string()).readonly().optional(),
     disallowedTools: z.array(z.string()).readonly().optional(),
+    knowledgeBases: z.array(z.string()).readonly().optional(),
     skills: z.array(z.string()).readonly().optional(),
     mcpServers: z.array(z.string()).readonly().optional(),
   })

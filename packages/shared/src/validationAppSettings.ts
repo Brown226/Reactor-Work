@@ -4,7 +4,7 @@ import {
   appToolSearchModeSchema,
   DEFAULT_APP_TOOL_SEARCH_MODE,
 } from "./app-runtime-preferences.js";
-import { SUPPORTED_LOCALES, type AppSettings } from "./protocol.js";
+import { SUPPORTED_LOCALES } from "./protocol.js";
 import { resolvePersistedUiLocale, resolvePersistedUiLocalePreference } from "./locale.js";
 import { REMOTE_ASSET_INSTALL_MODES } from "./remoteAssetInstallMode.js";
 import { isKnownRemoteResourcePackageId } from "./remoteResourcePackages.js";
@@ -547,11 +547,6 @@ const appSettingsObjectSchema = z.object({
   preinstalledToolsAgentDisabled: z.array(z.string().min(1)).optional(),
   embeddedBrowserAllowInsecureCertificates: z.boolean().default(false),
   fileTreeHtmlClickOpensBrowser: z.boolean().default(false),
-  // 知识库服务地址：空串表示未配置（入口提示去填写）。不用 nonEmptyStringSchema：
-  // 用户需要能把已填的地址清空，而 min(1) 会拒绝空串、导致「清不掉」。
-  // 不做 URL 强校验以兼容内网 http；校验放在 UI 的保存按钮上。
-  knowledgeBaseUrl: z.string().trim().max(2048).optional(),
-  knowledgeWebUrl: z.string().trim().max(2048).optional(),
   embeddedBrowserViewportPreference: embeddedBrowserViewportPreferenceSchema.default(
     DEFAULT_EMBEDDED_BROWSER_VIEWPORT_PREFERENCE,
   ),
@@ -663,8 +658,6 @@ export const appSettingsPatchSchema = z.object({
   preinstalledToolsAgentDisabled: z.array(z.string().min(1)).optional(),
   embeddedBrowserAllowInsecureCertificates: z.boolean().optional(),
   fileTreeHtmlClickOpensBrowser: z.boolean().optional(),
-  knowledgeBaseUrl: z.string().trim().max(2048).optional(),
-  knowledgeWebUrl: z.string().trim().max(2048).optional(),
   embeddedBrowserViewportPreference: embeddedBrowserViewportPreferenceSchema.optional(),
   computerUseComposerEntryHidden: z.boolean().optional(),
   taskAutoArchiveEnabled: z.boolean().optional(),

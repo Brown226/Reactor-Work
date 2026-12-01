@@ -294,5 +294,5 @@
 - **上游合并回退**：`2c0fc9dd`（2026-11-12，以上游 v3.18.0 为基准）移除了 `f27de3ba`（2026-10-20）落地的一批桌面壳层定制：`app.setLoginItemSettings`、`flashFrame` / `dock.bounce`、`fileAssociations` / `open-file`、`startEventLoopLagMonitor` 装配、`createQuickInputWindow` 装配、`InjectComposerText/Attachment` main 生产者、`isTrustedAppRendererUrl`、`data-startup-theme`。对应文档已改注「部分完成/未完成」。
 - **host 生命周期 F2**：当前 `desktopHostProcess.ts:772` 的 exit 处理只清理 map/广播，不再 `webContents.reload()`；F1/F3 仍在。
 - **设置页弹窗化**：`SettingsPage.tsx` 无 Escape keydown 监听；其余弹窗行为已 CDP 实测。
-- **WeKnora**：P0 主进程建号/登录/token 注入与设置页/入口均已落地（`weknoraAuthService.ts` 等，提交 `0030e86d`）；P1 旧链路（`knowledge-sidecar`、`packages/server/src/knowledge`、`packages/ui/src/knowledge`）仍在。
+- **WeKnora**：网页集成已退役（2026-11-30）。WeKnora 仅作为公共知识库，通过其内置 MCP 端点供 Agent 调用；桌面端改为第一方本地知识库（复用 sidecar + 本地网关）。见 `未完成/未完成-知识库-本地优先-v2.md`。
 - **桌面 Office 编辑器**：当前树无 `DocumentEditService` / GenOffice 子进程，按用户决策标记为已取消。

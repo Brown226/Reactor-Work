@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api } from "./kb-api.js";
-import { showConfirm } from "./kb-modal.js";
+import { api, hasKnowledgeDirectoryPicker, selectKnowledgeDirectory } from "./kb-api.js";
+import { showConfirm, showPrompt } from "./kb-modal.js";
+import KnowledgeForceGraph from "./knowledge-force-graph.jsx";
 import {
   folderPathFromRelative,
   shouldSkipKnowledgeDir,
@@ -34,22 +35,17 @@ import "./knowledge-owned.css";
 import "./knowledge-source-tabs.css";
 
 /**
- * 知识图谱（G1/G2）UI 总开关：默认关。
- * 关着时不展示「图谱」入口；功能成熟后再翻成 true。
+ * 知识图谱（G1/G2）UI 总开关。
+ *
+ * [Reactor 适配] EvoFlow 原版依赖 react-force-graph-2d + graph-layout 模块，
+ * 本次没有搬那套重型依赖；改用第一方 `knowledge-force-graph.jsx` 的
+ * 确定性力导向 SVG（Wiki 链接图 / 文档链接图 / 实体图都兼容）。
  */
-const KB_GRAPH_UI_ENABLED = false;
+const KB_GRAPH_UI_ENABLED = true;
 
-// 知识图谱为重型图渲染（react-force-graph-2d / d3-force），仅在切到「图谱」tab 时
-// 才动态加载，避免打进知识库页面首屏 chunk 导致打开慢。
-// KnowledgeForceGraph 是命名导出，转成 default 供 React.lazy 使用。
-//
-// [Reactor 适配] 图视图未随本次搬迁（KB_GRAPH_UI_ENABLED=false 且
-// EvoFlow 的 KnowledgeForceGraph.jsx 依赖它自己的 graph-layout 模块）。
-// 这里保留 null，并在下方把 import 路径写成注释而不是字面量 ——
-// 打包器对 `: null` 分支的 dynamic import 仍会尝试解析并要求模块存在，
-// 直接把整段写成「开关开时才 require」反而更脆弱。当前实现：
-// 开关恒为 false，LazyKnowledgeForceGraph 恒为 null，图视图不渲染。
-const LazyKnowledgeForceGraph = null;
+// 图组件本身很轻（纯 SVG，无额外依赖），直接静态挂载；保留 Lazy 名字，
+// 避免改动下方已有的渲染分支与 Suspense 结构。
+const LazyKnowledgeForceGraph = KnowledgeForceGraph;
 
 function openModelsEmbeddingSettings() {
   window.location.hash = "#/settings?tab=models";
@@ -459,15 +455,20 @@ function buildDocTree(docs, folders) {
     return node;
   };
   for (const f of folders || []) {
-    ensureFolder(f.path || f);
+    const node = ensureFolder(f.path || f);
+    // 显式创建的文件夹即使还没有文档也要保留：否则「新建文件夹」成功后
+    // 树里什么都不出现，用户会以为操作失败（pruneEmpty 会把空节点剪掉）。
+    if (node && (f.explicit ?? true)) node.explicit = true;
   }
   for (const doc of docs || []) {
     const node = ensureFolder(doc.folderPath);
     if (node) node.docs.push(doc);
   }
-  // Drop empty folders (explicit empties, or dirs that only held skipped files).
+  // Drop empty folders unless the user explicitly created them.
   const pruneEmpty = (n) => {
-    n.children = n.children.map(pruneEmpty).filter((c) => c.children.length > 0 || c.docs.length > 0);
+    n.children = n.children
+      .map(pruneEmpty)
+      .filter((c) => c.children.length > 0 || c.docs.length > 0 || c.explicit === true);
     return n;
   };
   pruneEmpty(root);
@@ -1143,7 +1144,7 @@ export default function KnowledgeOwnedPage() {
   const [wikiPage, setWikiPage] = useState(null);
   const [wikiDraft, setWikiDraft] = useState("");
   const [graphData, setGraphData] = useState({ nodes: [], edges: [] });
-  const [graphKind, setGraphKind] = useState("wiki"); // wiki | entity | documents
+  const [graphKind, setGraphKind] = useState("documents"); // wiki | entity | documents
   const [docLinks, setDocLinks] = useState(null);
   const [tagFilter, setTagFilter] = useState("");
   const [kbTags, setKbTags] = useState([]);
@@ -2336,23 +2337,13 @@ export default function KnowledgeOwnedPage() {
 
   async function pickAndImportLocalFolder() {
     if (!selectedId) return;
-    // Desktop: plugin-dialog → sync-preview checklist → import-folder.
-    // [Reactor 适配] 我们不是 Tauri 宿主（Electron + Web），isTauri 恒 false。
-    // 用变量间接引用模块名，避免打包器静态解析 @tauri-apps/plugin-dialog
-    // （该包不在依赖里，静态 import 会让 build 直接失败）。
-    const isTauri = false;
-    if (isTauri) {
+    // Desktop: 原生目录选择 → 同步预览清单 → import。sidecar 会记住源目录，
+    // 之后「同步本地文件夹」（resync）才可用。
+    if (hasKnowledgeDirectoryPicker()) {
       try {
-        const TAURI_DIALOG_MODULE = "@tauri-apps/plugin-dialog";
-        const dlg = await import(/* @vite-ignore */ TAURI_DIALOG_MODULE);
-        const picked = await dlg.open({
-          directory: true,
-          multiple: false,
-          title: "选择要同步到知识库的本地文件夹",
-        });
-        const path = Array.isArray(picked) ? picked[0] : picked;
-        if (!path) return;
-        await openSyncPreview({ mode: "import", path: String(path) });
+        const path = await selectKnowledgeDirectory();
+        if (!path) return; // 用户取消
+        await openSyncPreview({ mode: "import", path });
       } catch (e) {
         notify(e?.message || "选择本地文件夹失败");
       }
@@ -2558,9 +2549,46 @@ export default function KnowledgeOwnedPage() {
     }
   }
 
+  async function copyAgentBinding() {
+    if (!selectedId) return;
+    const snippet = `knowledgeBases:\n  - ${selectedId}\n`;
+    try {
+      await navigator.clipboard.writeText(snippet);
+      notify("已复制 Agent 绑定配置，粘贴到 Agent Profile frontmatter 的 knowledgeBases");
+    } catch {
+      notify("复制失败，请手动填写：knowledgeBases: [" + selectedId + "]");
+    }
+  }
+
+  async function editDocTags(doc) {
+    const target = doc || docContent || selectedDoc;
+    if (!selectedDocId || !target) return;
+    const current = Array.isArray(target.tags) ? target.tags : [];
+    const next = await showPrompt(
+      "编辑标签（逗号或空格分隔，留空清除）",
+      current.join(", "),
+    );
+    if (next === null) return;
+    const tags = next
+      .split(/[,，\s]+/)
+      .map((tag) => tag.trim().replace(/^#/, ""))
+      .filter(Boolean);
+    try {
+      const updated = await api.updateOwnedKnowledgeDocumentTags(selectedDocId, tags);
+      setDocContent((prev) => (prev ? { ...prev, ...updated, tags } : prev));
+      setDocs((prev) =>
+        prev.map((d) => (d.id === selectedDocId ? { ...d, ...updated, tags } : d)),
+      );
+      await loadDocs(selectedId);
+      notify(tags.length ? "标签已更新" : "标签已清除");
+    } catch (e) {
+      notify(e?.message || "更新标签失败");
+    }
+  }
+
   async function createFolderAt(parentPath = "") {
     if (!selectedId) return;
-    const name = window.prompt(parentPath ? `在「${parentPath}」下新建文件夹` : "新建文件夹名称", "新文件夹");
+    const name = await showPrompt(parentPath ? `在「${parentPath}」下新建文件夹` : "新建文件夹名称", "新文件夹");
     if (!name?.trim()) return;
     try {
       const res = await api.createOwnedKnowledgeFolder(selectedId, {
@@ -2579,7 +2607,7 @@ export default function KnowledgeOwnedPage() {
 
   async function renameFolderAt(path, currentName) {
     if (!selectedId || !path) return;
-    const next = window.prompt("重命名文件夹", currentName || path.split("/").pop());
+    const next = await showPrompt("重命名文件夹", currentName || path.split("/").pop());
     if (!next?.trim()) return;
     const parent = path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "";
     const toPath = parent ? `${parent}/${next.trim()}` : next.trim();
@@ -2625,7 +2653,7 @@ export default function KnowledgeOwnedPage() {
     const hint = folderList.length
       ? `可选：\n(空=根目录)\n${folderList.slice(0, 30).join("\n")}`
       : "输入目标文件夹路径（空=根目录）";
-    const target = window.prompt(`移动「${doc.title || doc.fileName}」到文件夹\n${hint}`, doc.folderPath || "");
+    const target = await showPrompt(`移动「${doc.title || doc.fileName}」到文件夹\n${hint}`, doc.folderPath || "");
     if (target === null) return;
     try {
       await api.moveOwnedKnowledgeDocument(doc.id, String(target).trim());
@@ -3160,6 +3188,17 @@ export default function KnowledgeOwnedPage() {
                               图谱
                             </button>
                           ) : null}
+                          <button
+                            onClick={() => {
+                              setDetailMoreOpen(false);
+                              void copyAgentBinding();
+                            }}
+                            role="menuitem"
+                            title="复制后可粘贴到 Agent Profile frontmatter，限定该 Agent 只能检索本库"
+                            type="button"
+                          >
+                            复制 Agent 绑定配置
+                          </button>
                           <div className="ko-more-menu__sep" role="separator" />
                           <button
                             className="ko-more-menu__mobile-only"
@@ -3918,6 +3957,7 @@ export default function KnowledgeOwnedPage() {
                     summaryEnabled={Boolean(selected?.summaryEnabled)}
                     onGenerate={() => generateOverview(false)}
                     onForce={() => generateOverview(true)}
+                    onEditTags={() => editDocTags(docContent || selectedDoc)}
                     onOpenChunks={() => setChunksPanelOpen(true)}
                     onOpenRelated={openDocFromCitation}
                   />

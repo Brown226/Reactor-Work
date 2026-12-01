@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import time
 import traceback
+from pathlib import Path
 from typing import Any
 
 from knowledge_sidecar.evoflow.config.model_config import ModelConfig
@@ -201,6 +202,21 @@ async def run_parse_index(
         raise ValueError("document has no blob_path")
     path = blob_store.resolve_blob(blob_path, kb_id=kb_id)
 
+    # [同步文件夹] 图片等相对引用要按**原始来源目录**解析，blob 里只有单文件副本。
+    # 之前这里把 blob 路径当 source_path 传，导致同步导入的 Markdown 图片全部
+    # 抽不出来（正文里留着 ../img/a.png，阅读器显示裂图）。
+    source_path = path
+    try:
+        sync_root = str(base_d.get("sync_source_path") or "").strip()
+        rel_folder = str(doc_d.get("folder_path") or "").strip()
+        file_name = str(doc_d.get("file_name") or "").strip()
+        if sync_root and file_name:
+            candidate = (Path(sync_root).expanduser() / rel_folder / file_name).resolve()
+            if candidate.is_file():
+                source_path = candidate
+    except Exception:
+        logger.debug("resolve source folder for assets skipped", exc_info=True)
+
     jobs.update_progress(job_id, {"phase": "parsing", "percent": 15, "message": "解析正文"})
     try:
         text = parse_file(path, doc_id=doc_id, kb_id=kb_id)
@@ -246,8 +262,8 @@ async def run_parse_index(
     except Exception:
         logger.debug("asset dir pre-clean skipped", exc_info=True)
 
-    # Prefer original source folder for relative image paths when available
-    text, assets = extract_and_rewrite_images(text, kb_id=kb_id, doc_id=doc_id, source_path=path)
+    # Prefer the original source folder for relative image paths when available.
+    text, assets = extract_and_rewrite_images(text, kb_id=kb_id, doc_id=doc_id, source_path=source_path)
 
     jobs.update_progress(job_id, {"phase": "chunking", "percent": 35, "message": "分块"})
     fm, _body = parse_frontmatter(text)

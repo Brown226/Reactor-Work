@@ -404,4 +404,40 @@ Review carefully.`,
     expect(prompt).not.toContain("Glob");
     expect(prompt).not.toContain("Grep");
   });
+
+  it("parses knowledgeBases from list and comma-separated frontmatter", () => {
+    const listed = parseAgentProfileFromMarkdown({
+      source: "user",
+      content: `---
+name: kb-agent
+description: Uses two libraries
+knowledgeBases:
+  - kb_a
+  - kb_b
+---
+Answer from the bound libraries.`,
+    });
+    const inline = parseAgentProfileFromMarkdown({
+      source: "user",
+      content: `---
+name: kb-agent-inline
+description: Uses one library
+knowledge_bases: kb_a, kb_b
+---
+Answer from the bound library.`,
+    });
+    const denied = parseAgentProfileFromMarkdown({
+      source: "user",
+      content: `---
+name: kb-agent-none
+description: No library access
+knowledgeBases: []
+---
+Do not use knowledge.`,
+    });
+
+    expect(listed.profile?.knowledgeBases).toEqual(["kb_a", "kb_b"]);
+    expect(inline.profile?.knowledgeBases).toEqual(["kb_a", "kb_b"]);
+    expect(denied.profile?.knowledgeBases).toEqual([]);
+  });
 });

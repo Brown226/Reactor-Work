@@ -3332,13 +3332,16 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
                               </ScopedErrorBoundary>
                             </main>
                           ) : workspaceMainView === "knowledge" ? (
-                            // [本地定制] 知识库主视图：第一方本地知识库（引擎在本机
-                            // sidecar，见 knowledge/KnowledgeView.tsx）。不再是第三方
-                            // 整页界面，顶部的拖拽/面包屑带恢复正常高度。
+                            // [本地定制] 知识库主视图：整页复用 EvoFlow 的
+                            // knowledge-owned 界面（引擎在本机 sidecar，见
+                            // knowledge/KnowledgeView.tsx）。页面自带标题与
+                            // 面包屑，顶部再加一条空拖拽带只会切出黑边，
+                            // 所以这里关掉顶带并让浮层让位。
                             <main className="flex h-full min-h-0 flex-1 flex-col bg-background">
                               <AutomationsMainBreadcrumbFrame
                                 isDesktop={Boolean(isDesktop)}
-                                showTopStrip={Boolean(isDesktop) || isSidebarVisible}
+                                showTopStrip={false}
+                                reserveFloatingToggleGutter={false}
                                 sectionLabel={intl.formatMessage({ id: "workspaceHeader.knowledge" })}
                                 ariaLabel={intl.formatMessage({ id: "workspaceHeader.knowledge" })}
                               >

@@ -619,6 +619,7 @@ export function KnowledgeRailCards({
   jobStats,
   kbId,
   onOpenChunks,
+  onEditTags,
 }) {
   const [activities, setActivities] = useState([]);
   const effectiveKbId = kbId || doc?.kbId || "";
@@ -739,7 +740,16 @@ export function KnowledgeRailCards({
                 #{t}
               </span>
             ))}
+            {onEditTags ? (
+              <button className="ko-link-btn" onClick={onEditTags} type="button">
+                编辑标签
+              </button>
+            ) : null}
           </div>
+        ) : onEditTags ? (
+          <button className="ko-link-btn" onClick={onEditTags} type="button">
+            ＋ 添加标签
+          </button>
         ) : null}
         {text ? (
           <p className="ko-rail-summary">{text}</p>

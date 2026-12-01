@@ -30,6 +30,8 @@ import {
   HostResponseTypes,
   InternalChannels,
   LAUNCH_MARKS_QUERY_KEY,
+  LOCAL_KNOWLEDGE_GATEWAY_TOKEN_ENV,
+  LOCAL_KNOWLEDGE_GATEWAY_URL_ENV,
   RUNTIME_ZCODE_DEBUG,
   serializeLaunchMarks,
   ZCODE_DESKTOP_CONTEXT_PROMPT_ENABLED_ENV,
@@ -176,6 +178,13 @@ export function spawnHostProcess(
   initMessage: HostInitMessage,
   dependencies: {
     hostProcessLocalEnv: Record<string, string>;
+    /**
+     * 本地知识库网关的地址与 token。
+     *
+     * Host 进程是 Agent 的父进程；把两个值放进 Host env，CLI 子进程会继承，
+     * `knowledge` 工具才能在 Agent 里直接检索本地库。
+     */
+    localKnowledgeGatewayAuth?: { url: string; token: string } | null;
     /** Main 进程已完成服务端灰度裁决；Host 只消费这个快照，不自行请求或分桶。 */
     desktopContextPromptEnabled?: () => boolean;
     logger: {
@@ -284,6 +293,13 @@ export function spawnHostProcess(
       ...buildHostProcessEnv(dependencies.hostProcessLocalEnv),
       ...buildHostE2ECoverageEnv(),
       ZCODE_PROCESS_LABEL: label,
+      // 本地知识库：地址与 token 交给 Host，CLI 子进程继承后 knowledge 工具才能检索。
+      ...(dependencies.localKnowledgeGatewayAuth
+        ? {
+            [LOCAL_KNOWLEDGE_GATEWAY_URL_ENV]: dependencies.localKnowledgeGatewayAuth.url,
+            [LOCAL_KNOWLEDGE_GATEWAY_TOKEN_ENV]: dependencies.localKnowledgeGatewayAuth.token,
+          }
+        : {}),
       // macOS-only: the Computer Use Helper launcher runs inside this forked host utilityProcess, whose
       // code-signing identity is a nested Electron helper (NOT dev.zcode.app). Publish THIS (main
       // Electron) process's pid — which IS dev.zcode.app — so helperLauncher passes it as

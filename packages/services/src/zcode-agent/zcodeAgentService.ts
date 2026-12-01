@@ -496,6 +496,7 @@ type SessionCreateCompatField =
   | "mcpServers"
   | "toolAllowlist"
   | "toolDenylist"
+  | "knowledgeKbIds"
   | "offPeakToolEnabled"
   | "dynamicWorkflowEnabled"
   | "dynamicWorkflowMode";
@@ -504,6 +505,7 @@ type SessionResumeCompatField =
   | "mcpServers"
   | "toolAllowlist"
   | "toolDenylist"
+  | "knowledgeKbIds"
   | "offPeakToolEnabled"
   | "dynamicWorkflowEnabled"
   | "dynamicWorkflowMode";
@@ -523,7 +525,9 @@ const SESSION_CREATE_OPTIONAL_COMPAT_FIELDS = new Set<SessionCreateCompatField>(
   // 的 .strict() schema 不认，需可降级重试而不是整个 createSession 硬失败。
   "toolAllowlist",
   "toolDenylist",
-  // Off-Peak 工具面 flag 同为可降级字段；旧 app-server 不认时省略重试（工具随之不注册，fail-closed）。
+  // 旧 app-server 不认会话级知识库范围时省略重试；省略后回退全局 Agent 范围，
+  // 不让 create 直接失败。
+  "knowledgeKbIds",
   "offPeakToolEnabled",
   // 动态工作流灰度 flag 同理：旧 CLI 不认时
   // 省略重试，工作流工具簇随之不注册，绝不让整个 create 硬失败。
@@ -537,6 +541,7 @@ const SESSION_RESUME_OPTIONAL_COMPAT_FIELDS = new Set<SessionResumeCompatField>(
   // 冷恢复也带工具面约束；旧 app-server 不认时降级重试而不是硬失败（与 create 一致）。
   "toolAllowlist",
   "toolDenylist",
+  "knowledgeKbIds",
   "offPeakToolEnabled",
   "dynamicWorkflowEnabled",
   "dynamicWorkflowMode",
@@ -819,6 +824,9 @@ function buildSessionCreateParams(
     ...(params.toolDenylist !== undefined && !omittedFields.has("toolDenylist")
       ? { toolDenylist: params.toolDenylist }
       : {}),
+    ...(params.knowledgeKbIds !== undefined && !omittedFields.has("knowledgeKbIds")
+      ? { knowledgeKbIds: params.knowledgeKbIds }
+      : {}),
     // importedHistory 是导入历史的完整性边界，不能像 thoughtLevel/persistence
     // 那样在旧协议兼容重试里省略，否则会创建一个可切模型但没有历史内容的空 session。
     ...(params.importedHistory !== undefined ? { importedHistory: params.importedHistory } : {}),
@@ -884,6 +892,9 @@ function buildSessionResumeParams(
       : {}),
     ...(params.toolDenylist !== undefined && !omittedFields.has("toolDenylist")
       ? { toolDenylist: params.toolDenylist }
+      : {}),
+    ...(params.knowledgeKbIds !== undefined && !omittedFields.has("knowledgeKbIds")
+      ? { knowledgeKbIds: params.knowledgeKbIds }
       : {}),
     // resume 不带该 flag 会让冷恢复丢 Off-Peak 工具面（与 toolAllowlist 同因）。
     ...(params.offPeakToolEnabled === true && !omittedFields.has("offPeakToolEnabled")

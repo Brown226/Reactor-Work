@@ -19,12 +19,16 @@
 
 from __future__ import annotations
 
+import base64
 import logging
+import mimetypes
 from typing import Any
 
 from . import kg as kg_store
 from . import service as svc
 from . import wiki as wiki_store
+from .assets import get_asset
+from .blob_store import resolve_blob
 from knowledge_sidecar.store import StorageError
 
 logger = logging.getLogger("knowledge_sidecar.owned_api")
@@ -199,6 +203,35 @@ def resolve_document_file(params: dict[str, Any]) -> dict[str, Any]:
     if info is None:
         raise StorageError("DOC_NOT_FOUND", "文档或原始文件不存在")
     return {"file": info}
+
+
+def read_asset(params: dict[str, Any]) -> dict[str, Any]:
+    """Return one extracted asset as base64 (small images only).
+
+    The gateway is HTTP/JSON between sidecar and Node; base64 is the least
+    invasive way to carry bytes without adding a second binary protocol.
+    MAX_ASSET_BYTES (10MB) already bounds what can be stored.
+    """
+    asset_id = _require(params, "assetId")
+    asset = get_asset(asset_id)
+    if asset is None:
+        raise StorageError("ASSET_NOT_FOUND", f"资产不存在：{asset_id}")
+    try:
+        path = resolve_blob(str(asset["blobPath"]), kb_id=str(asset["kbId"]))
+    except ValueError:
+        raise StorageError("ASSET_NOT_FOUND", f"资产路径非法：{asset_id}") from None
+    if not path.is_file():
+        raise StorageError("ASSET_NOT_FOUND", f"资产文件不存在：{asset_id}")
+    data = path.read_bytes()
+    media_type = mimetypes.guess_type(str(asset["blobPath"]))[0] or "application/octet-stream"
+    return {
+        "asset": {
+            **asset,
+            "mediaType": media_type,
+            "byteSize": len(data),
+            "base64": base64.b64encode(data).decode("ascii"),
+        }
+    }
 
 
 # ── 文件夹 ───────────────────────────────────────────────────────────────
@@ -403,6 +436,19 @@ def list_tags(params: dict[str, Any]) -> dict[str, Any]:
     return {"tags": svc.list_tags(_require(params, "kbId"))}
 
 
+def set_document_tags(params: dict[str, Any]) -> dict[str, Any]:
+    raw_tags = params.get("tags")
+    if not isinstance(raw_tags, list):
+        raise StorageError("MISSING_PARAM", "tags 必须是数组")
+    doc = svc.set_document_tags(
+        _require(params, "docId"),
+        [str(tag) for tag in raw_tags if str(tag or "").strip()],
+    )
+    if doc is None:
+        raise StorageError("DOC_NOT_FOUND", "文档不存在")
+    return {"doc": doc}
+
+
 def get_document_links(params: dict[str, Any]) -> dict[str, Any]:
     links = svc.get_document_links(_require(params, "docId"))
     if links is None:
@@ -516,6 +562,8 @@ def _set_settings(params: dict[str, Any]) -> dict[str, Any]:
         kb_settings.set_chat_model(None if raw is None else str(raw))
     if "summaryDefaultEnabled" in params and params["summaryDefaultEnabled"] is not None:
         kb_settings.set_default_summary_enabled(bool(params["summaryDefaultEnabled"]))
+    if "agentKbIds" in params and isinstance(params["agentKbIds"], list):
+        kb_settings.set_agent_kb_ids([str(kid) for kid in params["agentKbIds"]])
     return kb_settings.settings_payload()
 
 
@@ -609,6 +657,7 @@ REGISTRY: dict[str, Any] = {
     "kb.listChunks": list_chunks,
     "kb.deleteDoc": delete_document,
     "kb.docFile": resolve_document_file,
+    "kb.asset": read_asset,
     "kb.upload": upload_file,
     "kb.createManual": upload_manual_markdown,
     # 文件夹
@@ -638,6 +687,7 @@ REGISTRY: dict[str, Any] = {
     "kb.listJobs": list_jobs,
     "kb.listActivities": list_activities,
     "kb.listTags": list_tags,
+    "kb.setDocTags": set_document_tags,
     "kb.docLinks": get_document_links,
     "kb.docGraph": doc_graph,
     "kb.summary": enqueue_document_summary,

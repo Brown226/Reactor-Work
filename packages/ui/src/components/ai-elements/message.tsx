@@ -76,6 +76,10 @@ import {
   normalizeConsecutiveMarkdownImageBlocks,
   type MarkdownImageProps,
 } from "@/components/ai-elements/markdown-image.js";
+import {
+  KnowledgeCitationLink,
+  parseKnowledgeCitationHref,
+} from "@/knowledge/KnowledgeCitationLink.js";
 import { STREAMDOWN_CONTROLS } from "@/components/ai-elements/streamdown-controls.js";
 import { resolveMessageLinkOpenTarget } from "@/embeddedBrowserHelpers.js";
 import type { CodeViewerSource } from "@/lib/codeViewer.js";
@@ -839,9 +843,33 @@ function rewriteLocalFileMarkdownTargetsRehypePlugin() {
   };
 }
 
+/**
+ * Streamdown 默认的 sanitize schema 只允许 http/https 作为 `<img src>`。
+ * 知识库图片、附件预览走 `blob:` URL，会被 sanitize 先剥掉 src，
+ * 随后 harden 把它渲染成 “[Image blocked: …]”。这里在该 schema 上
+ * 追加 blob/data —— 两者都只引用当前页面已加载的字节，不引入外部来源。
+ */
 const messageRehypePlugins: PluggableList = [
   rewriteLocalFileMarkdownTargetsRehypePlugin,
-  ...Object.values(defaultRehypePlugins),
+  ...Object.entries(defaultRehypePlugins).map(([name, plugin]) => {
+    if (name !== "sanitize" || !Array.isArray(plugin)) return plugin;
+    const [sanitizePlugin, schema] = plugin as [
+      Pluggable,
+      { protocols?: Record<string, string[]> } | undefined,
+    ];
+    return [
+      sanitizePlugin,
+      {
+        ...schema,
+        protocols: {
+          ...schema?.protocols,
+          src: [...(schema?.protocols?.src ?? ["http", "https"]), "blob", "data"],
+          // 知识库引用链接使用自定义 scheme；不放行会被 sanitize 剥成纯文本。
+          href: [...(schema?.protocols?.href ?? ["http", "https"]), "zcode-knowledge"],
+        },
+      },
+    ] as Pluggable;
+  }),
 ];
 
 /* 逐字 / 逐词浮现。设计与历史教训见 docs/streaming-markdown-reveal.md。
@@ -2079,6 +2107,14 @@ export const MessageResponse = memo(
         }: ComponentProps<"a"> & { node?: unknown }) => {
           const resolvedHref =
             typeof href === "string" ? stripBalancedAssistantPathQuotes(href) : "";
+          const knowledgeCitation = parseKnowledgeCitationHref(resolvedHref);
+          if (knowledgeCitation) {
+            return (
+              <KnowledgeCitationLink citation={knowledgeCitation} className={linkClassName}>
+                {children}
+              </KnowledgeCitationLink>
+            );
+          }
           const fileLink = resolveMarkdownFileLink(workspacePath, resolvedHref, {
             homePath: workspaceHomePath,
           });

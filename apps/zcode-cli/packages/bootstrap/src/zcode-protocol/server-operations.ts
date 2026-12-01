@@ -3861,6 +3861,9 @@ async function createRecord(
       // 不能只依赖 prompt 文本约束，否则内置工具和动态 MCP 工具仍可能越过调用面。
       toolAllowlist: "toolAllowlist" in params ? params.toolAllowlist : undefined,
       toolDisallowlist: resolveSessionToolDenylist(params, workspace),
+      // 知识库范围同样属于 session 级边界：进入 runtimeConfig，工具侧用
+      // ToolExecutionContext.knowledgeScope 做最终交集，不能只靠提示词。
+      knowledgeKbIds: "knowledgeKbIds" in params ? params.knowledgeKbIds : undefined,
       nativeSearchEnhancementsEnabled: startupPreferences.nativeSearchEnhancementsEnabled,
       toolSearch: { mode: startupPreferences.toolSearchMode },
       modelContextBudgetStrategy: startupPreferences.modelContextBudgetStrategy,

@@ -19,30 +19,97 @@
  *   不伪造空成功 —— 那会让 UI 显示「0 个文档」而用户以为传成功了。
  * - 新增后端能力时只改这张表，不碰 UI。
  */
+import { LOCAL_KNOWLEDGE_GATEWAY_TOKEN_HEADER } from "@zcode/shared";
+
 import { logger } from "../logger.js";
 
 const log = logger.warn.bind(logger);
 
 /**
- * 网关 base。
+ * 网关地址与访问凭据。
  *
- * - **Web**：与其它 `/api/*` 同源，相对路径即可（开发态走 vite proxy）。
- * - **桌面端**：没有常驻 HTTP server，main 进程为知识库单独起了一个只监听
- *   127.0.0.1 的网关，地址经 preload 注入到 `window.__ZCODE_KNOWLEDGE_GATEWAY_URL__`。
- *   此时 BASE 变成绝对地址 `<注入值>/api/knowledge/owned`。
+ * - **桌面端**：main 进程启动的本地网关只监听 127.0.0.1，并校验每次启动随机
+ *   生成的 token（见 `packages/server/src/knowledge/standalone.ts`）。地址与 token
+ *   只能在运行时从主进程取，因此由宿主组件（`KnowledgeView.tsx`）注入一个
+ *   resolver；首次成功获取后缓存。
+ * - **Web**：没有本地引擎，resolver 返回 null，退回同源相对路径。
  *
- * 注入值为空（网关启动失败 / 非 Electron 环境）时退回相对路径，
- * 请求会自然失败 —— 比静默返回空数据更诚实。
+ * 不再依赖 preload 全局变量：旧实现只在 load 时读一次 URL，无法带 token，
+ * 也无法处理「网关比渲染进程晚就绪」。
  */
-function resolveBase(): string {
-  const injected = (
-    globalThis as { __ZCODE_KNOWLEDGE_GATEWAY_URL__?: string }
-  ).__ZCODE_KNOWLEDGE_GATEWAY_URL__;
-  const origin = typeof injected === "string" ? injected.trim().replace(/\/+$/, "") : "";
-  return `${origin}/api/knowledge/owned`;
+const API_PREFIX = "/api/knowledge/owned";
+
+type GatewayAuth = { url: string; token: string };
+type GatewayAuthResolver = () => Promise<GatewayAuth | null>;
+
+let authResolver: GatewayAuthResolver | null = null;
+let cachedAuth: GatewayAuth | null = null;
+
+export function setKnowledgeGatewayAuthResolver(resolver: GatewayAuthResolver | null): void {
+  authResolver = resolver;
+  cachedAuth = null;
 }
 
-const BASE = resolveBase();
+async function resolveAuth(): Promise<GatewayAuth | null> {
+  if (cachedAuth) return cachedAuth;
+  if (!authResolver) return null;
+  try {
+    const auth = await authResolver();
+    if (auth?.url && auth?.token) {
+      cachedAuth = auth;
+      return auth;
+    }
+  } catch (error) {
+    log("读取本地知识库网关凭据失败", error);
+  }
+  return null;
+}
+
+async function resolveBaseUrl(): Promise<string> {
+  const auth = await resolveAuth();
+  const origin = auth?.url?.trim().replace(/\/+$/, "") ?? "";
+  return `${origin}${API_PREFIX}`;
+}
+
+/** 需要认证的请求头；Web 端没有 token，保留同源请求。 */
+async function gatewayHeaders(extra: Record<string, string> = {}): Promise<Record<string, string>> {
+  const auth = await resolveAuth();
+  return {
+    ...extra,
+    ...(auth?.token ? { [LOCAL_KNOWLEDGE_GATEWAY_TOKEN_HEADER]: auth.token } : {}),
+  };
+}
+
+/**
+ * 宿主能力桥。
+ *
+ * EvoFlow 页面在 Tauri 下用 `plugin-dialog` 选目录、用 Tauri shell 打开目录。
+ * Reactor 把这两件事放在 `IPlatformService`（Electron main 的 IPC）里，但页面
+ * 本身拿不到 React 的 platform context，所以由宿主组件（`KnowledgeView.tsx`）
+ * 注入两个纯函数。
+ */
+export interface KnowledgeHostBridge {
+  selectDirectory?(): Promise<string | null>;
+  revealPath?(path: string): Promise<{ success: boolean; error?: string }>;
+}
+
+let hostBridge: KnowledgeHostBridge = {};
+
+export function setKnowledgeHostBridge(bridge: KnowledgeHostBridge | null): void {
+  hostBridge = bridge ?? {};
+}
+
+export function hasKnowledgeDirectoryPicker(): boolean {
+  return typeof hostBridge.selectDirectory === "function";
+}
+
+/** 返回选中的绝对路径；用户取消或宿主不支持时返回 null。 */
+export async function selectKnowledgeDirectory(): Promise<string | null> {
+  const pick = hostBridge.selectDirectory;
+  if (!pick) return null;
+  const path = await pick();
+  return typeof path === "string" && path.trim() ? path.trim() : null;
+}
 
 /** 向量模型选项（与 EvoFlow `collectEmbeddingModelOptions` 消费的形状一致）。 */
 export interface KnowledgeModelOption {
@@ -71,10 +138,12 @@ async function request<T>(
   path: string,
   body?: unknown,
 ): Promise<T> {
-  const response = await fetch(`${BASE}${path}`, {
+  const base = await resolveBaseUrl();
+  const response = await fetch(`${base}${path}`, {
     method,
-    headers: body === undefined ? undefined : { "Content-Type": "application/json" },
-    body: body === undefined ? undefined : JSON.stringify(body),
+    headers: await gatewayHeaders(body === undefined ? {} : { "Content-Type": "application/json" }),
+    // GET 不能有 body 字段（哪怕 undefined）；只在有 body 时加。
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
   const payload = (await response.json().catch(() => null)) as
     | (T & { error?: string; code?: string })
@@ -91,11 +160,14 @@ async function request<T>(
 
 /** multipart 上传（EvoFlow 的契约：file 字段 + 可选 relPath）。 */
 async function upload(kbId: string, file: File, options: { relPath?: string } = {}) {
+  const base = await resolveBaseUrl();
   const form = new FormData();
   form.append("file", file);
   if (options.relPath) form.append("relPath", options.relPath);
-  const response = await fetch(`${BASE}/bases/${encodeURIComponent(kbId)}/documents`, {
+  const response = await fetch(`${base}/bases/${encodeURIComponent(kbId)}/documents`, {
     method: "POST",
+    // 不手动设 Content-Type：multipart 的 boundary 由浏览器生成。
+    headers: await gatewayHeaders(),
     body: form,
   });
   const payload = (await response.json().catch(() => null)) as Record<string, unknown> | null;
@@ -103,6 +175,16 @@ async function upload(kbId: string, file: File, options: { relPath?: string } = 
     throw new Error((payload?.error as string) ?? `上传失败：HTTP ${response.status}`);
   }
   return payload;
+}
+
+/** 拉取二进制（原件 / 资产），同样带上网关 token。 */
+async function fetchBlob(path: string): Promise<Blob> {
+  const base = await resolveBaseUrl();
+  const response = await fetch(`${base}${path}`, { headers: await gatewayHeaders() });
+  if (!response.ok) {
+    throw new Error(`下载失败：HTTP ${response.status}`);
+  }
+  return response.blob();
 }
 
 /**
@@ -113,7 +195,11 @@ async function upload(kbId: string, file: File, options: { relPath?: string } = 
  */
 export const api = {
   // ── 库 ────────────────────────────────────────────────────────────────
-  listOwnedKnowledgeBases: () => request<{ bases: unknown[] }>("GET", "/bases"),
+  // 网关返回 `{ bases }`，页面消费 `{ items }`（与文档列表统一）。
+  listOwnedKnowledgeBases: async (_options?: { includeHidden?: boolean }) => {
+    const res = await request<{ bases?: unknown[] }>("GET", "/bases");
+    return { items: res.bases ?? [] };
+  },
   createOwnedKnowledgeBase: (data: unknown) => request<{ base: unknown }>("POST", "/bases", data),
   getOwnedKnowledgeBase: (id: string) =>
     request<{ base: unknown }>("GET", `/bases/${encodeURIComponent(id)}`),
@@ -126,7 +212,10 @@ export const api = {
 
   // ── 文档 ──────────────────────────────────────────────────────────────
   listOwnedKnowledgeDocuments: (id: string) =>
-    request<{ documents: unknown[] }>("GET", `/bases/${encodeURIComponent(id)}/documents`),
+    request<{ items: unknown[]; folders?: unknown[] }>(
+      "GET",
+      `/bases/${encodeURIComponent(id)}/documents`,
+    ),
   uploadOwnedKnowledgeDocument: (kbId: string, file: File, options?: { relPath?: string }) =>
     upload(kbId, file, options),
   deleteOwnedKnowledgeDocument: (docId: string, kbId?: string) =>
@@ -140,25 +229,57 @@ export const api = {
       `/bases/${encodeURIComponent(kbId)}/documents/${encodeURIComponent(docId)}/retry`,
       {},
     ),
+  /**
+   * 文档元数据（不含正文）。
+   *
+   * 轮询摘要状态时每 2 秒调一次，不能走 readDoc —— 那会把整篇正文重读一遍。
+   */
   getOwnedKnowledgeDocument: (docId: string) =>
-    request<unknown>("GET", `/documents/${encodeURIComponent(docId)}`),
-  getOwnedKnowledgeDocumentContent: (docId: string) =>
-    request<{ content: string }>("GET", `/documents/${encodeURIComponent(docId)}/content`),
-  updateOwnedKnowledgeDocumentContent: (docId: string, content: string) =>
-    request<unknown>("PUT", `/documents/${encodeURIComponent(docId)}/content`, { content }),
-  listOwnedKnowledgeChunks: (docId: string) =>
-    request<{ chunks: unknown[] }>("GET", `/documents/${encodeURIComponent(docId)}/chunks`),
+    request<{ doc: Record<string, unknown> }>(
+      "GET",
+      `/documents/${encodeURIComponent(docId)}/meta`,
+    ).then((res) => res.doc),
+  /**
+   * 文档正文。
+   *
+   * sidecar 的 `kb.readDoc` 把文档对象包在 `{content: {...}}` 里（外层是旧的
+   * EvoFlow 契约）；这里拍平成 UI 期望的「文档字段 + content: string」。
+   */
+  getOwnedKnowledgeDocumentContent: async (docId: string) => {
+    const raw = await request<{ content?: unknown }>(
+      "GET",
+      `/documents/${encodeURIComponent(docId)}/content`,
+    );
+    const payload = (raw.content && typeof raw.content === "object" ? raw.content : raw) as Record<
+      string,
+      unknown
+    >;
+    return {
+      ...payload,
+      content: typeof payload.content === "string" ? payload.content : "",
+    };
+  },
+  updateOwnedKnowledgeDocumentContent: (docId: string, content: unknown) =>
+    request<unknown>("PUT", `/documents/${encodeURIComponent(docId)}/content`, content),
+  updateOwnedKnowledgeDocumentTags: (docId: string, tags: string[]) =>
+    request<{ doc: Record<string, unknown> }>(
+      "PUT",
+      `/documents/${encodeURIComponent(docId)}/tags`,
+      { tags },
+    ).then((res) => res.doc),
+  /** 分块面板读的是 `{ items }`；sidecar 返回 `{ chunks }`，在适配层统一。 */
+  listOwnedKnowledgeChunks: async (docId: string) => {
+    const res = await request<{ chunks?: unknown[] }>(
+      "GET",
+      `/documents/${encodeURIComponent(docId)}/chunks`,
+    );
+    return { items: res.chunks ?? [] };
+  },
   fetchOwnedKnowledgeDocumentFileBlob: (docId: string) =>
-    fetch(`${BASE}/documents/${encodeURIComponent(docId)}/file`).then((r) => {
-      if (!r.ok) throw new Error(`下载原件失败：HTTP ${r.status}`);
-      return r.blob();
-    }),
+    fetchBlob(`/documents/${encodeURIComponent(docId)}/file`),
   fetchOwnedKnowledgeAssetObjectUrl: async (assetId: string) => {
     // sidecar 的资产端点直接给 bytes；这里包成 objectURL 供 <img src> 用
-    const blob = await fetch(`${BASE}/assets/${encodeURIComponent(assetId)}`).then((r) => {
-      if (!r.ok) throw new Error(`加载资产失败：HTTP ${r.status}`);
-      return r.blob();
-    });
+    const blob = await fetchBlob(`/assets/${encodeURIComponent(assetId)}`);
     return URL.createObjectURL(blob);
   },
 
@@ -212,14 +333,21 @@ export const api = {
       ...options,
     }),
   resyncOwnedKnowledgeBase: (kbId: string, options: { pruneMissing?: boolean } = {}) =>
-    request<Record<string, unknown>>("POST", `/bases/${encodeURIComponent(kbId)}/sync/resync`, options),
+    request<Record<string, unknown>>(
+      "POST",
+      `/bases/${encodeURIComponent(kbId)}/sync/resync`,
+      options,
+    ),
   previewOwnedKnowledgeSync: (kbId: string, options: { path?: string; root?: string } = {}) =>
-    request<Record<string, unknown>>("POST", `/bases/${encodeURIComponent(kbId)}/sync/preview`, options),
+    request<Record<string, unknown>>(
+      "POST",
+      `/bases/${encodeURIComponent(kbId)}/sync/preview`,
+      options,
+    ),
   createOwnedKnowledgeManual: (
     kbId: string,
     body: { title: string; content: string; folderPath?: string },
-  ) =>
-    request<{ doc: unknown }>("POST", `/bases/${encodeURIComponent(kbId)}/manual`, body),
+  ) => request<{ doc: unknown }>("POST", `/bases/${encodeURIComponent(kbId)}/manual`, body),
 
   // ── Wiki ──────────────────────────────────────────────────────────────
   // 前端期望 `{ items }`（见 knowledge-owned.jsx 的 `res.items`），
@@ -269,10 +397,7 @@ export const api = {
           .map(([k, v]) => [k, String(v)]),
       ).toString()}`,
     ),
-  getOwnedKnowledgeDocGraph: (
-    kbId: string,
-    options: { center?: string; depth?: number } = {},
-  ) =>
+  getOwnedKnowledgeDocGraph: (kbId: string, options: { center?: string; depth?: number } = {}) =>
     request<Record<string, unknown>>(
       "GET",
       `/bases/${encodeURIComponent(kbId)}/doc-graph?${new URLSearchParams(
@@ -282,10 +407,9 @@ export const api = {
       ).toString()}`,
     ),
   getOwnedKnowledgeDocumentLinks: (docId: string) =>
-    request<Record<string, unknown>>(
-      "GET",
-      `/documents/${encodeURIComponent(docId)}/links`,
-    ).then((res) => (res.links ?? res) as Record<string, unknown>),
+    request<Record<string, unknown>>("GET", `/documents/${encodeURIComponent(docId)}/links`).then(
+      (res) => (res.links ?? res) as Record<string, unknown>,
+    ),
 
   // ── 标签 / 活动 / 摘要 ────────────────────────────────────────────────
   listOwnedKnowledgeTags: async (kbId: string) => {
@@ -317,10 +441,10 @@ export const api = {
   purgeOrphanOwnedJobs: () => Promise.resolve({ purged: 0 }),
 
   // ── 设置 ──────────────────────────────────────────────────────────────
-  // 知识库设置（摘要开关 / chat 模型）由库级字段承载，没有独立 KV 接口。
-  // 返回空对象让 UI 走默认值，比抛错更合适（UI 已有 `|| {}` 兜底）。
-  getOwnedKnowledgeSettings: () => Promise.resolve({} as Record<string, unknown>),
-  setOwnedKnowledgeSettings: async (_body: unknown) => ({ ok: true }),
+  // 知识库全局设置（默认向量模型 / 对话模型 / 摘要开关）；网关直接转 sidecar。
+  getOwnedKnowledgeSettings: () => request<Record<string, unknown>>("GET", "/settings"),
+  setOwnedKnowledgeSettings: (body: unknown) =>
+    request<Record<string, unknown>>("PUT", "/settings", body),
 
   /**
    * 可选模型列表（建库时选向量模型用）。
@@ -365,10 +489,18 @@ export const api = {
   },
 
   // ── 宿主能力（桌面端「打开所在目录」）─────────────────────────────────
-  revealPathInFileManager: (path: string) => {
-    // Web 宿主没有「在文件管理器显示」；静默成功比抛错好（这是个增强而非主路径）
-    log("revealPathInFileManager 在 Web 宿主不可用：", path);
-    return Promise.resolve({ ok: false });
+  revealPathInFileManager: async (path: string) => {
+    const reveal = hostBridge.revealPath;
+    if (!reveal) {
+      // 页面 `openKbLocation` 用 try/catch 判断成功与否 —— 这里必须抛错，
+      // 否则会误报「已打开」（旧实现返回 ok:false 但不抛错）。
+      throw new Error("当前环境不支持在文件管理器中打开");
+    }
+    const result = await reveal(path);
+    if (!result?.success) {
+      throw new Error(result?.error || "打开目录失败");
+    }
+    return { ok: true };
   },
 };
 

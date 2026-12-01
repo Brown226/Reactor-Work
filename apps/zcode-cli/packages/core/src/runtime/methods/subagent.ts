@@ -356,6 +356,8 @@ export function createDefaultSubagentPort(
             toolset: builtInExplore ? "explore" : "main",
             toolAllowlist: childToolAllowlist,
             toolDisallowlist: this.config.toolDisallowlist,
+            // Profile 显式声明时覆盖父会话；缺省继承父会话范围。
+            knowledgeKbIds: request.profile.knowledgeBases ?? this.config.knowledgeKbIds,
             embeddedSearchBackend: this.config.embeddedSearchBackend,
             nativeSearchEnhancementsEnabled: this.config.nativeSearchEnhancementsEnabled,
             subagents: {

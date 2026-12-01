@@ -91,6 +91,8 @@ export interface ToolExecutorOptions {
   shouldEnqueueBackgroundTaskNotification?: ShouldEnqueueBackgroundTaskNotification;
   sessionId: SessionId;
   turnId?: TurnId;
+  /** 会话级知识库范围；undefined = 未绑定，回退全局 Agent 范围。 */
+  knowledgeScope?: readonly string[];
   defaultTimeoutMs?: number;
   permissionTimeoutMs?: number;
   logger?: Logger;
@@ -226,6 +228,8 @@ export interface ToolExecutorDeps {
   shouldEnqueueBackgroundTaskNotification?: ShouldEnqueueBackgroundTaskNotification;
   sessionId: SessionId;
   turnId?: TurnId;
+  /** 会话级知识库范围；undefined = 未绑定，回退全局 Agent 范围。 */
+  knowledgeScope?: readonly string[];
   defaultTimeoutMs: number;
   permissionTimeoutMs?: number;
   logger?: Logger;

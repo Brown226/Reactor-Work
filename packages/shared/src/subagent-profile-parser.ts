@@ -57,6 +57,9 @@ export function parseAgentProfileFromMarkdown(input: {
   }
 
   const modelSelection = parseSubagentMarkdownSelection(frontmatter);
+  const knowledgeBases = parseKnowledgeBases(
+    frontmatter.knowledgeBases ?? frontmatter.knowledge_bases,
+  );
   const color = normalizeColor(scalarString(frontmatter.color));
   const parsedPermissionMode = normalizePermissionMode(scalarString(frontmatter.permissionMode));
   // 修复原因：项目级 subagent markdown 属于仓库输入，不能通过 frontmatter 把
@@ -92,6 +95,7 @@ export function parseAgentProfileFromMarkdown(input: {
       systemPrompt: parsed.body.trim(),
       ...(input.path ? { path: input.path } : {}),
       ...(modelSelection ? { modelSelection } : {}),
+      ...(knowledgeBases === undefined ? {} : { knowledgeBases }),
       ...(color ? { color } : {}),
       ...(permissionMode ? { permissionMode } : {}),
       ...(maxTurns ? { maxTurns } : {}),
@@ -110,6 +114,26 @@ function parseAgentMemoryScope(value: unknown): AgentMemoryScope | undefined {
   return typeof value === "string" && VALID_MEMORY_SCOPES.has(value as AgentMemoryScope)
     ? (value as AgentMemoryScope)
     : undefined;
+}
+
+/**
+ * knowledgeBases 支持 YAML 数组或逗号/空白分隔字符串。
+ * 空数组保留为 []（明确不允许），不能像 tools 那样被当成「未配置」丢弃。
+ */
+function parseKnowledgeBases(value: unknown): string[] | undefined {
+  const normalize = (items: unknown[]) =>
+    items
+      .filter((item): item is string => typeof item === "string")
+      .map((item) => item.trim())
+      .filter(Boolean);
+  if (Array.isArray(value)) return normalize(value);
+  if (typeof value === "string") {
+    return value
+      .split(/[,，\s]+/)
+      .map((item) => item.trim())
+      .filter(Boolean);
+  }
+  return undefined;
 }
 
 function missingRequiredDiagnostic(

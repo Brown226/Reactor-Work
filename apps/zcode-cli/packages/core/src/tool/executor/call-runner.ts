@@ -506,6 +506,7 @@ async function executeToolCallImpl(
       });
       const context: ToolExecutionContext = {
         toolCallId: canonicalToolCall.id,
+        knowledgeScope: deps.knowledgeScope,
         toolSearch: options?.toolSearch,
         telemetry,
         logger: deps.logger,

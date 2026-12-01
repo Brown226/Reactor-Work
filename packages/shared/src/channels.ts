@@ -384,24 +384,12 @@ export const PlatformChannels = {
   /** Main → Renderer：预装工具状态变化（进度、完成、失败）。 */
   PreinstalledToolsState: "zcode:preinstalled-tools:state",
   /**
-   * Renderer → Main：为知识库 guest 准备登录态（建号 + 登录 + 注入 localStorage）。
+   * Renderer → Main：取本地知识库网关的地址与本次启动的 token。
    *
-   * 知识库是服务器上的 WeKnora，其前端只认自己的 `localStorage.weknora_token`；
-   * 建号又需要 SystemAdmin 权限，所以只能由 main 代办，凭据绝不下发 renderer。
+   * 本地引擎在 main 起的 127.0.0.1 网关上；token 每次启动随机生成，
+   * 只交给本应用 renderer，不落盘、不进日志。
    */
-  PrepareKnowledgeGuest: "zcode:knowledge-guest-prepare",
-  /** Renderer → Main：用户点「重新登录」，丢弃缓存的 WeKnora 凭据后重新注入。 */
-  ReauthKnowledgeGuest: "zcode:knowledge-guest-reauth",
-  /** Renderer → Main：读取知识库是否已配置（用于入口显示「去配置」）。 */
-  GetKnowledgeConfigStatus: "zcode:knowledge-config-status",
-  /**
-   * Renderer → Main：探测一个地址是「前端页面」还是「API」。
-   *
-   * 设置页的「测试连接」用它。必须在 main 里发请求：renderer 直连会被 CORS
-   * 挡住，而 `no-cors` 只能判断可达、读不到内容，分不清页面与 API —— 而
-   * 这正是最常见的填错方式（把 API 端口当前端地址）。
-   */
-  ProbeKnowledgeWebUrl: "zcode:knowledge-probe-web-url",
+  GetLocalKnowledgeGatewayAuth: "zcode:local-knowledge-gateway-auth",
   /** Main → Renderer：预算淘汰时卸载 guest，但保留 logical tab shell。 */
   BrowserViewSuspend: "zcode:browser-view-suspend",
   /** Main → Renderer：为 suspended shell 重新挂载 guest。 */
@@ -1200,58 +1188,14 @@ export interface PlatformChannelMap {
     };
     response: void;
   };
-  [PlatformChannels.PrepareKnowledgeGuest]: {
-    request: {
-      /** 当前登录用户的 uid（identity 服务返回的稳定标识）。 */
-      uid: string;
-      /** 目标 guest 的 webContentsId，用于 main 定位要注入的页面。 */
-      webContentsId: number;
-    };
-    response: {
-      ok: boolean;
-      /** 成功时给出要加载的 WeKnora 前端地址。 */
-      webUrl?: string;
-      /** 失败时的机器可读错误码（CONFIG_MISSING / USER_LOGIN_FAILED …）。 */
-      code?: string;
-      message?: string;
-    };
-  };
-  [PlatformChannels.ReauthKnowledgeGuest]: {
-    request: {
-      uid: string;
-      webContentsId: number;
-    };
-    response: {
-      ok: boolean;
-      webUrl?: string;
-      code?: string;
-      message?: string;
-    };
-  };
-  [PlatformChannels.GetKnowledgeConfigStatus]: {
+  [PlatformChannels.GetLocalKnowledgeGatewayAuth]: {
     request: void;
     response: {
-      /** 服务地址与前端地址是否都已配置（决定视图显示「去填地址」还是继续加载）。 */
-      configured: boolean;
-      /** 建号所需的管理员凭据是否就绪（环境变量注入，缺失时建号报明确错误）。 */
-      hasAdminCredentials?: boolean;
-      /** 已配置时的前端地址，便于入口直接跳转。 */
-      webUrl?: string;
-    };
-  };
-  [PlatformChannels.ProbeKnowledgeWebUrl]: {
-    request: {
-      /** 待探测的地址（前端地址候选）。 */
+      /** 形如 `http://127.0.0.1:54321`；网关未启动时为 null。 */
       url: string;
-    };
-    response: {
-      /** page = 像前端页面；api = 像 API 根；unreachable = 连不上；unknown = 判不出来。 */
-      kind: "page" | "api" | "unreachable" | "unknown";
-      /** HTTP 状态码；请求未到达时为 undefined。 */
-      status?: number;
-      /** 给用户看的一句话说明（不含凭据）。 */
-      message: string;
-    };
+      /** 每次启动重新生成，请求头 `x-zcode-knowledge-token`。 */
+      token: string;
+    } | null;
   };
   [PlatformChannels.BrowserViewVisibility]: {
     request: {

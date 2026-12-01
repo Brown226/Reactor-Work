@@ -42,3 +42,81 @@ export function showModal(message: string): Promise<boolean> {
     intent: "knowledge-modal",
   });
 }
+
+/**
+ * 与 EvoFlow `showPrompt` 同形状的输入框。
+ *
+ * [为什么不用 window.prompt] Electron 的渲染进程不支持 `window.prompt`
+ * （调用会直接抛 "prompt() is and will not be supported"）。EvoFlow 页面里
+ * 新建/重命名文件夹、移动文档三处都用了它，在桌面端会静默失败。
+ *
+ * 这里用知识库页面自己的弹窗样式（`.ko-modal`）搭一个一次性的输入框，
+ * 挂到 `.knowledge-owned-page` 内部以便继承 `--kb-*` 主题变量。
+ */
+export function showPrompt(message: string, defaultValue = ""): Promise<string | null> {
+  return new Promise((resolve) => {
+    const host = document.querySelector(".knowledge-owned-page") ?? document.body;
+
+    const backdrop = document.createElement("div");
+    backdrop.className = "ko-modal-backdrop";
+    const modal = document.createElement("div");
+    modal.className = "ko-modal";
+    modal.setAttribute("role", "dialog");
+    modal.setAttribute("aria-modal", "true");
+
+    const title = document.createElement("h2");
+    title.textContent = message;
+    title.style.whiteSpace = "pre-line";
+
+    const field = document.createElement("label");
+    field.className = "ko-modal__field";
+    const input = document.createElement("input");
+    input.type = "text";
+    input.value = defaultValue;
+    input.autofocus = true;
+    field.append(input);
+
+    const actions = document.createElement("div");
+    actions.className = "ko-modal__actions";
+    const cancel = document.createElement("button");
+    cancel.type = "button";
+    cancel.className = "ko-btn";
+    cancel.textContent = "取消";
+    const confirm = document.createElement("button");
+    confirm.type = "button";
+    confirm.className = "ko-btn primary";
+    confirm.textContent = "确定";
+    actions.append(cancel, confirm);
+
+    modal.append(title, field, actions);
+    backdrop.append(modal);
+    host.append(backdrop);
+    input.focus();
+    input.select();
+
+    const finish = (value: string | null) => {
+      backdrop.remove();
+      document.removeEventListener("keydown", onKey);
+      resolve(value);
+    };
+    const submit = () => {
+      const value = input.value.trim();
+      finish(value || null);
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        finish(null);
+      } else if (event.key === "Enter") {
+        event.preventDefault();
+        submit();
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    cancel.addEventListener("click", () => finish(null));
+    confirm.addEventListener("click", submit);
+    backdrop.addEventListener("mousedown", (event) => {
+      if (event.target === backdrop) finish(null);
+    });
+  });
+}

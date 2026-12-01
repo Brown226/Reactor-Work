@@ -14,6 +14,7 @@
  * sidecar 的 `owned.owned_api.REGISTRY`。方法名与 EvoFlow 前端原有约定一致，
  * 所以前端调用点一行都不用改。
  */
+import { readFile } from "node:fs/promises";
 import type { Context } from "hono";
 import type { Hono } from "hono";
 
@@ -28,6 +29,7 @@ function statusForCode(code: string): 400 | 404 | 409 | 501 {
     case "KB_NOT_FOUND":
     case "FILE_NOT_FOUND":
     case "DOC_NOT_FOUND":
+    case "ASSET_NOT_FOUND":
     case "JOB_NOT_FOUND":
     case "PAGE_NOT_FOUND":
       return 404;
@@ -308,4 +310,93 @@ export function registerKnowledgeExtraRoutes(app: Hono, client: KnowledgeClient)
   app.get("/api/knowledge/owned/documents/:docId/chunks", async (c) =>
     handle(c, client, "kb.listChunks", () => ({ docId: c.req.param("docId") })),
   );
+
+  // ── 文档标签 ──────────────────────────────────────────────────────────
+  // 标签与正文/frontmatter 分开存（tags_json）；这里只替换标签，不重索引正文。
+  app.put("/api/knowledge/owned/documents/:docId/tags", async (c) =>
+    handle(c, client, "kb.setDocTags", async () => {
+      const body = await c.req.json<Record<string, unknown>>();
+      return {
+        docId: c.req.param("docId"),
+        tags: Array.isArray(body.tags) ? body.tags : [],
+      };
+    }),
+  );
+
+  // ── 重建索引 / 重试解析 ───────────────────────────────────────────────
+  // EvoFlow 的「重建索引」按钮和文档失败行的「重试」都走这里。
+  app.post("/api/knowledge/owned/bases/:kbId/reindex", async (c) =>
+    handle(c, client, "kb.reindex", async () => {
+      const body = await c.req
+        .json<Record<string, unknown>>()
+        .catch(() => ({}) as Record<string, unknown>);
+      return {
+        kbId: c.req.param("kbId"),
+        force: body.force === true,
+        ...(typeof body.embeddingModelRef === "string"
+          ? { embeddingModelRef: body.embeddingModelRef }
+          : {}),
+      };
+    }),
+  );
+
+  app.post("/api/knowledge/owned/bases/:kbId/documents/:docId/retry", async (c) =>
+    handle(c, client, "kb.retryDoc", () => ({
+      kbId: c.req.param("kbId"),
+      docId: c.req.param("docId"),
+    })),
+  );
+
+  // ── 原件下载（PDF / 图片预览）──────────────────────────────────────────
+  // sidecar 只返回解析后的绝对路径与 mediaType；由网关读字节并带上
+  // 正确的 Content-Type，前端才能把 PDF 直接塞进 <iframe> / <object>。
+  app.get("/api/knowledge/owned/documents/:docId/file", async (c) => {
+    try {
+      const { file } = (await client.call("kb.docFile", {
+        docId: c.req.param("docId"),
+      })) as {
+        file?: { path?: string; mediaType?: string; fileName?: string };
+      };
+      if (!file?.path) {
+        return c.json({ error: "文档或原始文件不存在", code: "DOC_NOT_FOUND" }, 404);
+      }
+      const bytes = await readFile(file.path);
+      return new Response(new Uint8Array(bytes), {
+        status: 200,
+        headers: {
+          "Content-Type": file.mediaType || "application/octet-stream",
+          "Content-Disposition": `inline; filename*=UTF-8''${encodeURIComponent(file.fileName || "file")}`,
+          "Cache-Control": "no-store",
+        },
+      });
+    } catch (error) {
+      return gatewayError(c, error);
+    }
+  });
+
+  // ── 知识库图片资产 ────────────────────────────────────────────────────
+  // 正文里的图片在入库时被抽到 kb_assets，Markdown 引用
+  // `/api/knowledge/owned/assets/<id>`。sidecar 以 base64 回传（单图上限 10MB），
+  // 网关解码后按图片 MIME 返回。
+  app.get("/api/knowledge/owned/assets/:assetId", async (c) => {
+    try {
+      const { asset } = (await client.call("kb.asset", {
+        assetId: c.req.param("assetId"),
+      })) as {
+        asset?: { base64?: string; mediaType?: string };
+      };
+      if (!asset?.base64) {
+        return c.json({ error: "资产不存在", code: "ASSET_NOT_FOUND" }, 404);
+      }
+      return new Response(new Uint8Array(Buffer.from(asset.base64, "base64")), {
+        status: 200,
+        headers: {
+          "Content-Type": asset.mediaType || "application/octet-stream",
+          "Cache-Control": "private, max-age=3600",
+        },
+      });
+    } catch (error) {
+      return gatewayError(c, error);
+    }
+  });
 }

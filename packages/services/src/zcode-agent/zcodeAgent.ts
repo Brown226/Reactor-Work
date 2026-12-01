@@ -220,6 +220,8 @@ export interface ZCodeAgentResumeSessionParams extends ZCodeAgentSessionTarget {
   // 禁 Bash 等）。否则 resume 后模型可见工具面/执行权限会比创建时更宽。
   toolAllowlist?: string[];
   toolDenylist?: string[];
+  /** 冷恢复同样要保留会话级知识库范围。 */
+  knowledgeKbIds?: string[];
 }
 
 export interface ZCodeAgentInitializeResult {
@@ -285,6 +287,8 @@ export interface ZCodeAgentCreateSessionParams extends ZCodeAgentWorkspaceTarget
   mcpServers?: ZCodeAgentMcpServer[];
   toolAllowlist?: string[];
   toolDenylist?: string[];
+  /** 会话级知识库范围；缺省回退全局 Agent 范围，[] 明确禁止。 */
+  knowledgeKbIds?: string[];
   importedHistory?: ZCodeSessionImportHistory;
 }
 

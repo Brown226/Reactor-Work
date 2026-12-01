@@ -1,5 +1,9 @@
 # 知识库（WeKnora）接入配置
 
+> **已废弃（2026-11-30）**：桌面端不再嵌入 WeKnora 网页、不再建号/注入登录态。
+> 公共知识库改为 MCP 接入，见 [知识库-WeKnora-MCP接入.md](知识库-WeKnora-MCP接入.md)。
+> 本文仅保留作历史排障记录。
+
 知识库引擎部署在服务器（`psar-smart-review`，基于 WeKnora v0.9.0），
 Reactor 桌面端只做两件事：**展示知识库前端**、**让 Agent 通过 MCP 检索**。
 

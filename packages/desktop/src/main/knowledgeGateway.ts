@@ -16,14 +16,14 @@
  * ## 失败处理
  *
  * 网关起不来（端口耗尽 / sidecar 二进制缺失）**不能阻断应用启动** ——
- * 知识库是附加能力，主流程是对话。失败时返回 null，前端拿不到注入值，
- * `kb-api.ts` 会退回相对路径并自然 404，用户看到的是「知识库不可用」而不是
- * 「整个应用打不开」。
+ * 知识库是附加能力，主流程是对话。失败时返回 null，渲染进程收到「引擎未启动」
+ * 的空态，用户看到的是「知识库不可用」而不是「整个应用打不开」。
  */
 import { join } from "node:path";
 
 import { app } from "electron";
 
+import type { LocalKnowledgeGatewayAuth } from "@zcode/shared";
 import {
   startKnowledgeGateway,
   type KnowledgeGatewayHandle,
@@ -64,9 +64,14 @@ export async function ensureKnowledgeGateway(
   return starting;
 }
 
-/** 当前网关地址；未启动或启动失败返回 undefined。 */
-export function getKnowledgeGatewayUrl(): string | undefined {
-  return handle?.baseUrl;
+/**
+ * 渲染进程 / Agent 连接网关所需的地址与 token。
+ *
+ * token 只交给本应用的 renderer 与 Agent 子进程，不写日志、不落盘。
+ */
+export function getKnowledgeGatewayAuth(): LocalKnowledgeGatewayAuth | null {
+  if (!handle) return null;
+  return { url: handle.baseUrl, token: handle.token };
 }
 
 /** 关停网关。幂等；进程退出时必须调用，否则 sidecar 常驻进程会残留。 */

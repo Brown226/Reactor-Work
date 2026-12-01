@@ -36,31 +36,8 @@ function parseDeviceIdFromArgs(): string {
   return "";
 }
 
-/**
- * 从 command-line 参数中解析 --knowledge-gateway-url=
- *
- * 桌面端没有 Web 那样的常驻 HTTP server；main 进程为知识库单独起了一个
- * 只监听 127.0.0.1 的轻量网关，地址经 additionalArguments 传到这里，
- * 再由 renderer 的 kb-api.ts 作为 BASE 使用。
- *
- * 返回空串表示网关未启动（main 侧启动失败），前端会退回相对路径。
- */
-function parseKnowledgeGatewayUrlFromArgs(): string {
-  for (const arg of process.argv) {
-    if (arg.startsWith("--knowledge-gateway-url=")) {
-      return arg.slice("--knowledge-gateway-url=".length);
-    }
-  }
-  return "";
-}
-
 // 在 contextBridge 建立之前就暴露同步值，让 renderer 在 React 渲染前就能读到
 contextBridge.exposeInMainWorld("__ZCODE_DEVICE_ID__", parseDeviceIdFromArgs());
-// 知识库网关地址：同样是同步值，kb-api.ts 在模块加载时就要用。
-contextBridge.exposeInMainWorld(
-  "__ZCODE_KNOWLEDGE_GATEWAY_URL__",
-  parseKnowledgeGatewayUrlFromArgs(),
-);
 
 import type {
   AppSettings,
@@ -548,30 +525,9 @@ contextBridge.exposeInMainWorld("zcode", {
   /** 清空全部站点权限记录 */
   clearEmbeddedBrowserSitePermissions: (): Promise<EmbeddedBrowserSitePermissionsSnapshot> =>
     ipcRenderer.invoke(PlatformChannels.ClearEmbeddedBrowserSitePermissions),
-  /**
-   * 为知识库 guest 准备登录态（main 建号 + 登录 + 注入 localStorage）。
-   *
-   * 凭据只在 main 内使用，本方法只返回「成功与否 + 前端地址」，token 永不进入 renderer。
-   */
-  prepareKnowledgeGuest: (payload: { uid: string; webContentsId: number }) =>
-    ipcRenderer.invoke(PlatformChannels.PrepareKnowledgeGuest, payload),
-  /** 丢弃缓存凭据后重新注入（用户点「重新登录」）。 */
-  reauthKnowledgeGuest: (payload: { uid: string; webContentsId: number }) =>
-    ipcRenderer.invoke(PlatformChannels.ReauthKnowledgeGuest, payload),
-  /** 读取知识库是否已配置；未配置时入口显示「去配置」。 */
-  getKnowledgeConfigStatus: (): Promise<{ configured: boolean; hasAdminCredentials?: boolean; webUrl?: string }> =>
-    ipcRenderer.invoke(PlatformChannels.GetKnowledgeConfigStatus),
-  /**
-   * 探测地址是前端页面还是 API。
-   *
-   * 在 main 里发请求：renderer 直连会被 CORS 挡住，`no-cors` 又读不到内容，
-   * 分不清「页面」与「API」—— 而把 API 端口当前端地址正是最常见的填错方式。
-   */
-  probeKnowledgeWebUrl: (payload: { url: string }): Promise<{
-    kind: "page" | "api" | "unreachable" | "unknown";
-    status?: number;
-    message: string;
-  }> => ipcRenderer.invoke(PlatformChannels.ProbeKnowledgeWebUrl, payload),
+  /** 本地知识库网关地址与本次启动 token；Web/未启动时为 null。 */
+  getLocalKnowledgeGatewayAuth: (): Promise<{ url: string; token: string } | null> =>
+    ipcRenderer.invoke(PlatformChannels.GetLocalKnowledgeGatewayAuth),
   /** 重置单个站点的全部权限记录 */
   resetEmbeddedBrowserSitePermission: (
     request: EmbeddedBrowserSitePermissionResetRequest,

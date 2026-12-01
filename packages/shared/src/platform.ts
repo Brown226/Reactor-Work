@@ -1211,33 +1211,11 @@ export interface IPlatformService {
   /** 清空全部站点权限记录 */
   clearEmbeddedBrowserSitePermissions?(): Promise<EmbeddedBrowserSitePermissionsSnapshot>;
   /**
-   * 为知识库 guest 准备登录态（main 建号 + 登录 + 注入 localStorage）。
+   * 取本地知识库网关的地址与本次启动的 token。
    *
-   * 知识库引擎在服务器（WeKnora），其前端只认自己的 localStorage token；
-   * 建号需要 SystemAdmin 权限，所以只能由 main 代办。返回结果**不含凭据**。
+   * 只有桌面端有本地引擎；Web 端或网关启动失败时返回 null，UI 显示空态。
    */
-  prepareKnowledgeGuest?(payload: {
-    uid: string;
-    webContentsId: number;
-  }): Promise<{ ok: boolean; webUrl?: string; code?: string; message?: string }>;
-  /** 丢弃缓存凭据后重新注入（用户点「重新登录」）。 */
-  reauthKnowledgeGuest?(payload: {
-    uid: string;
-    webContentsId: number;
-  }): Promise<{ ok: boolean; webUrl?: string; code?: string; message?: string }>;
-  /** 读取知识库是否已配置；未配置时入口显示「去配置」。 */
-  getKnowledgeConfigStatus?(): Promise<{ configured: boolean; hasAdminCredentials?: boolean; webUrl?: string }>;
-  /**
-   * 探测地址是前端页面还是 API（设置页的「测试连接」）。
-   *
-   * 必须在宿主侧发请求：renderer 直连受 CORS 限制，`no-cors` 又读不到响应体，
-   * 分不清页面与 API —— 而把 API 端口当前端地址是最常见的填错方式。
-   */
-  probeKnowledgeWebUrl?(payload: { url: string }): Promise<{
-    kind: "page" | "api" | "unreachable" | "unknown";
-    status?: number;
-    message: string;
-  }>;
+  getLocalKnowledgeGatewayAuth?(): Promise<{ url: string; token: string } | null>;
   /** 重置单个站点的全部权限记录（删除该 origin 下所有持久决定）；返回更新后的快照 */
   resetEmbeddedBrowserSitePermission?(
     request: EmbeddedBrowserSitePermissionResetRequest,

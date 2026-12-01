@@ -27,10 +27,14 @@
  * 实际端口在 `listening` 回调里拿到，再注入 renderer。
  */
 import type { Server } from "node:http";
+import { randomUUID } from "node:crypto";
 import type { AddressInfo } from "node:net";
 
 import { serve } from "@hono/node-server";
 import { Hono } from "hono";
+import { cors } from "hono/cors";
+
+import { LOCAL_KNOWLEDGE_GATEWAY_TOKEN_HEADER } from "@zcode/shared";
 
 import { registerKnowledgeRoutes } from "./routes.js";
 
@@ -38,6 +42,8 @@ export interface KnowledgeGatewayHandle {
   /** 形如 `http://127.0.0.1:54321`，直接拼到前端 BASE 前。 */
   readonly baseUrl: string;
   readonly port: number;
+  /** 每次启动随机生成，渲染进程与 Agent 工具必须带在请求头里。 */
+  readonly token: string;
   /** 关停。幂等；进程退出时必须调用，否则 sidecar 常驻进程会残留。 */
   close(): Promise<void>;
 }
@@ -47,6 +53,8 @@ export interface StartKnowledgeGatewayOptions {
   dataRoot: string;
   /** 指定端口；默认 0 = 系统分配。测试时可传固定端口。 */
   port?: number;
+  /** 指定 token；测试用。缺省随机生成。 */
+  token?: string;
 }
 
 /**
@@ -57,13 +65,39 @@ export function startKnowledgeGateway(
   options: StartKnowledgeGatewayOptions,
 ): Promise<KnowledgeGatewayHandle> {
   const app = new Hono();
+  const token = options.token?.trim() || randomUUID();
 
-  // 桌面端是单用户本地进程，不做鉴权：监听地址已限制在 127.0.0.1，
-  // 且数据根本身就在本机用户目录下。加 token 只会让 preload 注入更复杂。
-  registerKnowledgeRoutes(app, { dataRoot: options.dataRoot });
+  /**
+   * CORS：渲染进程（vite dev server 或打包后的页面）与网关不同源。
+   *
+   * 只监听 127.0.0.1 并不能挡住浏览器：用户访问的任意网页都能向本机端口
+   * 发请求。因此这里同时要求 token —— 开 CORS 是为了让本应用能读响应，
+   * token 才是真正的访问边界。
+   */
+  app.use(
+    "*",
+    cors({
+      origin: (origin) => origin ?? "*",
+      allowMethods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+      allowHeaders: ["Content-Type", LOCAL_KNOWLEDGE_GATEWAY_TOKEN_HEADER],
+      maxAge: 600,
+    }),
+  );
 
-  // 健康检查：renderer 启动时可以确认网关就绪，避免第一屏请求打空。
+  // 健康检查不需要 token：设置页要能在没有凭据时判断「引擎是否启动」。
   app.get("/healthz", (c) => c.json({ ok: true }));
+
+  app.use("/api/knowledge/*", async (c, next) => {
+    const provided = c.req.header(LOCAL_KNOWLEDGE_GATEWAY_TOKEN_HEADER)?.trim();
+    if (provided !== token) {
+      return c.json({ error: "Unauthorized: missing or invalid knowledge token", code: "UNAUTHORIZED" }, 401);
+    }
+    await next();
+  });
+
+  // 桌面端是单用户本地进程，不做用户鉴权：监听地址已限制在 127.0.0.1，
+  // 访问边界由上面的 per-process token 保证。
+  registerKnowledgeRoutes(app, { dataRoot: options.dataRoot });
 
   return new Promise((resolve, reject) => {
     let settled = false;
@@ -78,6 +112,7 @@ export function startKnowledgeGateway(
         resolve({
           baseUrl: `http://127.0.0.1:${info.port}`,
           port: info.port,
+          token,
           close: () =>
             new Promise<void>((done) => {
               // 已关闭时 close() 会回调 error；统一按完成处理，保证幂等。

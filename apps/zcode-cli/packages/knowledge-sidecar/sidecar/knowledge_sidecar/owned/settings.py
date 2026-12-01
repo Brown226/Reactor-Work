@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from typing import Any, Literal
 
 from knowledge_sidecar.evoflow.persistence import config_repositories as cfg_repo
@@ -11,6 +12,9 @@ DEFAULT_EMBEDDING_KEY = "knowledge.owned.default_embedding_model"
 # Chat model used by owned-KB features (Ask AI + document summaries). Empty
 # means "follow the global default chat model".
 CHAT_MODEL_KEY = "knowledge.owned.chat_model"
+# Agent 检索范围：为空表示全部库；非空时 knowledge 工具只能 list/search/read
+# 这些库。存 JSON 数组（库 id），供 Gateway 与 CLI 工具共同读取。
+AGENT_KB_IDS_KEY = "knowledge.owned.agent_kb_ids"
 # Per-base kill switch for automatic document summaries. Off by default: an
 # LLM summary is a billed side effect, so it must be opted into explicitly.
 DEFAULT_SUMMARY_KEY = "knowledge.owned.summary_default_enabled"
@@ -135,6 +139,40 @@ def prefer_owned(*, vault_id: str | None = None, has_owned_bases: bool = False) 
     return bool(has_owned_bases)
 
 
+def get_agent_kb_ids() -> list[str]:
+    """Knowledge bases the Agent tool may use; [] means no restriction."""
+    raw = cfg_repo.get_app_setting(AGENT_KB_IDS_KEY)
+    if not raw:
+        return []
+    try:
+        data = json.loads(raw) if isinstance(raw, str) else raw
+    except (TypeError, ValueError):
+        return []
+    if not isinstance(data, list):
+        return []
+    out: list[str] = []
+    seen: set[str] = set()
+    for item in data:
+        kid = str(item or "").strip()
+        if kid and kid not in seen:
+            seen.add(kid)
+            out.append(kid)
+    return out
+
+
+def set_agent_kb_ids(ids: list[str] | None) -> list[str]:
+    cleaned: list[str] = []
+    seen: set[str] = set()
+    for item in ids or []:
+        kid = str(item or "").strip()
+        if not kid or kid in seen:
+            continue
+        seen.add(kid)
+        cleaned.append(kid)
+    cfg_repo.set_app_setting(AGENT_KB_IDS_KEY, json.dumps(cleaned, ensure_ascii=False))
+    return cleaned
+
+
 def settings_payload() -> dict[str, Any]:
     from knowledge_sidecar.owned.embedding_bind import default_embedding_ref
 
@@ -147,4 +185,5 @@ def settings_payload() -> dict[str, Any]:
         "chatModel": get_chat_model(),
         "effectiveChatModel": resolve_chat_model_name(),
         "summaryDefaultEnabled": get_default_summary_enabled(),
+        "agentKbIds": get_agent_kb_ids(),
     }

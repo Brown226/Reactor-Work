@@ -9,10 +9,10 @@ import { createLocalTtftExporter } from "./localTtftExporter.js";
 import "./desktopEarlyDataBaseDirBootstrap.js";
 import {
   ensureKnowledgeGateway,
-  getKnowledgeGatewayUrl,
+  getKnowledgeGatewayAuth,
   shutdownKnowledgeGateway,
 } from "./knowledgeGateway.js";
-import { installKnowledgeIntegration } from "./knowledgeIntegration.js";
+import { registerLocalKnowledgeIpc } from "./localKnowledgeIpc.js";
 import "./desktopEarlyChromiumHardwareAccelerationBootstrap.js";
 import { powerMonitor, powerSaveBlocker } from "electron";
 import { crashCapturePaths } from "./appCrashCaptureBootstrap.js";
@@ -2172,6 +2172,8 @@ function createWindowInstance(startupBootstrap: StartupWindowBootstrap = {}) {
         },
         {
           hostProcessLocalEnv,
+          // 窗口创建前已等待网关就绪；这里取当前值传给 Host，CLI 会继承。
+          localKnowledgeGatewayAuth: getKnowledgeGatewayAuth(),
           desktopContextPromptEnabled: resolveDesktopContextPromptEnabledForHost,
           logger,
           broadcastHub,
@@ -2259,8 +2261,6 @@ function createWindowInstance(startupBootstrap: StartupWindowBootstrap = {}) {
     // 已恢复 workspace 建立后台索引。始终注入 canonical fallback，才能覆盖非 active 历史目录已删除的情况。
     agentSpawnFallbackCwd: getConversationWorkspaceDir(),
     deviceMid,
-    // 网关可能尚未就绪（异步启动）：未就绪时传 undefined，前端退回相对路径。
-    knowledgeGatewayUrl: getKnowledgeGatewayUrl(),
     remoteAssets: resolveRemoteAssetDirs({ locale: currentApplicationLocale }, hostProcessLocalEnv),
     runtimeProcessEnvPatchPromise: runtimeProcessEnvPreparation.patchPromise,
     runtimeProcessEnvFallbackPatch: runtimeProcessEnvPreparation.fallbackPatch,
@@ -2361,18 +2361,8 @@ app.whenReady().then(async () => {
   // 知识库网关：桌面端没有 Web 那样的常驻 Hono server，为知识库单独起一个
   // 只监听 127.0.0.1 的轻量 server，异步进行、失败不影响主流程（见该模块说明）。
   knowledgeGatewayReady = ensureKnowledgeGateway(logger);
-  // WeKnora 远端接入：引擎在服务器，桌面端只做展示与 Agent 检索。
-  // 与上面的本地网关并存（旧链路退役见 spec 的 P1 阶段），失败不影响主流程。
-  installKnowledgeIntegration({
-    readSettings: async () => {
-      const settings = await mainSettingService.get();
-      return {
-        knowledgeBaseUrl: settings.knowledgeBaseUrl,
-        knowledgeWebUrl: settings.knowledgeWebUrl,
-      };
-    },
-    logger,
-  });
+  // 本地知识库：把网关地址与本次启动 token 交给 renderer（UI/Agent 共用）。
+  registerLocalKnowledgeIpc({ logger });
   installRequestSecurityDiagnostics(session.defaultSession.webRequest, logger);
   installLocalMediaPreviewProtocol(session.defaultSession.protocol, {
     isPathAuthorized: localMediaPreviewPathRegistry.isAuthorized,

@@ -446,3 +446,4 @@ export * from "./genUi/index.js";
 export { PLATFORM_UNAVAILABLE_REASON } from "./platform.js";
 export type { PlatformFeatureId } from "./platform.js";
 export * from "./engineering.js";
+export * from "./knowledgeGateway.js";

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import mimetypes
+import re
 import sqlite3
 import threading
 import time
@@ -1971,6 +1972,50 @@ def _forget_doc_kb(doc_id: str) -> None:
         logger.debug("kb_doc_index delete failed for doc=%s", doc_id, exc_info=True)
 
 
+_RAW_MD_IMAGE_RE = re.compile(r"!\[([^\]]*)\]\(([^)\s]+)(\s+[\"'][^\"']*[\"'])?\)")
+
+
+def _rewrite_raw_markdown_assets(kb_id: str, doc_id: str, text: str) -> str:
+    """Point raw Markdown image refs at the assets extracted during ingest.
+
+    The raw text blob keeps the author's original paths (``./img/a.png``), while
+    the pipeline already copied those images into ``kb_assets`` and rewrote the
+    parsed chunks. The reader shows the raw blob, so align them by walking image
+    refs in document order against asset rows in insertion order.
+
+    Remote/data/asset refs are left untouched; if extraction failed for an
+    earlier image the indices can drift, in which case that ref simply keeps its
+    original URL rather than showing a wrong picture.
+    """
+    try:
+        with db_for_kb(kb_id) as conn:
+            rows = conn.execute(
+                "SELECT id FROM kb_assets WHERE doc_id=? ORDER BY rowid", (doc_id,)
+            ).fetchall()
+    except Exception:
+        return text
+    ids = [str(r["id"]) for r in rows]
+    if not ids:
+        return text
+    index = 0
+
+    def repl(match: re.Match[str]) -> str:
+        nonlocal index
+        url = match.group(2).strip()
+        if url.startswith(
+            ("http://", "https://", "data:", "asset://", "/api/knowledge/owned/assets/")
+        ):
+            return match.group(0)
+        if index >= len(ids):
+            return match.group(0)
+        asset_id = ids[index]
+        index += 1
+        title = match.group(3) or ""
+        return f"![{match.group(1)}](/api/knowledge/owned/assets/{asset_id}{title})"
+
+    return _RAW_MD_IMAGE_RE.sub(repl, text)
+
+
 def get_document_content(doc_id: str, *, max_chars: int = 500_000) -> dict[str, Any] | None:
     """Return viewable content for panel: raw text blob when possible, else parsed chunks.
 
@@ -2007,6 +2052,7 @@ def get_document_content(doc_id: str, *, max_chars: int = 500_000) -> dict[str, 
                 else:
                     content = raw.decode("utf-8", errors="replace")
                 source = "raw"
+                content = _rewrite_raw_markdown_assets(kb_id, doc_id, content)
         except Exception:
             content = ""
 
@@ -3262,6 +3308,12 @@ def doc_graph(kb_id: str, *, center_doc_id: str | None = None, depth: int = 1) -
     from knowledge_sidecar.owned import doc_links as doc_links_mod
 
     return doc_links_mod.doc_graph_payload(kb_id, center_doc_id=center_doc_id, depth=depth)
+
+
+def set_document_tags(doc_id: str, tags: list[str]) -> dict[str, Any] | None:
+    from knowledge_sidecar.owned import doc_links as doc_links_mod
+
+    return doc_links_mod.set_document_tags(doc_id, tags)
 
 
 def get_job(job_id: str) -> dict[str, Any] | None:

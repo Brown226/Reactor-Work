@@ -26,11 +26,12 @@
   --kb-nav-bg: var(--bg-tertiary);
   --kb-nav-active: var(--accent-muted);
   --kb-side: var(--bg-secondary);
-  --kb-overlay: rgba(23, 26, 43, 0.4);
+  --kb-overlay: color-mix(in oklab, var(--color-neutral-950) 40%, transparent);
   --kb-drawer: var(--bg-card);
   --kb-on-accent: var(--text-inverse);
-  --kb-hero-grad-a: rgba(91, 95, 239, 0.1);
-  --kb-hero-grad-b: rgba(144, 101, 248, 0.08);
+  /* 本仓视觉语言不用大面积装饰渐变；保留 token 只为兼容旧规则。 */
+  --kb-hero-grad-a: transparent;
+  --kb-hero-grad-b: transparent;
   --kb-code-bg: var(--bg-tertiary);
   --kb-code-inline: var(--code-inline-bg, var(--accent-muted));
   --kb-quote-bg: var(--accent-muted);
@@ -77,54 +78,54 @@
     var(--kb-bg);
 }
 
-/* Dark: page-scoped tech palette (does not alter global :root beyond this page) */
+/* Dark: 跟 Reactor 外壳一致的中性灰 + 品牌 sky，不再使用 EvoFlow 的深蓝科技风 */
 html[data-theme="dark"] .knowledge-owned-page,
 html.dark .knowledge-owned-page {
-  --kb-bg: #070b18;
-  --kb-bg-secondary: #0b1020;
-  --kb-panel: rgba(15, 23, 42, 0.72);
-  --kb-panel-hover: rgba(24, 35, 60, 0.78);
-  --kb-border: rgba(125, 145, 255, 0.14);
-  --kb-border-active: rgba(99, 102, 241, 0.55);
-  --kb-text-primary: #f5f7ff;
-  --kb-text-secondary: #9ba6c4;
-  --kb-text-muted: #66708d;
-  --kb-blue: #4f7cff;
-  --kb-cyan: #22d3ee;
-  --kb-purple: #8b5cf6;
-  --kb-green: #34d399;
-  --kb-warning: #fbbf24;
-  --kb-error: #f87171;
-  --kb-card-bg: rgba(13, 20, 40, 0.72);
-  --kb-card-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.025), 0 12px 32px rgba(0, 0, 0, 0.18);
-  --kb-glow: 0 0 0 3px rgba(79, 124, 255, 0.18);
-  --kb-grad: linear-gradient(135deg, #4f7cff 0%, #8b5cf6 100%);
-  --kb-input-bg: rgba(7, 11, 24, 0.55);
-  --kb-elevated: rgba(13, 20, 40, 0.65);
-  --kb-nav-bg: rgba(7, 11, 24, 0.55);
-  --kb-nav-active: rgba(79, 124, 255, 0.18);
-  --kb-side: rgba(11, 16, 32, 0.86);
+  --kb-bg: var(--color-background);
+  --kb-bg-secondary: var(--color-card);
+  --kb-panel: var(--color-card);
+  --kb-panel-hover: var(--color-card-selected);
+  --kb-border: var(--color-border);
+  --kb-border-active: var(--color-brand);
+  --kb-text-primary: var(--color-foreground);
+  --kb-text-secondary: var(--color-foreground-subtle);
+  --kb-text-muted: var(--color-foreground-subtlest);
+  --kb-blue: var(--color-brand);
+  --kb-cyan: var(--color-brand);
+  --kb-purple: var(--color-brand);
+  --kb-green: var(--color-success);
+  --kb-warning: var(--color-warning);
+  --kb-error: var(--color-destructive);
+  --kb-card-bg: var(--color-card);
+  --kb-card-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+  --kb-glow: 0 0 0 3px var(--color-accent);
+  --kb-grad: var(--color-brand);
+  --kb-input-bg: var(--color-input);
+  --kb-elevated: var(--color-popover);
+  --kb-nav-bg: var(--color-sidebar);
+  --kb-nav-active: var(--color-accent);
+  --kb-side: var(--color-sidebar);
   --kb-overlay: rgba(0, 0, 0, 0.45);
-  --kb-drawer: rgba(7, 11, 24, 0.96);
-  --kb-on-accent: #fff;
-  --kb-hero-grad-a: rgba(79, 124, 255, 0.1);
-  --kb-hero-grad-b: rgba(139, 92, 246, 0.08);
-  --kb-code-bg: rgba(7, 11, 24, 0.85);
-  --kb-code-inline: rgba(79, 124, 255, 0.12);
-  --kb-quote-bg: rgba(79, 124, 255, 0.08);
+  --kb-drawer: var(--color-popover);
+  --kb-on-accent: var(--color-foreground-inverse);
+  --kb-hero-grad-a: transparent;
+  --kb-hero-grad-b: transparent;
+  --kb-code-bg: var(--color-surface-hover);
+  --kb-code-inline: var(--color-surface-hover);
+  --kb-quote-bg: var(--color-accent);
 
   --ko-ink: var(--kb-text-primary);
   --ko-muted: var(--kb-text-secondary);
   --ko-line: var(--kb-border);
-  --ko-line-soft: rgba(125, 145, 255, 0.08);
+  --ko-line-soft: color-mix(in oklab, var(--color-border) 65%, transparent);
   --ko-accent: var(--kb-blue);
-  --ko-accent-2: #6b8aff;
+  --ko-accent-2: var(--kb-blue);
   --ko-signal: var(--kb-warning);
   --ko-surface: var(--kb-card-bg);
   --ko-side: var(--kb-side);
-  --ko-hover: rgba(79, 124, 255, 0.12);
-  --ko-thead: rgba(79, 124, 255, 0.06);
-  --ko-accent-soft: rgba(79, 124, 255, 0.16);
+  --ko-hover: var(--color-surface-hover);
+  --ko-thead: var(--color-surface);
+  --ko-accent-soft: var(--color-accent);
   --ko-focus-ring: var(--kb-border-active);
 }
 
@@ -184,6 +185,9 @@ html.dark .knowledge-owned-page {
   min-height: 100%;
   overflow: auto;
   display: block;
+  /* 列表页是普通内容页：给标题与卡片留出与其它 Reactor 页面一致的呼吸感。
+     详情页仍是整页工作区（左树 + 阅读器），不加内边距。 */
+  padding: 20px 24px 32px;
 }
 
 .knowledge-owned-page.is-detail {
@@ -457,7 +461,7 @@ html.dark .knowledge-owned-page {
 }
 
 .ko-sync-chip.is-active {
-  border-color: color-mix(in srgb, var(--ko-accent, #4f7cff) 40%, transparent);
+  border-color: color-mix(in srgb, var(--ko-accent, var(--kb-blue)) 40%, transparent);
 }
 
 .ko-sync-chip.is-idle {
@@ -468,7 +472,7 @@ html.dark .knowledge-owned-page {
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: var(--ko-accent, #4f7cff);
+  background: var(--ko-accent, var(--kb-blue));
   flex-shrink: 0;
 }
 
@@ -685,8 +689,8 @@ html.dark .knowledge-owned-page {
 }
 .ko-sync-job__type.is-wiki,
 .ko-sync-job__type.is-kg {
-  background: color-mix(in srgb, var(--kb-purple, #8b5cf6) 16%, transparent);
-  color: var(--kb-purple, #7c3aed);
+  background: color-mix(in srgb, var(--kb-purple, var(--kb-purple)) 16%, transparent);
+  color: var(--kb-purple, var(--kb-purple));
 }
 .ko-sync-job__main {
   min-width: 0;
@@ -1808,8 +1812,8 @@ html.evopanel-tauri-frameless .ko-topbar--immersive {
 }
 
 .ko-manual-modal__title:focus {
-  border-color: var(--ko-accent, #6b8aff);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ko-accent, #6b8aff) 18%, transparent);
+  border-color: var(--ko-accent, var(--kb-blue));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ko-accent, var(--kb-blue)) 18%, transparent);
 }
 
 .ko-manual-modal__textarea {
@@ -1835,8 +1839,8 @@ html.evopanel-tauri-frameless .ko-topbar--immersive {
 }
 
 .ko-manual-modal__textarea:focus {
-  border-color: var(--ko-accent, #6b8aff);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ko-accent, #6b8aff) 18%, transparent);
+  border-color: var(--ko-accent, var(--kb-blue));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ko-accent, var(--kb-blue)) 18%, transparent);
 }
 
 .ko-manual-modal__foot {
@@ -2019,7 +2023,7 @@ html.evopanel-tauri-frameless .ko-topbar--immersive {
 .ko-icon-btn.is-primary {
   width: auto;
   padding: 0 10px;
-  background: var(--ko-accent, #0064db);
+  background: var(--ko-accent, var(--kb-blue));
   color: #fff;
   font-size: 12px;
   font-weight: 600;
@@ -2032,7 +2036,7 @@ html.evopanel-tauri-frameless .ko-topbar--immersive {
 
 .ko-icon-btn.is-danger:hover:not(:disabled) {
   background: rgba(239, 68, 68, 0.12);
-  color: #ef4444;
+  color: var(--kb-error);
 }
 
 .ko-status-lamp {
@@ -2945,9 +2949,9 @@ html.evopanel-tauri-frameless .ko-topbar--immersive {
 }
 
 .ko-badge.is-builtin {
-  color: var(--kb-accent, #3b82f6);
-  border-color: color-mix(in srgb, var(--kb-accent, #3b82f6) 28%, transparent);
-  background: color-mix(in srgb, var(--kb-accent, #3b82f6) 10%, transparent);
+  color: var(--kb-accent, var(--kb-blue));
+  border-color: color-mix(in srgb, var(--kb-accent, var(--kb-blue)) 28%, transparent);
+  background: color-mix(in srgb, var(--kb-accent, var(--kb-blue)) 10%, transparent);
 }
 
 .ko-badge.is-hidden {
@@ -3679,11 +3683,11 @@ button.ko-tag.is-active {
 }
 
 .ko-insight-card--health.is-warn .ko-insight-health span {
-  color: #d39434;
+  color: var(--kb-warning);
 }
 
 .ko-insight-card--health.is-err .ko-insight-health span {
-  color: #d95757;
+  color: var(--kb-error);
 }
 
 .ko-insight-card--health.is-warn .ko-insight-health strong {
@@ -3717,11 +3721,11 @@ button.ko-tag.is-active {
 }
 
 .ko-insight-hint.is-warn {
-  color: #d39434;
+  color: var(--kb-warning);
 }
 
 .ko-insight-hint.is-err {
-  color: #d95757;
+  color: var(--kb-error);
   font-weight: 600;
 }
 
@@ -3781,8 +3785,8 @@ button.ko-tag.is-active {
   border-radius: 16px;
   border: 0;
   background:
-    radial-gradient(circle at 18% 20%, rgba(79, 124, 255, 0.22), transparent 42%),
-    radial-gradient(circle at 88% 30%, rgba(139, 92, 246, 0.2), transparent 40%),
+    radial-gradient(circle at 18% 20%, color-mix(in oklab, var(--kb-blue) 22%, transparent), transparent 42%),
+    radial-gradient(circle at 88% 30%, color-mix(in oklab, var(--kb-purple) 20%, transparent), transparent 40%),
     linear-gradient(125deg, #0a1230 0%, #121a3f 42%, #1a1140 100%);
   box-shadow: 0 18px 40px rgba(0, 0, 0, 0.22);
 }
@@ -3791,7 +3795,7 @@ button.ko-tag.is-active {
   position: absolute;
   inset: -20% 40% auto -10%;
   height: 80%;
-  background: radial-gradient(circle, rgba(79, 124, 255, 0.18), transparent 70%);
+  background: radial-gradient(circle, color-mix(in oklab, var(--kb-blue) 18%, transparent), transparent 70%);
   pointer-events: none;
 }
 
@@ -3803,7 +3807,7 @@ button.ko-tag.is-active {
   justify-content: flex-start;
   padding-top: 12px;
   min-width: 0;
-  color: #f5f7ff;
+  color: var(--kb-text-primary);
 }
 
 .ko-doc-hero__eyebrow {
@@ -4050,7 +4054,7 @@ button.ko-tag.is-active {
   top: 18px;
   bottom: 18px;
   width: 1px;
-  background: linear-gradient(180deg, rgba(79, 124, 255, 0.35), rgba(139, 92, 246, 0.08));
+  background: linear-gradient(180deg, color-mix(in oklab, var(--kb-blue) 35%, transparent), color-mix(in oklab, var(--kb-purple) 8%, transparent));
 }
 
 .knowledge-owned-page .ko-md-doc .markdown-body li.ko-workflow-step {
@@ -4073,8 +4077,8 @@ button.ko-tag.is-active {
   font-size: 12px;
   font-weight: 700;
   color: #fff;
-  background: linear-gradient(135deg, #4f7cff, #8b5cf6);
-  box-shadow: 0 6px 14px rgba(79, 124, 255, 0.25);
+  background: linear-gradient(135deg, var(--kb-blue), var(--kb-purple));
+  box-shadow: 0 6px 14px color-mix(in oklab, var(--kb-blue) 25%, transparent);
   z-index: 1;
 }
 
@@ -4089,7 +4093,7 @@ button.ko-tag.is-active {
   margin: 14px 0 18px !important;
   padding: 32px 0 0 !important;
   background: #050a16 !important;
-  border: 1px solid rgba(79, 124, 255, 0.2) !important;
+  border: 1px solid color-mix(in oklab, var(--kb-blue) 20%, transparent) !important;
   border-radius: 12px !important;
   box-shadow: 0 12px 28px rgba(0, 0, 0, 0.2);
   overflow: hidden;
@@ -4100,7 +4104,7 @@ button.ko-tag.is-active {
   display: block;
   padding: 14px 16px 16px !important;
   background: transparent !important;
-  color: #e2e8f0 !important;
+  color: var(--kb-text-primary) !important;
   font-size: 13px;
   line-height: 1.65;
 }
@@ -4120,8 +4124,8 @@ button.ko-tag.is-active {
 .knowledge-owned-page .ko-md-doc .markdown-body pre .code-copy-btn {
   top: 8px !important;
   right: 10px !important;
-  background: rgba(79, 124, 255, 0.12) !important;
-  border: 1px solid rgba(125, 145, 255, 0.2) !important;
+  background: color-mix(in oklab, var(--kb-blue) 12%, transparent) !important;
+  border: 1px solid color-mix(in oklab, var(--kb-blue) 20%, transparent) !important;
   color: rgba(226, 232, 255, 0.85) !important;
 }
 
@@ -4228,7 +4232,7 @@ html[data-theme="light"] .ko-catalog__tabs {
 
 .ko-catalog__tabs button.is-active {
   color: var(--kb-text-primary);
-  background: rgba(79, 124, 255, 0.16);
+  background: color-mix(in oklab, var(--kb-blue) 16%, transparent);
 }
 
 .ko-catalog-toc {
@@ -4282,8 +4286,8 @@ html[data-theme="light"] .ko-catalog__tabs {
 .ko-toc__item.is-active button,
 .ko-toc__item button:hover {
   color: var(--kb-text-primary);
-  background: rgba(79, 124, 255, 0.08);
-  border-left-color: #4f7cff;
+  background: color-mix(in oklab, var(--kb-blue) 8%, transparent);
+  border-left-color: var(--kb-blue);
 }
 
 .ko-toc-empty {
@@ -4344,24 +4348,24 @@ html[data-theme="light"] .ko-rail-card {
 
 .ko-gauge__track {
   fill: none;
-  stroke: rgba(125, 145, 255, 0.12);
+  stroke: color-mix(in oklab, var(--kb-blue) 12%, transparent);
   stroke-width: 8;
 }
 
 .ko-gauge__value {
   fill: none;
-  stroke: #6b8aff;
+  stroke: var(--kb-blue);
   stroke-width: 8;
   stroke-linecap: round;
   transition: stroke-dashoffset 400ms var(--ko-ease), stroke 200ms var(--ko-ease);
 }
 
 .ko-rail-card--health.is-warn .ko-gauge__value {
-  stroke: #d39434;
+  stroke: var(--kb-warning);
 }
 
 .ko-rail-card--health.is-err .ko-gauge__value {
-  stroke: #d95757;
+  stroke: var(--kb-error);
 }
 
 .ko-gauge__center {
@@ -4401,12 +4405,12 @@ html[data-theme="light"] .ko-rail-card {
 }
 
 .ko-rail-hint.is-warn {
-  color: #d39434;
+  color: var(--kb-warning);
   list-style: "⚠ ";
 }
 
 .ko-rail-hint.is-err {
-  color: #d95757;
+  color: var(--kb-error);
   list-style: "✕  ";
   font-weight: 600;
 }
@@ -4463,7 +4467,7 @@ html[data-theme="light"] .ko-rail-card {
   appearance: none;
   width: 100%;
   border: 0;
-  background: rgba(79, 124, 255, 0.06);
+  background: color-mix(in oklab, var(--kb-blue) 6%, transparent);
   border-radius: 10px;
   padding: 8px 10px;
   display: flex;
@@ -4476,7 +4480,7 @@ html[data-theme="light"] .ko-rail-card {
 }
 
 .ko-rail-related button:hover {
-  background: rgba(79, 124, 255, 0.12);
+  background: color-mix(in oklab, var(--kb-blue) 12%, transparent);
 }
 
 .ko-rail-related__kind {
@@ -4510,7 +4514,7 @@ html[data-theme="light"] .ko-rail-card {
   text-align: left;
   padding: 8px 10px;
   border-radius: 10px;
-  background: rgba(79, 124, 255, 0.06);
+  background: color-mix(in oklab, var(--kb-blue) 6%, transparent);
   border: 0;
   font: inherit;
   color: inherit;
@@ -4522,7 +4526,7 @@ html[data-theme="light"] .ko-rail-card {
 }
 
 .ko-activity-list__btn:hover {
-  background: rgba(79, 124, 255, 0.12);
+  background: color-mix(in oklab, var(--kb-blue) 12%, transparent);
 }
 
 .ko-activity-list__action {
@@ -4548,17 +4552,15 @@ html[data-theme="light"] .ko-rail-card {
 
 .ko-catalog {
   border-right: 0;
-  background: rgba(11, 16, 32, 0.55);
+  background: var(--kb-side);
 }
 
 html[data-theme="light"] .ko-catalog {
-  background: var(--bg-secondary);
+  background: var(--kb-side);
 }
 
 .ko-main {
-  background:
-    radial-gradient(circle at 50% 0%, rgba(79, 124, 255, 0.05), transparent 36%),
-    transparent;
+  background: transparent;
 }
 
 @media (max-width: 1100px) {
@@ -5064,8 +5066,8 @@ html[data-theme="light"] .ko-catalog {
 .ko-modal__field input:focus,
 .ko-modal__field select:focus,
 .ko-modal__field textarea:focus {
-  border-color: var(--ko-accent, var(--kb-blue, #6b8aff));
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ko-accent, var(--kb-blue, #6b8aff)) 18%, transparent);
+  border-color: var(--ko-accent, var(--kb-blue, var(--kb-blue)));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ko-accent, var(--kb-blue, var(--kb-blue))) 18%, transparent);
   outline: none;
 }
 .ko-modal__field input,
@@ -5203,8 +5205,8 @@ html[data-theme="light"] .ko-catalog {
 }
 
 .ko-sync-preview__section.is-create header strong { color: var(--kb-green, #10b981); }
-.ko-sync-preview__section.is-update header strong { color: var(--ko-accent, #0064db); }
-.ko-sync-preview__section.is-prune header strong { color: #ef4444; }
+.ko-sync-preview__section.is-update header strong { color: var(--ko-accent, var(--kb-blue)); }
+.ko-sync-preview__section.is-prune header strong { color: var(--kb-error); }
 
 .ko-sync-preview__section ul {
   list-style: none;
@@ -5340,9 +5342,9 @@ html[data-theme="light"] .ko-catalog {
 }
 
 .ko-chunks-panel__filter.is-active {
-  color: var(--ko-accent, #0064db);
-  border-color: color-mix(in srgb, var(--ko-accent, #0064db) 40%, transparent);
-  background: color-mix(in srgb, var(--ko-accent, #0064db) 10%, transparent);
+  color: var(--ko-accent, var(--kb-blue));
+  border-color: color-mix(in srgb, var(--ko-accent, var(--kb-blue)) 40%, transparent);
+  background: color-mix(in srgb, var(--ko-accent, var(--kb-blue)) 10%, transparent);
   font-weight: 600;
 }
 
@@ -5375,7 +5377,7 @@ html[data-theme="light"] .ko-catalog {
 
 .ko-chunk-card__ord {
   font: 600 12px var(--ko-font-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
-  color: var(--ko-accent, #0064db);
+  color: var(--ko-accent, var(--kb-blue));
   min-width: 2.2em;
 }
 
@@ -5507,12 +5509,12 @@ html[data-theme="light"] .ko-catalog {
 }
 
 .ko-catalog-bind__row:hover {
-  background: color-mix(in srgb, var(--ko-accent, #4f7cff) 10%, transparent);
+  background: color-mix(in srgb, var(--ko-accent, var(--kb-blue)) 10%, transparent);
 }
 
 .ko-catalog-bind__row.is-active {
-  background: color-mix(in srgb, var(--ko-accent, #4f7cff) 16%, transparent);
-  color: var(--ko-accent, #0064db);
+  background: color-mix(in srgb, var(--ko-accent, var(--kb-blue)) 16%, transparent);
+  color: var(--ko-accent, var(--kb-blue));
   font-weight: 600;
 }
 
@@ -5636,7 +5638,7 @@ html[data-theme="light"] .ko-catalog {
 }
 
 .ko-toc-float__toggle:hover {
-  border-color: var(--ko-accent, #4f7cff);
+  border-color: var(--ko-accent, var(--kb-blue));
 }
 
 .ko-toc-float__panel {

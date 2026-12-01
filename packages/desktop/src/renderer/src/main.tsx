@@ -384,10 +384,9 @@ function initializeBusinessRoot(port: MessagePort): void {
           assistantCodeCommentCardsEnabled
           isMacDesktop={isMacDesktop}
           isWindowsDesktop={isWindowsDesktop}
-          // [本地定制] 知识库入口：引擎部署在服务器（WeKnora），桌面端只承载
-          // 它的前端并注入登录态（main 进程建号 + 登录 + 写 localStorage，
-          // 见 packages/desktop/src/main/knowledgeIntegration.ts）。
-          // 服务地址未配置时入口仍显示，视图内提示「去配置」。
+          // [本地定制] 知识库入口：第一方本地知识库（引擎随桌面端启动，
+          // 见 packages/desktop/src/main/knowledgeGateway.ts）。
+          // 引擎未启动时入口仍显示，视图内展示明确空态。
           knowledgeEnabled
           restoreSession={restoreSession}
           supportsSettings={supportsSettings}

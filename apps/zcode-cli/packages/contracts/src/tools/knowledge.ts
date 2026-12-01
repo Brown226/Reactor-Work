@@ -88,6 +88,11 @@ export const KnowledgeOutputSchema = z
           /** 融合后排序分（越大越靠前）；不同来源不可直接比较，仅用于观察排序。 */
           score: z.number().nullable(),
           source: z.enum(["keyword", "vector", "hybrid", "title"]).nullable(),
+          /**
+           * 可直接粘进回答的 Markdown 引用链接（zcode-knowledge://）。
+           * 模型应原样放在相关句子后，界面会渲染成可点击的原文弹窗。
+           */
+          citationMarkdown: z.string(),
         }),
       )
       .optional(),

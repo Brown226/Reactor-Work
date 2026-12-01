@@ -207,3 +207,26 @@ def update_document_metadata(
             """,
             (json.dumps(tags, ensure_ascii=False), json.dumps(frontmatter, ensure_ascii=False), utc_now(), doc_id),
         )
+
+
+def set_document_tags(doc_id: str, tags: list[str]) -> dict[str, Any] | None:
+    """Replace editor-managed tags without touching frontmatter or content."""
+    from knowledge_sidecar.owned.service import _kb_id_for_doc, get_document
+
+    kid = _kb_id_for_doc(doc_id)
+    if not kid:
+        return None
+    normalized: list[str] = []
+    seen: set[str] = set()
+    for raw in tags:
+        tag = str(raw or "").strip().lstrip("#")
+        if not tag or tag in seen:
+            continue
+        seen.add(tag)
+        normalized.append(tag)
+    with db_for_kb(kid) as conn:
+        conn.execute(
+            "UPDATE kb_documents SET tags_json=?, updated_at=? WHERE id=? AND deleted_at IS NULL",
+            (json.dumps(normalized, ensure_ascii=False), utc_now(), doc_id),
+        )
+    return get_document(doc_id)

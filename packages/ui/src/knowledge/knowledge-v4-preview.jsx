@@ -87,8 +87,74 @@ export function isKnowledgeBinaryOriginal(fileName) {
   return getOfficeFilePreviewKind(name) != null;
 }
 
-export function KnowledgeV4Markdown({ content, className = "" }) {
+/**
+ * Markdown 里的知识库图片引用。
+ *
+ * sidecar 入库时把图片抽到 kb_assets，正文改写成
+ * `/api/knowledge/owned/assets/<id>`（旧数据可能是 `asset://<id>`）。
+ * `<img>` 直连不会带网关 token，必须换成带鉴权取回的 blob URL。
+ */
+const KNOWLEDGE_ASSET_REF_RE =
+  /(?:https?:\/\/[^)\s"']+)?\/api\/knowledge\/owned\/assets\/([A-Za-z0-9_-]+)|asset:\/\/([A-Za-z0-9_-]+)/g;
+
+function knowledgeAssetIds(text) {
+  const ids = [];
+  for (const match of String(text || "").matchAll(KNOWLEDGE_ASSET_REF_RE)) {
+    const id = match[1] || match[2];
+    if (id && !ids.includes(id)) ids.push(id);
+  }
+  return ids;
+}
+
+/**
+ * 把正文中的 asset 引用解析成 blob URL。
+ *
+ * 卸下或正文变化时回收 object URL；单张失败保留原引用，不影响其余正文。
+ */
+function useKnowledgeAssetContent(content) {
   const text = String(content || "");
+  const [resolved, setResolved] = useState({ key: text, urls: {} });
+
+  useEffect(() => {
+    const ids = knowledgeAssetIds(text);
+    if (!ids.length) {
+      setResolved({ key: text, urls: {} });
+      return;
+    }
+    let cancelled = false;
+    const created = [];
+    (async () => {
+      const urls = {};
+      for (const id of ids) {
+        try {
+          const url = await api.fetchOwnedKnowledgeAssetObjectUrl(id);
+          urls[id] = url;
+          created.push(url);
+        } catch {
+          // 单张图片失败时保留原引用（会显示为裂图），不阻塞其它图片。
+        }
+      }
+      if (cancelled) {
+        created.forEach((url) => URL.revokeObjectURL(url));
+        return;
+      }
+      setResolved({ key: text, urls });
+    })();
+    return () => {
+      cancelled = true;
+      created.forEach((url) => URL.revokeObjectURL(url));
+    };
+  }, [text]);
+
+  if (resolved.key !== text || !Object.keys(resolved.urls).length) return text;
+  return text.replace(
+    KNOWLEDGE_ASSET_REF_RE,
+    (match, httpId, assetId) => resolved.urls[httpId || assetId] || match,
+  );
+}
+
+export function KnowledgeV4Markdown({ content, className = "" }) {
+  const text = useKnowledgeAssetContent(content);
   // 对齐聊天 V4：MessageResponse + 同一套宿主（缺 Platform/Intl 会整段降级成原文）。
   return (
     <div
