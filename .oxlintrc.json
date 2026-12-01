@@ -160,7 +160,10 @@
         // 本次只做接口适配不拆结构；登记为行数告警，后续按职责分离再重构。
         "**/packages/ui/src/knowledge/knowledge-owned.jsx",
         // 服务端用量/审计聚合入口沿用存量实现（851 行），本次未改职责边界，先登记告警。
-        "**/packages/services/src/reactor-server/reactorServerService.ts"
+        "**/packages/services/src/reactor-server/reactorServerService.ts",
+        // 服务端技能同步在本仓已是 916 行存量实现（含 Server-V2 技能包下载/解包/收藏
+        // 同步多路职责）；本次仅补一个缺失字段，不为 4 行改动拆分既有服务。
+        "**/packages/services/src/server-skills/serverV2SkillSyncService.ts"
       ],
       "rules": {
         "max-lines": ["warn", { "max": 800, "skipBlankLines": true, "skipComments": true }]
@@ -219,6 +222,10 @@
     // server/ 是从旧独立项目搬来的服务端 workspace：不在本仓 pnpm-workspace 内，
     // 也不参与本仓 lint / fmt / 架构门禁（见 docs/README.md），因此不扫描。
     "server",
+    // Server-V2/ 与 server/ 同性质：独立 Go + Vite workspace，不参与本仓 pnpm-workspace
+    // 与门禁。此前只写了 "server"，匹配不到 "Server-V2"，导致该目录的 21 个
+    // max-lines 存量违规长期阻断本仓 pre-push。
+    "Server-V2",
     "packages/ui/src/components/ui",
     "packages/ui/src/components/ai-elements",
     ".claude/skills",
