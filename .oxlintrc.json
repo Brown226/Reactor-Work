@@ -161,6 +161,8 @@
         "**/packages/ui/src/knowledge/knowledge-owned.jsx",
         // 服务端用量/审计聚合入口沿用存量实现（851 行），本次未改职责边界，先登记告警。
         "**/packages/services/src/reactor-server/reactorServerService.ts",
+        // Server-V2 适配器在同一闭包中维护登录/令牌/模型/策略/审计状态机；本次只补知识库模型投影，不为行数机械拆分。
+        "packages/services/src/reactor-server/serverV2Service.ts",
         // 服务端技能同步在本仓已是 916 行存量实现（含 Server-V2 技能包下载/解包/收藏
         // 同步多路职责）；本次仅补一个缺失字段，不为 4 行改动拆分既有服务。
         "**/packages/services/src/server-skills/serverV2SkillSyncService.ts"

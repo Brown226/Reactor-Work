@@ -153,7 +153,7 @@ modules:
   - id: engineering-mcp-link
     roots: [ packages/services/src/engineering ]
     managed: true
-    requires: [ shared ]
+    requires: [ shared, services, reactor-server ]
     publicEntrypoints:
       - packages/services/src/engineering/index.ts
       - packages/services/src/engineering/contract.ts
