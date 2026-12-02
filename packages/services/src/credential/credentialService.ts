@@ -1,5 +1,6 @@
 import {
   createSystemCredentialCipher,
+  isLegacySafeStorageCiphertext,
   migrateCredentialRecord,
 } from "@zcode/shared/credential-security";
 import { readFile, writeFile } from "node:fs/promises";
@@ -169,6 +170,22 @@ export function createCredentialService(
     return withCredentialFileMutation(file, () => readCurrentLocked(file));
   }
 
+  async function isLegacySafeStorageUnrecoverable(raw: Buffer, file: string): Promise<boolean> {
+    const record = parseRecord(raw);
+    const legacyValues = Object.values(record).filter(isLegacySafeStorageCiphertext);
+    if (legacyValues.length === 0) return false;
+    const cipher = cipherForFile(file);
+    for (const value of legacyValues) {
+      try {
+        await cipher.decrypt(value);
+      } catch (error) {
+        if (isCredentialDecryptError(error)) return true;
+        throw error;
+      }
+    }
+    return false;
+  }
+
   return {
     captureRecoveryGuard: () => captureCredentialFileGuard(getCredentialsFile()),
     async inspectStore() {
@@ -181,9 +198,13 @@ export function createCredentialService(
           if (getErrorCode(error) === "ENOENT") return { status: "healthy" as const };
           throw error;
         }
-        return isCorruptRecord(raw)
-          ? { status: "corrupt" as const, fingerprint: fingerprint(raw) }
-          : { status: "healthy" as const };
+        if (isCorruptRecord(raw)) {
+          return { status: "corrupt" as const, fingerprint: fingerprint(raw) };
+        }
+        if (await isLegacySafeStorageUnrecoverable(raw, file)) {
+          return { status: "legacy-safe-storage" as const, fingerprint: fingerprint(raw) };
+        }
+        return { status: "healthy" as const };
       });
     },
     async recoverStore(expected) {
@@ -199,7 +220,11 @@ export function createCredentialService(
           throw error;
         }
         // 旧确认不可清空另一窗口修复的库，也不可恢复已被替换的另一份损坏内容。
-        if (fingerprint(raw) !== expected || !isCorruptRecord(raw))
+        if (fingerprint(raw) !== expected) return { status: "changed" as const };
+        if (
+          !isCorruptRecord(raw) &&
+          !(await isLegacySafeStorageUnrecoverable(raw, file))
+        )
           return { status: "changed" as const };
         let backupPath = await backupCorruptFile(file);
         if (!(await readFile(backupPath)).equals(raw)) {

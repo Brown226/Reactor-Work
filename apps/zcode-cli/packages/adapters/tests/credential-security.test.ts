@@ -8,6 +8,7 @@ import {
   createLegacyServerCredentialCipher,
   prepareServerCredentialStorage,
   createLegacyCredentialCipher,
+  createCredentialCipherBridge,
   migrateCredentialRecord,
 } from "@zcode/shared/credential-security";
 import { createSharedZCodeCredentialStore } from "../src/auth/shared-credentials.js";
@@ -516,6 +517,129 @@ describe("system credential security", () => {
     );
     expect(fixture.writes()).toBe(0);
     expect(JSON.parse(await readFile(fixture.file, "utf8"))).toEqual(record);
+  });
+});
+
+describe("legacy Electron safeStorage v2 migration", () => {
+  const legacyValue = (plain: string) =>
+    `enc:v2:${Buffer.from(`legacy:${plain}`, "utf8").toString("base64url")}`;
+
+  function safeStorageAdapter(
+    options: { available?: boolean; failDecrypt?: boolean } = {},
+  ) {
+    const calls = { available: 0, decrypt: 0 };
+    return {
+      calls,
+      adapter: {
+        async isEncryptionAvailable() {
+          calls.available++;
+          return options.available ?? true;
+        },
+        async decryptString(encrypted: Buffer) {
+          calls.decrypt++;
+          if (options.failDecrypt) throw new Error("legacy keychain entry missing");
+          const raw = encrypted.toString("utf8");
+          if (!raw.startsWith("legacy:")) throw new Error("invalid legacy ciphertext");
+          return raw.slice("legacy:".length);
+        },
+      },
+    };
+  }
+
+  it("migrates legacy safeStorage records without losing values", async () => {
+    const fixture = await setup();
+    await writeFile(
+      fixture.file,
+      JSON.stringify({ token: legacyValue("token-a"), other: legacyValue("token-b") }),
+    );
+    const safeStorage = safeStorageAdapter();
+    const cipher = createSystemCredentialCipher({
+      filePath: fixture.file,
+      env: {},
+      keyStore: fixture.keyStore,
+      legacySafeStorage: safeStorage.adapter,
+    });
+    const store = createSharedZCodeCredentialStore({ filePath: fixture.file, cipher });
+
+    expect(await store.load("token")).toBe("token-a");
+    expect(await store.load("other")).toBe("token-b");
+    const migrated = JSON.parse(await readFile(fixture.file, "utf8"));
+    expect(migrated.token).toMatch(/^enc:v2:os:/);
+    expect(migrated.other).toMatch(/^enc:v2:os:/);
+    expect(safeStorage.calls.decrypt).toBe(2);
+  });
+
+  it("reads mixed legacy and current records and converges them to the current format", async () => {
+    const fixture = await setup();
+    const currentCipher = createSystemCredentialCipher({
+      filePath: fixture.file,
+      env: {},
+      keyStore: fixture.keyStore,
+    });
+    const current = await currentCipher.encrypt("current-value");
+    await writeFile(
+      fixture.file,
+      JSON.stringify({ current, legacy: legacyValue("legacy-value") }),
+    );
+    const safeStorage = safeStorageAdapter();
+    const migratingCipher = createSystemCredentialCipher({
+      filePath: fixture.file,
+      env: {},
+      keyStore: fixture.keyStore,
+      legacySafeStorage: safeStorage.adapter,
+    });
+    const store = createSharedZCodeCredentialStore({ filePath: fixture.file, cipher: migratingCipher });
+
+    expect(await store.load("current")).toBe("current-value");
+    expect(await store.load("legacy")).toBe("legacy-value");
+    const migrated = JSON.parse(await readFile(fixture.file, "utf8"));
+    expect(migrated.current).toMatch(/^enc:v2:os:/);
+    expect(migrated.legacy).toMatch(/^enc:v2:os:/);
+  });
+
+  it("preserves the original file when safeStorage is unavailable", async () => {
+    const fixture = await setup();
+    const original = JSON.stringify({ token: legacyValue("token-a") });
+    await writeFile(fixture.file, original);
+    const cipher = createSystemCredentialCipher({
+      filePath: fixture.file,
+      env: {},
+      keyStore: fixture.keyStore,
+      legacySafeStorage: safeStorageAdapter({ available: false }).adapter,
+    });
+    const store = createSharedZCodeCredentialStore({ filePath: fixture.file, cipher });
+
+    await expect(store.load("token")).rejects.toHaveProperty(
+      "code",
+      "CREDENTIAL_SECURE_STORAGE_UNAVAILABLE",
+    );
+    expect(await readFile(fixture.file, "utf8")).toBe(original);
+  });
+
+  it("preserves the original file when legacy decryption fails", async () => {
+    const fixture = await setup();
+    const original = JSON.stringify({ token: legacyValue("token-a") });
+    await writeFile(fixture.file, original);
+    const cipher = createSystemCredentialCipher({
+      filePath: fixture.file,
+      env: {},
+      keyStore: fixture.keyStore,
+      legacySafeStorage: safeStorageAdapter({ failDecrypt: true }).adapter,
+    });
+    const store = createSharedZCodeCredentialStore({ filePath: fixture.file, cipher });
+
+    await expect(store.load("token")).rejects.toHaveProperty(
+      "code",
+      "ZCODE_CREDENTIAL_DECRYPT_FAILED",
+    );
+    expect(await readFile(fixture.file, "utf8")).toBe(original);
+  });
+
+  it("marks legacy safeStorage v2 for migration through the Host bridge", () => {
+    const bridge = createCredentialCipherBridge(() => undefined);
+    expect(bridge.cipher.needsMigration?.(legacyValue("token"))).toBe(true);
+    expect(bridge.cipher.needsMigration?.("enc:v2:os:retained")).toBe(false);
+    expect(bridge.cipher.needsMigration?.("enc:v2:env:retained")).toBe(false);
   });
 });
 

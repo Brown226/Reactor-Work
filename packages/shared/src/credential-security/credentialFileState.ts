@@ -9,6 +9,22 @@ export const ENV_CIPHERTEXT_PREFIX = `${SYSTEM_PREFIX}env:`;
 export const CREDENTIAL_SOURCE_FILE = "credential-source";
 export const OS_SOURCE_MARKER = "os\n";
 
+/** 早期 Electron safeStorage 格式：enc:v2:<base64url>，没有当前来源/指纹段。 */
+export function isLegacySafeStorageCiphertext(value: string): boolean {
+  return (
+    value.startsWith(SYSTEM_PREFIX) &&
+    !value.startsWith(OS_CIPHERTEXT_PREFIX) &&
+    !value.startsWith(ENV_CIPHERTEXT_PREFIX)
+  );
+}
+
+/** 容器中所有 v2 记录都是 legacy safeStorage 时，允许为其建立当前系统密钥。 */
+export function hasOnlyLegacySafeStorageCiphertext(raw: string | Buffer): boolean {
+  const values = recordValues(typeof raw === "string" ? Buffer.from(raw) : raw);
+  const v2Values = values.filter((value) => value.startsWith(SYSTEM_PREFIX));
+  return v2Values.length > 0 && v2Values.every(isLegacySafeStorageCiphertext);
+}
+
 export async function readOptionalBytes(path: string): Promise<Buffer | null> {
   return await readFile(path).catch((error) => {
     if ((error as { code?: string }).code === "ENOENT") return null;

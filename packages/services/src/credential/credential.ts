@@ -10,7 +10,11 @@ import { createServiceDescriptor } from "../descriptors.js";
  */
 export interface ICredentialService {
   /** 只读检测整份容器；不把普通 IO 错误或单字段解密失败当作损坏。 */
-  inspectStore(): Promise<{ status: "healthy" } | { status: "corrupt"; fingerprint: string }>;
+  inspectStore(): Promise<
+    | { status: "healthy" }
+    | { status: "corrupt"; fingerprint: string }
+    | { status: "legacy-safe-storage"; fingerprint: string }
+  >;
   /** 用户明确确认后提交损坏指纹；在原锁内备份、核验并重建，旧指纹只返回 changed。 */
   recoverStore(
     fingerprint: string,

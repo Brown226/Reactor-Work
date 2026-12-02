@@ -303,3 +303,48 @@ App-managed CLI → 已连接 stdio → Window Host → 私有 MessagePort → M
 
 边界：本次没有公证、互联网下载隔离标记/Gatekeeper、DMG 交互、Windows/Linux
 原生验收，也未验证模型或套餐接口可用性。没有推送、发布或部署。
+
+## 旧 Electron safeStorage v2 兼容迁移（2026-12-01）
+
+### 背景
+
+早期 Desktop 使用 Electron `safeStorage.encryptString`，凭据格式为
+`enc:v2:<base64url(ciphertext)>`。后续系统凭据库实现只识别
+`enc:v2:os:<fingerprint>:...` / `enc:v2:env:...`，且 `needsMigration` 把所有
+`enc:v2:` 都当成已迁移，导致旧文件既不能解密，也不能触发自动重置。
+
+真实故障表现：浏览器 OAuth 已授权成功，但客户端保存令牌时主进程报
+`System credential storage is unavailable`；日志显示 `stage: missing`。
+
+### 规则
+
+1. 共享层显式识别 legacy safeStorage v2：以 `enc:v2:` 开头，但不是
+   `enc:v2:os:` 或 `enc:v2:env:`。
+2. Desktop Main 注入 Electron `safeStorage` 的只读迁移能力；Host/CLI 不直接访问
+   Electron，也不接收系统主密钥。
+3. legacy 记录读取时由 Main 调用 `safeStorage.decryptString`，随后在既有凭据文件锁内
+   惰性迁移为当前 `enc:v2:os/env` 格式；迁移成功前不修改原文件。
+4. `safeStorage` 不可用时不清空凭据、不生成替代密钥，返回受控存储错误。
+5. `safeStorage` 可用但旧密文解密失败时，标记为 `legacy-safe-storage` 可恢复状态，
+   复用现有“备份并重建凭据”确认流程；不自动清空。
+6. 仅含 legacy safeStorage v2 的目录允许创建当前系统密钥；混合新格式目录仍按现有
+   来源规则处理，不能因迁移扩大密钥来源。
+7. 自动重置继续只处理已绑定当前系统/私有密钥来源的目录；legacy safeStorage 记录优先
+   无损迁移，确认无法解密后才进入用户确认的恢复流程。
+
+### 状态所有者
+
+- Electron Main：legacy safeStorage 解密能力的唯一 owner。
+- `createSystemCredentialCipher`：当前系统密钥与格式解析的唯一 owner。
+- 凭据容器：整组原子迁移与持久化的唯一 owner。
+- Host 凭据桥：只转发单次解密/加密请求，不保存 legacy 明文。
+
+### 验收
+
+1. 旧 `enc:v2:<base64url>` 记录经真实 Main 能力解密后，写盘变为 `enc:v2:os:` 或
+   `enc:v2:env:`，值保持不变。
+2. legacy 与当前格式混合存在时均可读，迁移后旧格式全部收敛。
+3. `safeStorage` 不可用、返回损坏密文时，原文件字节不变，错误可区分且不触发重置。
+4. 桥的 `needsMigration` 对 legacy v2 返回 true，确保 Host 主动进入迁移路径。
+5. 客户端浏览器登录成功后能保存令牌，不再报 `stage: missing`。
+6. 共享凭据回归、Desktop Main 装配类型检查、Lint 与架构检查通过。

@@ -10,6 +10,7 @@ export function useCredentialStoreRecovery(enabled: boolean) {
   const [state, setState] = useState<
     | null
     | { status: "corrupt"; fingerprint: string }
+    | { status: "legacy-safe-storage"; fingerprint: string }
     | { status: "recovered"; backupPath: string }
     | { status: "changed" }
   >(null);
@@ -26,7 +27,11 @@ export function useCredentialStoreRecovery(enabled: boolean) {
     void credentialService
       .inspectStore()
       .then((result) => {
-        if (generation.current === current && result?.status === "corrupt") setState(result);
+        if (
+          generation.current === current &&
+          (result?.status === "corrupt" || result?.status === "legacy-safe-storage")
+        )
+          setState(result);
       })
       .catch((error) => {
         // 权限、网络和旧 Host 不支持此能力均不是容器损坏，不能提供清空入口。
@@ -38,7 +43,12 @@ export function useCredentialStoreRecovery(enabled: boolean) {
     };
   }, [credentialService, enabled]);
   const recover = useCallback(async () => {
-    if (!enabled || state?.status !== "corrupt" || running.current) return;
+    if (
+      !enabled ||
+      (state?.status !== "corrupt" && state?.status !== "legacy-safe-storage") ||
+      running.current
+    )
+      return;
     const current = generation.current;
     running.current = true;
     setBusy(true);

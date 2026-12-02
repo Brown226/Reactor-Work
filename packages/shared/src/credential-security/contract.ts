@@ -24,10 +24,16 @@ export interface CredentialKeyStore {
   get(): Promise<string | null>;
   set(value: string): Promise<void>;
 }
+export interface LegacySafeStorageAdapter {
+  isEncryptionAvailable(): boolean | Promise<boolean>;
+  decryptString(encrypted: Buffer): string | Promise<string>;
+}
 export interface SystemCredentialCipherOptions {
   filePath: string;
   env?: Readonly<Record<string, string | undefined>>;
   keyStore?: CredentialKeyStore;
+  /** Desktop Main 专用：读取早期 Electron safeStorage v2 记录，不参与新写入。 */
+  legacySafeStorage?: LegacySafeStorageAdapter;
 }
 /** Desktop Main 开启私有文件密钥回退与自动重置时的观察入口；回调不接收密钥或凭据值。 */
 export interface PrivateFileKeyFallbackOptions {

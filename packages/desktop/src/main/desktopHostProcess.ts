@@ -19,7 +19,6 @@ import {
   type HostSessionCreateTelemetryResponse,
   type HostPluginTelemetryResponse,
   type ProviderProvisioningLaneStatus,
-  type RemoteTarget,
   type TaskRealtimeHostDeliveryKind,
   type WorkspacePurpose,
   CREDENTIAL_KEY_SHARE_UNAVAILABLE_ERROR_CODE,
@@ -47,6 +46,7 @@ import {
   BrowserWindow,
   utilityProcess as electronUtilityProcess,
   MessageChannelMain,
+  safeStorage,
 } from "electron";
 import { randomUUID } from "node:crypto";
 import { isAbsolute, join } from "node:path";
@@ -280,6 +280,10 @@ export function spawnHostProcess(
   // 系统库只由 Main 访问；路径在 fork 时绑定，Host 不能指定其他凭据目录。
   const credentialCipher = createSystemCredentialCipher({
     filePath: join(getAppConfigDir(), "credentials.json"),
+    legacySafeStorage: {
+      isEncryptionAvailable: () => safeStorage.isEncryptionAvailable(),
+      decryptString: (encrypted) => safeStorage.decryptString(encrypted),
+    },
   });
   const glmBinaryPath = resolveBundledGlmBinaryPath();
   const execArgv = [

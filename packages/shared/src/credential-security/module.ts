@@ -3,6 +3,7 @@ export type {
   SystemCredentialCipher,
   CredentialKeyStore,
   SystemCredentialCipherOptions,
+  LegacySafeStorageAdapter,
   PrivateFileKeyFallbackOptions,
   CredentialStoreResetEvent,
   CredentialKeyFailureStage,
@@ -26,6 +27,7 @@ export {
   readAssignedCredentialsFile,
   resolveServerCredentialFile,
 } from "./credentialFile.js";
+export { isLegacySafeStorageCiphertext } from "./credentialFileState.js";
 export {
   createCredentialCipherBridge,
   executeCredentialCipherRequest,

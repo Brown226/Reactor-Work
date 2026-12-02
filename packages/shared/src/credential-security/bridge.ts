@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { CredentialCipher } from "./contract.js";
+import { isLegacySafeStorageCiphertext } from "./credentialFileState.js";
 
 import {
   credentialCipherRequestSchema,
@@ -45,7 +46,8 @@ export function createCredentialCipherBridge(send: (request: CredentialCipherReq
   }
   return {
     cipher: {
-      needsMigration: (value) => !value.startsWith("enc:v2:"),
+      needsMigration: (value) =>
+        !value.startsWith("enc:v2:") || isLegacySafeStorageCiphertext(value),
       encrypt: (value) => request("encrypt", value),
       decrypt: (value) => request("decrypt", value),
     },

@@ -14,6 +14,8 @@ import {
   OS_CIPHERTEXT_PREFIX,
   OS_SOURCE_MARKER,
   SYSTEM_PREFIX,
+  hasOnlyLegacySafeStorageCiphertext,
+  isLegacySafeStorageCiphertext,
   isOsSourcePinned,
   readOptionalBytes,
   recordValues,
@@ -375,8 +377,11 @@ export function createSystemCredentialCipher(
             return { key: digest(value), source: "env", legacySecret: value, generation } as const;
           if (raw.includes("enc:v2:env:")) throw unavailable();
         }
-        // 目录尚未绑定任何来源（无来源标记、无 v2 密文、无私有文件），没有数据依赖系统密钥。
-        const unbound = create && !useOs && !raw.includes(SYSTEM_PREFIX);
+        // 目录尚未绑定当前来源；仅含 legacy safeStorage v2 时可由 Main 无损迁移后建立系统密钥。
+        const unbound =
+          create &&
+          !useOs &&
+          (!raw.includes(SYSTEM_PREFIX) || hasOnlyLegacySafeStorageCiphertext(raw));
         let encoded: string | null;
         try {
           stage = "read";
@@ -453,7 +458,8 @@ export function createSystemCredentialCipher(
     async initialize() {
       await getKey(true);
     },
-    needsMigration: (value) => !value.startsWith(SYSTEM_PREFIX),
+    needsMigration: (value) =>
+      !value.startsWith(SYSTEM_PREFIX) || isLegacySafeStorageCiphertext(value),
     async shareKeyWithCopiedCredentials(targetFilePath, targetKeyStore) {
       // 修复原因（ZCT-2120723935487688704）：系统条目按凭据文件路径区分，切换数据存储路径
       // 只复制 credentials.json 与 credential-source；新根没有条目，来源又固定为 os，
@@ -532,6 +538,19 @@ export function createSystemCredentialCipher(
           ...env,
           ZCODE_CREDENTIAL_SECRET: legacySecret,
         }).decrypt(value);
+      }
+      if (isLegacySafeStorageCiphertext(value)) {
+        const adapter = options.legacySafeStorage;
+        if (!adapter || !(await adapter.isEncryptionAvailable())) {
+          throw unavailable({ stage: "read" });
+        }
+        try {
+          return await adapter.decryptString(
+            Buffer.from(value.slice(SYSTEM_PREFIX.length), "base64url"),
+          );
+        } catch {
+          throw decryptError();
+        }
       }
       const parts = value.slice(SYSTEM_PREFIX.length).split(":");
       if (
