@@ -1,4 +1,3 @@
-/* eslint-disable max-lines -- Server-V2 适配器要在一个闭包里维持登录/令牌/模型 provider/策略/审计的统一状态机；拆分会让这些共享的可变缓存跨文件传递，风险高于收益 */
 /**
  * Server-V2 原生 IReactorServerService 适配器。只由 host 侧装配；OAuth 回环登录依赖
  * node:http，真实 token/API Key 只进 ICredentialService。网络契约全部切到 Server-V2。
@@ -49,6 +48,7 @@ import {
   type ServerV2ResourceSession,
 } from "./serverV2Contract.js";
 import {
+  buildKnowledgeModelCatalog,
   errorMessage,
   fetchAllServerV2Models,
   isUnauthorized,
@@ -60,6 +60,7 @@ import {
   parseStoredUser,
   readJwtExpiryMs,
   resolveGatewayBaseUrl,
+  SERVER_V2_KNOWLEDGE_MODELS_CREDENTIAL_KEY,
   toUserInfo,
   type StoredModelApiKey,
   type StoredTokens,
@@ -138,6 +139,8 @@ export function createServerV2Service(
   let modelKeyInFlight: Promise<StoredModelApiKey> | null = null;
   let syncInFlight: Promise<readonly string[]> | null = null;
   let syncPending: Promise<readonly string[]> | null = null;
+  let sessionGeneration = 0;
+  let knowledgeCatalogWrite: Promise<void> = Promise.resolve();
   let policyInFlight: Promise<ReactorServerPolicyView> | null = null;
   let lastError: string | null = null;
   const managedMcp = createManagedMcpAccessor({
@@ -275,7 +278,15 @@ export function createServerV2Service(
     return stored;
   }
 
+  function queueKnowledgeCatalogWrite(task: () => Promise<void>): Promise<void> {
+    const next = knowledgeCatalogWrite.catch(() => undefined).then(task);
+    knowledgeCatalogWrite = next.catch(() => undefined);
+    return next;
+  }
+
   async function clearLocalSession(clearProviderModels: boolean): Promise<void> {
+    sessionGeneration += 1;
+    await knowledgeCatalogWrite.catch(() => undefined);
     if (clearProviderModels) {
       await clearEnterpriseProviderModels(providerSettings, providerLogger).catch(
         (error: unknown) => {
@@ -298,10 +309,13 @@ export function createServerV2Service(
     cachedTokens = null;
     cachedUser = null;
     cachedModelApiKey = null;
+    cachedGatewayBaseUrl = null;
     cachedModels = [];
     await credentials.delete(SERVER_V2_CREDENTIAL_KEYS.tokens).catch(() => undefined);
     await credentials.delete(SERVER_V2_CREDENTIAL_KEYS.user).catch(() => undefined);
     await credentials.delete(SERVER_V2_CREDENTIAL_KEYS.modelApiKey).catch(() => undefined);
+    await credentials.delete(SERVER_V2_KNOWLEDGE_MODELS_CREDENTIAL_KEY).catch(() => undefined);
+    await credentials.delete(SERVER_V2_CREDENTIAL_KEYS.gatewayBaseUrl).catch(() => undefined);
   }
 
   async function failAuthentication(message: string, cause?: unknown): Promise<never> {
@@ -575,20 +589,32 @@ export function createServerV2Service(
 
   async function runSyncModels(): Promise<readonly string[]> {
     const serverUrl = await loadServerUrl();
+    const generation = sessionGeneration;
     const tokens = await loadTokens();
     if (!serverUrl || !tokens) return [];
     const user = await loadUser();
     requireNoPasswordChange(user);
+    await providerSettings.refresh("server-v2-model-sync");
     const catalog = await withAccessToken((accessToken) =>
       fetchAllServerV2Models(getClientFor(serverUrl), accessToken),
     );
-    const gatewayBaseUrl = resolveGatewayBaseUrl(catalog, serverUrl);
+    const gatewayBaseUrl =
+      options.gatewayBaseUrl?.trim().replace(/\/+$/, "") ||
+      resolveGatewayBaseUrl(catalog, serverUrl);
     if (!gatewayBaseUrl) {
       throw new ServerV2UnsupportedError("模型目录缺少 model_gateway.base_url");
     }
     const models = catalog.models
       .map(mapCatalogModel)
       .filter((model): model is ReactorServerModelInfo => model !== null);
+    const knowledgeCatalog = buildKnowledgeModelCatalog(catalog.models, gatewayBaseUrl);
+    await queueKnowledgeCatalogWrite(async () => {
+      if (generation !== sessionGeneration) return;
+      await credentials.save(
+        SERVER_V2_KNOWLEDGE_MODELS_CREDENTIAL_KEY,
+        JSON.stringify(knowledgeCatalog),
+      );
+    });
     // Reactor：直连分组（legacy 同款语义）——按 (直连地址, 协议族) 分组建直连 provider，
     // 同名模型直连优先；直连密钥按 providerId 进凭据库（不进配置文件），
     // 服务端撤掉直连配置后 prune 自动回收。表面由服务端统一管控，
@@ -738,7 +764,13 @@ export function createServerV2Service(
   }
 
   async function login(input: ReactorServerLoginInput): Promise<ReactorServerStatus> {
-    const serverUrl = normalizeServerUrl(input.serverUrl);
+    let serverUrl = normalizeServerUrl(input.serverUrl);
+    // 新登录可能换服务端/用户：先作废旧知识库投影，避免旧目录配新 Key 被并发使用。
+    sessionGeneration += 1;
+    await knowledgeCatalogWrite.catch(() => undefined);
+    await credentials.delete(SERVER_V2_KNOWLEDGE_MODELS_CREDENTIAL_KEY).catch(() => undefined);
+    await credentials.delete(SERVER_V2_CREDENTIAL_KEYS.gatewayBaseUrl).catch(() => undefined);
+    cachedGatewayBaseUrl = null;
     // V2 凭据由浏览器授权页收集；保留旧字段只为不破坏 IReactorServerLoginInput。
     const previousKey = await loadModelApiKey();
     // 每次登录一个独立的取消通道：用户点「取消」或再次发起登录时，
@@ -754,6 +786,11 @@ export function createServerV2Service(
         ...(options.clientId ? { clientId: options.clientId } : {}),
         ...(options.scopes ? { scopes: options.scopes } : {}),
         ...(options.loginTimeoutMs !== undefined ? { timeoutMs: options.loginTimeoutMs } : {}),
+        // 管理台前端地址与 API 端口不同时，以 OAuth issuer 为准持久化，
+        // 否则后续模型目录/知识库同步仍会打到代理入口。
+        onResolvedServerUrl: (resolved) => {
+          serverUrl = normalizeServerUrl(resolved);
+        },
         signal: abort.signal,
         fetchImpl,
       });
@@ -825,6 +862,93 @@ export function createServerV2Service(
       });
     }
     logger.info(undefined, "Server-V2 登录成功", { serverUrl });
+    return getStatus();
+  }
+
+  async function loginWithPassword(input: {
+    serverUrl: string;
+    username: string;
+    password: string;
+  }): Promise<ReactorServerStatus> {
+    const serverUrl = normalizeServerUrl(input.serverUrl);
+    const response = await fetchImpl(`${serverUrl}/auth/login`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ username: input.username, password: input.password }),
+      signal: AbortSignal.timeout(15_000),
+    });
+    const payload = (await response.json().catch(() => null)) as Record<string, unknown> | null;
+    if (!response.ok) {
+      const error = payload?.["error"];
+      const message =
+        typeof error === "object" && error !== null && typeof (error as { message?: unknown }).message === "string"
+          ? (error as { message: string }).message
+          : `登录失败（HTTP ${response.status}）`;
+      throw new ServerV2ReauthenticationRequiredError(message);
+    }
+    const accessToken = typeof payload?.["accessToken"] === "string" ? payload["accessToken"] : "";
+    const refreshToken = typeof payload?.["refreshToken"] === "string" ? payload["refreshToken"] : "";
+    if (!accessToken || !refreshToken) {
+      throw new ServerV2ReauthenticationRequiredError("身份服务未返回有效令牌");
+    }
+    const expiresAt = readJwtExpiryMs(accessToken);
+    const expiresIn = expiresAt > 0 ? Math.max(1, Math.floor((expiresAt - now()) / 1000)) : 3600;
+    const tokens: ServerV2Tokens = {
+      accessToken,
+      refreshToken,
+      tokenType: "Bearer",
+      expiresIn,
+      scope: "",
+    };
+    sessionGeneration += 1;
+    await credentials.delete(SERVER_V2_KNOWLEDGE_MODELS_CREDENTIAL_KEY).catch(() => undefined);
+    await credentials.delete(SERVER_V2_CREDENTIAL_KEYS.gatewayBaseUrl).catch(() => undefined);
+    cachedGatewayBaseUrl = null;
+    const previousKey = await loadModelApiKey();
+    await saveTokens(serverUrl, tokens);
+    const profile = await getClientFor(serverUrl).profile(accessToken);
+    const passwordUser =
+      typeof payload?.["user"] === "object" && payload["user"] !== null
+        ? (payload["user"] as Record<string, unknown>)
+        : null;
+    const user = options.webUidFromPasswordLogin
+      ? {
+          ...toUserInfo(profile),
+          uid:
+            typeof passwordUser?.["uid"] === "string" && passwordUser["uid"]
+              ? passwordUser["uid"]
+              : toUserInfo(profile).uid,
+          name:
+            typeof passwordUser?.["name"] === "string" && passwordUser["name"]
+              ? passwordUser["name"]
+              : profile.name,
+          role:
+            typeof passwordUser?.["role"] === "string" && passwordUser["role"]
+              ? passwordUser["role"]
+              : profile.role,
+          mustChangePassword: passwordUser?.["mustChangePassword"] === true,
+        }
+      : toUserInfo(profile);
+    await saveUser(user);
+    if (user.mustChangePassword) {
+      await clearLocalSession(false);
+      throw new ServerV2PasswordChangeRequiredError();
+    }
+    const modelKey = await createNewModelApiKey();
+    if (previousKey && previousKey.id !== modelKey.id) {
+      await getClientFor(serverUrl).revokeApiKey(accessToken, previousKey.id).catch(() => undefined);
+    }
+    await syncModels().catch((error: unknown) => {
+      lastError = errorMessage(error);
+      logger.warn(undefined, "登录成功但模型目录同步失败", { serverUrl, error: lastError });
+    });
+    usageReporting.start();
+    void refreshPolicy().catch(() => undefined);
+    lastError = null;
+    if (options.onLoginSuccess) {
+      void Promise.resolve(options.onLoginSuccess()).catch(() => undefined);
+    }
+    logger.info(undefined, "Server-V2 Web 密码登录成功", { serverUrl });
     return getStatus();
   }
 
@@ -927,7 +1051,11 @@ export function createServerV2Service(
     const profile = await withAccessToken((accessToken) =>
       getClientFor(serverUrl).profile(accessToken),
     );
-    const user = toUserInfo(profile);
+    let user = toUserInfo(profile);
+    if (options.webUidFromPasswordLogin) {
+      const existing = await loadUser();
+      if (existing?.uid) user = { ...user, uid: existing.uid };
+    }
     await saveUser(user);
     return user;
   }
@@ -983,6 +1111,7 @@ export function createServerV2Service(
       const serverUrl = await loadServerUrl();
       return serverUrl ? loadUser() : null;
     },
+    loginWithPassword,
     login,
     logout,
     changePassword: async () => {

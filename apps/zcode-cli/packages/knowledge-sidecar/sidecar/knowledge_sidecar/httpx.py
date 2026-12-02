@@ -74,7 +74,7 @@ def _request_sync(
     request = urllib.request.Request(
         url,
         data=body,
-        headers={**headers, "Content-Type": "application/json"},
+        headers={"User-Agent": "ZCode", **headers, "Content-Type": "application/json"},
         method="POST",
     )
     try:

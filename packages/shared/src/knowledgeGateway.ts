@@ -23,3 +23,27 @@ export interface LocalKnowledgeGatewayAuth {
   /** 每次应用启动重新生成，不落盘。 */
   readonly token: string;
 }
+
+/** 服务端下发的知识库模型目录条目；embedding 额外携带维度。 */
+export interface KnowledgeCatalogModel {
+  readonly id: string;
+  readonly model: string;
+  readonly displayName: string;
+  readonly kind: "embedding" | "rerank";
+  readonly dimension?: number;
+}
+
+/** Host 凭据库中的非秘密知识库模型投影。 */
+export interface KnowledgeModelCatalog {
+  readonly version: 1;
+  readonly gatewayBaseUrl: string;
+  readonly models: readonly KnowledgeCatalogModel[];
+}
+
+/** 通过本地 stdio 注入 sidecar 的运行时模型配置；apiKey 只存在内存中。 */
+export interface KnowledgeRuntimeModelConfig {
+  readonly baseUrl: string;
+  readonly apiKey: string;
+  readonly embeddingModels: readonly KnowledgeCatalogModel[];
+  readonly rerankModels: readonly KnowledgeCatalogModel[];
+}

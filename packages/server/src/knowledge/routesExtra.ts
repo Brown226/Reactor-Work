@@ -286,7 +286,7 @@ export function registerKnowledgeExtraRoutes(app: Hono, client: KnowledgeClient)
   );
 
   // ── 模型 ──────────────────────────────────────────────────────────────
-  // 知识库可用的向量模型。数据源是 sidecar（它读取 ZCODE_KNOWLEDGE_*），
+  // 知识库可用的向量模型。数据源是 sidecar（合并 Host 服务端下发与环境变量），
   // 而不是本仓 provider 体系 —— 后者管的是对话模型，与嵌入模型是两套端点。
   app.get("/api/knowledge/owned/models", async (c) =>
     handle(c, client, "kb.models", () => ({})),

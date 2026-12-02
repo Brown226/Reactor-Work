@@ -261,6 +261,8 @@ class ModelServiceClient:
         headers = {
             "Content-Type": "application/json",
             "Accept": "application/json",
+            # Server-V2 模型网关按 User-Agent 做客户端门禁；缺省 urllib UA 会被 401。
+            "User-Agent": "ZCode",
         }
         if self._config.api_key:
             headers["Authorization"] = f"Bearer {self._config.api_key}"
@@ -336,6 +338,20 @@ def client_from_env(env: dict[str, str] | None = None) -> ModelServiceClient | N
     return ModelServiceClient(config) if config else None
 
 
+_runtime_client: ModelServiceClient | None = None
+
+
+def set_runtime_model_client(client: ModelServiceClient | None) -> None:
+    """设置 Host 下发的运行时客户端；None 表示回退环境变量。"""
+    global _runtime_client
+    _runtime_client = client
+
+
+def get_active_model_client() -> ModelServiceClient | None:
+    """检索优先使用 Host 运行时配置，未配置时回退环境变量。"""
+    return _runtime_client if _runtime_client is not None else client_from_env()
+
+
 __all__ = [
     "ModelServiceClient",
     "ModelServiceConfig",
@@ -345,4 +361,6 @@ __all__ = [
     "unpack_vector",
     "client_from_env",
     "config_from_env",
+    "get_active_model_client",
+    "set_runtime_model_client",
 ]

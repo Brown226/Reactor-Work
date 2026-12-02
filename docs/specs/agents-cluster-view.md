@@ -22,6 +22,7 @@
 6. **端点契约以上游为准。** `vendor/ds-bot-client` 里的 `call(...)` payload 形状是上游契约（`send` 用 `sessionId`、`set-flags` 用 `id` 且 flags 平铺、`approval-answer` 用 `choice`……）。Reactor 侧一律在 `botBridge` 做规范化，不改 96 个 vendor 文件。
 7. **不可用能力必须显式声明。** 桌面专属能力（computer / connector / im / mail / secret / local-agent / phone / update）在 `WEB_UNAVAILABLE` 里给可读拒绝（`bot/refused`），不是 `bot/unsupported` 红字；真正未实现且无归属的端点才用 `bot/unsupported`。
 8. **挂载边界必须可恢复。** 集群视图自带 Intl 兜底与错误边界：即使父层 Provider 在重新挂载时不可用，也不能把整页打成白屏。
+9. **会话按归属工作区路由。** Agent 列表来自全局项目树，但每个 Agent 的项目主 root 才是它的工作区。读取历史、冷恢复、审批、模型/思考/模式、停止/恢复、改动读取与记忆必须使用 task 的 `workspacePath` / `workspaceIdentity`（记忆按 Agent 项目主 root）；新会话使用项目主 root。不得统一使用当前视图 tab 的 workspace，否则跨工作区打开 Agent 时 CLI 的 `ensureReady` 会报 `project.session-lineage-invalid`，随后 `sendText` 被 `proto.sessionNotFound` 拒绝。
 
 ## 3. 端点契约（Reactor 规范化层）
 
@@ -72,8 +73,10 @@
 8. **侧栏分组可用**：新建分组、把 Agent 移入/移出分组、拖动排序都生效，刷新后保持。
 9. **不可用能力有说明**：点击「连接器」等桌面入口，给「该功能只在桌面版提供」的可读提示，不出现红字 `bot/unsupported`。
 10. **设置项持久**：主题、强调色、消息布局、气泡宽度、回车发送、记忆开关保存后刷新保持。
-11. **进入即让位**：点侧栏「Agents 集群」后 Reactor 外层侧栏自动收起，集群铺满整个主区（侧栏面板宽度降到桌面内缩值、集群左缘贴齐视口）；点「返回对话」后侧栏恢复进入前的展开态。收起是**一次性写入真实状态**（不是渲染层强制隐藏），所以在集群里仍可用左上角按钮把它调回来。
+11. **进入即让位**：点侧栏「Agents 集群」后 Reactor 外层侧栏自动收起，集群铺满整个主区（侧栏面板宽度降到桌面内缩值、集群左缘贴齐视口）；退出 Agents 集群（侧栏任务或宿主主视图切换）后侧栏恢复进入前的展开态。收起是**一次性写入真实状态**（不是渲染层强制隐藏），所以在集群里仍可用左上角按钮把它调回来。
 12. **两个侧栏按钮各管各的**：Reactor 左上角 logo 按钮只控制 Reactor 自己的侧栏；Bot 侧栏只由集群内那个方形图标（`.bt-side-collapse`）控制。互不越界。详见 §10.2 / §10.3。
+13. **跨工作区 Agent 可用**：在 workspace A 打开 Agents 集群，点击属于 workspace B 的 Agent，历史能加载、发送成功、审批与模型配置可用；不出现 `v4 command sendText rejected (proto.sessionNotFound)` 或 `project.session-lineage-invalid`。
+14. **设置弹窗不被 Bot 浮层穿透**：在 Bot 视图直接点 Reactor 左下角设置按钮，设置弹窗完整覆盖 Bot 侧栏；Agent 头像/图标不得出现在弹窗内部。详见 §12。
 
 ## 7. 原排除项（已全部补全，2026-11-23）
 
@@ -226,7 +229,7 @@
 3. 同一文件里 `isBotMainView = workspaceMainView === "bot"`、`isSidebarPanelVisible = isSidebarVisible && !isBotMainView`：
    - 侧栏面板宽度走 CSS 变量 `--workspace-sidebar-panel-width`，收起时取 `collapsedSidebarWidthPx`（0；Windows 桌面面板内缩 6px），并叠加 `opacity-0 pointer-events-none`；
    - 收起用 `forceHidden` 表达，**不改用户偏好**；退出集群（`onExit` → `onWorkspaceMainViewChange("chat")`）后原展开态自动恢复。
-4. `BotClusterView` 负责装样式/语言/主题并渲染 `<DsBotApp/>`，自带「返回对话」按钮（`data-testid="agents-cluster-exit"`）——侧栏收起后这是唯一不依赖侧栏的出口。
+4. `BotClusterView` 负责装样式/语言/主题并渲染 `<DsBotApp/>`；右上角是「查看对话详情」按钮（`data-testid="agents-cluster-details"`），点击通过 `REACTOR_BOT_TOGGLE_DETAILS_EVENT` 直接调用 shell 的 `actions.toggleDetails(shown)` 打开右侧详情面板，不复用 `.bt-pill` 的「记忆已更新 / away」分支。集群没有独立返回按钮，退出走 Reactor 侧栏任务或宿主主视图切换。
 
 **为什么不套面包屑框**：集群自带两栏导航（DS-Bot 侧栏 + 对话区），再叠 Reactor 顶部条会出现两条工具栏。
 
@@ -363,3 +366,126 @@ E2E 断言同步改写：收起态断言「栅格第一列在 60–120 之间（
 **实测**（CDP 真实鼠标事件）：`280px → 88px → 280px`，存储 `{pref:"rail",shown:"open"}` 保持正确；连点四轮得 `88 / 280 / 88 / 280`，稳定。
 
 **E2E 加了连续两轮切换的回归断言**：单次往返测不出这个 bug（第一次收起会存对 `shown`），必须连点第二轮才会暴露。
+
+### 10.7 2026-12-02 修正：Bot 视图切换 Reactor 侧栏掉帧
+
+**问题**：Bot 视图下点左上角 Reactor logo 展开/收起侧栏，帧率掉到约 20 FPS，动画明显卡顿。
+
+**根因**：Reactor 侧栏用 `transition-[width] duration-200` 挤压主区。Bot 视图的 `.bot-cluster` 每一帧都被改宽，`BotClusterView` 的 `ResizeObserver` 随之写 `--reactor-bot-box-*`，同时 portal 出去的 `.bt-leftcol` 和整棵聊天树一起 reflow；200ms 内持续重排，帧率自然掉到 20。
+
+**修复**：只在 `isBotMainView` 下把 Reactor 侧栏改成覆盖式浮层：
+
+- 侧栏 `position:absolute; inset-y:0; left:0; z-40`，宽度用内联 style 固定为 `workspaceSidebarPanelWidthPx`；
+- 显隐用 `translate-x-0` / `-translate-x-full` 的 transform 动画，不再改主区宽度；
+- Bot 视图下隐藏 resize handle（浮层没有占位，把手留在主流程会多一条 1px 空带）；
+- 普通对话视图仍保持原来的挤压式 width 过渡。
+
+另外给 `BotClusterView` 加 `memo`、把外层 `onOpenFile` 回调 `useCallback` 稳定下来，侧栏开合时不再重渲染整棵 DS-Bot 树；覆盖层加 `will-change-transform` 走合成层。
+
+**实测**（可见窗口，400ms rAF 采样）：开/关两次均约 53–54 FPS，最大帧间隔 67ms；`.bot-cluster` 宽度始终 1224px，不再随侧栏动画变化。
+
+## 11. 跨工作区会话路由修复（2026-12-02）
+
+**问题**：在 workspace A 打开 Agents 集群，点击属于 workspace B 的 Agent，历史区出现「更早的消息没加载出来」，发送消息报 `v4 command sendText rejected (proto.sessionNotFound) — session=...`。
+
+**根因**：Bot 列表来自全局项目树，但 `readChat` / `readEarlier` / `readPendingInteractions` / 模型与审批等入口统一使用当前视图 tab 的 `workspacePath`。会话持久化在它自己的 workspace（如 `C:\Users\24800\AppData\Local\ReactorWebDev\users\tiankd/测试`）；跨工作区打开时，CLI 的 `ensureReady` 在 `project.session-lineage-invalid` 处失败，会话因此没有进入宿主注册表，`sendText` 的准入按 `proto.sessionNotFound` 拒绝。日志里能看到该会话在空闲卸载后反复 `ensureReady` 失败，时间与 `readState` 轮询一致。
+
+**修复**：
+
+- 新增 `packages/ui/src/bot/adapters/botWorkspaceRouting.ts`：以项目树的 `tasks[].workspacePath` / `workspaceIdentity` 建 task → workspace 索引，以 `projects[].roots` 的主 root 建 Agent → workspace 索引；新 deferred 草稿通过 `rememberTask` 记住创建时的 workspace。
+- `BotClusterView` 的会话入口全部改为按归属 workspace 路由：`readChat`、`readEarlier`、`readPendingInteractions`、`respondPermission` / `respondElicitation`、`stopGeneration`、`resumeTask`、`setModel` / `setThoughtLevel` / `setMode`、`readTurnFileChanges`、token 用量与记忆面板。新建会话 / 新分段使用 Agent 项目主 root；`sendText` 继续按 task 注册表使用创建时的工作区。
+- 该修复与上游 DS-Bot 的 `workDirOf(bot)` 语义对齐：Bot 的会话跟随 Bot 自己的工作目录，而不是 UI 当前目录。
+
+**验证**：
+
+- `pnpm exec tsc -b packages/ui --pretty false` → exit 0。
+- `pnpm exec oxlint packages/ui/src/bot/adapters/botWorkspaceRouting.ts packages/ui/src/bot/BotClusterView.tsx` → 0 warning / 0 error。
+- `pnpm typecheck` → exit 0。
+- `pnpm lint` → 0 error / 839 warning（均为存量告警，不在本次改动文件内）。
+- `pnpm architecture:check --changed` → `architecture: OK`，0 violation。
+- 纯解析器自检：真实会话 `sess_1dce7ca1-...` 的 task 解析为 `C:\Users\24800\AppData\Local\ReactorWebDev\users\tiankd/测试`，不再落到当前视图的 `E:\工作\Reactor-Work`；未知 task / 未知 Bot 正确回退，`rememberTask` 生效。
+- 运行态：当前打开的旧窗口仍加载旧 bundle，且其 `5174` Vite 服务已停止；未在用户窗口内完成点验。重载/重启 Agents 窗口后按 §6.13 复核。
+
+## 12. 设置弹窗层级与 Bot portal（2026-12-02）
+
+**问题**：Bot 视图下点 Reactor 左下角设置按钮，Bot 的 `body > .bt-leftcol`（z-index 25）与 `.bt-title-toggle`（z-index 26）会压在设置弹窗上，Agent 头像/图标穿透设置侧栏。
+
+**根因**：`.bt-leftcol` 由 `createPortal(..., document.body)` 挂到 `body`，不随 workspace 的 `opacity-0` / `inert` 一起隐藏。`WorkspaceSettingsLayer` 外层是 `absolute inset-0 z-10`，形成 z-10 的层叠上下文；`SettingsPage` 内部的 `z-[80]` 只能在这个上下文内比较，无法超过同样位于根上下文的 z-25。只改 `SettingsPage` 的 z-index 因而无效。
+
+**修复**：`WorkspaceSettingsLayer` 根容器从 `z-10` 提到 `z-30`（高于 25/26），设置弹窗整体进入根层叠上下文并盖住 Bot portal；遮罩仍覆盖全视口。
+
+**验收**：
+
+- Bot 视图 → 点 `data-testid="task-settings-button"`：`WorkspaceSettingsLayer` computed z-index = 30，`.bt-leftcol` = 25；在 Bot 图标原坐标做 `elementFromPoint`，命中设置侧栏节点而不是 Bot SVG。
+- 截图确认设置弹窗完整覆盖；Bot 图标只出现在 60% 黑色遮罩下的背景里，不进入弹窗。
+- 点设置返回按钮可关闭并回到工作区。
+
+**按钮边界**：Bot 视图右上角的灰色圆钮现在是「查看对话详情」（`data-testid="agents-cluster-details"`），点击通过 shell 事件直接调用 `actions.toggleDetails(shown)`，不是「返回对话」，也不经过 `.bt-pill` 的记忆/away 分支。`.bt-panel` 由 `styles.js` 以 `position:fixed; right:0; z-index:40; animation:bt-pane-in` 滑入。后台/被遮挡窗口里动画会被节流（`currentTime=0`，面板停在 `translateX(100%)`），不能用 `document.hidden=true` 的窗口判断该入口失效，需在可见窗口复测。
+
+### 12.1 右侧详情面板高度贴回集群盒子（2026-12-02）
+
+**问题**：Bot 右侧详情面板从窗口最顶部开始，盖住 Reactor 顶栏；红框区域超出 Reactor 主区高度。
+
+**根因**：`.bt-panel` / `.bt-pane` 由 `createPortal(..., document.body)` 挂到 body，上游用 `position:fixed; top:var(--dsh-frame-chrome-top); bottom:0` 钉住整个窗口。Reactor 里 `--dsh-frame-chrome-top` 为 0，`bottom:0` 又让它占满整个视口。
+
+**修复**：在 `ds-bot-app.css` 用 `--reactor-bot-box-top` / `--reactor-bot-box-height` 把两类浮层贴回集群盒子：
+
+```css
+html[data-reactor-bot-view] body > :is(.bt-panel, .bt-pane) {
+  top: var(--reactor-bot-box-top, 0);
+  height: var(--reactor-bot-box-height, 100vh);
+  bottom: auto;
+}
+```
+
+**验收**：面板 `getBoundingClientRect()` 的 `top` / `height` 与 `.bot-cluster` 一致（实测 55 / 754）；Reactor 顶栏与窗口控制按钮完整可见，不再被面板覆盖。
+
+### 12.2 收起后快速再点无反应（2026-12-02）
+
+**问题**：右栏面板收起后马上再次点击「查看对话详情」，面板不再出现。
+
+**根因**：面板关闭后有 `PANEL_LINGER_MS = 300ms` 的离场保留期。保留期内再次打开时，React 复用同一个 `.bt-panel` 节点，只移除 `data-leaving`；`bt-pane-in` 只在该节点挂载时播放，不会重播，于是面板停在离场后的 `translateX(100%)`（屏幕外）。
+
+**修复**：`Overlays` 增加 `panelEpoch`。当面板从「离场保留」重新变为打开时，epoch 自增并作为 `BotPanel` 的 key，强制 remount，重播 `bt-pane-in`。
+
+**验收**（可见窗口，关闭后 120ms 内重新打开）：transform 从 `translateX(320px)` 重新开始，依次测得 `86px → 6px → none`，面板完整滑入。
+
+### 12.3 右上按钮 hover / 点击都没反应（2026-12-02）
+
+**问题**：真实鼠标移到「查看对话详情」按钮上，hover 颜色不变，点击也打不开面板。
+
+**根因**：DS-Bot 的 `.dsb-band` 是 48px 高的窗口拖拽带（`-webkit-app-region: drag`），几何上覆盖按钮（band y=55–103，按钮 y=63–95）。Electron 的 drag 区会吞掉该区域的 hover / click；CDP 的 `element.click()` 与 `Input.dispatchMouseEvent` 绕过原生拖拽区，所以之前的程序化测试一直误判为正常。
+
+**修复**：
+
+- `html[data-reactor-bot-view] .dsb-band { -webkit-app-region: no-drag; }`（Reactor 已有自己的顶栏拖拽区）；
+- 按钮自身加 `[app-region:no-drag]`。
+
+**验收**：运行态 computed `-webkit-app-region` 均为 `no-drag`；`.dsb-band` 的 `pointer-events` 为 `none`，按钮是 `elementsFromPoint` 的第一层可交互元素。
+
+### 12.4 Reactor 设置与 Bot 右侧面板叠层冲突（2026-12-02）
+
+**问题**：Bot 视图下打开 Reactor 设置，Bot 右侧详情面板浮在设置弹窗右侧，两个面板叠在一起。
+
+**根因**：Bot 面板 / pane 是 portal 到 `body` 的固定层（z-index 40/45），而 `WorkspaceSettingsLayer` 之前只提到 z-30，压不住它们。
+
+**修复**：
+
+- 设置层从 `z-30` 提到 `z-[60]`，高于 `.bt-leftcol` 25、`.bt-title-toggle` 26、`.bt-panel` 40、`.bt-pane` 45；
+- 设置打开期间在 `<html>` 写 `data-reactor-settings-open`，并在 `ds-bot-app.css` 里把 `body > .bt-panel` / `.bt-pane` 设为 `display:none`，避免继续参与布局和绘制。
+
+**验收**：设置打开时 `.bt-panel` 不显示、不可交互；关闭设置后 Bot 面板恢复原状态。
+
+### 12.5 Web Bot 视图左上角原生按钮被侧栏盖住（2026-12-02）
+
+**问题**：Web 版打开 Agents 集群后，左上角 Reactor 原生的侧栏/导航按钮消失。
+
+**根因**：Web 没有桌面顶栏，Bot 集群从 y=0 开始；Bot 左栏 `.bt-leftcol` 是 body portal（z-25），而 Reactor 顶部浮层 `DesktopTopOverlay` 只有 z-20，刚好被盖住。桌面端 `.bt-leftcol` 从顶栏下方开始（`--reactor-bot-box-top`），所以没有这个问题。
+
+**修复**（三处一起）：
+
+1. `DesktopTopOverlay` 增加 `aboveBotSidebar`，Bot 视图下抬到 `z-50`（高于覆盖式 Reactor 侧栏 z-40，低于设置层 z-60）。
+2. Bot 视图解除浮层宽度绑定（`width: var(--workspace-sidebar-panel-width)`）。该变量在侧栏收起时为 0，配合外壳 `overflow-hidden` 会把整组按钮裁成 0 宽。
+3. Web Bot 视图（`!isDesktop`）给集群容器加 `pt-14` 顶部条，Bot 内容整体下移，浮层落在顶部条内，不再与 Bot 左栏重叠。
+
+**返回路径**：Bot 视图下左上角返回箭头改为 `showChatMainView`（退出集群），并且不再因 `isWebCollapsed` 被隐藏——之前 `primaryNavigationBack` 落到任务历史后退，`hideTaskNavigationButtons` 又把它藏掉，Web 端进入集群后无路可退。

@@ -10,6 +10,9 @@
 - refresh 轮换必须保存新 refresh token；refresh 失败只能要求重新登录，不静默降级。
 - 模型请求使用的 API Key 每次由 Host 现场解析；provider 里只保留哨兵值。
 - Server-V2 的模型/资源/额度事实由服务端持有；本模块只做读取、缓存和命令转发。
+- 回环回调页由 Host 独占渲染，成功页明确区分「授权已接收」与「桌面端完成登录」；
+  不显示授权码，成功与失败均提供返回 Reactor 的按钮，失败页保留重试指引。
+  页面采用中性背景、单一品牌强调、轻量状态动画，并适配明暗主题、窄屏和减少动态效果。
 
 与其它模块的交集：
 
@@ -63,18 +66,18 @@ login
 
 ### 接口映射
 
-| 旧接口能力 | Server-V2 适配 |
-| --- | --- |
-| `login` | OAuth 2.1 + PKCE 回环；`username` / 密码字段不参与 V2 登录；首次改密自动打开 Web 改密页 |
-| `getStatus` | V2 token 过期时静默 refresh 探测；不读旧 JWT |
-| `profile` | `GET /api/v1/me`，`must_change_password` → `mustChangePassword` |
-| `syncModels` | `GET /api/v1/models`，仅 `kind=text`/`chat` 或缺省 kind；按协议拆分企业 provider |
-| `resolveGatewayAuth` | 现场读 `reactor:v2:modelApiKey`，不缓存、不落 provider |
-| `refreshPolicy` | `GET /api/v1/desktop/policy`，写既有策略缓存；401 明确失败 |
-| `getUsageOverview` | 策略 quota + 本地上报状态；另暴露 `getBillingSnapshot()` 读取 account/entries |
-| `flushUsageReports` | 现有 outbox → `POST /api/v1/desktop/audit/batch`（按 V2 单批 200 条切片） |
-| `getManagedMcpRelayAuth` | 旧 relay 固定 `null`；托管 MCP 改由 `getManagedMcpConnection()` + `/mcp/connectors/{id}` 注入 |
-| skills / experts / bundles | 已由 V2 专用同步器接入 `withSession()`，落盘接口与旧同步器一致 |
+| 旧接口能力                 | Server-V2 适配                                                                                |
+| -------------------------- | --------------------------------------------------------------------------------------------- |
+| `login`                    | OAuth 2.1 + PKCE 回环；`username` / 密码字段不参与 V2 登录；首次改密自动打开 Web 改密页       |
+| `getStatus`                | V2 token 过期时静默 refresh 探测；不读旧 JWT                                                  |
+| `profile`                  | `GET /api/v1/me`，`must_change_password` → `mustChangePassword`                               |
+| `syncModels`               | `GET /api/v1/models`，仅 `kind=text`/`chat` 或缺省 kind；按协议拆分企业 provider              |
+| `resolveGatewayAuth`       | 现场读 `reactor:v2:modelApiKey`，不缓存、不落 provider                                        |
+| `refreshPolicy`            | `GET /api/v1/desktop/policy`，写既有策略缓存；401 明确失败                                    |
+| `getUsageOverview`         | 策略 quota + 本地上报状态；另暴露 `getBillingSnapshot()` 读取 account/entries                 |
+| `flushUsageReports`        | 现有 outbox → `POST /api/v1/desktop/audit/batch`（按 V2 单批 200 条切片）                     |
+| `getManagedMcpRelayAuth`   | 旧 relay 固定 `null`；托管 MCP 改由 `getManagedMcpConnection()` + `/mcp/connectors/{id}` 注入 |
+| skills / experts / bundles | 已由 V2 专用同步器接入 `withSession()`，落盘接口与旧同步器一致                                |
 
 ### V2 无等价或需后续产品/UI 决策
 

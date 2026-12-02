@@ -73,6 +73,10 @@ export interface CreateServerV2ServiceOptions {
   /** 仅测试注入；生产缺省就是 loginServerV2WithLoopback。 */
   readonly loginWithLoopback?: typeof loginServerV2WithLoopback;
   readonly modelApiKeyName?: string;
+  /** Web worker: keep the legacy Web uid returned by password login instead of V2 UUID. */
+  readonly webUidFromPasswordLogin?: boolean;
+  /** Web worker: explicit model gateway base URL (desktop keeps catalog URL). */
+  readonly gatewayBaseUrl?: string;
   readonly policyFilePath?: string;
   readonly auditOutboxPath?: string;
   /**

@@ -137,6 +137,11 @@ export function validateModelSelectionOptions(
 ): ModelSelectionValidation {
   const reasoningLevel = selection.options?.reasoningLevel;
   const reasoningSpec = model.config.optionSpecs.reasoningLevel;
+  if (reasoningSpec.values.length === 0 && reasoningLevel === undefined) {
+    // 修复原因：企业服务端等自定义 Provider 的模型可能没有思考档位；
+    // 换模型只带 provider/model 时不应被 reasoning-level-missing 拦住。
+    return { ok: true };
+  }
   if (reasoningLevel === undefined) {
     return {
       ok: false,

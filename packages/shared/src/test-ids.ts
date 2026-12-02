@@ -612,6 +612,8 @@ export const TID_SSH_SUCCESS = "ssh-success";
 export const TID_V4_SESSION_PANE = "v4-session-pane";
 /** v4 消息时间线容器 */
 export const TID_V4_TIMELINE = "v4-timeline";
+/** v4 历史会话首帧到达前的加载占位 */
+export const TID_V4_TIMELINE_LOADING = "v4-timeline-loading";
 /** v4 投影行（动态后缀为 rowId） */
 export const TID_V4_ROW = "v4-row";
 /** v4 composer 工作区 Hook 待审核入口与未读点 */

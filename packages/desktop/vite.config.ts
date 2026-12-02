@@ -167,6 +167,11 @@ function createReactScanDevPlugin(): Plugin {
 }
 
 export default defineConfig(({ command, mode }) => {
+  // 修复原因：进程级 NODE_ENV=production 会让 @vitejs/plugin-react 跳过 React Refresh
+  // preamble，但 oxc 仍按 serve 注入 $RefreshSig$/$RefreshReg$，最终导致桌面渲染进程白屏。
+  if (command === "serve" && process.env.NODE_ENV === "production") {
+    process.env.NODE_ENV = "development";
+  }
   // `.env*` 只提供链接常量；当前产品环境由启动脚本或 CI 注入 ZCODE_ENV。
   const env = loadEnv(mode, "../..", "");
   const repoRoot = resolve(__dirname, "../..");

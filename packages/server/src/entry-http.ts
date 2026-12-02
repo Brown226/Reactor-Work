@@ -4,6 +4,7 @@ import {
   getAppConfigDir,
   getZCodeDataRootDir,
 } from "@zcode/services/node";
+import { ServiceCollection } from "@zcode/services";
 import { join } from "node:path";
 import {
   materializeBundledZCodeBuiltinProviderConfig,
@@ -12,13 +13,35 @@ import {
 import { createHttpServer, resolveHttpServerId } from "./http.js";
 
 async function main(): Promise<void> {
+  const port = Number(process.env["PORT"]) || 3030;
+  const host =
+    process.env["ZCODE_SERVER_HOST"]?.trim() || process.env["HOST"]?.trim() || undefined;
+  const staticRoot = process.env["ZCODE_WEB_STATIC_ROOT"]?.trim() || undefined;
+  const identityUrl = process.env["REACTOR_IDENTITY_URL"]?.trim() || undefined;
+  const sessionAuth = process.env["REACTOR_WEB_SESSION_AUTH"]?.trim() === "1";
+  const webWorker = process.env["ZCODE_WEB_WORKER"]?.trim() === "1";
+
+  if (sessionAuth) {
+    if (!identityUrl) {
+      console.error(
+        "[zcode-server:http] REACTOR_WEB_SESSION_AUTH=1 但未配置 REACTOR_IDENTITY_URL，无法登录",
+      );
+      process.exitCode = 1;
+      return;
+    }
+    createHttpServer(new ServiceCollection(), port, {
+      ...(host ? { host } : {}),
+      ...(staticRoot ? { staticRoot, spaFallback: true } : {}),
+      sessionAuth: true,
+      identityUrl,
+    });
+    return;
+  }
+
   const zcodeBuiltinProviderConfigFilePath = await materializeBundledZCodeBuiltinProviderConfig({
     environmentConfigRoot: getAppConfigDir(),
     content: readBundledZCodeBuiltinProviderConfig(),
   });
-  const port = Number(process.env["PORT"]) || 3030;
-  const host = process.env["ZCODE_SERVER_HOST"]?.trim() || process.env["HOST"]?.trim() || undefined;
-  const staticRoot = process.env["ZCODE_WEB_STATIC_ROOT"]?.trim() || undefined;
   const authToken = process.env["ZCODE_SERVER_AUTH_TOKEN"]?.trim() || undefined;
   const topicResourcePeers = createTopicResourcePeers();
   const serverId = resolveHttpServerId();
@@ -27,7 +50,7 @@ async function main(): Promise<void> {
       topicResourceRelayChannel: (request) => topicResourcePeers.getChannel(request),
       sourceServerId: serverId,
       zcodeBuiltinProviderConfigFilePath,
-      providerProvisioningTargetEnabled: Boolean(authToken),
+      providerProvisioningTargetEnabled: !webWorker && Boolean(authToken),
     });
 
   createHttpServer(services, port, {
@@ -36,13 +59,12 @@ async function main(): Promise<void> {
     migrationFailedPathCount,
     virtualProjects: true,
     topicResourcePeers,
-    // 知识库网关：Web 端 `knowledgeEnabled=true` 硬编码在 packages/web/src/main.tsx，
-    // 若这里不传 dataRoot，`if (knowledgeDataRoot)` 恒假 → 网关不挂 → 前端点进去全 404。
-    // 数据落在 <用户数据根>/knowledge（与配置目录 v2 平级，互不覆盖）。
     knowledgeDataRoot: join(getZCodeDataRootDir(), "knowledge"),
     ...(host ? { host } : {}),
     ...(staticRoot ? { staticRoot, spaFallback: true } : {}),
     ...(authToken ? { authToken, authRequired: true } : {}),
+    ...(identityUrl ? { identityUrl } : {}),
+    ...(webWorker ? { webWorker: true } : {}),
   });
 }
 

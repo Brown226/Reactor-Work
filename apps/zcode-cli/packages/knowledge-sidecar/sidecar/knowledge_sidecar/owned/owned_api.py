@@ -517,16 +517,27 @@ def list_models(_params: dict[str, Any]) -> dict[str, Any]:
 
     out: list[dict[str, Any]] = []
     seen: set[str] = set()
-    for row in _list():
+    rows = _list()
+    rerank_count = sum(
+        1
+        for row in rows
+        if str(row.get("kind") or "").lower() == "rerank"
+        or "rerank" in f"{row.get('name') or ''} {row.get('model') or ''}".lower()
+    )
+    source = "server" if any(str(row.get("source") or "") == "server" for row in rows) else "env"
+    for row in rows:
         name = str(row.get("name") or "").strip()
         model_id = str(row.get("model") or name).strip()
         if not name or name in seen:
             continue
         haystack = f"{name} {model_id}".lower()
-        # rerank 模型不能当 embedding 用 —— 名字里带 rerank 的直接排除。
-        if "rerank" in haystack:
+        kind = str(row.get("kind") or "").strip().lower()
+        # Host 下发条目带显式 kind；环境变量回退仍按名字启发式判断。
+        if kind == "rerank" or (not kind and "rerank" in haystack):
             continue
-        if not any(tok in haystack for tok in ("embed", "bge", "m3", "nomic", "gte-")):
+        if kind != "embedding" and not any(
+            tok in haystack for tok in ("embed", "bge", "m3", "nomic", "gte-")
+        ):
             continue
         seen.add(name)
         out.append(
@@ -535,9 +546,81 @@ def list_models(_params: dict[str, Any]) -> dict[str, Any]:
                 "display_name": str(row.get("display_name") or name),
                 "model": model_id,
                 "supportsChat": False,
+                **({"dimension": int(row["embedding_dim"])} if row.get("embedding_dim") else {}),
             }
         )
-    return {"models": out}
+    return {
+        "models": out,
+        "embeddingCount": len(out),
+        "rerankCount": rerank_count,
+        "source": source,
+    }
+
+
+def set_models(params: dict[str, Any]) -> dict[str, Any]:
+    """更新 Host 下发的运行时模型注册表；空列表清除并回退环境变量。"""
+    from knowledge_sidecar.evoflow.config.app_config import set_runtime_models
+    from knowledge_sidecar.models import (
+        ModelServiceClient,
+        ModelServiceConfig,
+        set_runtime_model_client,
+    )
+
+    base_url = str(params.get("baseUrl") or "").strip()
+    api_key = str(params.get("apiKey") or "").strip()
+
+    def parse_entries(key: str, kind: str) -> list[dict[str, Any]]:
+        raw = params.get(key)
+        if raw is None:
+            return []
+        if not isinstance(raw, list):
+            raise StorageError("INVALID_PARAMS", f"{key} 必须是数组")
+        entries: list[dict[str, Any]] = []
+        for item in raw:
+            if not isinstance(item, dict):
+                raise StorageError("INVALID_PARAMS", f"{key} 元素必须是对象")
+            name = str(item.get("name") or item.get("model") or "").strip()
+            model = str(item.get("model") or name).strip()
+            if not name or not model:
+                raise StorageError("INVALID_PARAMS", f"{key} 缺少 name/model")
+            entry: dict[str, Any] = {
+                "name": name,
+                "model": model,
+                "display_name": str(item.get("displayName") or item.get("display_name") or name),
+                "kind": kind,
+                "base_url": base_url,
+                "api_key": api_key,
+            }
+            if kind == "embedding" and item.get("dimension") is not None:
+                try:
+                    entry["dimension"] = int(item["dimension"])
+                except (TypeError, ValueError) as exc:
+                    raise StorageError("INVALID_PARAMS", "embedding dimension 必须是整数") from exc
+            entries.append(entry)
+        return entries
+
+    embedding_models = parse_entries("embeddingModels", "embedding")
+    rerank_models = parse_entries("rerankModels", "rerank")
+    if (embedding_models or rerank_models) and not base_url:
+        raise StorageError("INVALID_PARAMS", "baseUrl 不能为空")
+
+    set_runtime_models([*embedding_models, *rerank_models])
+    if embedding_models or rerank_models:
+        set_runtime_model_client(
+            ModelServiceClient(
+                ModelServiceConfig(
+                    base_url=base_url,
+                    api_key=api_key,
+                    embedding_model=embedding_models[0]["model"] if embedding_models else "",
+                    rerank_model=rerank_models[0]["model"] if rerank_models else "",
+                    rerank_format="auto",
+                )
+            )
+        )
+    else:
+        set_runtime_model_client(None)
+
+    return list_models({})
 
 
 def get_settings(_params: dict[str, Any]) -> dict[str, Any]:
@@ -674,6 +757,7 @@ REGISTRY: dict[str, Any] = {
     "kb.sync.resync": resync_base,
     # 模型与设置
     "kb.models": list_models,
+    "kb.models.set": set_models,
     "kb.settings.get": get_settings,
     "kb.settings.set": _set_settings,
     # 检索

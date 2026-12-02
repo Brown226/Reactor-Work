@@ -117,20 +117,7 @@ export interface KnowledgeModelOption {
   display_name?: string;
   model?: string;
   supportsChat?: boolean;
-}
-
-/**
- * 模型列表注入点。
- *
- * 模型目录的唯一 owner 是 provider 体系（React hook），不是本模块。
- * 宿主在挂载知识库视图前注入一个读取函数即可，避免这里维护第二份模型状态。
- */
-let knowledgeModelProvider: (() => Promise<KnowledgeModelOption[]>) | null = null;
-
-export function setKnowledgeModelProvider(
-  provider: (() => Promise<KnowledgeModelOption[]>) | null,
-): void {
-  knowledgeModelProvider = provider;
+  dimension?: number;
 }
 
 async function request<T>(
@@ -447,38 +434,12 @@ export const api = {
     request<Record<string, unknown>>("PUT", "/settings", body),
 
   /**
-   * 可选模型列表（建库时选向量模型用）。
-   *
-   * EvoFlow 从它自己的 `GET /api/models` 取。我们的模型目录在 provider 体系里，
-   * 由 React hook（useModelProviders 等）持有，模块级函数拿不到 ——
-   * 所以这里返回空列表，UI 会走「无向量模型时创建按钮不可用」的既有降级，
-   * 用户仍可建**纯关键词库**（contentMode: "keyword"，检索照样可用）。
-   *
-   * 需要完整能力时：由宿主在挂载前调 `setKnowledgeModelProvider()` 注入一个
-   * 返回模型列表的函数（见下），不在这里再造一份 provider 状态。
-   */
-  /**
    * 可用的向量模型。
    *
-   * 数据来源优先级：
-   * 1. 宿主注入的 provider（若宿主有模型目录，走它）；
-   * 2. **sidecar 自己报的模型列表** —— 这才是知识库真正能用的模型，
-   *    因为它就是执行嵌入的一方（配置来自 ZCODE_KNOWLEDGE_*）。
-   *
-   * [踩过的坑] 早期只走 (1)，而 (1) 一直没人注入 → 恒返回空数组，
-   * 建库弹窗的「向量模型」下拉是空的，用户只能建纯关键词库。
-   * 现在补上 (2) 作为兜底：即使宿主没注入，也能列出 sidecar 实际配置的模型。
+   * sidecar 是唯一 owner：它合并环境变量与 Host 下发的服务端模型，只有真正
+   * 能执行嵌入的条目才会出现在这里。UI 不再按 provider 名字猜测能力。
    */
   listModels: async (): Promise<{ models: KnowledgeModelOption[] }> => {
-    const provider = knowledgeModelProvider;
-    if (provider) {
-      try {
-        const injected = await provider();
-        if (injected.length > 0) return { models: injected };
-      } catch (error) {
-        log("listModels 注入的 provider 失败，继续回退 sidecar 列表", error);
-      }
-    }
     try {
       const res = await request<{ models?: KnowledgeModelOption[] }>("GET", "/models");
       return { models: res.models ?? [] };

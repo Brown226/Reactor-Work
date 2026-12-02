@@ -29,6 +29,7 @@ export interface ServerV2Model {
   readonly display_name: string;
   readonly protocol: string;
   readonly kind: string;
+  readonly embedding_config?: { readonly dimension?: number };
   readonly context_window_tokens?: number;
   readonly max_output_tokens?: number;
   readonly supports_vision?: boolean;

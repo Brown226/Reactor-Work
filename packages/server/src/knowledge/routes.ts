@@ -24,7 +24,7 @@ import { join, resolve as resolvePath, sep } from "node:path";
 import type { Context } from "hono";
 import type { Hono } from "hono";
 
-import { formatLogPrefix } from "@zcode/shared";
+import { formatLogPrefix, type KnowledgeRuntimeModelConfig } from "@zcode/shared";
 import { KnowledgeClient, KnowledgeRpcCallError, KnowledgeUnavailableError } from "@zcode/services/node";
 
 import { registerKnowledgeExtraRoutes } from "./routesExtra.js";
@@ -62,6 +62,8 @@ const SUPPORTED_EXTENSIONS = new Set([
 interface KnowledgeGatewayDeps {
   /** 知识库数据根目录（sidecar 的 --data-root）。 */
   dataRoot: string;
+  /** Host 模型投影；缺席时 sidecar 仅使用环境变量。 */
+  getModelConfig?: () => Promise<KnowledgeRuntimeModelConfig | null>;
 }
 
 function gatewayError(c: Context, error: unknown): Response {
@@ -145,7 +147,10 @@ function normalizeBase(base: Record<string, unknown>): Record<string, unknown> {
 }
 
 export function registerKnowledgeRoutes(app: Hono, deps: KnowledgeGatewayDeps): void {
-  const client = new KnowledgeClient({ dataRoot: deps.dataRoot });
+  const client = new KnowledgeClient({
+    dataRoot: deps.dataRoot,
+    ...(deps.getModelConfig ? { getModelConfig: deps.getModelConfig } : {}),
+  });
   // app 退出时释放常驻进程；幂等，重复调用安全。
   process.once("beforeExit", () => {
     void client.shutdown("dispose");

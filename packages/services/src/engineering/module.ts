@@ -4,7 +4,7 @@
  */
 export const engineeringMcpLinkModule = {
   id: "engineering-mcp-link",
-  requires: ["shared"],
+  requires: ["shared", "services", "reactor-server"],
   provides: ["engineering-mcp-link"],
   publicEntrypoints: ["contract.ts"],
 } as const;

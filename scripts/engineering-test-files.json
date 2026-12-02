@@ -163,6 +163,7 @@
   "packages/desktop/test/windowsInstallerNshSmoke.test.ts",
   "packages/desktop/test/windowsInstallerPreserveFiles.test.ts",
   "packages/plugin-api/test/version.test.ts",
+  "packages/provider/test/registry-reasoning.test.ts",
   "packages/server/test/remoteOfficialPluginAssets.test.ts",
   "packages/server/test/tsupConfig.test.ts",
   "packages/services/test/engineeringApiCatalog.test.ts",

@@ -28,9 +28,14 @@ import {
   startKnowledgeGateway,
   type KnowledgeGatewayHandle,
 } from "@zcode/server";
+import {
+  createCredentialService,
+  loadServerV2KnowledgeModelConfig,
+} from "@zcode/services/node";
 
 let handle: KnowledgeGatewayHandle | null = null;
 let starting: Promise<KnowledgeGatewayHandle | null> | null = null;
+const knowledgeModelCredentials = createCredentialService();
 
 /** 知识库数据根目录：与桌面端其它用户数据同在 `userData` 下。 */
 export function resolveKnowledgeDataRoot(): string {
@@ -49,7 +54,10 @@ export async function ensureKnowledgeGateway(
   starting = (async () => {
     try {
       const dataRoot = resolveKnowledgeDataRoot();
-      const started = await startKnowledgeGateway({ dataRoot });
+      const started = await startKnowledgeGateway({
+        dataRoot,
+        getModelConfig: () => loadServerV2KnowledgeModelConfig(knowledgeModelCredentials),
+      });
       handle = started;
       logger.info("[knowledge-gateway] 已启动", started.baseUrl, "dataRoot:", dataRoot);
       return started;

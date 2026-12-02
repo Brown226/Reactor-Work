@@ -48,12 +48,8 @@ class AppConfig:
         return None
 
 
-def _build_models() -> list[ModelConfig]:
-    """从环境变量构造模型列表。
-
-    只登记真正配置了的端点 —— 没配的不要塞一个假模型进去，
-    否则 registry 会以为「有可用的 embedding 模型」而实际调不通。
-    """
+def _build_env_models() -> list[ModelConfig]:
+    """从环境变量构造兼容模型列表。"""
     base_url = _env("ZCODE_KNOWLEDGE_MODEL_BASE_URL")
     api_key = _env("ZCODE_KNOWLEDGE_MODEL_API_KEY")
     models: list[ModelConfig] = []
@@ -69,6 +65,7 @@ def _build_models() -> list[ModelConfig]:
                 base_url=base_url,
                 api_key=api_key,
                 display_name=embedding_model,
+                extra={"kind": "embedding"},
             )
         )
 
@@ -83,10 +80,61 @@ def _build_models() -> list[ModelConfig]:
                 base_url=base_url,
                 api_key=api_key,
                 display_name=rerank_model,
+                extra={"kind": "rerank"},
             )
         )
 
     return models
+
+
+_runtime_models: list[ModelConfig] | None = None
+
+
+def set_runtime_models(entries: list[dict[str, Any]]) -> None:
+    """更新 Host 经本地 RPC 注入的模型；空列表清除覆盖并回退环境变量。"""
+    global _runtime_models, _config
+    runtime: list[ModelConfig] = []
+    for raw in entries:
+        if not isinstance(raw, dict):
+            raise ValueError("runtime model entry must be an object")
+        name = str(raw.get("name") or raw.get("model") or "").strip()
+        model = str(raw.get("model") or name).strip()
+        kind = str(raw.get("kind") or "").strip()
+        if not name or not model:
+            raise ValueError("runtime model name/model is required")
+        if kind not in {"embedding", "rerank"}:
+            raise ValueError("runtime model kind must be embedding or rerank")
+        dimension = raw.get("dimension")
+        if dimension is not None:
+            try:
+                dimension = int(dimension)
+            except (TypeError, ValueError) as exc:
+                raise ValueError("runtime embedding dimension must be an integer") from exc
+            if dimension <= 0:
+                raise ValueError("runtime embedding dimension must be positive")
+        runtime.append(
+            ModelConfig(
+                name=name,
+                model=model,
+                use="openai-compatible",
+                vendor="openai-compatible",
+                base_url=str(raw.get("base_url") or "").strip() or None,
+                api_key=str(raw.get("api_key") or "").strip() or None,
+                display_name=str(raw.get("display_name") or name).strip() or name,
+                embedding_dim=dimension if kind == "embedding" else None,
+                extra={"kind": kind, "source": "server"},
+            )
+        )
+    _runtime_models = runtime or None
+    _config = None
+
+
+def _build_models() -> list[ModelConfig]:
+    """Host 运行时模型优先，环境变量补充；同名模型以 Host 下发为准。"""
+    merged = {entry.name: entry for entry in _runtime_models or []}
+    for entry in _build_env_models():
+        merged.setdefault(entry.name, entry)
+    return list(merged.values())
 
 
 _config: AppConfig | None = None
@@ -106,4 +154,11 @@ def reset_app_config_for_tests() -> None:
     _config = None
 
 
-__all__ = ["AppConfig", "ModelConfig", "ModelEntry", "get_app_config", "reset_app_config_for_tests"]
+__all__ = [
+    "AppConfig",
+    "ModelConfig",
+    "ModelEntry",
+    "get_app_config",
+    "reset_app_config_for_tests",
+    "set_runtime_models",
+]

@@ -17,6 +17,8 @@ declare global {
  * 仅在非 production 环境下注册，避免泄露到生产。
  */
 export interface TestActions extends TaskListE2EActions {
+  /** E2E 切换工作区主视图；只用于无法通过可见控件退出的用例。 */
+  setWorkspaceMainView: (view: "chat" | "bot") => void;
   /** 受控 E2E 输入走真实 Host Bot 服务与 CLI admission，不伪造队列投影。 */
   sendBotMessage: IBotsService["handleInboundMessage"];
   /** 受控材料夹具走真实任务服务、上传与 CLI 队列，不注入 UI row。 */

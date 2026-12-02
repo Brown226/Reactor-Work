@@ -134,6 +134,12 @@ export interface IReactorServerService {
    */
   getSessionIdentity(): Promise<ReactorServerUserInfo | null>;
   login(input: ReactorServerLoginInput): Promise<ReactorServerStatus>;
+  /** Web 专用：账号密码换 Server-V2 token；其余登录后处理与桌面端一致。 */
+  loginWithPassword?(input: {
+    serverUrl: string;
+    username: string;
+    password: string;
+  }): Promise<ReactorServerStatus>;
   /** 退出：尽力通知服务端吊销 refresh，然后清空本地令牌与企业 provider 的模型清单。 */
   logout(): Promise<void>;
   /**

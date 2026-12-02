@@ -1,3 +1,10 @@
+import type {
+  KnowledgeCatalogModel,
+  KnowledgeModelCatalog,
+  KnowledgeRuntimeModelConfig,
+} from "@zcode/shared";
+
+import type { ICredentialService } from "../credential/credential.js";
 import type { ReactorServerModelInfo } from "./reactorServerClient.js";
 import type {
   ServerV2Client,
@@ -7,6 +14,7 @@ import type {
 } from "./serverV2Client.js";
 import type { ReactorServerUserInfo } from "./reactorServer.js";
 import type { AuditBatchResponse } from "./auditContract.js";
+import { SERVER_V2_CREDENTIAL_KEYS } from "./serverV2Contract.js";
 import { ServerV2ApiError } from "./serverV2Client.js";
 import { ServerV2OAuthError } from "./serverV2Auth.js";
 
@@ -44,6 +52,9 @@ export function normalizeServerUrl(value: string): string {
 
 /** Server-V2 `/api/v1/models` 的分页上限（服务端 resource.PageParams 默认 100）。 */
 const SERVER_V2_MODEL_PAGE_SIZE = 100;
+
+/** 非秘密知识库模型投影；API Key 仍只存 modelApiKey。 */
+export const SERVER_V2_KNOWLEDGE_MODELS_CREDENTIAL_KEY = "reactor:v2:knowledgeModels";
 
 export async function fetchAllServerV2Models(
   client: ServerV2Client,
@@ -212,6 +223,99 @@ export function mapCatalogModel(model: ServerV2Model): ReactorServerModelInfo | 
       typeof raw.direct_api_key === "string" && raw.direct_api_key ? raw.direct_api_key : null,
     providerName:
       typeof raw.provider_name === "string" && raw.provider_name ? raw.provider_name : null,
+  };
+}
+
+function isKnowledgeKind(value: unknown): value is KnowledgeCatalogModel["kind"] {
+  return value === "embedding" || value === "rerank";
+}
+
+export function mapKnowledgeCatalogModel(model: ServerV2Model): KnowledgeCatalogModel | null {
+  const kind = typeof model.kind === "string" ? model.kind.trim().toLowerCase() : "";
+  if (!isKnowledgeKind(kind)) return null;
+  const id = model.model?.trim() || model.id?.trim() || "";
+  if (!id) return null;
+  const entry: KnowledgeCatalogModel = {
+    id,
+    model: id,
+    displayName: model.display_name?.trim() || id,
+    kind,
+    ...(kind === "embedding" && positiveIntOrNull(model.embedding_config?.dimension)
+      ? { dimension: positiveIntOrNull(model.embedding_config?.dimension) as number }
+      : {}),
+  };
+  return entry;
+}
+
+export function buildKnowledgeModelCatalog(
+  models: readonly ServerV2Model[],
+  gatewayBaseUrl: string,
+): KnowledgeModelCatalog {
+  const knowledgeModels: KnowledgeCatalogModel[] = [];
+  for (const model of models) {
+    const mapped = mapKnowledgeCatalogModel(model);
+    if (mapped) knowledgeModels.push(mapped);
+  }
+  return {
+    version: 1,
+    gatewayBaseUrl,
+    models: knowledgeModels,
+  };
+}
+
+function parseKnowledgeCatalogModel(value: unknown): KnowledgeCatalogModel | null {
+  if (typeof value !== "object" || value === null) return null;
+  const raw = value as Record<string, unknown>;
+  const kind = raw.kind;
+  const id = typeof raw.model === "string" ? raw.model.trim() : "";
+  if (!id || !isKnowledgeKind(kind)) return null;
+  return {
+    id,
+    model: id,
+    displayName:
+      typeof raw.displayName === "string" && raw.displayName.trim() ? raw.displayName.trim() : id,
+    kind,
+    ...(kind === "embedding" && positiveIntOrNull(raw.dimension)
+      ? { dimension: positiveIntOrNull(raw.dimension) as number }
+      : {}),
+  };
+}
+
+export function parseKnowledgeModelCatalog(raw: string | null): KnowledgeModelCatalog | null {
+  if (!raw) return null;
+  try {
+    const value = JSON.parse(raw) as Partial<KnowledgeModelCatalog>;
+    if (value.version !== 1 || typeof value.gatewayBaseUrl !== "string") return null;
+    if (!Array.isArray(value.models)) return null;
+    const models = value.models
+      .map(parseKnowledgeCatalogModel)
+      .filter((entry): entry is KnowledgeCatalogModel => entry !== null);
+    return {
+      version: 1,
+      gatewayBaseUrl: value.gatewayBaseUrl,
+      models,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export async function loadServerV2KnowledgeModelConfig(
+  credentials: ICredentialService,
+): Promise<KnowledgeRuntimeModelConfig | null> {
+  const [gatewayRaw, keyRaw, catalogRaw] = await Promise.all([
+    credentials.load(SERVER_V2_CREDENTIAL_KEYS.gatewayBaseUrl).catch(() => null),
+    credentials.load(SERVER_V2_CREDENTIAL_KEYS.modelApiKey).catch(() => null),
+    credentials.load(SERVER_V2_KNOWLEDGE_MODELS_CREDENTIAL_KEY).catch(() => null),
+  ]);
+  const catalog = parseKnowledgeModelCatalog(catalogRaw);
+  const key = parseStoredModelApiKey(keyRaw);
+  if (!catalog || !key?.apiKey) return null;
+  return {
+    baseUrl: catalog.gatewayBaseUrl || gatewayRaw?.trim() || "",
+    apiKey: key.apiKey,
+    embeddingModels: catalog.models.filter((model) => model.kind === "embedding"),
+    rerankModels: catalog.models.filter((model) => model.kind === "rerank"),
   };
 }
 

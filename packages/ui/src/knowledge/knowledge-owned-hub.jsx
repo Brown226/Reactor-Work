@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- 知识库 Hub 与洞察保持同一布局文件，避免拆分后共享状态和菜单逻辑漂移。 */
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -10,14 +11,7 @@ import {
   Sparkles,
   TrendingUp,
 } from "lucide-react";
-import {
-  Area,
-  AreaChart,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
+import { Area, AreaChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { api } from "./kb-api.js";
 import { kbActivityLabel, kbActivityRelativeTime } from "./knowledge-owned-activity.js";
 import { KB_UI_PLACEHOLDERS, kbSearchShortcutLabel } from "./knowledge-owned-placeholders.js";
@@ -30,7 +24,7 @@ import {
 
 const OWNED_KB_PAGE_SIZE_KEY = "evopanel_owned_knowledge_page_size";
 
-export function KnowledgeHero({ busy, onCreate }) {
+export function KnowledgeHero({ busy, onCreate, primaryAction = true }) {
   return (
     <header className="ko-hero">
       <div className="ko-hero__copy">
@@ -41,7 +35,12 @@ export function KnowledgeHero({ busy, onCreate }) {
       </div>
       <div className="ko-hero__right">
         <div className="ko-actions">
-          <button className="ko-btn primary" disabled={busy} onClick={onCreate} type="button">
+          <button
+            className={`ko-btn ${primaryAction ? "primary" : "ghost"}`}
+            disabled={busy}
+            onClick={onCreate}
+            type="button"
+          >
             新建知识库
           </button>
         </div>
@@ -126,8 +125,18 @@ export function KnowledgeStats({ bases, docCounts }) {
   return (
     <div className="ko-stats" data-testid="ko-stats">
       <StatCard icon={Database} label="知识库" value={bases?.length ?? 0} hint="按用途组织资料" />
-      <StatCard icon={FileText} label="文档总量" value={summary.total} hint={`${summary.ready} 个可检索`} />
-      <StatCard icon={HardDrive} label="处理中" value={summary.processing} hint={summary.failed ? `${summary.failed} 个失败` : "等待完成"} />
+      <StatCard
+        icon={FileText}
+        label="文档总量"
+        value={summary.total}
+        hint={`${summary.ready} 个可检索`}
+      />
+      <StatCard
+        icon={HardDrive}
+        label="处理中"
+        value={summary.processing}
+        hint={summary.failed ? `${summary.failed} 个失败` : "等待完成"}
+      />
       <StatCard icon={Sparkles} label="可用度" value={`${health}%`} hint={healthHint} />
     </div>
   );
@@ -211,7 +220,16 @@ function KnowledgeListItemMenu({
   );
 }
 
-function KnowledgeListItem({ base, docCount, busy, onOpen, onDelete, onSettings, onRevealDir, onToggleHidden }) {
+function KnowledgeListItem({
+  base,
+  docCount,
+  busy,
+  onOpen,
+  onDelete,
+  onSettings,
+  onRevealDir,
+  onToggleHidden,
+}) {
   const [menuOpen, setMenuOpen] = useState(false);
   /** null = anchor to ⋯; {x,y} = viewport coords via portal (right-click) */
   const [menuPos, setMenuPos] = useState(null);
@@ -396,7 +414,16 @@ function formatShortDate(iso) {
   }
 }
 
-export function KnowledgeList({ bases, docCounts, busy, onOpen, onDelete, onSettings, onRevealDir, onToggleHidden }) {
+export function KnowledgeList({
+  bases,
+  docCounts,
+  busy,
+  onOpen,
+  onDelete,
+  onSettings,
+  onRevealDir,
+  onToggleHidden,
+}) {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(() => readStoredPageSize(OWNED_KB_PAGE_SIZE_KEY));
   const baseKey = (bases || []).map((b) => b.id).join("|");
@@ -584,7 +611,9 @@ function InsightActivity({ items, onOpen }) {
               >
                 <span className="ko-activity-list__action">{kbActivityLabel(a.action)}</span>
                 <span className="ko-activity-list__title">{a.title || "—"}</span>
-                <span className="ko-activity-list__time">{kbActivityRelativeTime(a.createdAt)}</span>
+                <span className="ko-activity-list__time">
+                  {kbActivityRelativeTime(a.createdAt)}
+                </span>
               </button>
             </li>
           ))}
@@ -605,12 +634,7 @@ export function KnowledgeInsights({ onAssistantPrompt, onOpen, activities, bases
   const prompts = (KB_UI_PLACEHOLDERS && KB_UI_PLACEHOLDERS.assistantPrompts) || [];
   return (
     <aside className="ko-insights" data-testid="ko-insights">
-      <InsightHealth
-        score={agg.score}
-        label={agg.label}
-        hints={agg.hints}
-        tone={agg.tone}
-      />
+      <InsightHealth score={agg.score} label={agg.label} hints={agg.hints} tone={agg.tone} />
       <InsightTrend data={trend} />
       <InsightActivity items={activities} onOpen={onOpen} />
       <InsightAssistant prompts={prompts} onPrompt={onAssistantPrompt} />
@@ -656,7 +680,7 @@ export function KnowledgeHubLayout({
 
   return (
     <div className={`ko-hub${insightsOpen ? " is-insights-open" : ""}`}>
-      <KnowledgeHero busy={busy} onCreate={onCreate} />
+      <KnowledgeHero busy={busy} onCreate={onCreate} primaryAction={bases.length > 0} />
       <div className="ko-hub__toolbar">
         <button
           className="ko-btn ghost"
@@ -674,7 +698,7 @@ export function KnowledgeHubLayout({
           {insightsOpen ? "收起洞察" : "知识洞察"}
         </button>
       </div>
-      <div className="ko-hub__grid">
+      <div className={`ko-hub__grid${bases.length ? "" : " ko-hub__grid--empty"}`}>
         <div className="ko-hub__main">
           {loading ? (
             <div className="ko-empty">加载中…</div>
@@ -695,12 +719,47 @@ export function KnowledgeHubLayout({
             </>
           ) : (
             <div className="ko-empty-hero">
-              <p className="ko-hub-brand">Initialize</p>
-              <h2>还没有知识库</h2>
-              <p>新建一个库后即可上传 Markdown / PDF / Office，立刻进入阅读与问答。</p>
-              <button className="ko-btn primary" disabled={busy} onClick={onCreate} type="button">
-                新建知识库
-              </button>
+              <div className="ko-empty-hero__copy">
+                <div className="ko-empty-hero__icon" aria-hidden="true">
+                  <BookOpen size={24} />
+                </div>
+                <h2>把资料变成可检索、可引用的知识</h2>
+                <p>
+                  新建知识库后上传 Markdown / PDF / Office。先验证检索结果，再绑定到员工或任务。
+                </p>
+                <button className="ko-btn primary" disabled={busy} onClick={onCreate} type="button">
+                  新建知识库
+                </button>
+              </div>
+              <ol className="ko-empty-hero__steps" aria-label="知识库使用步骤">
+                <li>
+                  <span className="ko-empty-hero__step-index" aria-hidden="true">
+                    01
+                  </span>
+                  <div>
+                    <strong>新建知识库</strong>
+                    <p>为资料建立一个独立入口。</p>
+                  </div>
+                </li>
+                <li>
+                  <span className="ko-empty-hero__step-index" aria-hidden="true">
+                    02
+                  </span>
+                  <div>
+                    <strong>上传资料</strong>
+                    <p>支持 Markdown、PDF 和 Office 文档。</p>
+                  </div>
+                </li>
+                <li>
+                  <span className="ko-empty-hero__step-index" aria-hidden="true">
+                    03
+                  </span>
+                  <div>
+                    <strong>验证后绑定</strong>
+                    <p>确认检索结果，再绑定到员工或任务。</p>
+                  </div>
+                </li>
+              </ol>
             </div>
           )}
         </div>

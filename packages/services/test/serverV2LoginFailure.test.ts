@@ -14,7 +14,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { loginServerV2WithLoopback, ServerV2OAuthError } from "../src/reactor-server/serverV2Auth.js";
+import {
+  loginServerV2WithLoopback,
+  ServerV2OAuthError,
+} from "../src/reactor-server/serverV2Auth.js";
 
 /** 构造一个只响应 OAuth 元数据探测的 fetch。 */
 function fetchWithMetadata(status: number, issuer?: string): typeof fetch {
@@ -35,12 +38,45 @@ function fetchWithMetadata(status: number, issuer?: string): typeof fetch {
   }) as typeof fetch;
 }
 
+function fetchWithMetadataAndToken(): typeof fetch {
+  const metadataFetch = fetchWithMetadata(200);
+  return (async (input: RequestInfo | URL, init?: RequestInit) => {
+    if (String(input).endsWith("/oauth/token")) {
+      return Response.json({
+        access_token: "access-token",
+        refresh_token: "refresh-token",
+        token_type: "Bearer",
+        expires_in: 3600,
+      });
+    }
+    return metadataFetch(input, init);
+  }) as typeof fetch;
+}
+
+function callbackUrlFromAuthorizeUrl(authorizeUrl: string, params: Record<string, string>): URL {
+  const authorize = new URL(authorizeUrl);
+  const redirectUri = authorize.searchParams.get("redirect_uri");
+  const state = authorize.searchParams.get("state");
+  assert.ok(redirectUri, "授权地址必须包含 redirect_uri");
+  assert.ok(state, "授权地址必须包含 state");
+  const callback = new URL(redirectUri);
+  callback.searchParams.set("state", state);
+  for (const [key, value] of Object.entries(params)) callback.searchParams.set(key, value);
+  return callback;
+}
+
 /** 断言 promise 以指定 code 的 ServerV2OAuthError 拒绝。 */
-async function expectOAuthError(promise: Promise<unknown>, code: string): Promise<ServerV2OAuthError> {
+async function expectOAuthError(
+  promise: Promise<unknown>,
+  code: string,
+): Promise<ServerV2OAuthError> {
   try {
     await promise;
   } catch (error) {
-    assert.ok(error instanceof ServerV2OAuthError, `期望 ServerV2OAuthError，实际 ${String(error)}`);
+    assert.ok(
+      error instanceof ServerV2OAuthError,
+      `期望 ServerV2OAuthError，实际 ${String(error)}`,
+    );
     assert.equal(error.code, code);
     return error;
   }
@@ -107,6 +143,41 @@ test("地址是前端代理时被识别：元数据 200 但 issuer 指向别的�
   assert.equal(opened, 0, "地址不一致时不应打开浏览器");
   assert.match(error.message, /localhost:5192/);
   assert.match(error.message, /127\.0\.0\.1:8800/);
+});
+
+test("同主机不同端口的管理台地址自动纠正为 issuer 并继续登录", async () => {
+  let openedWith: string | null = null;
+  let resolved: string | null = null;
+  const controller = new AbortController();
+
+  const pending = loginServerV2WithLoopback({
+    serverUrl: "http://127.0.0.1:5175",
+    openExternal: (url) => {
+      openedWith = url;
+      // 只验证授权页指向正确服务端，不等真实回调。
+      queueMicrotask(() => controller.abort());
+    },
+    fetchImpl: fetchWithMetadata(200, "http://127.0.0.1:8800"),
+    onResolvedServerUrl: (value) => {
+      resolved = value;
+    },
+    signal: controller.signal,
+  });
+
+  await expectOAuthError(pending, "aborted");
+  assert.equal(resolved, "http://127.0.0.1:8800");
+  assert.match(String(openedWith), /^http:\/\/127\.0\.0\.1:8800\/oauth\/authorize\?/);
+});
+
+test("跨主机的 issuer 仍然拒绝，不做自动跳转", async () => {
+  await expectOAuthError(
+    loginServerV2WithLoopback({
+      serverUrl: "http://127.0.0.1:5175",
+      openExternal: () => undefined,
+      fetchImpl: fetchWithMetadata(200, "http://192.168.1.20:8800"),
+    }),
+    "server_url_mismatch",
+  );
 });
 
 test("元数据不是合法 JSON（SPA 回落成 HTML）时按不是 Reactor 服务端处理", async () => {
@@ -185,4 +256,61 @@ test("已取消的信号不会卡住：进入等待前就 abort 也能立刻返�
     }),
     "aborted",
   );
+});
+
+test("成功回调页提供语义化状态、明暗主题与可读布局", async () => {
+  let callbackHtml = "";
+  const tokens = await loginServerV2WithLoopback({
+    serverUrl: "http://127.0.0.1:8800",
+    openExternal: async (authorizeUrl) => {
+      const callbackUrl = callbackUrlFromAuthorizeUrl(authorizeUrl, { code: "code-1" });
+      const response = await fetch(callbackUrl);
+      callbackHtml = await response.text();
+      assert.equal(response.status, 200);
+    },
+    fetchImpl: fetchWithMetadataAndToken(),
+  });
+
+  assert.equal(tokens.accessToken, "access-token");
+  assert.match(callbackHtml, /data-state="success"/);
+  assert.match(callbackHtml, /role="status"/);
+  assert.match(callbackHtml, /登录成功/);
+  assert.match(callbackHtml, /AUTHORIZATION COMPLETE/);
+  assert.match(callbackHtml, /返回 Reactor/);
+  assert.doesNotMatch(callbackHtml, /class="footer"/);
+  assert.match(callbackHtml, /\.return-button \{[^}]*width: 100%;/);
+  assert.match(callbackHtml, /prefers-reduced-motion/);
+  assert.match(callbackHtml, /prefers-color-scheme: dark/);
+  assert.match(callbackHtml, /name="viewport"/);
+});
+
+test("错误回调页转义服务端错误文本，避免 HTML 注入", async () => {
+  let callbackHtml = "";
+  let callbackRequest: Promise<void> = Promise.resolve();
+  const injectedError = "<script>alert(1)</script>";
+  await expectOAuthError(
+    loginServerV2WithLoopback({
+      serverUrl: "http://127.0.0.1:8800",
+      openExternal: (authorizeUrl) => {
+        const callbackUrl = callbackUrlFromAuthorizeUrl(authorizeUrl, { error: injectedError });
+        callbackRequest = (async () => {
+          // 浏览器回调发生在 openExternal 返回之后；同步回调会先于 Promise 拒绝处理器接线。
+          await new Promise((resolve) => setTimeout(resolve, 0));
+          const response = await fetch(callbackUrl);
+          callbackHtml = await response.text();
+          assert.equal(response.status, 400);
+        })();
+      },
+      fetchImpl: fetchWithMetadata(200),
+    }),
+    injectedError,
+  );
+  await callbackRequest;
+
+  assert.match(callbackHtml, /data-state="error"/);
+  assert.match(callbackHtml, /role="alert"/);
+  assert.match(callbackHtml, /AUTHORIZATION FAILED/);
+  assert.match(callbackHtml, /返回 Reactor/);
+  assert.match(callbackHtml, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/);
+  assert.doesNotMatch(callbackHtml, /<script>alert\(1\)<\/script>/);
 });

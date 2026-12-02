@@ -147,6 +147,9 @@ def list_models() -> list[dict[str, Any]]:
                 "vendor": entry.vendor or "",
                 "base_url": entry.base_url or "",
                 "api_key": entry.api_key or "",
+                "kind": str(entry.extra.get("kind") or ""),
+                "source": str(entry.extra.get("source") or "env"),
+                "embedding_dim": entry.embedding_dim or entry.dimensions,
             }
         )
     return out

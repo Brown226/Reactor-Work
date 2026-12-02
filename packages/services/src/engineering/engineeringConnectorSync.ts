@@ -28,10 +28,7 @@ import { dirname, join } from "node:path"
 import { USER_DATA_DIR_NAME } from "@zcode/shared"
 
 import { createServiceLogger } from "../logger/serviceLogger.js"
-import type {
-  IServerV2ReactorServerService,
-  ServerV2ResourceSession,
-} from "../reactor-server/serverV2Contract.js"
+import type { IServerV2ReactorServerService } from "../reactor-server/index.js"
 
 const logger = createServiceLogger("engineeringConnectorSync")
 

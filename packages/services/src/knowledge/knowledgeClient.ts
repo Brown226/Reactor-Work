@@ -20,9 +20,18 @@ import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { join, resolve as resolvePath } from "node:path";
 
+import type { KnowledgeRuntimeModelConfig } from "@zcode/shared";
+
 import { createServiceLogger } from "../logger/serviceLogger.js";
 
 const logger = createServiceLogger("knowledge-client");
+
+const EMPTY_MODEL_CONFIG: KnowledgeRuntimeModelConfig = {
+  baseUrl: "",
+  apiKey: "",
+  embeddingModels: [],
+  rerankModels: [],
+};
 
 /** 握手超时：Python 启动 + import 模块，冷启动留足余量。 */
 const READY_TIMEOUT_MS = 10_000;
@@ -43,6 +52,11 @@ export interface KnowledgeClientOptions {
    * 测试与自定义部署用。
    */
   command?: { executable: string; args: string[] };
+  /**
+   * Host 提供的知识库模型配置投影。返回 null 表示清除服务端运行时模型，
+   * sidecar 回退到启动时的环境变量配置。凭据只经本地 stdio 传递。
+   */
+  getModelConfig?: () => Promise<KnowledgeRuntimeModelConfig | null>;
 }
 
 export interface KnowledgeRpcError {
@@ -215,6 +229,9 @@ export class KnowledgeClient {
   private starting = false;
   /** 崩溃重启只自动尝试一次，避免无限重启（spec §4.4）。 */
   private restartedAfterCrash = false;
+  private modelConfigSync: Promise<void> | null = null;
+  private modelConfigPending = false;
+  private appliedModelConfig: string | null = JSON.stringify(EMPTY_MODEL_CONFIG);
 
   constructor(private readonly options: KnowledgeClientOptions) {}
 
@@ -270,6 +287,8 @@ export class KnowledgeClient {
 
       await this.waitReady();
       this.restartedAfterCrash = false;
+      // 新进程没有运行时模型覆盖；下一次普通 RPC 会重新同步 Host 投影。
+      this.appliedModelConfig = JSON.stringify(EMPTY_MODEL_CONFIG);
       logger.info("knowledge sidecar ready", {
         executable: command.executable,
         dataRoot: this.options.dataRoot,
@@ -407,6 +426,7 @@ export class KnowledgeClient {
     const wasRunning = this.child !== null;
     this.child = null;
     this.ready = null;
+    this.appliedModelConfig = JSON.stringify(EMPTY_MODEL_CONFIG);
     const error = new KnowledgeUnavailableError(
       `知识库引擎退出（code=${code ?? "null"} signal=${signal ?? "null"}）`,
     );
@@ -436,6 +456,14 @@ export class KnowledgeClient {
 
   /** 调用 sidecar 方法；失败抛 `KnowledgeRpcCallError` 或 `KnowledgeUnavailableError`。 */
   async call<T = unknown>(method: string, params: Record<string, unknown> = {}): Promise<T> {
+    await this.ensureModelConfig();
+    return this.request<T>(method, params);
+  }
+
+  private async request<T = unknown>(
+    method: string,
+    params: Record<string, unknown> = {},
+  ): Promise<T> {
     await this.ensureStarted();
     const child = this.child;
     if (!child) throw new KnowledgeUnavailableError("知识库引擎不可用");
@@ -463,6 +491,48 @@ export class KnowledgeClient {
         rejectCall(new KnowledgeUnavailableError(`写入知识库引擎失败：${error.message}`));
       });
     });
+  }
+
+  /**
+   * 在普通知识库 RPC 前同步 Host 的模型投影。
+   *
+   * single-flight + 尾随一次：并发检索不会重复下发；同步失败保留上一份 sidecar
+   * 配置并让当前 RPC 继续，避免模型服务故障拖垮关键词检索。
+   */
+  private async ensureModelConfig(): Promise<void> {
+    const provider = this.options.getModelConfig;
+    if (!provider) return;
+    if (this.modelConfigSync) {
+      this.modelConfigPending = true;
+      await this.modelConfigSync;
+      return;
+    }
+
+    this.modelConfigSync = (async () => {
+      do {
+        this.modelConfigPending = false;
+        let config: KnowledgeRuntimeModelConfig | null;
+        try {
+          config = await provider();
+        } catch (error) {
+          logger.warn("读取知识库模型投影失败，保留 sidecar 当前配置", { error });
+          return;
+        }
+        const next = config ?? EMPTY_MODEL_CONFIG;
+        const fingerprint = JSON.stringify(next);
+        if (fingerprint === this.appliedModelConfig) continue;
+        try {
+          await this.request("kb.models.set", { ...next });
+          this.appliedModelConfig = fingerprint;
+        } catch (error) {
+          logger.warn("同步知识库模型失败，保留 sidecar 当前配置", { error });
+        }
+      } while (this.modelConfigPending);
+    })().finally(() => {
+      this.modelConfigSync = null;
+    });
+
+    await this.modelConfigSync;
   }
 
   private touchIdle(): void {

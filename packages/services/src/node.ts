@@ -351,6 +351,7 @@ export { createHooksService } from "./hooks/hooksService.js";
 export { createMemoryService } from "./memory/memoryService.js";
 export { createOutputStyleService } from "./output-style/outputStyleService.js";
 export { createSettingsSyncService } from "./settings-sync/settingsSyncService.js";
+export { loadServerV2KnowledgeModelConfig } from "./reactor-server/serverV2Mapping.js";
 export { createServerSkillSyncService } from "./server-skills/serverSkillSyncService.js";
 export { createServerAgentSyncService } from "./server-agents/serverAgentSyncService.js";
 // 知识缓存同步（文件审查的依据）：只读登录态与凭据，把标准清单/术语白名单/规范库拉到用户数据目录。
@@ -2495,6 +2496,10 @@ export function createLocalServices(options: {
         providerSettings: providerRuntime.providerSettings,
         openExternal: options?.reactorServerOpenExternal ?? openExternalUrl,
         bootstrapOnStart: true,
+        webUidFromPasswordLogin: process.env.ZCODE_WEB_WORKER === "1",
+        ...(process.env.ZCODE_WEB_WORKER === "1" && process.env.REACTOR_GATEWAY_URL?.trim()
+          ? { gatewayBaseUrl: process.env.REACTOR_GATEWAY_URL.trim() }
+          : {}),
         ...reactorServerHooks,
       });
   const reactorServerService: IReactorServerService =

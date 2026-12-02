@@ -3240,7 +3240,21 @@ async def search(
     items = enrich_hits(fused)
     if tag_filters:
         items = _filter_hits_by_tags(items, tag_filters)
-    items = rerank_by_query_match(items, query)[:top_k]
+    if mode in {"hybrid", "semantic", "vector", "fulltext"}:
+        from knowledge_sidecar.models import get_active_model_client
+        from knowledge_sidecar.search import apply_model_rerank
+
+        model_client = get_active_model_client()
+        if model_client is not None and model_client.has_rerank:
+            try:
+                items = apply_model_rerank(items, query, model_client, top_k=top_k)
+            except Exception as exc:  # noqa: BLE001 — 精排失败回退词面启发式
+                logger.warning("模型重排失败，回退词面启发式：%s", exc)
+                items = rerank_by_query_match(items, query)[:top_k]
+        else:
+            items = rerank_by_query_match(items, query)[:top_k]
+    else:
+        items = rerank_by_query_match(items, query)[:top_k]
     out = {
         "items": items,
         "total": len(items),

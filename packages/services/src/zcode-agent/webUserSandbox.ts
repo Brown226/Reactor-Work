@@ -12,7 +12,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join, relative, isAbsolute, dirname } from "node:path";
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 
 /**
  * Web 宿主（单容器）的每用户 UID 沙箱。
@@ -247,6 +247,15 @@ export function prepareWebUserSandbox(
   ensureDir(home, 0o700, uid, uid);
   ensureDir(join(home, ".reactor"), 0o700, uid, uid);
   ensureDir(tmpdir, 0o700, uid, uid);
+  const credentialDir = join(home, ".reactor", "v2");
+  ensureDir(credentialDir, 0o700, uid, uid);
+  const credentialFile = join(credentialDir, "credentials.json");
+  const credentialSecret = join(credentialDir, "credential-secret");
+  if (!existsSync(credentialSecret) && !existsSync(credentialFile)) {
+    writeFileSync(credentialSecret, randomBytes(32), { mode: 0o600, flag: "wx" });
+    chownSync(credentialSecret, uid, uid);
+    chmodSync(credentialSecret, 0o600);
+  }
   try {
     chmodSync(getWebDataRoot(), 0o700);
   } catch {

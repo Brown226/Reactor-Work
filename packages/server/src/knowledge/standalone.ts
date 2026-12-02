@@ -34,7 +34,10 @@ import { serve } from "@hono/node-server";
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 
-import { LOCAL_KNOWLEDGE_GATEWAY_TOKEN_HEADER } from "@zcode/shared";
+import {
+  LOCAL_KNOWLEDGE_GATEWAY_TOKEN_HEADER,
+  type KnowledgeRuntimeModelConfig,
+} from "@zcode/shared";
 
 import { registerKnowledgeRoutes } from "./routes.js";
 
@@ -55,6 +58,8 @@ export interface StartKnowledgeGatewayOptions {
   port?: number;
   /** 指定 token；测试用。缺省随机生成。 */
   token?: string;
+  /** Host 模型投影；缺席时 sidecar 仅使用环境变量。 */
+  getModelConfig?: () => Promise<KnowledgeRuntimeModelConfig | null>;
 }
 
 /**
@@ -97,7 +102,10 @@ export function startKnowledgeGateway(
 
   // 桌面端是单用户本地进程，不做用户鉴权：监听地址已限制在 127.0.0.1，
   // 访问边界由上面的 per-process token 保证。
-  registerKnowledgeRoutes(app, { dataRoot: options.dataRoot });
+  registerKnowledgeRoutes(app, {
+    dataRoot: options.dataRoot,
+    ...(options.getModelConfig ? { getModelConfig: options.getModelConfig } : {}),
+  });
 
   return new Promise((resolve, reject) => {
     let settled = false;

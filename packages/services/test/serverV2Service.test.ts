@@ -15,6 +15,10 @@ import type { ICredentialService } from "../src/credential/credential.js";
 import type { IProviderSettingsService } from "../src/model-provider/providerFacadeServices.js";
 import type { ReactorServerLoginInput } from "../src/reactor-server/reactorServer.js";
 import {
+  loadServerV2KnowledgeModelConfig,
+  SERVER_V2_KNOWLEDGE_MODELS_CREDENTIAL_KEY,
+} from "../src/reactor-server/serverV2Mapping.js";
+import {
   createServerV2Service,
   SERVER_V2_CREDENTIAL_KEYS,
   ServerV2PasswordChangeRequiredError,
@@ -93,8 +97,9 @@ function defaultCatalog(models?: readonly Record<string, unknown>[]): Record<str
         id: "model-embedding",
         model: "embedding@model-embedding",
         display_name: "Embedding",
-        protocol: "openai_chat_completions",
+        protocol: "openai_embeddings",
         kind: "embedding",
+        embedding_config: { dimension: 1536 },
       },
       {
         id: "model-image",
@@ -368,6 +373,7 @@ async function createHarness(options: HarnessOptions = {}) {
     directory,
     service,
     clock,
+    credentials,
     credentialsStore,
     requests,
     providers,
@@ -559,8 +565,21 @@ test("模型目录：text/chat/无 kind 进入 provider，embedding/image 被过
       { id: "m-text", model: "text@m-text", display_name: "Text", kind: "text" },
       { id: "m-chat", model: "chat@m-chat", display_name: "Chat", kind: "chat" },
       { id: "m-empty", model: "empty@m-empty", display_name: "Empty", kind: "" },
-      { id: "m-embedding", model: "emb@m-embedding", display_name: "Embedding", kind: "embedding" },
-      { id: "m-rerank", model: "rerank@m-rerank", display_name: "Rerank", kind: "rerank" },
+      {
+        id: "m-embedding",
+        model: "emb@m-embedding",
+        display_name: "Embedding",
+        kind: "embedding",
+        protocol: "openai_embeddings",
+        embedding_config: { dimension: 1536 },
+      },
+      {
+        id: "m-rerank",
+        model: "rerank@m-rerank",
+        display_name: "Rerank",
+        kind: "rerank",
+        protocol: "cohere_rerank",
+      },
     ],
   });
   t.after(() => rm(harness.directory, { recursive: true, force: true }));
@@ -572,6 +591,49 @@ test("模型目录：text/chat/无 kind 进入 provider，embedding/image 被过
   const provider = [...harness.providers.values()][0];
   assert.ok(provider);
   assert.deepEqual([...provider.modelIds], models);
+  assert.deepEqual(
+    storedJson(harness.credentialsStore, SERVER_V2_KNOWLEDGE_MODELS_CREDENTIAL_KEY),
+    {
+      version: 1,
+      gatewayBaseUrl: GATEWAY_URL,
+      models: [
+        {
+          id: "emb@m-embedding",
+          model: "emb@m-embedding",
+          displayName: "Embedding",
+          kind: "embedding",
+          dimension: 1536,
+        },
+        {
+          id: "rerank@m-rerank",
+          model: "rerank@m-rerank",
+          displayName: "Rerank",
+          kind: "rerank",
+        },
+      ],
+    },
+  );
+  assert.deepEqual(await loadServerV2KnowledgeModelConfig(harness.credentials), {
+    baseUrl: GATEWAY_URL,
+    apiKey: "key-1-secret",
+    embeddingModels: [
+      {
+        id: "emb@m-embedding",
+        model: "emb@m-embedding",
+        displayName: "Embedding",
+        kind: "embedding",
+        dimension: 1536,
+      },
+    ],
+    rerankModels: [
+      {
+        id: "rerank@m-rerank",
+        model: "rerank@m-rerank",
+        displayName: "Rerank",
+        kind: "rerank",
+      },
+    ],
+  });
 });
 
 test("模型目录：按上游协议拆分企业 provider，并解析每个模型的 provider", async (t) => {
@@ -643,6 +705,7 @@ test("登出：撤销 refresh/API Key、清模型清单与策略，保留 provid
   assert.equal(harness.credentialsStore.has(SERVER_V2_CREDENTIAL_KEYS.tokens), false);
   assert.equal(harness.credentialsStore.has(SERVER_V2_CREDENTIAL_KEYS.user), false);
   assert.equal(harness.credentialsStore.has(SERVER_V2_CREDENTIAL_KEYS.modelApiKey), false);
+  assert.equal(harness.credentialsStore.has(SERVER_V2_KNOWLEDGE_MODELS_CREDENTIAL_KEY), false);
   assert.ok(
     harness.requests.some(
       (request) => request.method === "POST" && request.url.endsWith("/oauth/revoke"),
