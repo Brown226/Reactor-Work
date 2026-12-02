@@ -40,6 +40,15 @@
 .bot-cluster *::-webkit-scrollbar-corner {
   background: transparent;
 }
+
+/* [Reactor 本地定制] `.dsb-band` 是 DS-Bot 自己的窗口拖拽条（48px 高）。
+ * 放进 Reactor 后，它正好盖住右上角的「查看对话详情」按钮；Electron 的
+ * `-webkit-app-region: drag` 会吞掉该区域的 hover / click，真实鼠标点了没反应。
+ * Reactor 已经有自己的顶栏拖拽区，这里不需要它，改成 no-drag。 */
+html[data-reactor-bot-view] .dsb-band {
+  -webkit-app-region: no-drag;
+}
+
 /* .dsb-frame 自身的栅格规则保留原样（下面紧跟上游原文）。 */
 
 /* The frame around the Bot views. The views bring their own stylesheets (main.js); these
@@ -65,6 +74,25 @@ body > .bt-leftcol {
   left: var(--reactor-bot-box-left, 0);
   height: var(--reactor-bot-box-height, 100vh);
   bottom: auto;
+}
+
+/* [Reactor 本地定制] 右侧详情面板 / 全屏 pane 也是 portal 到 body。
+ * 上游用 `position:fixed; top:var(--dsh-frame-chrome-top); bottom:0` 钉住整个窗口；
+ * 在 Reactor 里 `--dsh-frame-chrome-top` 为 0，面板会从窗口最顶部开始，盖住
+ * Reactor 自己的顶栏（用户截图红框处）。和左侧栏一样，用 `--reactor-bot-box-*`
+ * 贴回集群盒子，保证高度不超过 Reactor 主区。
+ */
+html[data-reactor-bot-view] body > :is(.bt-panel, .bt-pane) {
+  top: var(--reactor-bot-box-top, 0);
+  height: var(--reactor-bot-box-height, 100vh);
+  bottom: auto;
+}
+
+/* [Reactor 本地定制] Reactor 设置弹窗打开时，Bot 的右侧详情面板 / pane
+ * 虽然已由设置层的 z-index 盖住，但仍会参与布局与绘制。直接隐藏，
+ * 避免和设置面板叠在一起，也减少设置页打开期间的合成开销。 */
+html[data-reactor-settings-open] body > :is(.bt-panel, .bt-pane) {
+  display: none;
 }
 
 /* [Reactor 本地定制] 侧栏完全收起后，把 Bot 侧栏叫回来的入口。

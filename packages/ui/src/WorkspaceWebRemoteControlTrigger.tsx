@@ -151,6 +151,7 @@ function WorkspaceWebRemoteControlTriggerContent({
         triggerClassName={compact ? undefined : "w-full"}
       >
         <Button
+          hidden
           variant="ghost"
           onClick={() => {
             if (platform) {

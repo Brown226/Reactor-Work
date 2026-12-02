@@ -1,4 +1,4 @@
-import { Blocks, BookOpen, Bot, BotMessageSquare, CalendarClock, FolderOpen } from "lucide-react";
+import { Blocks, BookOpen, BotMessageSquare, CalendarClock, Cable, FolderOpen } from "lucide-react";
 import { memo } from "react";
 import { TID_AUTOMATIONS_OPEN } from "@zcode/shared/test-ids";
 import type { ProjectSidebarProps } from "@/project-sidebar/contract.js";
@@ -62,37 +62,6 @@ export const ProjectSidebarNavigation = memo(function ProjectSidebarNavigation({
           {intl.formatMessage({ id: "workspace.openScheduledSettings" })}
         </Button>
       ) : null}
-      {!props.isWebRemoteControl ? (
-        <Button
-          variant="ghost"
-          size="lg"
-          className={`w-full justify-start gap-2 ${props.pluginStoreActive ? "bg-selected text-foreground" : ""}`}
-          aria-pressed={props.pluginStoreActive ?? false}
-          data-testid="plugin-store-sidebar-open"
-          onClick={() => props.onOpenPluginStore?.()}
-        >
-          <Blocks className="size-4" />
-          {intl.formatMessage({ id: "workspace.openPluginsSettings" })}
-        </Button>
-      ) : null}
-      {/* [本地定制] Agents 集群：Bot 形态主视图入口。放在导航最前，与样图的
-          「Agents 花名册是产品主轴」一致；上游没有这一项，onOpenBot 缺省即不渲染。 */}
-      {!props.isWebRemoteControl && props.onOpenBot ? (
-        <Button
-          variant="ghost"
-          size="lg"
-          className={`w-full justify-start gap-2 ${props.botActive ? "bg-selected text-foreground" : ""}`}
-          aria-pressed={props.botActive ?? false}
-          onClick={() => props.onOpenBot?.()}
-          data-icon="inline-start"
-          data-testid="agents-cluster-open"
-        >
-          <BotMessageSquare className="size-4" />
-          {intl.formatMessage({ id: "bot.nav.title" })}
-        </Button>
-      ) : null}
-      {/* Reactor 定制入口：插件市场 / 我的空间。上游侧栏没有这两项。
-          「工作区文件」入口按用户要求下线（文件树仍可从侧边面板打开），见 2026-11-13 反馈。 */}
       {props.onOpenMarket ? (
         <Button
           variant="ghost"
@@ -103,23 +72,22 @@ export const ProjectSidebarNavigation = memo(function ProjectSidebarNavigation({
           data-icon="inline-start"
           data-testid="marketplace-open"
         >
-          <Bot className="size-4" />
+          <Cable className="size-4" />
           {intl.formatMessage({ id: "marketplace.title" })}
         </Button>
       ) : null}
-      {/* 我的空间只有 Web 宿主会传 onOpenMySpace（桌面端的「我的空间」就是本机文件管理器）。 */}
-      {props.onOpenMySpace ? (
+      {!props.isWebRemoteControl ? (
         <Button
           variant="ghost"
           size="lg"
-          className={`w-full justify-start gap-2 ${props.mySpaceActive ? "bg-selected text-foreground" : ""}`}
-          aria-pressed={props.mySpaceActive ?? false}
-          onClick={() => props.onOpenMySpace?.()}
+          className={`w-full justify-start gap-2 ${props.pluginStoreActive ? "bg-selected text-foreground" : ""}`}
+          aria-pressed={props.pluginStoreActive ?? false}
           data-icon="inline-start"
-          data-testid="my-space-trigger"
+          data-testid="plugin-store-sidebar-open"
+          onClick={() => props.onOpenPluginStore?.()}
         >
-          <FolderOpen className="size-4" />
-          {intl.formatMessage({ id: "workspaceHeader.mySpace" })}
+          <Blocks className="size-4" />
+          {intl.formatMessage({ id: "workspace.openPluginsSettings" })}
         </Button>
       ) : null}
       {/* [本地定制] 知识库入口：与我的空间同为 Web 宿主主视图。
@@ -138,6 +106,21 @@ export const ProjectSidebarNavigation = memo(function ProjectSidebarNavigation({
           {intl.formatMessage({ id: "workspaceHeader.knowledge" })}
         </Button>
       ) : null}
+      {/* 我的空间只有 Web 宿主会传 onOpenMySpace（桌面端的「我的空间」就是本机文件管理器）。 */}
+      {props.onOpenMySpace ? (
+        <Button
+          variant="ghost"
+          size="lg"
+          className={`w-full justify-start gap-2 ${props.mySpaceActive ? "bg-selected text-foreground" : ""}`}
+          aria-pressed={props.mySpaceActive ?? false}
+          onClick={() => props.onOpenMySpace?.()}
+          data-icon="inline-start"
+          data-testid="my-space-trigger"
+        >
+          <FolderOpen className="size-4" />
+          {intl.formatMessage({ id: "workspaceHeader.mySpace" })}
+        </Button>
+      ) : null}
       {/* 扩展导航条目（nav.primary）：手机远控与「插件市场」一同隐藏；逻辑都在 extension-slots。 */}
       {!props.isWebRemoteControl && props.navPrimarySlot ? (
         <NavPrimarySlot
@@ -148,6 +131,21 @@ export const ProjectSidebarNavigation = memo(function ProjectSidebarNavigation({
             : {})}
           {...props.navPrimarySlot}
         />
+      ) : null}
+      {/* Agents 集群是导航末项；它自带完整侧栏，进入时由 Shell 收起 Reactor 侧栏。 */}
+      {!props.isWebRemoteControl && props.onOpenBot ? (
+        <Button
+          variant="ghost"
+          size="lg"
+          className={`w-full justify-start gap-2 ${props.botActive ? "bg-selected text-foreground" : ""}`}
+          aria-pressed={props.botActive ?? false}
+          onClick={() => props.onOpenBot?.()}
+          data-icon="inline-start"
+          data-testid="agents-cluster-open"
+        >
+          <BotMessageSquare className="size-4" />
+          {intl.formatMessage({ id: "bot.nav.title" })}
+        </Button>
       ) : null}
     </div>
   );

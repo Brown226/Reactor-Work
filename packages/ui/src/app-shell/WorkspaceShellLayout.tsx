@@ -158,6 +158,7 @@ const WORKSPACE_SIDEBAR_RESIZE_KEYBOARD_STEP_PX = 16;
 const WORKSPACE_SIDEBAR_PANEL_WIDTH_CSS_VAR = "--workspace-sidebar-panel-width";
 const WORKSPACE_SIDEBAR_WIDTH_CSS_VAR = "--workspace-sidebar-width";
 const CONVERSATION_AUTO_COLLAPSE_SIDE_PANE_WIDTH_PX = 480;
+const WORKSPACE_KNOWLEDGE_SIDEBAR_AUTO_COLLAPSE_WIDTH_PX = 960;
 // 修复原因：WorkspaceShellLayout 是 memo 组件，默认 []/{} 会在缺省调用时每次创建新引用；
 // 远控/本地入口缺省这些集合时复用常量，避免浅比较误判 props 变化。
 const EMPTY_REMOTE_WORKSPACE_RECOVERY_BY_WORKSPACE_KEY: NonNullable<
@@ -892,6 +893,7 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
   // 改成「进入时一次性收起、退出时恢复」——写的是真实的 `isSidebarVisible`，
   // 于是左上角按钮在集群里正常工作；退出时还原进入前的展开状态。
   const isBotMainView = workspaceMainView === "bot";
+  const isKnowledgeMainView = workspaceMainView === "knowledge";
   const isSidebarPanelVisible = isSidebarVisible;
   const {
     panelRef: terminalPanelRef,
@@ -970,6 +972,61 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
       toggleSidebarRef.current();
     }
   }, [isBotMainView]);
+
+  // [本地定制] BotClusterView 用 memo 隔离侧栏开合的重渲染；这里把文件端口
+  // 回调也稳定下来，否则每次 shell 渲染都会生成新函数，memo 失效。
+  const handleBotOpenFile = useCallback(
+    (target: { path: string; line?: number; isDir?: boolean }) => {
+      handleOpenCodeViewer({
+        type: "file",
+        title: target.path.split(/[\\/]/).pop() ?? target.path,
+        path: target.path,
+        workspacePath: workspaceAbsPath,
+        ...(workspaceIdentity ? { workspaceIdentity } : {}),
+      });
+    },
+    [handleOpenCodeViewer, workspaceAbsPath, workspaceIdentity],
+  );
+
+  const sidebarVisibleBeforeKnowledgeNarrowRef = useRef<boolean | null>(null);
+  useEffect(() => {
+    if (!isKnowledgeMainView || typeof window === "undefined") {
+      return;
+    }
+    const shellElement = workspaceShellRef.current;
+    if (!shellElement) {
+      return;
+    }
+
+    let frameId = 0;
+    const updateSidebarForNarrowWindow = () => {
+      const isNarrow =
+        shellElement.getBoundingClientRect().width <
+        WORKSPACE_KNOWLEDGE_SIDEBAR_AUTO_COLLAPSE_WIDTH_PX;
+      if (isNarrow && isSidebarVisibleRef.current) {
+        sidebarVisibleBeforeKnowledgeNarrowRef.current = true;
+        toggleSidebarRef.current();
+        return;
+      }
+      if (!isNarrow && sidebarVisibleBeforeKnowledgeNarrowRef.current) {
+        sidebarVisibleBeforeKnowledgeNarrowRef.current = null;
+        if (!isSidebarVisibleRef.current) {
+          toggleSidebarRef.current();
+        }
+      }
+    };
+    const scheduleUpdate = () => {
+      window.cancelAnimationFrame(frameId);
+      frameId = window.requestAnimationFrame(updateSidebarForNarrowWindow);
+    };
+
+    scheduleUpdate();
+    window.addEventListener("resize", scheduleUpdate);
+    return () => {
+      window.cancelAnimationFrame(frameId);
+      window.removeEventListener("resize", scheduleUpdate);
+    };
+  }, [isKnowledgeMainView]);
 
   useEffect(() => {
     if (workspaceMainView !== "chat") {
@@ -1564,9 +1621,14 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
     }),
     [activeTaskId, handleOpenDraftPluginUi, showChatMainView],
   );
+  // [本地定制] Bot 视图没有独立返回按钮，左上角返回箭头就是退出集群的出口。
+  // 之前这里落到 handleTaskNavBack（任务历史后退），在集群里点了没有反应。
   const primaryNavigationBack =
-    workspaceMainView === "plugin-store" ? showChatMainView : handleTaskNavBack;
-  const canPrimaryNavigationBack = workspaceMainView === "plugin-store" || canTaskNavBack;
+    workspaceMainView === "plugin-store" || workspaceMainView === "bot"
+      ? showChatMainView
+      : handleTaskNavBack;
+  const canPrimaryNavigationBack =
+    workspaceMainView === "plugin-store" || workspaceMainView === "bot" || canTaskNavBack;
   useEffect(() => {
     if (
       isWebRemoteControlShell &&
@@ -2872,8 +2934,29 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
           data-panel=""
           data-workspace-sidebar-panel="true"
           id="sidebar"
+          style={
+            isBotMainView && !isWebRemoteControlShell
+              ? { width: `${workspaceSidebarPanelWidthPx}px` }
+              : undefined
+          }
           className={cn(
-            "w-[var(--workspace-sidebar-panel-width)] max-w-[50%] flex-none overflow-hidden duration-200 ease-out transition-[width,opacity] data-[workspace-sidebar-resizing=true]:transition-opacity motion-reduce:transition-none",
+            "w-[var(--workspace-sidebar-panel-width)] max-w-[50%] flex-none overflow-hidden duration-200 ease-out",
+            // [Bot 适配] Bot 视图里 Reactor 侧栏改为覆盖式滑入：如果继续用 width 过渡，
+            // 每一帧都会挤压 Bot 主区，触发 portal 几何同步与整棵聊天树 reflow，实测掉到 20fps。
+            // 这里用 transform 走合成层，Bot 主区宽度保持不变；宽度由内联 style 固定。
+            isBotMainView && !isWebRemoteControlShell
+              ? cn(
+                  "absolute inset-y-0 left-0 z-40 border-r border-border bg-sidebar shadow-md transition-transform will-change-transform motion-reduce:transition-none",
+                  isSidebarPanelVisible
+                    ? "translate-x-0"
+                    : "pointer-events-none -translate-x-full",
+                )
+              : cn(
+                  "transition-[width,opacity] data-[workspace-sidebar-resizing=true]:transition-opacity motion-reduce:transition-none",
+                  isSidebarPanelVisible
+                    ? "opacity-100"
+                    : "pointer-events-none opacity-0",
+                ),
             // Bugfix：性能优化曾删掉展开/收起的宽度过渡，导致侧栏瞬切。
             // 恢复原动画；拖动仍直接跟手，不把指针位移变成延迟的尺寸过渡。
             isWebRemoteControlShell &&
@@ -2887,7 +2970,6 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
                   ? "max-md:!h-[var(--web-remote-navigation-height)] max-md:!min-h-0 max-md:!w-full max-md:!max-w-none max-md:!flex-none max-md:!basis-auto max-md:border-b max-md:border-border max-md:bg-sidebar"
                   : "max-md:!h-0 max-md:!min-h-0 max-md:!w-full max-md:!max-w-none max-md:!flex-none max-md:!basis-0 max-md:!border-b-0",
               ),
-            isSidebarPanelVisible ? "opacity-100" : "pointer-events-none opacity-0",
           )}
         >
           {/* Bugfix: 折叠远控顶部导航时保持组件挂载，避免展开后整块 sidebar 重新加载。 */}
@@ -2938,6 +3020,8 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
               "after:pointer-events-none after:absolute after:rounded-full after:bg-foreground-subtlest/50 platform-mac-desktop:after:bg-resize-handle platform-windows-desktop:after:bg-resize-handle platform-linux-desktop:after:bg-resize-handle after:opacity-0 after:transition-opacity after:content-[''] after:inset-y-[var(--workspace-panel-radius)] after:w-0.5",
               "hover:after:opacity-100 data-[separator=hover]:after:opacity-100 data-[separator=active]:after:opacity-100 focus-visible:after:opacity-100 [[data-workspace-sidebar-resizing=true]_&]:after:opacity-100",
               hasDesktopPanelInset && "after:inset-y-[var(--workspace-resize-handle-inset)]",
+              // Bot 视图的侧栏是浮层，拖动把手留在主流程里会多出一条 1px 空带。
+              isBotMainView && !isWebRemoteControlShell && "hidden",
               isWebRemoteControlShell && "max-md:hidden",
             )}
           />
@@ -2958,7 +3042,8 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
           data-panel=""
           id="content"
           className={cn(
-            "flex min-w-[320px] flex-1 flex-col",
+            "flex flex-1 flex-col",
+            isKnowledgeMainView ? "min-w-0" : "min-w-[320px]",
             hasDesktopPanelInset ? (isWindowsDesktop ? "pr-1.5 pb-1.5" : "pr-1 pb-1") : "p-0",
             isWebRemoteControlShell &&
               "max-md:!w-full max-md:!min-w-0 max-md:!flex-1 max-md:!basis-0",
@@ -2985,7 +3070,7 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
             <ResizablePanel
               id="conversation-column"
               // 对话列给浏览器、预览让位：按能放下输入框的宽度兜底，不按窗口比例卡死（11-11 用户反馈 35% 拖不动）
-              minSize={isWebRemoteControlShell ? "0px" : "360px"}
+              minSize={isWebRemoteControlShell || isKnowledgeMainView ? "0px" : "360px"}
               defaultSize={isSidePaneVisible ? "52%" : undefined}
               className={
                 isWebRemoteControlShell
@@ -3296,7 +3381,16 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
                             // 必须包 ScopedErrorBoundary：集群是第三方整棵子树，
                             // 没有这层时它内部任何渲染异常都会冒到根级
                             // AppErrorBoundary，把整个应用打成错误页（用户只能刷新）。
-                            <main className="flex h-full min-h-0 flex-1 flex-col bg-background">
+                            <main
+                              className={cn(
+                                "flex h-full min-h-0 flex-1 flex-col bg-background",
+                                // [本地定制] Web 没有桌面标题栏，Bot 侧栏从 y=0 开始，
+                                // 会和左上角的原生浮层（侧栏/返回/新建）重叠。
+                                // 给 Web 留一条与桌面标题栏等高的顶部条，浮层落在条内，
+                                // Bot 内容整体下移，两套导航不再互相遮挡。
+                                !isDesktop && "pt-14",
+                              )}
+                            >
                               <ScopedErrorBoundary
                                 scope="agents-cluster"
                                 resetKeys={workspaceOnlyResetKeys}
@@ -3311,7 +3405,6 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
                                   // Web 桩也实现 executeDesktopCommand（no-op），只能靠注入的 prop 分流
                                   // 桌面真接入与 Web 降级。
                                   isDesktop={Boolean(isDesktop)}
-                                  onExit={() => onWorkspaceMainViewChange("chat")}
                                   // [本地定制] 文件引用 chip 的「打开文件」端口。
                                   // 集群内消息里的 `src/foo.ts:12` 会渲染成可点击 chip，
                                   // 点击落到 Reactor 右侧的代码查看器。
@@ -3319,15 +3412,7 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
                                   // 只传 `type: "file"`：`FileCodeViewerSource` 没有 `line`
                                   // 字段（行号定位只在 `quoteHighlight` 里，那是审查场景）。
                                   // 带行号的跳转等代码查看器支持后再接，现在至少能打开文件。
-                                  onOpenFile={(target) =>
-                                    handleOpenCodeViewer({
-                                      type: "file",
-                                      title: target.path.split(/[\\/]/).pop() ?? target.path,
-                                      path: target.path,
-                                      workspacePath: workspaceAbsPath,
-                                      ...(workspaceIdentity ? { workspaceIdentity } : {}),
-                                    })
-                                  }
+                                  onOpenFile={handleBotOpenFile}
                                 />
                               </ScopedErrorBoundary>
                             </main>
@@ -3427,7 +3512,15 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
             canGoBack={canGoBack}
             canGoForward={canGoForward}
             showNewTaskButton={showTopOverlayNewTaskButton}
-            hideTaskNavigationButtons={isWebCollapsed || simplifyHeaderForNarrowRemote}
+            // [本地定制] Bot 视图会主动收起 Reactor 侧栏，isWebCollapsed 为 true；
+            // 如果沿用这条规则，Web 端进入集群后返回箭头会被一起隐藏，用户无路可退。
+            hideTaskNavigationButtons={
+              isBotMainView ? simplifyHeaderForNarrowRemote : isWebCollapsed || simplifyHeaderForNarrowRemote
+            }
+            // [本地定制] 不依赖 isDesktop 判断：Web 版可能被平台服务识别成 desktop，
+            // 而 Web 没有原生标题栏，Bot 侧栏（body portal，z-25）会从 y=0 盖住浮层。
+            // 桌面端 Bot 侧栏从顶栏下方开始，提升 z-index 不产生重叠副作用。
+            aboveBotSidebar={isBotMainView}
             appLogoUrl={appLogoUrl}
             platform={platform}
             // 左上角按钮只管 Reactor 自己的侧栏，Bot 视图下也一样（进入时已自动收起，

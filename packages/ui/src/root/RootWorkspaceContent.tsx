@@ -113,6 +113,16 @@ export function RootWorkspaceContent({
     });
   }, [isSettingsTabActive, workspaceShellPath]);
 
+  // 设置是模态层：Bot 的右侧详情面板 / pane 是 body portal（z-40/45），
+  // 不会被 workspace 的 opacity-0 隐藏。设置打开期间把它从渲染树里关掉，
+  // 既避免压在设置弹窗上，也省掉一份面板的布局与绘制。
+  useEffect(() => {
+    const html = document.documentElement;
+    if (isSettingsTabActive) html.setAttribute("data-reactor-settings-open", "");
+    else html.removeAttribute("data-reactor-settings-open");
+    return () => html.removeAttribute("data-reactor-settings-open");
+  }, [isSettingsTabActive]);
+
   return (
     <ProjectDirectoryProvider isDesktop={isDesktop}>
       <div

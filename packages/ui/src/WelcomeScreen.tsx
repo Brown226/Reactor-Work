@@ -64,7 +64,9 @@ export function CredentialStoreRecovery({
               ? "login.credentialStore.done"
               : recovery.state?.status === "changed"
                 ? "login.credentialStore.changed"
-                : "login.credentialStore.description",
+                : recovery.state?.status === "legacy-safe-storage"
+                  ? "login.credentialStore.legacyDescription"
+                  : "login.credentialStore.description",
           )}
         </p>
         {recovery.state?.status === "recovered" && (
@@ -75,7 +77,8 @@ export function CredentialStoreRecovery({
             <AlertDescription>{text("login.credentialStore.failed")}</AlertDescription>
           </Alert>
         )}
-        {recovery.state?.status === "corrupt" ? (
+        {recovery.state?.status === "corrupt" ||
+        recovery.state?.status === "legacy-safe-storage" ? (
           <Button
             data-testid="credential-store-recovery-open"
             disabled={recovery.busy}

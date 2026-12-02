@@ -876,9 +876,11 @@ export function App({
 
   useEnsureWorkspaceMcpLoaded(workspaceAbsPath, workspaceIdentity, workspaceRpcReady);
 
+  const [workspaceMainView, setWorkspaceMainView] = useState<WorkspaceMainView>("chat");
   const testActions = useMemo<TestActions>(
     () => ({
       ...taskListE2EActions,
+      setWorkspaceMainView,
       sendBotMessage: (message) => services.botsService.handleInboundMessage(message),
       submitBotGroupInput: (params) => {
         const submit = services.zcodeTaskService.submitBotGroupInput;
@@ -914,7 +916,6 @@ export function App({
     ],
   );
   useTestActions(testActions);
-  const [workspaceMainView, setWorkspaceMainView] = useState<WorkspaceMainView>("chat");
   const [openAutomationId, setOpenAutomationId] = useState<string | null>(null);
   const [openAutomationTab, setOpenAutomationTab] = useState<NonNullable<
     AutomationsNavigationTarget["automationTab"]

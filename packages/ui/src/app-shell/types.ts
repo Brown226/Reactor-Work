@@ -257,7 +257,7 @@ export interface WorkspaceShellLayoutProps extends Omit<AppProps, "baseFeedbackS
   onOpenAutomationConsumed: () => void;
   handleOpenAutomations: OpenAutomationsMain;
   handleOpenPluginStore: () => void;
-  /** 打开「专家·技能」市场主视图（插件市场入口上方的新菜单项）。 */
+  /** 打开「专家·技能·连接器」市场主视图。 */
   onOpenMarket: () => void;
   /**
    * [本地定制] Agents 集群入口。上游没有这一项；桌面与 Web 都提供。

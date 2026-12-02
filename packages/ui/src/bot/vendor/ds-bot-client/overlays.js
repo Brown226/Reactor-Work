@@ -83,6 +83,12 @@ export function Overlays({
   });
   const shown = open !== null && layout.panel !== "folded" ? open : null;
   const [kept, setKept] = useState(shown);
+  // [Reactor 本地定制] 面板关闭后有 PANEL_LINGER_MS 的离场保留期。若在这段时间内
+  // 再次打开，同一个 DOM 节点只会去掉 data-leaving，不会重播 bt-pane-in 入场动画，
+  // 面板会停在离场后的 translateX(100%)（看起来像“点了没反应”）。用 epoch 在
+  // 「离场中重新打开」时强制 remount。
+  const [panelEpoch, setPanelEpoch] = useState(0);
+  const wasLeaving = useRef(false);
   useEffect(() => {
     if (shown) {
       setKept(shown);
@@ -91,6 +97,12 @@ export function Overlays({
     const timer = setTimeout(() => setKept(null), PANEL_LINGER_MS);
     return () => clearTimeout(timer);
   }, [ui.details, ui.view, ui.renaming, ui.tab, shown === null]);
+  const panelOpen = shown !== null;
+  const panelLeaving = !panelOpen && kept !== null;
+  useEffect(() => {
+    if (panelOpen && wasLeaving.current) setPanelEpoch((value) => value + 1);
+    wasLeaving.current = panelLeaving;
+  }, [panelOpen, panelLeaving]);
   const pane = shown ?? kept;
   // The settings shell draws the dialog while DS Bot holds the seat.
   const shellHeld = useSettingsShellHeld ? useSettingsShellHeld((value) => value) : false;
@@ -132,6 +144,7 @@ export function Overlays({
           },
           createPortal(
             h(BotPanel, {
+              key: panelEpoch,
               pane,
               leaving: shown === null,
               room: layout.room,

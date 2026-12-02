@@ -44,6 +44,8 @@ interface DesktopTopOverlayProps {
   onGoForward: () => void;
   hideTaskNavigationButtons?: boolean;
   newTaskDisabledReason?: string;
+  /** Web Bot 视图：Bot 侧栏从 y=0 开始且 z-25，顶部浮层需抬到 z-30 才不被盖住。 */
+  aboveBotSidebar?: boolean;
 }
 
 export function DesktopTopOverlay({
@@ -74,6 +76,7 @@ export function DesktopTopOverlay({
   onGoForward,
   hideTaskNavigationButtons = false,
   newTaskDisabledReason,
+  aboveBotSidebar = false,
 }: DesktopTopOverlayProps) {
   const { intl } = useZCodeIntl();
   const SidebarToggleIcon = isSidebarVisible ? PanelLeftClose : PanelLeftOpen;
@@ -96,16 +99,27 @@ export function DesktopTopOverlay({
         paddingRight: WINDOWS_CAPTION_CONTROLS_RIGHT_INSET_VAR,
       }
     : undefined;
-  const topOverlayWidthStyle = isSidebarVisible
-    ? { width: "var(--workspace-sidebar-panel-width)" }
-    : undefined;
+  // Bot 视图下 Reactor 侧栏会被自动收起，宽度变量变成 0；外层 shell 是 overflow-hidden，
+  // 一旦把浮层宽度绑到这个变量上，整组按钮会被裁成 0 宽（点了看不到）。
+  // 这里在 Bot 视图解除绑定，让按钮按内容宽度渲染。
+  const topOverlayWidthStyle =
+    isSidebarVisible && !aboveBotSidebar
+      ? { width: "var(--workspace-sidebar-panel-width)" }
+      : undefined;
 
   return (
     <SidebarTooltipProvider>
       <div
         style={topOverlayWidthStyle}
         className={cn(
-          "@container/topoverlayer pointer-events-none absolute h-14 flex left-0 top-0 z-20 w-fit",
+          "@container/topoverlayer pointer-events-none h-14 flex left-0 top-0 w-fit",
+          // [Reactor 本地定制] Web 的 Bot 视图里 Reactor 侧栏是覆盖式浮层，
+          // 且 shell 带 overflow-hidden；浮层若继续 absolute 会被裁切/压住。
+          // 这里在 Web Bot 视图改用 fixed，脱离外壳裁切；桌面端保持 absolute。
+          aboveBotSidebar && !isDesktop ? "fixed" : "absolute",
+          // Bot 视图下 Reactor 侧栏是覆盖式浮层（z-40），顶部按钮要压在它之上；
+          // 设置层是 z-60，仍然高于这里。
+          aboveBotSidebar ? "z-50" : "z-20",
           // 工具组计入各平台顶部留白和 1px 边框，与 Header 中心线对齐。
           usesCustomCaptionArea && "mt-px",
           isWindowsDesktop ? "top-1.5" : isLinuxDesktop && "top-1",

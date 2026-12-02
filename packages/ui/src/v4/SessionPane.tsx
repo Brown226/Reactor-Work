@@ -38,7 +38,12 @@ import {
   isRemoteWorkspaceIdentity,
   ZCODE_AGENT_PROVIDER,
 } from "@zcode/shared";
-import { TID_CHAT_EMPTY, TID_V4_SESSION_PANE, testId } from "@zcode/shared/test-ids";
+import {
+  TID_CHAT_EMPTY,
+  TID_V4_SESSION_PANE,
+  TID_V4_TIMELINE_LOADING,
+  testId,
+} from "@zcode/shared/test-ids";
 import type {
   ConversationShareAccessMode,
   ConversationShareTtlOptions,
@@ -647,6 +652,34 @@ function createAgentPresentationCapabilities(agents: ReturnType<typeof useSubage
   };
 }
 
+function ConversationLoadingSkeleton() {
+  const { intl } = useZCodeIntl();
+  const label = intl.formatMessage({ id: "common.loading" });
+  return (
+    <div
+      role="status"
+      aria-busy="true"
+      aria-label={label}
+      data-testid={TID_V4_TIMELINE_LOADING}
+      className="mx-auto flex w-full max-w-2xl flex-col gap-6 px-4 py-6"
+    >
+      <span className="sr-only">{label}</span>
+      <div aria-hidden="true" className="flex justify-end motion-safe:animate-pulse">
+        <div className="h-16 w-2/3 rounded-xl bg-surface" />
+      </div>
+      <div aria-hidden="true" className="space-y-2 motion-safe:animate-pulse">
+        <div className="h-4 w-11/12 rounded-sm bg-surface" />
+        <div className="h-4 w-4/5 rounded-sm bg-surface" />
+        <div className="h-4 w-2/3 rounded-sm bg-surface" />
+      </div>
+      <div aria-hidden="true" className="space-y-2 motion-safe:animate-pulse">
+        <div className="h-4 w-10/12 rounded-sm bg-surface" />
+        <div className="h-4 w-3/4 rounded-sm bg-surface" />
+      </div>
+    </div>
+  );
+}
+
 /**
  * 单 pane 竖切：订阅 → 渲染 rows → composer 发送 / stop（06-ui §SessionPane）。
  *
@@ -807,7 +840,12 @@ export function SessionPane({
     );
   }, [conversationTelemetry, conversationTelemetryForegroundEnabled, sessionId, telemetryVisible]);
   const [lease, setLease] = useSessionPaneLease(sessionId, layer);
-  const state = useConversationProjection(lease);
+  const projectionState = useConversationProjection(lease);
+  const state = useMemo(() => {
+    if (projectionState.snapshot || !sessionId) return projectionState;
+    const cachedSnapshot = layer.getCachedSnapshot(sessionId);
+    return cachedSnapshot ? { ...projectionState, snapshot: cachedSnapshot } : projectionState;
+  }, [layer, projectionState, sessionId]);
   const snapshot = state.snapshot;
   // 「冻结历史 + 尾轮」分区（spec：docs/ui/chat-virtual-scroll.md「每帧派生成本」）：
   // 下面随 snapshot 每帧执行的行扫描都按 history 引用缓存历史段，只扫尾轮。
@@ -819,13 +857,15 @@ export function SessionPane({
     remoteSessionId,
     workspaceIdentity,
   );
+  const liveProjectionReady =
+    state.status === "live" &&
+    state.projectionReady !== false &&
+    snapshot?.sessionId === sessionId;
   const runtimeReady =
     sessionId === null ||
-    (state.status === "live" &&
-      state.projectionReady !== false &&
+    (liveProjectionReady &&
       (!state.lifecycle || state.lifecycle.state === "ready") &&
-      snapshot?.sessionId === sessionId &&
-      (!snapshot.runtimeInitialization || snapshot.runtimeInitialization.status === "ready"));
+      (snapshot?.runtimeInitialization?.status ?? "ready") === "ready");
   const newlyCreatedSessionIdRef = useRef<string | null>(null);
   const shareDraft = useConversationShareSelectionStore((storeState) =>
     sessionId ? storeState.drafts[sessionId] : undefined,
@@ -5395,7 +5435,7 @@ export function SessionPane({
   }, [lease, snapshot?.logEpoch]);
 
   useEffect(() => {
-    if (!shareActive || !sessionId || !hasOlderRows(snapshot)) return;
+    if (!shareActive || !sessionId || !liveProjectionReady || !hasOlderRows(snapshot)) return;
     const key = `${sessionId}:${snapshot?.logEpoch ?? "unknown"}`;
     if (shareHydratedSessionRef.current === key) return;
     shareHydratedSessionRef.current = key;
@@ -5403,12 +5443,13 @@ export function SessionPane({
       shareHydratedSessionRef.current = null;
       logger.warn("[conversation-share] 补齐分享目录失败", { error });
     });
-  }, [handleLoadAllOlder, sessionId, shareActive, snapshot]);
+  }, [handleLoadAllOlder, liveProjectionReady, sessionId, shareActive, snapshot]);
 
   useEffect(() => {
     if (
       !sessionId ||
       !lease?.store ||
+      state.status !== "live" ||
       !shouldAutoLoadIncompleteLeadingTurn(snapshot, state.loadingOlder)
     ) {
       return;
@@ -5429,13 +5470,8 @@ export function SessionPane({
       turnId: snapshot?.rows.window[0]?.turnId,
     });
     void lease.store.loadOlder();
-  }, [lease, sessionId, snapshot, state.loadingOlder, state.subscriptionId]);
+  }, [lease, sessionId, snapshot, state.loadingOlder, state.status, state.subscriptionId]);
 
-  // subscribe ACK 会先把 store 置 live，initial snapshot 稍后才到；只看
-  // status 会在无投影窗口提前启用编辑器。正式 session 必须等首个 snapshot 才可输入。
-  const connecting =
-    sessionId !== null &&
-    (snapshot === null || (state.status === "connecting" && !snapshot.runtimeInitialization));
   const errored = sessionId !== null && state.status === "error";
   // runtime 不在线（崩溃后重连中或重连失败）时，旧快照里的运行项已经没有执行者：胶囊计时停在
   // 断开前、停止入口隐藏；重连后的 CLI 投影给出真正的终态。
@@ -6353,7 +6389,7 @@ export function SessionPane({
       onExternalTextInsertApplied={handleExternalTextInsertApplied}
       autoFocusEnabled={focused}
       disabled={
-        connecting ||
+        (sessionId !== null && !liveProjectionReady) ||
         draftRuntimeRebuilding ||
         composerEdit.pendingLockQueueItemId !== null ||
         quotaBanner.state.blocksSubmit
@@ -6537,7 +6573,7 @@ export function SessionPane({
           onDismiss={handleDismissPendingRecovery}
         />
       ) : null}
-      {sessionId && snapshot ? (
+      {sessionId && snapshot && liveProjectionReady ? (
         <ConversationQueuePanel
           key="conversation-queue"
           queue={pendingGuideProjection?.visibleQueue ?? snapshot.queue}
@@ -6560,7 +6596,7 @@ export function SessionPane({
       ) : null}
       {/* Bugfix: v4 权限/问答等待态只是 runtime 的阻塞交互，必须和 composer
           共享 timeline bottom dock；渲染在 SessionPane 外层会脱离主列宽度并挤占下半屏。 */}
-      {effectiveSessionId && snapshot?.sessionId === effectiveSessionId ? (
+      {effectiveSessionId && liveProjectionReady && snapshot?.sessionId === effectiveSessionId ? (
         <V4InteractionDialogs
           key="conversation-interactions"
           resolveRecentScope={resolveRecentScope}
@@ -6882,7 +6918,7 @@ export function SessionPane({
                     }
                     onEdit={editActionsEnabled ? composerEdit.beginUserQueryEdit : undefined}
                     canLoadOlder={
-                      !state.editPresentation && timelineSnapshot
+                      liveProjectionReady && !state.editPresentation && timelineSnapshot
                         ? hasOlderRows(timelineSnapshot)
                         : false
                     }
@@ -6945,6 +6981,8 @@ export function SessionPane({
                             />
                           ) : null}
                         </div>
+                      ) : timelineSnapshot === null ? (
+                        <ConversationLoadingSkeleton />
                       ) : null
                     }
                     // 浮窗形态只露出底部输入区，空会话也必须贴底，不能居中。
@@ -6974,7 +7012,9 @@ export function SessionPane({
                     }
                     searchResultHighlightRequest={isDraft ? null : searchResultHighlightRequest}
                     onSearchResultHighlightDone={onSearchResultHighlightDone}
-                    sessionPhase={isDraft ? undefined : snapshot?.control.phase}
+                    sessionPhase={
+                      isDraft || !liveProjectionReady ? undefined : snapshot?.control.phase
+                    }
                     selectionActions={
                       !isDraft &&
                       sessionId &&

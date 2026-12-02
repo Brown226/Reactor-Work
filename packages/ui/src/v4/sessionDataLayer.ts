@@ -9,7 +9,12 @@ import { shouldExposeE2EStoreBridge } from "@/lib/e2eStoreBridge.js";
 import type { SessionOpenKind } from "@/lib/sessionOpenArmsTelemetry.js";
 import { conversationTopic, type ConversationTransport } from "@/v4/transport.js";
 import { logger } from "@/logger.js";
-import type { CommandsQueryParams, CommandsQueryResult } from "@zcode/shared/zcode-protocol-v4";
+import {
+  PROTOCOL_V4_LIMITS,
+  type CommandsQueryParams,
+  type CommandsQueryResult,
+  type ConversationSnapshot,
+} from "@zcode/shared/zcode-protocol-v4";
 
 /** pane 持有的租约；release 幂等。 */
 export interface SessionLease {
@@ -30,6 +35,9 @@ export interface SessionDataLayerOptions {
 
 export const SESSION_DATA_LAYER_KEEP_WARM_MS = 30_000;
 export const E2E_SESSION_DATA_LAYER_KEEP_WARM_MS = 1_000;
+// 只保留最近 4 个未扩大过的首屏尾窗，避免重开历史时再次出现长时间空白；
+// 已 loadOlder 的窗口可能远大于 60 行，不进入缓存，以免内存随阅读历史无限增长。
+export const SESSION_SNAPSHOT_CACHE_MAX_ENTRIES = 4;
 
 export function resolveSessionDataLayerKeepWarmMs(
   e2eStoreBridgeEnabled = shouldExposeE2EStoreBridge(),
@@ -53,6 +61,7 @@ export class SessionDataLayer {
   private readonly transport: ConversationTransport;
   private readonly keepWarmMs: number;
   private readonly entries = new Map<string, SessionEntry>();
+  private readonly snapshotCache = new Map<string, ConversationSnapshot>();
   // 行结构共享池跨 store 生命周期：keep-warm 过期冷打开的新 store 仍能复用被留住的旧行
   // （docs/performance/conversation-row-structural-sharing.md）。
   private readonly rowPool = new ConversationRowPool();
@@ -89,7 +98,13 @@ export class SessionDataLayer {
         entry.keepWarmTimer = null;
       }
     } else {
-      const store = new ConversationProjectionStore(topic, this.transport, this.rowPool);
+      const cachedSnapshot = this.touchSnapshotCache(topic);
+      const store = new ConversationProjectionStore(
+        topic,
+        this.transport,
+        this.rowPool,
+        cachedSnapshot,
+      );
       entry = { store, refCount: 1, keepWarmTimer: null };
       this.entries.set(topic, entry);
       openKind = "cold";
@@ -131,6 +146,35 @@ export class SessionDataLayer {
     return this.transport.queryCommands(params);
   }
 
+  /** SessionPane 在 lease effect 建立前读取同会话尾窗，避免先画一帧空白。 */
+  getCachedSnapshot(sessionId: string): ConversationSnapshot | null {
+    return this.touchSnapshotCache(conversationTopic(sessionId)) ?? null;
+  }
+
+  private touchSnapshotCache(topic: string): ConversationSnapshot | undefined {
+    const snapshot = this.snapshotCache.get(topic);
+    if (snapshot) {
+      this.snapshotCache.delete(topic);
+      this.snapshotCache.set(topic, snapshot);
+    }
+    return snapshot;
+  }
+
+  private rememberSnapshot(topic: string, snapshot: ConversationSnapshot | null): void {
+    if (!snapshot) return;
+    if (snapshot.rows.window.length > PROTOCOL_V4_LIMITS.snapshotTailWindowRows) {
+      this.snapshotCache.delete(topic);
+      return;
+    }
+    this.snapshotCache.delete(topic);
+    this.snapshotCache.set(topic, snapshot);
+    while (this.snapshotCache.size > SESSION_SNAPSHOT_CACHE_MAX_ENTRIES) {
+      const oldestTopic = this.snapshotCache.keys().next().value;
+      if (oldestTopic === undefined) break;
+      this.snapshotCache.delete(oldestTopic);
+    }
+  }
+
   private releaseEntry(topic: string): void {
     const entry = this.entries.get(topic);
     if (!entry) return;
@@ -148,6 +192,7 @@ export class SessionDataLayer {
     // 关 pane ≠ 停 session：这里只是退订视图，session 在 CLI 里照跑。
     entry.keepWarmTimer = setTimeout(() => {
       this.entries.delete(topic);
+      this.rememberSnapshot(topic, entry.store.getState().snapshot);
       logger.lifecycle.info("v4 session data keep-warm expired", {
         event: "v4.session_data.keep_warm_expired",
         module: "ui.v4.session_data_layer",
@@ -170,6 +215,7 @@ export class SessionDataLayer {
   /** 永久删除完成后立即丢弃投影，迟到帧不能重新落入此 entry。 */
   forget(sessionId: string): void {
     const topic = conversationTopic(sessionId);
+    this.snapshotCache.delete(topic);
     const entry = this.entries.get(topic);
     if (entry?.keepWarmTimer) clearTimeout(entry.keepWarmTimer);
     this.entries.delete(topic);
@@ -194,6 +240,7 @@ export class SessionDataLayer {
       void entry.store.close();
     }
     this.entries.clear();
+    this.snapshotCache.clear();
     logger.lifecycle.info("v4 session data layer dispose completed", {
       event: "v4.session_data.dispose.completed",
       module: "ui.v4.session_data_layer",

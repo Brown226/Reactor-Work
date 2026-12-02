@@ -1536,7 +1536,7 @@ export function SettingsPage({
         data-testid={TID_SETTINGS_PAGE}
         data-active-section={activeSection}
         data-settings-presentation="dialog"
-        className="relative flex h-full w-full items-center justify-center p-4"
+        className="relative z-[80] flex h-full w-full items-center justify-center p-4"
       >
         {/* 设置改为浮在 workspace 之上的居中弹窗，不再接管整个窗口。
             底层 workspace 仍在挂载（由 RootWorkspaceContent 置为 inert），这里补一层遮罩
@@ -1566,7 +1566,7 @@ export function SettingsPage({
           className={cn(
             // 弹窗外壳遵循 DESIGN.md 的 Dialog 规则（rounded-2xl + shadow-md），
             // 内容区第一层圆角从 rounded-xl 重新起算。
-            "relative z-10 flex overflow-hidden rounded-2xl border border-border bg-background shadow-md",
+            "relative z-10 flex overflow-hidden rounded-2xl border border-border bg-background text-foreground shadow-md",
             // 桌面端给固定尺寸，让左右两栏都稳定；窄窗口/手机改成近全屏，避免两栏挤压到不可用。
             "h-[min(760px,calc(100dvh-2rem))] w-[min(1080px,calc(100vw-2rem))]",
             "max-lg:h-[calc(100dvh-1rem)] max-lg:w-[calc(100vw-1rem)]",
@@ -2164,7 +2164,10 @@ export function SettingsPage({
                           workspaceDisplayNames={memoryWorkspaceDisplayNames}
                         />
                       ) : activeSection === "knowledge" ? (
-                        <KnowledgeSettingsSection isDesktop={Boolean(isDesktop)} />
+                        <ServiceProvider services={localHostServices}>
+                          {/* 知识库与模型下发都属于本机 host，不能使用远端 workspace 的服务。 */}
+                          <KnowledgeSettingsSection isDesktop={Boolean(isDesktop)} />
+                        </ServiceProvider>
                       ) : activeSection === "plugin" ? (
                         <PluginsSection
                           key={`plugin:${settingsSectionNavigationVersion}`}

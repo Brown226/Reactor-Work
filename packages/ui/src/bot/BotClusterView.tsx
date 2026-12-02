@@ -10,7 +10,7 @@
  * 与上游唯一的差别：它挂到 `#root` 上接管整个窗口，这里挂在 Reactor 主区里，
  * 所以不接管 body 背景、不接管 `#root` 尺寸（那些由 Reactor 的壳决定）。
  */
-import { useEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import {
   DEFAULT_LOCALE,
   generateTraceId,
@@ -24,6 +24,8 @@ import {
   type TurnChanges,
   type TurnFileChange,
 } from "@/bot/adapters/botTurnChanges.js";
+import { createBotWorkspaceRouting } from "@/bot/adapters/botWorkspaceRouting.js";
+import { applyBotModelSelection } from "@/bot/adapters/botModelSelection.js";
 import { useOptionalPlatform } from "@/hooks/usePlatform.js";
 import {
   useOptionalZCodeIntl,
@@ -31,7 +33,10 @@ import {
   ZCodeIntlProvider,
 } from "@/i18n/IntlProvider.js";
 import { logger } from "@/logger.js";
-import { App as DsBotApp } from "@/bot/shell/app.js";
+import {
+  App as DsBotApp,
+  REACTOR_BOT_TOGGLE_DETAILS_EVENT,
+} from "@/bot/shell/app.js";
 import { createLocale } from "@/bot/shell/locale.js";
 import {
   createBotStore,
@@ -170,7 +175,7 @@ const installedSheets = new Set<string>();
  *   1. 父层有上下文就沿用（不重建 Provider，避免语言状态分裂）；
  *   2. 父层没有就自带一份 Provider，保证子树永远能拿到 locale。
  */
-export function BotClusterView(props: {
+function BotClusterViewImpl(props: {
   workspacePath: string;
   workspaceIdentity?: string;
   /**
@@ -178,8 +183,6 @@ export function BotClusterView(props: {
    * Web 桩也实现 executeDesktopCommand（no-op），只能靠注入的 prop 分流。
    */
   isDesktop?: boolean;
-  /** 返回 Reactor 对话主视图。外层侧栏在本视图下是收起的，必须留这条路径。 */
-  onExit?: () => void;
   /**
    * 打开文件（消息里 `dsb-file://` 引用 chip 的点击端口）。
    * 由外层注入 Reactor 的代码查看器；不传时 chip 仍渲染但不响应点击。
@@ -202,19 +205,21 @@ export function BotClusterView(props: {
   );
 }
 
+// Reactor 侧栏开合会重渲染 WorkspaceShellLayout；BotClusterView 的 props 没变时
+// 不应重建整棵 DS-Bot 树（聊天、侧栏、消息 DOM）。memo 掉它，配合外层稳定的
+// onOpenFile，切换侧栏只跑侧栏自己的 transform 动画。
+export const BotClusterView = memo(BotClusterViewImpl);
+
 function BotClusterMain({
   workspacePath,
   workspaceIdentity,
   isDesktop = false,
-  onExit,
   onOpenFile,
 }: {
   workspacePath: string;
   workspaceIdentity?: string;
   /** 是否运行在桌面端（见 BotClusterView 的说明）。 */
   isDesktop?: boolean;
-  /** 返回 Reactor 对话主视图。外层侧栏在本视图下是收起的，必须留这条路径。 */
-  onExit?: () => void;
   /** 打开文件（见 BotClusterView 的说明）。 */
   onOpenFile?: (target: { path: string; line?: number; isDir?: boolean }) => void;
 }) {
@@ -411,6 +416,15 @@ function BotClusterMain({
       // 群聊建立在 Reactor 的 TaskGroupService 上；缺它时群聊不可用，直接说清楚。
       throw new Error("Agents 集群的群聊需要 taskGroupService，当前宿主未装配");
     }
+    const loadTree = () => projectService.readTree();
+    const workspaceRouting = createBotWorkspaceRouting({
+      workspacePath,
+      ...(workspaceIdentity ? { workspaceIdentity } : {}),
+    });
+    const workspaceForTask = (taskId: string) =>
+      workspaceRouting.forTask(taskId, loadTree);
+    const workspaceForBot = (botId: string) =>
+      workspaceRouting.forBot(botId, loadTree);
     const instance = createBotStore({
       projectService,
       taskGroupService,
@@ -419,6 +433,7 @@ function BotClusterMain({
       // 会话列表直接复用项目树的组织字段，不另开查询。
       listTasks: async () => {
         const tree = await projectService.readTree();
+        workspaceRouting.index(tree);
         return tree.tasks.map((task) => ({
           taskId: task.taskId,
           projectId: task.projectId,
@@ -431,8 +446,10 @@ function BotClusterMain({
         }));
       },
       respondPermission: async ({ taskId, requestId, optionId, response }) => {
+        const target = await workspaceForTask(taskId);
         await services.zcodeTaskService.respondPermission({
           taskId,
+          ...target,
           requestId,
           optionId,
           response: response as never,
@@ -440,8 +457,10 @@ function BotClusterMain({
         return true;
       },
       respondElicitation: async ({ taskId, requestId, action, content }) => {
+        const target = await workspaceForTask(taskId);
         await services.zcodeTaskService.respondElicitation({
           taskId,
+          ...target,
           requestId,
           action,
           ...(content ? { content } : {}),
@@ -455,9 +474,9 @@ function BotClusterMain({
         // 注意：modelId 本身可能含斜杠（如 `new-provider/auto/hy4flash-free`
         // 的 modelId 是 `auto/hy4flash-free`），只能按**第一个**斜杠切分。
         const modelSelection = resolveModelSelection(model, effort);
+        const target = await workspaceForBot(botId);
         const created = await services.zcodeTaskService.createTask({
-          workspacePath,
-          ...(workspaceIdentity ? { workspaceIdentity } : {}),
+          ...target,
           projectId: botId,
           // 空会话建完立刻 sendPrompt：必须让 V4 admission 在首发前统一持久化
           // session 主记录，否则第一条 prompt 会稳定触发 FOREIGN KEY constraint failed。
@@ -465,13 +484,14 @@ function BotClusterMain({
           ...(modelSelection ? { modelSelection } : {}),
           ...(effort ? { thoughtLevel: effort } : {}),
         });
+        workspaceRouting.rememberTask(created.taskId, target);
         return created.taskId;
       },
       readEarlier: async ({ taskId, cursor }) => {
+        const target = await workspaceForTask(taskId);
         const messages = await services.zcodeSessionService.readSessionMessages(
           {
-            workspacePath,
-            ...(workspaceIdentity ? { workspaceIdentity } : {}),
+            ...target,
             sessionId: taskId,
             ...(cursor ? { afterMessageId: cursor } : {}),
           },
@@ -490,10 +510,10 @@ function BotClusterMain({
         // 而 ProjectTask.pendingInteraction 只有摘要。拿摘要当数据源时卡片
         // 虽然能出现，却没有可点的选项（vendor ApprovalCard 只会回传
         // allow / reject），点了必然匹配不到真实 optionId。
+        const target = await workspaceForTask(taskId);
         const snapshot = await services.zcodeTaskService.getTaskSnapshot({
           taskId,
-          workspacePath,
-          ...(workspaceIdentity ? { workspaceIdentity } : {}),
+          ...target,
           messageLimit: 0,
           toolLimit: 0,
         });
@@ -535,45 +555,53 @@ function BotClusterMain({
         return pending;
       },
       stopGeneration: async ({ taskId }) => {
+        const target = await workspaceForTask(taskId);
         await services.zcodeTaskService.stopGeneration({
           taskId,
-          workspacePath,
-          ...(workspaceIdentity ? { workspaceIdentity } : {}),
+          ...target,
         });
       },
       setModel: async ({ taskId, modelSelection }) => {
-        await services.zcodeSessionService.setModel({
-          workspacePath,
-          ...(workspaceIdentity ? { workspaceIdentity } : {}),
-          sessionId: taskId,
-          // ZCodeSessionSetModelParams 的字段名是 model（ModelSelection）。
-          model: modelSelection as never,
+        const target = await workspaceForTask(taskId);
+        await applyBotModelSelection({
+          modelSelection,
+          reasoningByModel: modelReasoning.current,
+          setModel: async (model) => {
+            await services.zcodeSessionService.setModel({
+              ...target,
+              sessionId: taskId,
+              // ZCodeSessionSetModelParams 的字段名是 model（ModelSelection）。
+              model: model as never,
+            });
+          },
         });
       },
       setThoughtLevel: async ({ taskId, level }) => {
+        const target = await workspaceForTask(taskId);
         await services.zcodeSessionService.setThoughtLevel({
-          workspacePath,
-          ...(workspaceIdentity ? { workspaceIdentity } : {}),
+          ...target,
           sessionId: taskId,
           ...(level ? { thoughtLevel: level } : {}),
         });
       },
       setMode: async ({ taskId, mode }) => {
+        const target = await workspaceForTask(taskId);
         await services.zcodeSessionService.setMode({
-          workspacePath,
-          ...(workspaceIdentity ? { workspaceIdentity } : {}),
+          ...target,
           sessionId: taskId,
           mode: mode as never,
         });
       },
       resumeTask: async ({ taskId }) => {
+        const target = await workspaceForTask(taskId);
         await services.zcodeTaskService.resumeTask({
           taskId,
-          workspacePath,
-          ...(workspaceIdentity ? { workspaceIdentity } : {}),
+          ...target,
         });
       },
       sendMessage: async ({ taskId, text }) => {
+        // sendPrompt 按 task 注册表使用创建时的工作区；readChat/readState 已按
+        // task 归属完成冷恢复，这里不能再套当前视图的 workspace。
         await services.zcodeTaskService.sendPrompt({
           taskId,
           content: text,
@@ -583,10 +611,10 @@ function BotClusterMain({
       readChat: async ({ taskId, cursor }) => {
         // 上游 chat 端点按 cursor 向前翻页；Reactor 用 afterMessageId 表达同一件事。
         // cursor 为空 = 首页（最新一段），视图不会因为拿不到旧页而异常。
+        const target = await workspaceForTask(taskId);
         const messages = await services.zcodeSessionService.readSessionMessages(
           {
-            workspacePath,
-            ...(workspaceIdentity ? { workspaceIdentity } : {}),
+            ...target,
             sessionId: taskId,
             ...(cursor ? { afterMessageId: cursor } : {}),
           },
@@ -619,8 +647,7 @@ function BotClusterMain({
             ? cached.data
             : await readTurnChanges(services, {
                 taskId,
-                workspacePath,
-                ...(workspaceIdentity ? { workspaceIdentity } : {}),
+                ...target,
               });
         turnChangesCache.current.set(taskId, { signature, data: turnChanges });
         return {
@@ -637,12 +664,12 @@ function BotClusterMain({
         const key = `${taskId}:${turnIndex}`;
         const cached = turnFileCache.current.get(key);
         if (cached) return cached;
+        const target = await workspaceForTask(taskId);
         const result = await readTurnFileChangesFromSnapshot(
           services,
           {
             taskId,
-            workspacePath,
-            ...(workspaceIdentity ? { workspaceIdentity } : {}),
+            ...target,
           },
           turnIndex,
         );
@@ -802,9 +829,14 @@ function BotClusterMain({
         } else {
           scheduleRule = { unit: "daily", hour, minute };
         }
+        const target = input.target
+          ? await workspaceForBot(input.target)
+          : {
+              workspacePath,
+              ...(workspaceIdentity ? { workspaceIdentity } : {}),
+            };
         return await services.zcodeAgentService.createAutomation({
-          workspacePath,
-          ...(workspaceIdentity ? { workspaceIdentity } : {}),
+          ...target,
           ...(input.target ? { projectId: input.target } : {}),
           title: input.title ?? "定时任务",
           prompt: input.prompt ?? "",
@@ -818,16 +850,33 @@ function BotClusterMain({
         workspacePath: string;
         workspaceIdentity?: string;
         sessionId: string;
-      }) =>
-        (await services.zcodeAgentService.getTaskTokenUsage(
-          input as never,
-        )) as { totalTokens?: number; inputTokens?: number; outputTokens?: number } | null,
+      }) => {
+        const target = await workspaceForTask(input.sessionId);
+        return (await services.zcodeAgentService.getTaskTokenUsage({
+          ...input,
+          ...target,
+        } as never)) as {
+          totalTokens?: number;
+          inputTokens?: number;
+          outputTokens?: number;
+        } | null;
+      },
       // 记忆面板数据源：Reactor 的 IMemoryService（每个 Agent 一份记忆）。
       memoryService: {
-        loadMemory: async (input) =>
-          await services.memoryService.loadMemory(input),
-        saveMemory: async (input) =>
-          await services.memoryService.saveMemory(input),
+        loadMemory: async (input) => {
+          const target = await workspaceForBot(input.agentId);
+          return await services.memoryService.loadMemory({
+            ...input,
+            workspacePath: target.workspacePath,
+          });
+        },
+        saveMemory: async (input) => {
+          const target = await workspaceForBot(input.agentId);
+          return await services.memoryService.saveMemory({
+            ...input,
+            workspacePath: target.workspacePath,
+          });
+        },
       },
       // 改动审查数据源：Reactor 的 IGitService。
       gitService: {
@@ -889,6 +938,13 @@ function BotClusterMain({
     };
   }, []);
 
+  // 右上角按钮打开当前会话/群的右侧详情面板。通过 shell 事件直接调用
+  // actions.toggleDetails，不点 `.bt-pill`——后者在「记忆已更新 / away」时会走
+  // 其它分支，真实鼠标点击可能打不开详情。
+  const openDetailsPanel = () => {
+    window.dispatchEvent(new Event(REACTOR_BOT_TOGGLE_DETAILS_EVENT));
+  };
+
   // 4) 渲染 DS-Bot 自己的整个界面（侧栏 + 聊天 + 覆盖层）。
   //    它的 App 组件内部自己管自己的尺寸，这里只给一个撑满的容器。
   return (
@@ -898,37 +954,41 @@ function BotClusterMain({
       data-testid="agents-cluster"
       data-dark={isDark ? "" : undefined}
     >
-      {/* 返回按钮：本视图下 Reactor 外层侧栏是收起的，用户需要一个不依赖侧栏的出口。
+      {/* 右上角按钮：打开当前会话/群的右侧详情面板（不是返回对话）。
           放右上角而不是左上角：左侧栏（DS-Bot 自己的品牌行 + 四个圆形图标按钮）已经
-          占满左上，压在上面会同时盖住侧栏和它的「新建」按钮（实测：返回按钮正好叠在
-          Agent 头像上方）。右上角在集群内是空的——Reactor 的窗口控制按钮在更外层的
-          顶栏里，不冲突。 */}
-      {onExit ? (
-        <button
-          type="button"
-          onClick={onExit}
-          title="返回对话"
-          aria-label="返回对话"
-          data-testid="agents-cluster-exit"
-          className="absolute right-3 top-2 z-50 flex size-8 items-center justify-center rounded-full bg-black/25 text-white backdrop-blur-sm transition hover:bg-black/40"
+          占满左上，压在上面会同时盖住侧栏和它的「新建」按钮。 */}
+      <button
+        type="button"
+        onClick={openDetailsPanel}
+        title="查看对话详情"
+        aria-label="查看对话详情"
+        data-testid="agents-cluster-details"
+        className="absolute right-3 top-2 z-50 flex size-8 items-center justify-center rounded-full bg-black/25 text-white backdrop-blur-sm transition hover:bg-black/40 [app-region:no-drag]"
+      >
+        <svg
+          width="16"
+          height="16"
+          viewBox="0 0 24 24"
+          fill="none"
+          aria-hidden="true"
         >
-          <svg
-            width="16"
+          <rect
+            x="3"
+            y="4"
+            width="18"
             height="16"
-            viewBox="0 0 24 24"
-            fill="none"
-            aria-hidden="true"
-          >
-            <path
-              d="M15 18l-6-6 6-6"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
-        </button>
-      ) : null}
+            rx="2"
+            stroke="currentColor"
+            strokeWidth="2"
+          />
+          <path
+            d="M15 4v16"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+          />
+        </svg>
+      </button>
       <DsBotApp />
     </div>
   );

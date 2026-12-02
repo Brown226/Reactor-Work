@@ -8,6 +8,10 @@ import { allThemes, themeCss } from "@/bot/vendor/ds-bot-client/themes.js";
 import { Chat } from "./chat.js";
 import { createTeam } from "./team.js";
 
+// [Reactor 本地定制] 外层的「查看对话详情」按钮通过这个事件直接打开当前会话/群的
+// 详情面板。不复用 HeaderPill 的点击：它在「记忆已更新 / away」时会走其它分支。
+export const REACTOR_BOT_TOGGLE_DETAILS_EVENT = "reactor-bot-toggle-details";
+
 // The team's theme and accent, as the plugin paints them.
 function useTheme(prefs) {
   useEffect(() => {
@@ -55,6 +59,15 @@ export function App() {
   const wide = hooks.useLayout((state) => state.wide);
   const shown = hooks.useShown((id) => id);
   useTheme(hooks.useRoster((value) => value.prefs));
+  // [Reactor 本地定制] 外层右上角按钮的详情面板入口。
+  useEffect(() => {
+    const toggleDetails = () => {
+      if (shown) actions.toggleDetails(shown);
+    };
+    window.addEventListener(REACTOR_BOT_TOGGLE_DETAILS_EVENT, toggleDetails);
+    return () =>
+      window.removeEventListener(REACTOR_BOT_TOGGLE_DETAILS_EVENT, toggleDetails);
+  }, [actions, shown]);
   const closeOverlays = (error) => {
     actions.closeSettings();
     actions.closeMemory();

@@ -478,7 +478,11 @@ export class ConversationProjectionStore {
     // 行结构共享池（docs/performance/conversation-row-structural-sharing.md）；
     // SessionDataLayer 注入跨 store 共享的池，独立构造时退化为 store 内共享。
     private readonly rowPool: ConversationRowPool = new ConversationRowPool(),
+    // 仅用于重开时的 stale-while-revalidate 展示；status 仍从 connecting 开始，
+    // projectionReady 仍由本次 subscribe 的 applied base 决定，不能把缓存当成权威事实。
+    initialSnapshot?: ConversationSnapshot,
   ) {
+    this.state = initialSnapshot ? { ...INITIAL_STATE, snapshot: initialSnapshot } : INITIAL_STATE;
     liveProjectionStores.add(this);
     this.offSessionLifecycle = transport.onSessionLifecycle?.((snapshot) =>
       this.handleSessionLifecycle(snapshot),

@@ -873,21 +873,32 @@ export function createBotStore(deps: BotStoreDeps) {
       // 新建 Agent 的第一条消息：此时它还没有任何会话（sessionId 暂时等于项目 id），
       // 直接把项目 id 当会话发会失败。先在项目下开一个新会话，再把消息发进去；
       // 之后 invalidate 让 roster 带上新 sessionId，视图随之切到新会话。
-      const owner = cached?.byId?.[taskId];
+      let owner = cached?.byId?.[taskId];
+      // roster 首帧尚未就绪时，项目 id 会被误当成 sessionId 发出去；
+      // 先等一次 roster，再判断它是 Agent 还是真实会话。
+      if (!owner && cached === null) {
+        await loadRoster();
+      }
+      if (!owner) {
+        owner = cached?.byId?.[taskId];
+      }
+      if (!owner && !taskId.startsWith("sess_")) return { ok: false };
       let started = false;
       if (owner && owner.parts.length === 0) {
         const created = await deps.startNewPart({
-          botId: taskId,
+          botId: owner.id,
           model: owner?.model,
           effort: owner?.effort,
         });
-        if (created) {
-          startedParts.set(taskId, created);
-          owner.parts.push(created);
-          owner.sessionId = created;
-          taskId = created;
-          started = true;
-        }
+        if (!created) return { ok: false };
+        startedParts.set(owner.id, created);
+        owner.parts.push(created);
+        owner.sessionId = created;
+        taskId = created;
+        started = true;
+      } else if (owner && owner.parts.length > 0 && taskId === owner.id) {
+        // 已存在的 Agent 被以项目 id 提交时，发到它当前的会话，而不是项目 id。
+        taskId = owner.sessionId;
       }
       await deps.sendMessage({ taskId, text });
       if (started) this.invalidate();

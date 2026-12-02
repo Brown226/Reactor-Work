@@ -27,6 +27,24 @@ async function openCluster(): Promise<boolean> {
   return true;
 }
 
+/** 通过测试动作切回对话主视图；不手动展开 Reactor 侧栏，保留「退出后侧栏恢复」的断言。 */
+async function exitCluster(): Promise<void> {
+  await browser.execute(() => {
+    (
+      window as Window & {
+        __testActions?: { setWorkspaceMainView?: (view: "chat" | "bot") => void };
+      }
+    ).__testActions?.setWorkspaceMainView?.("chat");
+  });
+  await browser.waitUntil(
+    async () =>
+      await browser.execute(
+        () => !document.querySelector('[data-testid="agents-cluster"]'),
+      ),
+    { timeout: 15_000, timeoutMsg: "集群视图没有退出" },
+  );
+}
+
 describe("BOT-E2E-UI-02 absorbed interactions in the real renderer", () => {
   before(async () => {
     // 集群视图不依赖 V4 会话夹具（不要求 ZCodeProject 项目行 / 模型选择）。
@@ -113,16 +131,7 @@ describe("BOT-E2E-UI-02 absorbed interactions in the real renderer", () => {
       });
 
     // 先退到对话视图，量一次「侧栏展开」的基线。
-    await browser.execute(() => {
-      (document.querySelector('[data-testid="agents-cluster-exit"]') as HTMLElement | null)?.click();
-    });
-    await browser.waitUntil(
-      async () =>
-        await browser.execute(
-          () => !document.querySelector('[data-testid="agents-cluster"]'),
-        ),
-      { timeout: 15_000, timeoutMsg: "集群视图没有退出" },
-    );
+    await exitCluster();
     const expanded = await measure();
     expect(expanded.sidebarWidth).toBeGreaterThan(100);
 
@@ -136,16 +145,7 @@ describe("BOT-E2E-UI-02 absorbed interactions in the real renderer", () => {
     expect(collapsed.clusterWidth).toBeGreaterThanOrEqual(collapsed.viewport - 32);
 
     // 退出后侧栏必须恢复原来的展开态——收的是「本页例外」，不是改用户偏好。
-    await browser.execute(() => {
-      (document.querySelector('[data-testid="agents-cluster-exit"]') as HTMLElement | null)?.click();
-    });
-    await browser.waitUntil(
-      async () =>
-        await browser.execute(
-          () => !document.querySelector('[data-testid="agents-cluster"]'),
-        ),
-      { timeout: 15_000, timeoutMsg: "集群视图没有退出" },
-    );
+    await exitCluster();
     const restored = await measure();
     expect(restored.sidebarWidth).toBeGreaterThan(100);
 
