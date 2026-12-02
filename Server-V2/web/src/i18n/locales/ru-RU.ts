@@ -149,6 +149,7 @@ export const ruRU = {
   common: {
     breadcrumb: "Навигационная цепочка",
     close: "Закрыть",
+    cancel: "Отмена",
     more: "Ещё",
     toggleSidebar: "Переключить боковую панель",
   },
@@ -168,7 +169,7 @@ export const ruRU = {
     adminPanelSubtitle: "Войдите в панель администратора {{teamName}}",
     adminPanelDocumentTitle:
       "Панель администратора {{toolName}} - {{teamName}}",
-    email: "Электронная почта",
+    email: "Email учётной записи",
     account: "Учётная запись",
     password: "Пароль",
     showPassword: "Показать пароль",
@@ -176,10 +177,16 @@ export const ruRU = {
     noMethodsTitle: "Нет доступных способов входа",
     noMethods:
       "Обратитесь к администратору, чтобы включить хотя бы один способ входа.",
+    recoveryDescription:
+      "Мы используем этот email, чтобы найти вашу учётную запись и отправить 6-значный код.",
+    resendIn: "Повторно отправить через {{seconds}} с",
+    changeEmail: "Изменить email",
+    backToLogin: "Вернуться ко входу",
+    recoveryCodeInvalid: "Введите 6-значный код подтверждения.",
     forgotPassword: "Забыли пароль?",
     submit: "Войти",
     footerServer: "Сервер",
-    footerHelp: "Забыли пароль? Обратитесь к администратору",
+    footerHelp: "При других проблемах со входом обратитесь к администратору",
     otherLoginMethods: "Другие способы входа",
     marqueeScenes: ["Черновики уведомлений", "Недельные отчёты", "Протоколы совещаний", "Сводки реестров", "Поиск нормативов", "Проверка отчётов", "Пояснения к чертежам"],
     marqueeOutputs: ["Документы Word", "Таблицы Excel", "Презентации PowerPoint", "Диаграммы", "Результаты поиска", "Замечания"],

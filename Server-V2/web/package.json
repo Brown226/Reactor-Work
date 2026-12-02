@@ -29,6 +29,7 @@
     "test:browser:client-devices": "node scripts/check-client-devices.mjs",
     "test:browser:billing-users": "node scripts/check-billing-user-search.mjs",
     "test:browser:auth": "node scripts/check-client-authorization.mjs",
+    "test:browser:password-recovery": "node scripts/check-password-recovery.mjs",
     "test:browser:branding": "node scripts/check-public-branding.mjs",
     "test:browser:brand-logo": "node scripts/check-brand-logo.mjs",
     "test:browser:expert-avatar": "node scripts/check-expert-avatar.mjs",

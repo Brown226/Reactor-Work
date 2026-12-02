@@ -94,6 +94,10 @@ type AdminRegistrar interface {
 	RegisterAdmin(chi.Router)
 }
 
+type IdentityRegistrar interface {
+	RegisterIdentity(*identity.Service)
+}
+
 // LegacyFeedbackAdminRegistrar 把旧版 /api/admin/feedback/* 兼容路由挂到独立前缀。
 // 该前缀只覆盖 feedback，不会遮蔽 /api/admin/v1/*。
 type LegacyFeedbackAdminRegistrar interface {
@@ -515,6 +519,11 @@ func newApplicationHandlerWithMembers(ctx context.Context, logger *slog.Logger, 
 	}
 	engineHosts.Register(router)
 	authRouter := identities.AuthRouter()
+	for _, registrar := range registrars {
+		if source, ok := registrar.(IdentityRegistrar); ok {
+			source.RegisterIdentity(identities)
+		}
+	}
 	for _, registrar := range registrars {
 		if registrar != nil {
 			registrar.RegisterAdmin(admin)

@@ -9,6 +9,7 @@ import { useEffect, useState } from "react"
 import { useTranslation } from "react-i18next"
 
 import { useAppToast } from "@/components/animated-toast-provider"
+import { ForgotPasswordDialog } from "@/components/forgot-password-dialog"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Field, FieldLabel } from "@/components/ui/field"
@@ -48,6 +49,7 @@ export function EmailAuthForm({
   const [showPassword, setShowPassword] = useState(false)
   const [busy, setBusy] = useState(false)
   const [methodsError, setMethodsError] = useState("")
+  const [forgotPasswordOpen, setForgotPasswordOpen] = useState(false)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -184,6 +186,17 @@ export function EmailAuthForm({
                 </div>
               </div>
             </Field>
+            <div className="flex justify-end">
+              <Button
+                type="button"
+                variant="link"
+                size="sm"
+                className="h-auto px-0"
+                onClick={() => setForgotPasswordOpen(true)}
+              >
+                {t("login.forgotPassword")}
+              </Button>
+            </div>
             <Button
               type="submit"
               size="lg"
@@ -204,6 +217,16 @@ export function EmailAuthForm({
           </fieldset>
         </form>
       )}
+      {canLogin && forgotPasswordOpen ? (
+        <ForgotPasswordDialog
+          initialEmail={account}
+          onClose={() => setForgotPasswordOpen(false)}
+          onResetSuccess={(email) => {
+            setAccount(email)
+            setPassword("")
+          }}
+        />
+      ) : null}
     </div>
   )
 }

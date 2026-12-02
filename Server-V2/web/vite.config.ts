@@ -3,6 +3,10 @@ import react from "@vitejs/plugin-react"
 import { defineConfig } from "vite"
 
 const backend = process.env.MONKEYAI_DEV_BACKEND_URL ?? "http://localhost:8080"
+// 模型网关（/v1）与知识库 MCP（/mcp）只挂在 proxy 角色上，生产由 nginx 分流。
+// 本地拆分部署时二者与 control 不同端口，必须单独指向，否则 /v1 会 404。
+const gatewayBackend =
+  process.env.MONKEYAI_DEV_GATEWAY_URL ?? "http://localhost:8801"
 const apiBackend =
   process.env.MONKEYAI_DEV_API_URL ?? "https://work.chaitin.net"
 
@@ -37,8 +41,8 @@ export default defineConfig({
       "/endpoints": { target: apiBackend, changeOrigin: true, secure: false },
       "/api": { target: apiBackend, changeOrigin: true, secure: false },
       "/oauth": backend,
-      "/mcp": backend,
-      "/v1": backend,
+      "/mcp": gatewayBackend,
+      "/v1": gatewayBackend,
       "/.well-known/oauth-authorization-server": {
         target: apiBackend,
         changeOrigin: true,

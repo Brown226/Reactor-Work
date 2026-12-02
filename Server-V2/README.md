@@ -101,7 +101,8 @@ pnpm dev
    旧明文；MCP 客户端密钥、认证 Header 与 OAuth token 已接入同一层（`REACTOR-PATCHES.md` #22）。
 5. **管理台**：`web` 已完成 `pnpm install`、`typecheck`、`build`，本地 Vite 代理可登录管理台；
    根路径 `/` 直接重定向 `/login`，上游产品落地页已删除。
-6. **账号模式登录**：登录表单只保留「账号 + 密码」（邮箱验证码登录 UI 已移除）；密码登录按
+6. **账号模式登录**：登录表单只保留「账号 + 密码」，并保留邮箱验证码找回密码（邮箱验证码
+   登录与自助注册 UI 已移除）；密码登录按
    `users.login_name` 匹配（兼容邮箱串，覆盖无账号名的存量本地用户）；初始管理员内置默认
    账号 `admin`、密码 `Admin@12345`，空库首启自动创建（见 `REACTOR-PATCHES.md` #11、#37）。
 7. **软件更新下发**：已补 `backend/reactor/updates`（发布/产物/Range 下载/manifest）与公开

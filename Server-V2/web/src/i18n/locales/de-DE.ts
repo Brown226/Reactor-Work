@@ -150,6 +150,7 @@ export const deDE = {
   common: {
     breadcrumb: "Brotkrümelnavigation",
     close: "Schließen",
+    cancel: "Abbrechen",
     more: "Mehr",
     toggleSidebar: "Seitenleiste umschalten",
   },
@@ -171,7 +172,7 @@ export const deDE = {
       "Melden Sie sich beim Administrationsbereich von {{teamName}} an",
     adminPanelDocumentTitle:
       "{{toolName}}-Administrationsbereich - {{teamName}}",
-    email: "E-Mail-Adresse",
+    email: "Konto-E-Mail",
     account: "Konto",
     password: "Passwort",
     showPassword: "Passwort anzeigen",
@@ -179,10 +180,16 @@ export const deDE = {
     noMethodsTitle: "Keine Anmeldemethode verfügbar",
     noMethods:
       "Wenden Sie sich an Ihren Administrator, um mindestens eine Anmeldemethode zu aktivieren.",
+    recoveryDescription:
+      "Wir verwenden diese E-Mail, um Ihr Konto zu finden und einen 6-stelligen Code zu senden.",
+    resendIn: "Erneut senden in {{seconds}} s",
+    changeEmail: "E-Mail ändern",
+    backToLogin: "Zur Anmeldung",
+    recoveryCodeInvalid: "Geben Sie den 6-stelligen Bestätigungscode ein.",
     forgotPassword: "Passwort vergessen?",
     submit: "Anmelden",
     footerServer: "Server",
-    footerHelp: "Passwort vergessen? Wenden Sie sich an Ihre Administration",
+    footerHelp: "Bei anderen Anmeldeproblemen wenden Sie sich an Ihre Administration",
     otherLoginMethods: "Andere Anmeldemethoden",
     marqueeScenes: ["Mitteilungen entwerfen", "Wochenberichte", "Protokolle", "Bestandslisten", "Normensuche", "Berichtsprüfung", "Zeichnungshinweise"],
     marqueeOutputs: ["Word-Dokumente", "Excel-Tabellen", "PowerPoint-Folien", "Diagramme", "Suchtreffer", "Prüfhinweise"],

@@ -797,6 +797,7 @@ export const enUS = {
   common: {
     breadcrumb: "Breadcrumb",
     close: "Close",
+    cancel: "Cancel",
     more: "More",
     toggleSidebar: "Toggle sidebar",
   },
@@ -814,7 +815,7 @@ export const enUS = {
   login: {
     sessionFailed: "Could not check your sign-in status. Please try again.",
     codeSent:
-      "If this email is eligible, a verification code will be sent. Please check your inbox.",
+      "If this email is linked to an account, a verification code will be sent. Please check your inbox.",
     passwordReset: "Password reset. Sign in with your new password.",
     register: "Sign up with email",
     resetPassword: "Reset password",
@@ -830,10 +831,16 @@ export const enUS = {
     passwordHint: "Use at least 12 characters.",
     passwordLogin: "Password sign-in",
     codeLogin: "Code sign-in",
+    recoveryDescription:
+      "We use this email to find your account and send a 6-digit verification code.",
+    resendIn: "Resend in {{seconds}}s",
+    changeEmail: "Change email",
+    backToLogin: "Back to sign in",
+    recoveryCodeInvalid: "Enter the 6-digit verification code.",
 
     adminPanelSubtitle: "Sign in to the {{teamName}} admin panel",
     adminPanelDocumentTitle: "{{toolName}} Admin Panel - {{teamName}}",
-    email: "Email",
+    email: "Account email",
     account: "Account",
     password: "Password",
     showPassword: "Show password",
@@ -841,7 +848,7 @@ export const enUS = {
     forgotPassword: "Forgot your password?",
     submit: "Sign in",
     footerServer: "Server",
-    footerHelp: "Forgot your password? Contact your administrator",
+    footerHelp: "Need help signing in? Contact your administrator",
     otherLoginMethods: "Other sign-in methods",
     marqueeScenes: ["Draft notices", "Weekly reports", "Meeting minutes", "Ledger summaries", "Standards lookup", "Report review", "Drawing notes"],
     marqueeOutputs: ["Word documents", "Excel sheets", "PowerPoint decks", "Data charts", "Search findings", "Review notes"],

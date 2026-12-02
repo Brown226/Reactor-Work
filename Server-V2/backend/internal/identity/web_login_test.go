@@ -63,3 +63,54 @@ func TestSupervisorWebLogin(t *testing.T) {
 		}
 	}
 }
+
+func TestLegacyWebProfileAcceptsNonNumericLegacyUID(t *testing.T) {
+	pool := emailDatabase(t)
+	ctx := t.Context()
+	s := newTestService(pool, authenticationStub{json.RawMessage(`{}`)}, "http://localhost")
+	user, err := s.insertUser(ctx, "管理员", "admin@example.test", "admin", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO reactor_legacy_users(legacy_uid, user_id) VALUES($1, $2)`, "admin", user.ID); err != nil {
+		t.Fatal(err)
+	}
+	profile, err := legacyWebProfile(ctx, pool, user)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if profile.UID != "admin" {
+		t.Fatalf("uid=%q want=admin", profile.UID)
+	}
+	if profile.ID != 0 {
+		t.Fatalf("id=%d want=0 for non-numeric legacy uid", profile.ID)
+	}
+}
+
+func TestLegacyWebLoginWithNonNumericLegacyUID(t *testing.T) {
+	pool := emailDatabase(t)
+	ctx := t.Context()
+	s := newTestService(pool, authenticationStub{json.RawMessage(`{"password_enabled":true}`)}, "http://localhost")
+	const password = "legacy-web-test-password"
+	hash, err := hashPassword(password)
+	if err != nil {
+		t.Fatal(err)
+	}
+	user, err := s.insertUser(ctx, "管理员", "admin@example.test", "admin", hash)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE users SET login_name = 'admin' WHERE id = $1`, user.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO reactor_legacy_users(legacy_uid, user_id) VALUES($1, $2)`, "admin", user.ID); err != nil {
+		t.Fatal(err)
+	}
+	token, err := s.LoginLegacyWeb(ctx, "admin", password)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if token.User.UID != "admin" || token.User.ID != 0 {
+		t.Fatalf("user=%+v want uid=admin id=0", token.User)
+	}
+}

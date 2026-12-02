@@ -53,6 +53,10 @@ func (s *Service) redeemCodeAndStoreToken(ctx context.Context, code Authorizatio
 }
 
 func (s *Service) rotateToken(ctx context.Context, oldRefreshHash, clientID, accessHash, refreshHash string, accessExpiry, refreshExpiry time.Time) (sqlc.OauthGrant, error) {
+	return s.rotateTokenWithAccess(ctx, oldRefreshHash, clientID, accessHash, refreshHash, accessExpiry, refreshExpiry, nil)
+}
+
+func (s *Service) rotateTokenWithAccess(ctx context.Context, oldRefreshHash, clientID, accessHash, refreshHash string, accessExpiry, refreshExpiry time.Time, newAccess func(string) (string, error)) (sqlc.OauthGrant, error) {
 	tx, err := s.db.Begin(ctx)
 	if err != nil {
 		return sqlc.OauthGrant{}, err
@@ -104,6 +108,13 @@ func (s *Service) rotateToken(ctx context.Context, oldRefreshHash, clientID, acc
 	}
 	if changed != 1 {
 		return sqlc.OauthGrant{}, errInvalidGrant
+	}
+	if newAccess != nil {
+		access, accessErr := newAccess(old.UserID)
+		if accessErr != nil {
+			return sqlc.OauthGrant{}, accessErr
+		}
+		accessHash = tokenHash(access)
 	}
 	_, err = q.CreateToken(ctx, sqlc.CreateTokenParams{UserID: old.UserID, ClientID: clientID, GrantID: old.GrantID, ParentID: new(old.ID),
 		AccessTokenHash: accessHash, RefreshTokenHash: refreshHash, AccessExpiresAt: accessExpiry, RefreshExpiresAt: refreshExpiry})

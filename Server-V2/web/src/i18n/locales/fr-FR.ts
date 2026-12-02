@@ -154,6 +154,7 @@ export const frFR = {
   common: {
     breadcrumb: "Fil d’Ariane",
     close: "Fermer",
+    cancel: "Annuler",
     more: "Plus",
     toggleSidebar: "Afficher ou masquer la barre latérale",
   },
@@ -174,7 +175,7 @@ export const frFR = {
       "Connectez-vous au panneau d’administration de {{teamName}}",
     adminPanelDocumentTitle:
       "Panneau d’administration {{toolName}} - {{teamName}}",
-    email: "Adresse e-mail",
+    email: "E-mail du compte",
     account: "Compte",
     password: "Mot de passe",
     showPassword: "Afficher le mot de passe",
@@ -182,10 +183,16 @@ export const frFR = {
     noMethodsTitle: "Aucune méthode de connexion disponible",
     noMethods:
       "Contactez votre administrateur pour activer au moins une méthode de connexion.",
+    recoveryDescription:
+      "Nous utilisons cet e-mail pour retrouver votre compte et envoyer un code à 6 chiffres.",
+    resendIn: "Renvoyer dans {{seconds}} s",
+    changeEmail: "Changer d’e-mail",
+    backToLogin: "Retour à la connexion",
+    recoveryCodeInvalid: "Saisissez le code de vérification à 6 chiffres.",
     forgotPassword: "Mot de passe oublié ?",
     submit: "Se connecter",
     footerServer: "Serveur",
-    footerHelp: "Mot de passe oublié ? Contactez votre administrateur",
+    footerHelp: "Pour tout autre problème de connexion, contactez votre administrateur",
     otherLoginMethods: "Autres méthodes de connexion",
     marqueeScenes: ["Rédiger des notes", "Rapports hebdomadaires", "Comptes rendus", "Synthèses de registres", "Recherche de normes", "Relecture de rapports", "Notes de plans"],
     marqueeOutputs: ["Documents Word", "Feuilles Excel", "Diaporamas PowerPoint", "Graphiques", "Résultats de recherche", "Avis de relecture"],

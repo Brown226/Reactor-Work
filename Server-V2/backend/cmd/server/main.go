@@ -31,6 +31,7 @@ import (
 	reactorterminology "github.com/chaitin/MonkeyCode/monkeyai/backend/reactor/terminology"
 	reactorupdates "github.com/chaitin/MonkeyCode/monkeyai/backend/reactor/updates"
 	reactorusagesummary "github.com/chaitin/MonkeyCode/monkeyai/backend/reactor/usagesummary"
+	reactorwebcompat "github.com/chaitin/MonkeyCode/monkeyai/backend/reactor/webcompat"
 	"github.com/chaitin/MonkeyCode/monkeyai/backend/server"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -104,6 +105,7 @@ func run(logger *slog.Logger) error {
 			reactorplatformops.New(),
 			reactorkbcollab.New(),
 			reactorusagesummary.New(),
+			reactorwebcompat.New(),
 		)
 	}
 	application, err := app.NewWithMembers(ctx, cfg, logger, factory, registrars...)

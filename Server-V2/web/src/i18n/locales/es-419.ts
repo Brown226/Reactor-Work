@@ -145,6 +145,7 @@ export const es419 = {
   common: {
     breadcrumb: "Ruta de navegación",
     close: "Cerrar",
+    cancel: "Cancelar",
     more: "Más",
     toggleSidebar: "Alternar barra lateral",
   },
@@ -165,7 +166,7 @@ export const es419 = {
       "Inicia sesión en el panel de administración de {{teamName}}",
     adminPanelDocumentTitle:
       "Panel de administración de {{toolName}} - {{teamName}}",
-    email: "Correo electrónico",
+    email: "Correo de la cuenta",
     account: "Cuenta",
     password: "Contraseña",
     showPassword: "Mostrar contraseña",
@@ -173,10 +174,16 @@ export const es419 = {
     noMethodsTitle: "No hay métodos de inicio de sesión disponibles",
     noMethods:
       "Contacta a tu administrador para habilitar al menos un método de inicio de sesión.",
+    recoveryDescription:
+      "Usamos este correo para localizar tu cuenta y enviar un código de 6 dígitos.",
+    resendIn: "Reenviar en {{seconds}} s",
+    changeEmail: "Cambiar correo",
+    backToLogin: "Volver al inicio de sesión",
+    recoveryCodeInvalid: "Introduce el código de verificación de 6 dígitos.",
     forgotPassword: "¿Olvidaste tu contraseña?",
     submit: "Iniciar sesión",
     footerServer: "Servidor",
-    footerHelp: "¿Olvidó su contraseña? Contacte al administrador",
+    footerHelp: "Si tienes otros problemas para iniciar sesión, contacta al administrador",
     otherLoginMethods: "Otros métodos de inicio de sesión",
     marqueeScenes: ["Redactar avisos", "Informes semanales", "Actas de reunión", "Resúmenes de registros", "Búsqueda de normas", "Revisión de informes", "Notas de planos"],
     marqueeOutputs: ["Documentos Word", "Hojas de Excel", "Presentaciones PowerPoint", "Gráficos", "Resultados de búsqueda", "Observaciones de revisión"],
