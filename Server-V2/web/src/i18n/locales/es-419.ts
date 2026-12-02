@@ -174,6 +174,12 @@ export const es419 = {
     noMethodsTitle: "No hay métodos de inicio de sesión disponibles",
     noMethods:
       "Contacta a tu administrador para habilitar al menos un método de inicio de sesión.",
+    codeSent: "Si este correo está vinculado a una cuenta, se enviará un código de verificación. Revisa tu bandeja de entrada.",
+    passwordReset: "Contraseña restablecida. Inicia sesión con tu nueva contraseña.",
+    resetPassword: "Restablecer contraseña",
+    code: "Código de verificación por correo",
+    sendCode: "Enviar código",
+    newPassword: "Nueva contraseña (mínimo 12 caracteres)",
     recoveryDescription:
       "Usamos este correo para localizar tu cuenta y enviar un código de 6 dígitos.",
     resendIn: "Reenviar en {{seconds}} s",

@@ -180,6 +180,12 @@ export const deDE = {
     noMethodsTitle: "Keine Anmeldemethode verfügbar",
     noMethods:
       "Wenden Sie sich an Ihren Administrator, um mindestens eine Anmeldemethode zu aktivieren.",
+    codeSent: "Wenn diese E-Mail mit einem Konto verknüpft ist, wird ein Bestätigungscode gesendet. Prüfen Sie Ihren Posteingang.",
+    passwordReset: "Passwort zurückgesetzt. Melden Sie sich mit dem neuen Passwort an.",
+    resetPassword: "Passwort zurücksetzen",
+    code: "E-Mail-Bestätigungscode",
+    sendCode: "Code senden",
+    newPassword: "Neues Passwort (mindestens 12 Zeichen)",
     recoveryDescription:
       "Wir verwenden diese E-Mail, um Ihr Konto zu finden und einen 6-stelligen Code zu senden.",
     resendIn: "Erneut senden in {{seconds}} s",

@@ -183,6 +183,12 @@ export const frFR = {
     noMethodsTitle: "Aucune méthode de connexion disponible",
     noMethods:
       "Contactez votre administrateur pour activer au moins une méthode de connexion.",
+    codeSent: "Si cet e-mail est associé à un compte, un code de vérification sera envoyé. Consultez votre boîte de réception.",
+    passwordReset: "Mot de passe réinitialisé. Connectez-vous avec votre nouveau mot de passe.",
+    resetPassword: "Réinitialiser le mot de passe",
+    code: "Code de vérification par e-mail",
+    sendCode: "Envoyer le code",
+    newPassword: "Nouveau mot de passe (au moins 12 caractères)",
     recoveryDescription:
       "Nous utilisons cet e-mail pour retrouver votre compte et envoyer un code à 6 chiffres.",
     resendIn: "Renvoyer dans {{seconds}} s",

@@ -166,6 +166,12 @@ export const koKR = {
     hidePassword: "비밀번호 숨기기",
     noMethodsTitle: "사용 가능한 로그인 방법이 없습니다",
     noMethods: "관리자에게 문의하여 로그인 방법을 하나 이상 활성화하세요.",
+    codeSent: "이 이메일이 계정에 연결되어 있으면 인증 코드가 전송됩니다. 받은편지함을 확인하세요.",
+    passwordReset: "비밀번호가 재설정되었습니다. 새 비밀번호로 로그인하세요.",
+    resetPassword: "비밀번호 재설정",
+    code: "이메일 인증 코드",
+    sendCode: "인증 코드 보내기",
+    newPassword: "새 비밀번호(12자 이상)",
     recoveryDescription:
       "입력한 계정 이메일로 계정을 찾아 6자리 인증 코드를 보냅니다.",
     resendIn: "{{seconds}}초 후 재전송",
