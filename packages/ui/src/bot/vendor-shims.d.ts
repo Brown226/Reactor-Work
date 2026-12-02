@@ -13,6 +13,8 @@
 declare module "@/bot/shell/app.js" {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   export const App: any;
+  // [本地定制] 外层「查看对话详情」按钮派发的事件名（BotClusterView 消费）。
+  export const REACTOR_BOT_TOGGLE_DETAILS_EVENT: string;
 }
 
 declare module "@/bot/shell/locale.js" {
