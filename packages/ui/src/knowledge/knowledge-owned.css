@@ -2247,15 +2247,8 @@ html.evopanel-tauri-frameless .ko-topbar--immersive {
   min-height: 0;
 }
 
-.ko-pdf-iframe {
-  flex: 1;
-  width: 100%;
-  min-height: 0;
-  height: 100%;
-  border: 1px solid var(--ko-line);
-  border-radius: var(--ko-radius);
-  background: var(--ko-surface);
-}
+/* .ko-pdf-iframe 已删除（2026-12-03）：PDF 改用原生 PdfPreviewContent（pdf.js），
+   不再用 <object>/<iframe> 承载，这条样式失去唯一消费方。 */
 
 .ko-pdf-fallback {
   margin: 0 0 10px;

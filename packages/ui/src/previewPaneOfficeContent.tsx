@@ -71,6 +71,7 @@ function OfficePreviewErrorMessage({ children }: { children: ReactNode }) {
 }
 
 export function PreviewPaneOfficeContent({
+  buffer: bufferProp,
   error,
   kind,
   loading,
@@ -80,6 +81,14 @@ export function PreviewPaneOfficeContent({
   resolvedTheme,
   sourcePath,
 }: {
+  /**
+   * 直接给 ArrayBuffer 的入口。
+   *
+   * 知识库阅读器已经持有二进制（`fetch` 回来的 Blob），再走 base64 会多一次整文件
+   * 同步编解码、大文件卡主线程，所以允许调用方直接传 buffer。传了它就忽略
+   * `preview`；两个都没传按「加载中」处理，与原有分支一致。
+   */
+  buffer?: ArrayBuffer | null;
   error: string | null;
   kind: OfficeFilePreviewKind;
   loading: boolean;
@@ -95,8 +104,8 @@ export function PreviewPaneOfficeContent({
     id: "codeViewer.officeUnavailable",
   });
   const buffer = useMemo(
-    () => (preview ? decodeBase64ToArrayBuffer(preview.dataBase64) : null),
-    [preview],
+    () => bufferProp ?? (preview ? decodeBase64ToArrayBuffer(preview.dataBase64) : null),
+    [bufferProp, preview],
   );
 
   if (loading || (!error && !buffer)) {

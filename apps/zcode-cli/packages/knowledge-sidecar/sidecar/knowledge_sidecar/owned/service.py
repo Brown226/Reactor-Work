@@ -2129,7 +2129,11 @@ def resolve_document_file(doc_id: str) -> dict[str, Any] | None:
         }
         mime = mime_map.get(suffix, "application/octet-stream")
     return {
-        "path": path,
+        # 修复原因（2026-12-03）：这里原先直接返回 Path 对象，而 RPC 用
+        # json.dumps 序列化且没有 default=，整个 kb.docFile 调用必抛
+        # "Object of type WindowsPath is not JSON serializable"，
+        # 网关拿不到路径，Word/PDF/Excel 原件预览因此每次都失败。
+        "path": str(path),
         "mediaType": mime,
         "fileName": file_name,
         "docId": doc_id,

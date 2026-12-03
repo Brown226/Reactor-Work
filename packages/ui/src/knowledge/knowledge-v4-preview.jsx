@@ -19,6 +19,8 @@ import { TooltipProvider } from "../components/ui/tooltip.js";
 import { PlatformProvider } from "../hooks/usePlatform.js";
 import { ZCodeIntlProvider } from "../i18n/IntlProvider.js";
 import { getOfficeFilePreviewKind } from "../lib/officeFilePreview.js";
+import { PreviewPaneOfficeContent } from "../previewPaneOfficeContent.js";
+import { PdfPreviewContent } from "../previewPanePdfContent.js";
 import { V4WorkspaceFileTreePane } from "./right-stage/v4-workspace-file-tree-pane.js";
 // [Reactor 适配] EvoFlow 的 styles-bridge.css 是它自己的 Tailwind 主入口
 // （@import tailwindcss + theme/utilities + plugins，2176 行）。
@@ -26,21 +28,6 @@ import { V4WorkspaceFileTreePane } from "./right-stage/v4-workspace-file-tree-pa
 // Tailwind 变量与 plugin；工具类本就在全局可用，故此处不再引入。
 
 export { findOwnedDocByWorkspacePath };
-
-const LazyDocxContent = lazy(async () => {
-  const module = await import("../previewPaneOfficeDocxContent.js");
-  return { default: module.PreviewPaneOfficeDocxContent };
-});
-
-const LazyXlsxContent = lazy(async () => {
-  const module = await import("../previewPaneOfficeXlsxContent.js");
-  return { default: module.PreviewPaneOfficeXlsxContent };
-});
-
-const LazyLegacyDocContent = lazy(async () => {
-  const module = await import("../previewPaneOfficeLegacyDocContent.js");
-  return { default: module.PreviewPaneOfficeLegacyDocContent };
-});
 
 const LazyPptxContent = lazy(async () => {
   const module = await import("../previewPanePptxContent.js");
@@ -70,6 +57,19 @@ const PPTX_LABELS = {
   addToConversation: "加入对话",
   referencedPageMissing: (pageNumber) => `找不到第 ${pageNumber} 页`,
   referencedSourceChanged: (pageNumber) => `第 ${pageNumber} 页内容已变化`,
+};
+
+/** 原生 PdfPreviewContent 的文案；知识库不接审查定位，quoteNotFound 不会出现。 */
+const PDF_LABELS = {
+  loading: "加载 PDF…",
+  loadError: "PDF 加载失败",
+  noData: "没有 PDF 数据",
+  previousPage: "上一页",
+  nextPage: "下一页",
+  pageInput: "页码",
+  zoomIn: "放大",
+  zoomOut: "缩小",
+  quoteNotFound: "未在文本层中找到该片段",
 };
 
 function isPdfName(name) {
@@ -269,51 +269,38 @@ export function KnowledgeOriginalFilePreview({ docId, fileName, title = "" }) {
   }
 
   if (pdf && objectUrl) {
+    // 修复原因（2026-12-03）：原先用 <object> 交给浏览器内置阅读器，只有翻页，
+    // 没有缩放/文本层/页码跳转。原生 PdfPreviewContent（pdf.js）已有这些能力，
+    // 这里直接复用，不再维护第二套 PDF 呈现。
     return (
       <article className="ko-page-body ko-page-body--pdf" data-testid="ko-pdf-frame">
-        <object
-          className="ko-pdf-iframe"
-          data={objectUrl}
-          type="application/pdf"
-          title={title || "PDF"}
-        >
-          <iframe className="ko-pdf-iframe" src={objectUrl} title={title || "PDF"} />
-        </object>
+        <PdfPreviewContent
+          source={objectUrl}
+          fileName={name || title || "document.pdf"}
+          labels={PDF_LABELS}
+        />
       </article>
     );
   }
 
   if (officeKind && officeBuffer) {
-    const officeError = "Office 预览失败";
-    const sourcePath = name || "document";
+    // 复用原生聚合组件：它自带 error boundary（渲染崩溃显示错误而不是整页白屏）、
+    // 统一的加载态与错误态，以及和原生预览一致的 props 契约。
     return (
       <article
         className="ko-page-body ko-page-body--original zcode-bridge-root"
         data-testid="ko-office-original"
       >
         <ZCodeIntlProvider initialLocale="zh-CN">
-          <Suspense fallback={<div className="ko-empty">加载 Office 预览…</div>}>
-            {officeKind === "excel" ? (
-              <LazyXlsxContent
-                buffer={officeBuffer}
-                errorMessage={officeError}
-                isDark={resolvedTheme === "dark"}
-                sourcePath={sourcePath}
-              />
-            ) : officeKind === "docx" ? (
-              <LazyDocxContent
-                buffer={officeBuffer}
-                errorMessage={officeError}
-                sourcePath={sourcePath}
-              />
-            ) : (
-              <LazyLegacyDocContent
-                buffer={officeBuffer}
-                errorMessage={officeError}
-                sourcePath={sourcePath}
-              />
-            )}
-          </Suspense>
+          <PreviewPaneOfficeContent
+            buffer={officeBuffer}
+            error={null}
+            kind={officeKind}
+            loading={false}
+            preview={null}
+            resolvedTheme={resolvedTheme}
+            sourcePath={name || "document"}
+          />
         </ZCodeIntlProvider>
       </article>
     );
