@@ -3623,6 +3623,21 @@ const zhCN: Record<string, string> = {
     "公共知识库不在此配置：请在「MCP」设置中添加 WeKnora 的 Streamable HTTP 端点。",
   "settings.knowledge.details": "运行详情",
   "settings.knowledge.modelCounts": "可用模型",
+  "settings.knowledge.defaultEmbedding": "默认向量模型",
+  "settings.knowledge.defaultEmbeddingHint": "新建知识库和检索默认使用该模型。",
+  "settings.knowledge.defaultRerank": "默认重排序模型",
+  "settings.knowledge.defaultRerankHint": "混合检索时用它精排结果；留空则用目录中的第一个。",
+  "settings.knowledge.rerankMissingHint":
+    "服务端尚未配置重排序模型。需要语义精排请先在服务端添加，再回到这里选择。",
+  "settings.knowledge.rerankAuto": "自动（使用第一个）",
+  "settings.knowledge.defaultChat": "默认问答 / 摘要模型",
+  "settings.knowledge.defaultChatHint": "知识库问答与文档摘要使用该模型；留空则用目录中的第一个。",
+  "settings.knowledge.chatMissingHint": "当前没有可用聊天模型。先在「设置 → 模型设置」添加模型。",
+  "settings.knowledge.chatAuto": "自动（使用第一个）",
+  "settings.knowledge.modelRebuildHint":
+    "已切换默认向量模型。已有知识库的索引不会自动重建，需在库设置里重新建索引才生效。",
+  "settings.knowledge.modelSaveFailed": "保存默认模型失败。",
+  "settings.knowledge.modelSaveUnavailable": "本地知识库引擎未启动，无法保存模型设置。",
   "settings.knowledge.agentScope": "Agent 检索范围",
   "settings.knowledge.agentScopeHint": "勾选允许 Agent 检索的知识库，修改后自动保存。",
   "settings.knowledge.agentScopeEmptyHint":

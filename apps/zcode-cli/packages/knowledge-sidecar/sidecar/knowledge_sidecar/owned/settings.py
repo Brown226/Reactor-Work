@@ -9,6 +9,9 @@ from knowledge_sidecar.evoflow.persistence import config_repositories as cfg_rep
 
 PRIMARY_KEY = "knowledge.primary"
 DEFAULT_EMBEDDING_KEY = "knowledge.owned.default_embedding_model"
+# 全局默认重排序模型（registry name）。空表示不指定，沿用运行时目录里的第一个
+# rerank 模型；显式指定后由混合检索在精排阶段优先使用它。
+DEFAULT_RERANK_KEY = "knowledge.owned.default_rerank_model"
 # Chat model used by owned-KB features (Ask AI + document summaries). Empty
 # means "follow the global default chat model".
 CHAT_MODEL_KEY = "knowledge.owned.chat_model"
@@ -54,6 +57,40 @@ def set_default_embedding_model(ref: str | None) -> str:
     return val
 
 
+def get_default_rerank_model() -> str:
+    raw = cfg_repo.get_app_setting(DEFAULT_RERANK_KEY)
+    return str(raw or "").strip()
+
+
+def set_default_rerank_model(ref: str | None) -> str:
+    """Store registry rerank model ``name`` as the owned-KB default. Empty clears.
+
+    校验方式与 embedding 一致：只有 registry 里真实存在的 rerank 模型才能被保存，
+    避免用户在界面上选到已下线的模型后，检索时才在重排阶段静默降级。
+    """
+    val = str(ref or "").strip()
+    if val:
+        from knowledge_sidecar.evoflow.persistence import config_repositories as _cfg
+
+        rows = _cfg.list_models()
+        hit = next(
+            (
+                row
+                for row in rows
+                if str(row.get("name") or "").strip() == val
+                and (
+                    str(row.get("kind") or "").strip().lower() == "rerank"
+                    or "rerank" in f"{row.get('name') or ''} {row.get('model') or ''}".lower()
+                )
+            ),
+            None,
+        )
+        if hit is None:
+            raise ValueError(f"rerank model not found in registry: {val}")
+    cfg_repo.set_app_setting(DEFAULT_RERANK_KEY, val)
+    return val
+
+
 def _resolve_registry_chat_model(ref: str) -> str:
     """Validate a registry chat model name; return "" while models are unloaded.
 
@@ -68,6 +105,15 @@ def _resolve_registry_chat_model(ref: str) -> str:
 
         cfg = get_app_config()
         if not getattr(cfg, "models", None):
+            return val
+        # Host 下发的 chat 模型在 registry 里 kind=chat；get_model_config 只按
+        # embedding/rerank 建索引，所以这里显式按 kind 再查一遍。
+        chat_names = {
+            str(row.get("name") or "").strip()
+            for row in getattr(cfg, "models", None) or []
+            if isinstance(row, dict) and str(row.get("kind") or "").lower() == "chat"
+        }
+        if val in chat_names:
             return val
         if cfg.get_model_config(val) is None:
             raise ValueError(f"chat model not found in registry: {val}")
@@ -95,6 +141,9 @@ def resolve_chat_model_name() -> str:
 
     Single source of truth for Ask AI + summary jobs, so the settings panel can
     show exactly what runs instead of a UI-local dropdown default.
+
+    优先级：显式保存的模型 → registry 里第一个 chat 模型（Host 下发的服务端模型）。
+    后者让界面默认显示「跟随全局默认（xxx）」，不再一律显示「未配置」。
     """
     configured = get_chat_model()
     if configured:
@@ -107,9 +156,15 @@ def resolve_chat_model_name() -> str:
             return configured
     try:
         from knowledge_sidecar.evoflow.config.app_config import get_app_config
+
+        cfg = get_app_config()
+        for row in getattr(cfg, "models", None) or []:
+            kind = str(row.get("kind") or "").strip().lower() if isinstance(row, dict) else ""
+            if kind == "chat":
+                return str(row.get("name") or "").strip()
         from knowledge_sidecar.evoflow.models.factory import _default_resolved_model_name
 
-        return _default_resolved_model_name(get_app_config())
+        return _default_resolved_model_name(cfg)
     except Exception:
         return ""
 
@@ -182,6 +237,7 @@ def settings_payload() -> dict[str, Any]:
         "primary": get_primary(),
         "defaultEmbeddingModel": stored,
         "effectiveEmbeddingModel": effective,
+        "defaultRerankModel": get_default_rerank_model(),
         "chatModel": get_chat_model(),
         "effectiveChatModel": resolve_chat_model_name(),
         "summaryDefaultEnabled": get_default_summary_enabled(),

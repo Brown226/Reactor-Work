@@ -102,8 +102,9 @@ def set_runtime_models(entries: list[dict[str, Any]]) -> None:
         kind = str(raw.get("kind") or "").strip()
         if not name or not model:
             raise ValueError("runtime model name/model is required")
-        if kind not in {"embedding", "rerank"}:
-            raise ValueError("runtime model kind must be embedding or rerank")
+        # chat：知识库问答/摘要用的文本模型，只登记进 registry 供库设置选择。
+        if kind not in {"embedding", "rerank", "chat"}:
+            raise ValueError("runtime model kind must be embedding, rerank or chat")
         dimension = raw.get("dimension")
         if dimension is not None:
             try:

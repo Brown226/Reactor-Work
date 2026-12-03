@@ -3874,6 +3874,26 @@ const enUS: Record<string, string> = {
     "Public knowledge bases are not configured here. Add WeKnora's Streamable HTTP endpoint under Settings → MCP.",
   "settings.knowledge.details": "Runtime details",
   "settings.knowledge.modelCounts": "Available models",
+  "settings.knowledge.defaultEmbedding": "Default embedding model",
+  "settings.knowledge.defaultEmbeddingHint":
+    "New knowledge bases and retrieval use this model by default.",
+  "settings.knowledge.defaultRerank": "Default rerank model",
+  "settings.knowledge.defaultRerankHint":
+    "Used to reorder hybrid search results. Leave empty to use the first available model.",
+  "settings.knowledge.rerankMissingHint":
+    "No rerank model is configured on the server. Add one there first, then pick it here.",
+  "settings.knowledge.rerankAuto": "Automatic (use the first one)",
+  "settings.knowledge.defaultChat": "Default Q&A / summary model",
+  "settings.knowledge.defaultChatHint":
+    "Used for knowledge Q&A and document summaries. Leave empty to use the first available model.",
+  "settings.knowledge.chatMissingHint":
+    "No chat model available. Add one in Settings → Model settings first.",
+  "settings.knowledge.chatAuto": "Automatic (use the first one)",
+  "settings.knowledge.modelRebuildHint":
+    "Default embedding model changed. Existing knowledge bases are not re-indexed automatically — rebuild the index in the base settings to apply it.",
+  "settings.knowledge.modelSaveFailed": "Failed to save the default model.",
+  "settings.knowledge.modelSaveUnavailable":
+    "The local knowledge engine is not running, so model settings cannot be saved.",
   "settings.knowledge.agentScope": "Agent retrieval scope",
   "settings.knowledge.agentScopeHint":
     "Choose which knowledge bases the Agent may search. Changes save automatically.",

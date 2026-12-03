@@ -24,12 +24,17 @@ export interface LocalKnowledgeGatewayAuth {
   readonly token: string;
 }
 
-/** 服务端下发的知识库模型目录条目；embedding 额外携带维度。 */
+/**
+ * 服务端下发的知识库模型目录条目。
+ *
+ * `embedding` 额外携带维度；`chat` 供知识库的问答与文档摘要使用
+ * （库设置里的「解析摘要模型」）。
+ */
 export interface KnowledgeCatalogModel {
   readonly id: string;
   readonly model: string;
   readonly displayName: string;
-  readonly kind: "embedding" | "rerank";
+  readonly kind: "embedding" | "rerank" | "chat";
   readonly dimension?: number;
 }
 
@@ -46,4 +51,5 @@ export interface KnowledgeRuntimeModelConfig {
   readonly apiKey: string;
   readonly embeddingModels: readonly KnowledgeCatalogModel[];
   readonly rerankModels: readonly KnowledgeCatalogModel[];
+  readonly chatModels: readonly KnowledgeCatalogModel[];
 }

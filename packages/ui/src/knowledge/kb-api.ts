@@ -439,13 +439,19 @@ export const api = {
    * sidecar 是唯一 owner：它合并环境变量与 Host 下发的服务端模型，只有真正
    * 能执行嵌入的条目才会出现在这里。UI 不再按 provider 名字猜测能力。
    */
-  listModels: async (): Promise<{ models: KnowledgeModelOption[] }> => {
+  listModels: async (): Promise<{
+    models: KnowledgeModelOption[];
+    chatModels: KnowledgeModelOption[];
+  }> => {
     try {
-      const res = await request<{ models?: KnowledgeModelOption[] }>("GET", "/models");
-      return { models: res.models ?? [] };
+      const res = await request<{
+        models?: KnowledgeModelOption[];
+        chatModels?: KnowledgeModelOption[];
+      }>("GET", "/models");
+      return { models: res.models ?? [], chatModels: res.chatModels ?? [] };
     } catch (error) {
       log("listModels 从 sidecar 取模型失败，回退空列表", error);
-      return { models: [] };
+      return { models: [], chatModels: [] };
     }
   },
 

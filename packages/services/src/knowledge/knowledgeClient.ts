@@ -31,6 +31,7 @@ const EMPTY_MODEL_CONFIG: KnowledgeRuntimeModelConfig = {
   apiKey: "",
   embeddingModels: [],
   rerankModels: [],
+  chatModels: [],
 };
 
 /** 握手超时：Python 启动 + import 模块，冷启动留足余量。 */

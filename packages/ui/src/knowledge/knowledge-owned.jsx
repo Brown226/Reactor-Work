@@ -1273,16 +1273,16 @@ export default function KnowledgeOwnedPage() {
   }, [detailMoreOpen]);
 
   // 解析摘要模型的候选。
-  // 修复原因：sidecar `/models` 只返回 embedding 条目且不带 supportsChat，
-  // 原先 `supportsChat !== false` 会把向量模型当成聊天模型列进下拉（合并展示）。
-  // 现在只接受显式声明 supportsChat === true 的条目，其余保持「跟随全局默认」。
+  // 解析摘要模型候选：直接用 sidecar `/models` 的 chatModels。
+  // 该列表由 Host 下发（服务端 kind=text 的模型映射为 chat），
+  // 与「设置 → 模型设置」里配置的模型是同一份来源。
   const [chatModels, setChatModels] = useState([]);
   useEffect(() => {
     let cancelled = false;
     (async () => {
       try {
-        const { models = [] } = await api.listModels();
-        if (!cancelled) setChatModels(models.filter((m) => m.supportsChat === true));
+        const { chatModels: chats = [] } = await api.listModels();
+        if (!cancelled) setChatModels(chats);
       } catch {
         if (!cancelled) setChatModels([]);
       }
@@ -4163,22 +4163,29 @@ export default function KnowledgeOwnedPage() {
                 <label className="ko-sheet__field">
                   <span>解析摘要模型</span>
                   <select
-                    disabled={busy}
+                    disabled={busy || chatModels.length === 0}
                     onChange={(e) => setSettingsChatModel(e.target.value)}
                     value={settingsChatModel}
                   >
                     <option value="">
                       跟随全局默认
-                      {kbGlobalSettings?.effectiveChatModel && !kbGlobalSettings?.chatModel
-                        ? `（${kbGlobalSettings.effectiveChatModel}）`
-                        : ""}
+                      {kbGlobalSettings?.effectiveChatModel
+                        ? `（${chatModels.find((m) => m.name === kbGlobalSettings.effectiveChatModel)?.display_name || kbGlobalSettings.effectiveChatModel}）`
+                        : chatModels.length
+                          ? `（${chatModels[0].display_name || chatModels[0].name}）`
+                          : ""}
                     </option>
                     {chatModels.map((m) => (
                       <option key={m.name} value={m.name}>
-                        {m.name}
+                        {m.display_name || m.name}
                       </option>
                     ))}
                   </select>
+                  {chatModels.length === 0 ? (
+                    <span className="ko-sheet__hint">
+                      暂无可用聊天模型。在「设置 → 模型设置」添加模型后会自动出现在这里。
+                    </span>
+                  ) : null}
                 </label>
 
                 {settingsBase.builtin ? (

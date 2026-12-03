@@ -516,24 +516,54 @@ def list_models(_params: dict[str, Any]) -> dict[str, Any]:
     from knowledge_sidecar.evoflow.persistence.config_repositories import list_models as _list
 
     out: list[dict[str, Any]] = []
+    rerank_out: list[dict[str, Any]] = []
+    chat_out: list[dict[str, Any]] = []
     seen: set[str] = set()
+    seen_rerank: set[str] = set()
+    seen_chat: set[str] = set()
     rows = _list()
-    rerank_count = sum(
-        1
-        for row in rows
-        if str(row.get("kind") or "").lower() == "rerank"
-        or "rerank" in f"{row.get('name') or ''} {row.get('model') or ''}".lower()
-    )
+    rerank_count = 0
     source = "server" if any(str(row.get("source") or "") == "server" for row in rows) else "env"
     for row in rows:
         name = str(row.get("name") or "").strip()
         model_id = str(row.get("model") or name).strip()
-        if not name or name in seen:
+        if not name:
             continue
         haystack = f"{name} {model_id}".lower()
         kind = str(row.get("kind") or "").strip().lower()
+        # 聊天模型：库设置的「解析摘要模型」下拉用它。Host 下发条目带显式 kind=chat；
+        # 环境变量回退没有该标记，因此只有显式 kind 才归入，避免把 embedding 误判成 chat。
+        if kind == "chat":
+            if name in seen_chat:
+                continue
+            seen_chat.add(name)
+            chat_out.append(
+                {
+                    "name": name,
+                    "display_name": str(row.get("display_name") or name),
+                    "model": model_id,
+                    "supportsChat": True,
+                }
+            )
+            continue
         # Host 下发条目带显式 kind；环境变量回退仍按名字启发式判断。
-        if kind == "rerank" or (not kind and "rerank" in haystack):
+        is_rerank = kind == "rerank" or (not kind and "rerank" in haystack)
+        if is_rerank:
+            # 重排序模型单独成表：设置页的「默认重排序模型」下拉需要它，
+            # 但不能混进 embedding 列表（会让用户在建库时选错）。
+            rerank_count += 1
+            if name in seen_rerank:
+                continue
+            seen_rerank.add(name)
+            rerank_out.append(
+                {
+                    "name": name,
+                    "display_name": str(row.get("display_name") or name),
+                    "model": model_id,
+                }
+            )
+            continue
+        if name in seen:
             continue
         if kind != "embedding" and not any(
             tok in haystack for tok in ("embed", "bge", "m3", "nomic", "gte-")
@@ -551,8 +581,11 @@ def list_models(_params: dict[str, Any]) -> dict[str, Any]:
         )
     return {
         "models": out,
+        "rerankModels": rerank_out,
+        "chatModels": chat_out,
         "embeddingCount": len(out),
         "rerankCount": rerank_count,
+        "chatCount": len(chat_out),
         "source": source,
     }
 
@@ -601,10 +634,13 @@ def set_models(params: dict[str, Any]) -> dict[str, Any]:
 
     embedding_models = parse_entries("embeddingModels", "embedding")
     rerank_models = parse_entries("rerankModels", "rerank")
-    if (embedding_models or rerank_models) and not base_url:
+    # 聊天模型（问答/摘要）：只进 registry 供库设置选择，不参与 embedding/rerank
+    # 的 ModelServiceClient 构造。
+    chat_models = parse_entries("chatModels", "chat")
+    if (embedding_models or rerank_models or chat_models) and not base_url:
         raise StorageError("INVALID_PARAMS", "baseUrl 不能为空")
 
-    set_runtime_models([*embedding_models, *rerank_models])
+    set_runtime_models([*embedding_models, *rerank_models, *chat_models])
     if embedding_models or rerank_models:
         set_runtime_model_client(
             ModelServiceClient(
@@ -640,6 +676,9 @@ def _set_settings(params: dict[str, Any]) -> dict[str, Any]:
         kb_settings.set_default_embedding_model(
             None if raw is None else str(raw)
         )
+    if "defaultRerankModel" in params:
+        raw = params["defaultRerankModel"]
+        kb_settings.set_default_rerank_model(None if raw is None else str(raw))
     if "chatModel" in params:
         raw = params["chatModel"]
         kb_settings.set_chat_model(None if raw is None else str(raw))

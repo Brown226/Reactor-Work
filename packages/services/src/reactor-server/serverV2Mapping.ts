@@ -227,12 +227,20 @@ export function mapCatalogModel(model: ServerV2Model): ReactorServerModelInfo | 
 }
 
 function isKnowledgeKind(value: unknown): value is KnowledgeCatalogModel["kind"] {
-  return value === "embedding" || value === "rerank";
+  return value === "embedding" || value === "rerank" || value === "chat";
 }
 
+/**
+ * 把服务端模型映射成知识库目录条目。
+ *
+ * `text` 类模型映射成 `chat`：知识库的问答与文档摘要需要它，
+ * 库设置里的「解析摘要模型」直接从这里选，不再显示「未配置」。
+ */
 export function mapKnowledgeCatalogModel(model: ServerV2Model): KnowledgeCatalogModel | null {
-  const kind = typeof model.kind === "string" ? model.kind.trim().toLowerCase() : "";
-  if (!isKnowledgeKind(kind)) return null;
+  const rawKind = typeof model.kind === "string" ? model.kind.trim().toLowerCase() : "";
+  const kind: KnowledgeCatalogModel["kind"] | "" =
+    rawKind === "text" ? "chat" : isKnowledgeKind(rawKind) ? rawKind : "";
+  if (!kind) return null;
   const id = model.model?.trim() || model.id?.trim() || "";
   if (!id) return null;
   const entry: KnowledgeCatalogModel = {
@@ -316,6 +324,7 @@ export async function loadServerV2KnowledgeModelConfig(
     apiKey: key.apiKey,
     embeddingModels: catalog.models.filter((model) => model.kind === "embedding"),
     rerankModels: catalog.models.filter((model) => model.kind === "rerank"),
+    chatModels: catalog.models.filter((model) => model.kind === "chat"),
   };
 }
 

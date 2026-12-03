@@ -41,8 +41,46 @@ interface KnowledgeModelSummary {
   source: "server" | "env";
 }
 
+/** 可选的单个模型条目（`name` 是 registry 主键，写回时用它）。 */
+interface KnowledgeModelOption {
+  name: string;
+  displayName: string;
+  /** embedding 才有；rerank 为 undefined。 */
+  dimension?: number;
+}
+
 interface KnowledgeSettingsSectionProps {
   isDesktop?: boolean;
+}
+
+/**
+ * 把网关返回的模型数组规整成下拉选项。
+ *
+ * sidecar 的字段是 snake_case（`display_name` / `dimension`），这里统一成 camelCase；
+ * 任何缺 `name` 的条目直接丢弃——写回时 registry 主键就是 `name`，没有它无法保存。
+ */
+function toModelOptions(raw: unknown): KnowledgeModelOption[] {
+  if (!Array.isArray(raw)) return [];
+  const out: KnowledgeModelOption[] = [];
+  for (const item of raw) {
+    if (typeof item !== "object" || item === null) continue;
+    const row = item as Record<string, unknown>;
+    const name = typeof row.name === "string" ? row.name.trim() : "";
+    if (!name) continue;
+    const displayName =
+      typeof row.display_name === "string" && row.display_name.trim()
+        ? row.display_name.trim()
+        : typeof row.displayName === "string" && row.displayName.trim()
+          ? row.displayName.trim()
+          : name;
+    const dimension = Number(row.dimension);
+    out.push({
+      name,
+      displayName,
+      ...(Number.isFinite(dimension) && dimension > 0 ? { dimension } : {}),
+    });
+  }
+  return out;
 }
 
 export function KnowledgeSettingsSection({ isDesktop = false }: KnowledgeSettingsSectionProps) {
@@ -57,6 +95,20 @@ export function KnowledgeSettingsSection({ isDesktop = false }: KnowledgeSetting
   const [scopeError, setScopeError] = useState("");
   const [modelSummary, setModelSummary] = useState<KnowledgeModelSummary | null>(null);
   const [modelSyncFailed, setModelSyncFailed] = useState(false);
+  const [embeddingOptions, setEmbeddingOptions] = useState<KnowledgeModelOption[]>([]);
+  const [rerankOptions, setRerankOptions] = useState<KnowledgeModelOption[]>([]);
+  const [chatOptions, setChatOptions] = useState<KnowledgeModelOption[]>([]);
+  /** sidecar 里已保存的默认值（registry name，空串表示未显式指定）。 */
+  const [defaultEmbeddingModel, setDefaultEmbeddingModel] = useState("");
+  const [defaultRerankModel, setDefaultRerankModel] = useState("");
+  /** 知识库聊天模型（问答/摘要）；空串表示跟随 Agent 全局默认。 */
+  const [defaultChatModel, setDefaultChatModel] = useState("");
+  /** 实际生效的 embedding（未显式指定时是目录里的第一个）。 */
+  const [effectiveEmbeddingModel, setEffectiveEmbeddingModel] = useState("");
+  const [modelSaving, setModelSaving] = useState(false);
+  const [modelError, setModelError] = useState("");
+  /** 切换 embedding 后提示需要重建索引，避免用户以为立刻生效。 */
+  const [modelChangedHint, setModelChangedHint] = useState(false);
 
   const label = useCallback((id: string) => intl.formatMessage({ id }), [intl]);
 
@@ -99,13 +151,44 @@ export function KnowledgeSettingsSection({ isDesktop = false }: KnowledgeSetting
         );
       }
       const basesPayload = (await basesResponse.json()) as { bases?: KnowledgeBaseSummary[] };
-      const settingsPayload = (await settingsResponse.json()) as { agentKbIds?: unknown };
-      const modelsPayload = (await modelsResponse.json()) as Partial<KnowledgeModelSummary>;
+      const settingsPayload = (await settingsResponse.json()) as {
+        agentKbIds?: unknown;
+        defaultEmbeddingModel?: unknown;
+        defaultRerankModel?: unknown;
+        effectiveEmbeddingModel?: unknown;
+        chatModel?: unknown;
+      };
+      const modelsPayload = (await modelsResponse.json()) as Partial<KnowledgeModelSummary> & {
+        models?: unknown;
+        rerankModels?: unknown;
+        chatModels?: unknown;
+      };
       setModelSummary({
         embeddingCount: Number(modelsPayload.embeddingCount) || 0,
         rerankCount: Number(modelsPayload.rerankCount) || 0,
         source: modelsPayload.source === "server" ? "server" : "env",
       });
+      setEmbeddingOptions(toModelOptions(modelsPayload.models));
+      setRerankOptions(toModelOptions(modelsPayload.rerankModels));
+      setChatOptions(toModelOptions(modelsPayload.chatModels));
+      setDefaultEmbeddingModel(
+        typeof settingsPayload.defaultEmbeddingModel === "string"
+          ? settingsPayload.defaultEmbeddingModel
+          : "",
+      );
+      setDefaultRerankModel(
+        typeof settingsPayload.defaultRerankModel === "string"
+          ? settingsPayload.defaultRerankModel
+          : "",
+      );
+      setDefaultChatModel(
+        typeof settingsPayload.chatModel === "string" ? settingsPayload.chatModel : "",
+      );
+      setEffectiveEmbeddingModel(
+        typeof settingsPayload.effectiveEmbeddingModel === "string"
+          ? settingsPayload.effectiveEmbeddingModel
+          : "",
+      );
       setBases(basesPayload.bases ?? []);
       setAgentKbIds(
         Array.isArray(settingsPayload.agentKbIds)
@@ -146,6 +229,76 @@ export function KnowledgeSettingsSection({ isDesktop = false }: KnowledgeSetting
   useEffect(() => {
     void syncAndLoad();
   }, [syncAndLoad]);
+
+  /**
+   * 保存默认模型选择。
+   *
+   * 写回 sidecar 的 app_setting，成功后才把 UI 状态更新为服务端返回值——避免
+   * 「界面显示已切换、实际没存进去」的假成功。切换 embedding 后给出重建索引提示：
+   * 向量空间变了，旧索引必须显式重建才能生效（spec §8.3）。
+   */
+  const saveDefaultModels = useCallback(
+    async (next: { embedding?: string; rerank?: string; chat?: string }) => {
+      const auth = await gatewayAuth();
+      if (!auth?.url) {
+        setModelError(label("settings.knowledge.modelSaveUnavailable"));
+        return;
+      }
+      setModelSaving(true);
+      setModelError("");
+      try {
+        const body: Record<string, string> = {};
+        if (next.embedding !== undefined) body.defaultEmbeddingModel = next.embedding;
+        if (next.rerank !== undefined) body.defaultRerankModel = next.rerank;
+        // 聊天模型沿用 sidecar 既有的 chatModel 字段（库设置里也写这一份）。
+        if (next.chat !== undefined) body.chatModel = next.chat;
+        const response = await fetch(`${auth.url}/api/knowledge/owned/settings`, {
+          method: "PUT",
+          headers: {
+            [LOCAL_KNOWLEDGE_GATEWAY_TOKEN_HEADER]: auth.token,
+            "content-type": "application/json",
+          },
+          body: JSON.stringify(body),
+          signal: AbortSignal.timeout(5000),
+        });
+        if (!response.ok) {
+          const detail = await response.text().catch(() => "");
+          throw new Error(`HTTP ${response.status}${detail ? `: ${detail.slice(0, 160)}` : ""}`);
+        }
+        const payload = (await response.json()) as {
+          defaultEmbeddingModel?: unknown;
+          defaultRerankModel?: unknown;
+          effectiveEmbeddingModel?: unknown;
+          chatModel?: unknown;
+        };
+        setDefaultEmbeddingModel(
+          typeof payload.defaultEmbeddingModel === "string" ? payload.defaultEmbeddingModel : "",
+        );
+        setDefaultRerankModel(
+          typeof payload.defaultRerankModel === "string" ? payload.defaultRerankModel : "",
+        );
+        setEffectiveEmbeddingModel(
+          typeof payload.effectiveEmbeddingModel === "string"
+            ? payload.effectiveEmbeddingModel
+            : "",
+        );
+        if (next.chat !== undefined) {
+          setDefaultChatModel(typeof payload.chatModel === "string" ? payload.chatModel : "");
+        }
+        if (next.embedding !== undefined) setModelChangedHint(true);
+      } catch (error) {
+        logger.warn("[knowledge-settings] 保存默认模型失败", error);
+        setModelError(
+          error instanceof Error && error.message
+            ? error.message
+            : label("settings.knowledge.modelSaveFailed"),
+        );
+      } finally {
+        setModelSaving(false);
+      }
+    },
+    [gatewayAuth, label],
+  );
 
   const toggleAgentBase = useCallback(
     async (id: string) => {
@@ -394,6 +547,100 @@ export function KnowledgeSettingsSection({ isDesktop = false }: KnowledgeSetting
                   </span>
                 }
               />
+              <SettingsRow
+                label={label("settings.knowledge.defaultEmbedding")}
+                description={
+                  modelChangedHint
+                    ? label("settings.knowledge.modelRebuildHint")
+                    : label("settings.knowledge.defaultEmbeddingHint")
+                }
+                control={
+                  <select
+                    aria-label={label("settings.knowledge.defaultEmbedding")}
+                    className="h-8 w-52 rounded-md border border-input bg-input/20 px-2 text-ui-sm text-foreground outline-none disabled:opacity-50"
+                    disabled={modelSaving || embeddingOptions.length === 0}
+                    onChange={(event) => {
+                      void saveDefaultModels({ embedding: event.target.value });
+                    }}
+                    value={defaultEmbeddingModel || effectiveEmbeddingModel}
+                  >
+                    {embeddingOptions.length === 0 ? (
+                      <option value="">{label("settings.knowledge.notConfigured")}</option>
+                    ) : null}
+                    {embeddingOptions.map((option) => (
+                      <option key={option.name} value={option.name}>
+                        {option.displayName}
+                        {option.dimension ? `（${option.dimension} 维）` : ""}
+                      </option>
+                    ))}
+                  </select>
+                }
+              />
+              <SettingsRow
+                label={label("settings.knowledge.defaultRerank")}
+                description={
+                  rerankOptions.length === 0
+                    ? label("settings.knowledge.rerankMissingHint")
+                    : label("settings.knowledge.defaultRerankHint")
+                }
+                control={
+                  <select
+                    aria-label={label("settings.knowledge.defaultRerank")}
+                    className="h-8 w-52 rounded-md border border-input bg-input/20 px-2 text-ui-sm text-foreground outline-none disabled:opacity-50"
+                    disabled={modelSaving || rerankOptions.length === 0}
+                    onChange={(event) => {
+                      void saveDefaultModels({ rerank: event.target.value });
+                    }}
+                    value={defaultRerankModel}
+                  >
+                    <option value="">
+                      {rerankOptions.length === 0
+                        ? label("settings.knowledge.notConfigured")
+                        : label("settings.knowledge.rerankAuto")}
+                    </option>
+                    {rerankOptions.map((option) => (
+                      <option key={option.name} value={option.name}>
+                        {option.displayName}
+                      </option>
+                    ))}
+                  </select>
+                }
+              />
+              <SettingsRow
+                label={label("settings.knowledge.defaultChat")}
+                description={
+                  chatOptions.length === 0
+                    ? label("settings.knowledge.chatMissingHint")
+                    : label("settings.knowledge.defaultChatHint")
+                }
+                control={
+                  <select
+                    aria-label={label("settings.knowledge.defaultChat")}
+                    className="h-8 w-52 rounded-md border border-input bg-input/20 px-2 text-ui-sm text-foreground outline-none disabled:opacity-50"
+                    disabled={modelSaving || chatOptions.length === 0}
+                    onChange={(event) => {
+                      void saveDefaultModels({ chat: event.target.value });
+                    }}
+                    value={defaultChatModel}
+                  >
+                    <option value="">
+                      {chatOptions.length === 0
+                        ? label("settings.knowledge.notConfigured")
+                        : label("settings.knowledge.chatAuto")}
+                    </option>
+                    {chatOptions.map((option) => (
+                      <option key={option.name} value={option.name}>
+                        {option.displayName}
+                      </option>
+                    ))}
+                  </select>
+                }
+              />
+              {modelError ? (
+                <p className="border-t border-border px-4 py-2 text-ui-xs text-destructive">
+                  {modelError}
+                </p>
+              ) : null}
               <SettingsRow
                 label={label("settings.knowledge.publicHint")}
                 description={label("settings.knowledge.desktopDataHint")}
