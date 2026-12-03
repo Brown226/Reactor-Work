@@ -168,9 +168,13 @@ function toSearchItem(raw: Record<string, unknown>): NonNullable<KnowledgeOutput
   const docId = String(raw["docId"] ?? "");
   const chunkId = String(raw["chunkId"] ?? "");
   const title = String(raw["title"] ?? raw["fileName"] ?? "");
+  const content = String(raw["content"] ?? "");
+  // 引用兜底指纹：文档重新解析会换掉 chunk id，历史引用随即失效。
+  // 把被引用正文的前 80 个字符一起带进链接，弹窗在找不到 chunk 时按文本重定位。
+  const quote = content.replace(/\s+/gu, " ").trim().slice(0, 80);
   const citationMarkdown =
     kbId && docId && chunkId
-      ? `[${(title || "知识库引用").replace(/[[\]]/gu, "")}](https://reactor.invalid/knowledge-cite?kb=${encodeURIComponent(kbId)}&doc=${encodeURIComponent(docId)}&chunk=${encodeURIComponent(chunkId)}&title=${encodeURIComponent(title)})`
+      ? `[${(title || "知识库引用").replace(/[[\]]/gu, "")}](https://reactor.invalid/knowledge-cite?kb=${encodeURIComponent(kbId)}&doc=${encodeURIComponent(docId)}&chunk=${encodeURIComponent(chunkId)}&title=${encodeURIComponent(title)}${quote ? `&q=${encodeURIComponent(quote)}` : ""})`
       : "";
   return {
     chunkId,
@@ -179,7 +183,7 @@ function toSearchItem(raw: Record<string, unknown>): NonNullable<KnowledgeOutput
     fileName: (raw["fileName"] as string | undefined) ?? null,
     folderPath: (raw["folderPath"] as string | undefined) ?? null,
     contextHeader: (raw["contextHeader"] as string | undefined) ?? null,
-    content: String(raw["content"] ?? ""),
+    content,
     score: typeof score === "number" ? score : null,
     source: normalizeSource(raw["source"]),
     citationMarkdown,
@@ -356,8 +360,14 @@ const KNOWLEDGE_DESCRIPTION = [
   "action=docs 列出库里的文档；",
   "action=list 列出所有知识库。",
   "适合「资料里怎么规定的」「这个标准第几条写的什么」这类问题；查代码用 grep，查具体文件用 read。",
-  "回答中用到某条片段时，把该条结果的 citationMarkdown 原样放在相关句子后面作为来源；不要改写链接、不要编造引用。",
-  "检索不到时不要臆造内容，如实说明并建议换关键词。",
+  // 引用位置与粒度：用户要的是「第一句结论引用哪条、第二句引用哪条」的句内来源，
+  // 不是文末堆一张清单。这里把要求写死，避免模型图省事把多个引用塞到段尾。
+  "引用规则（必须遵守）：",
+  "1. 每当你写下一个来自检索结果的结论，就紧跟在该句句末（标点之后）放上对应的 citationMarkdown，一句一引。",
+  "2. 同一句话由多条片段支撑时，按顺序连续放多个 citationMarkdown，不要合并成一个。",
+  "3. 绝对不要把所有引用集中放到段落末尾或回答末尾；也不要单开「参考来源」「参考资料」章节。",
+  "4. citationMarkdown 必须原样输出（包括链接里的 kb/doc/chunk/title 参数），不要改写、缩短或编造。",
+  "5. 没有任何检索结果支撑的句子不要加引用；检索不到时如实说明，不要臆造。",
 ].join("\n");
 
 export const knowledgeToolEntry: ToolEntry = {
@@ -463,6 +473,11 @@ export const knowledgeToolEntry: ToolEntry = {
     items.forEach((item, index) => {
       const where = [item.title, item.contextHeader, item.folderPath].filter(Boolean).join(" › ");
       lines.push(`[${index + 1}] ${where}`);
+      // 修复原因（2026-12-03）：原先只把正文拼进文本，citationMarkdown 被丢弃，
+      // 导致模型拿不到可点击链接（回答里只能写「出处：文档名」），渲染层也无从还原来源。
+      // 这里把引用链接显式附在每条片段后面：模型可直接复制到回答里，
+      // 渲染层的来源解析也能从文本里反解出 kb/doc/chunk。
+      if (item.citationMarkdown) lines.push(`来源链接：${item.citationMarkdown}`);
       lines.push(item.content.trim());
       lines.push("");
     });

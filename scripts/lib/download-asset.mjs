@@ -40,7 +40,12 @@ export async function downloadFile(urls, dest, options = {}) {
   let lastError = new Error("no mirror attempted");
   for (const url of urls) {
     try {
-      const response = await fetch(url, { signal: AbortSignal.timeout(timeoutMs) });
+      // 修复原因（2026-12-02）：国内 PyPI 镜像会对 Node fetch 的默认 UA 返回 403，
+      // 显式带一个常规 UA 才能拿到文件；对官方源无副作用。
+      const response = await fetch(url, {
+        signal: AbortSignal.timeout(timeoutMs),
+        headers: { "user-agent": "node-fetch/1.0 (+https://github.com/Brown226/Reactor-Work)" },
+      });
       if (!response.ok) {
         lastError = new Error(`HTTP ${response.status} from ${url}`);
         continue;

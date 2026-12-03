@@ -6002,3 +6002,12 @@ html.dark .ef-list-pager-cur {
   font-size: var(--text-ui-sm, 13px);
   line-height: 1.75;
 }
+
+/* 被引用的那一段：整块底色 + 左侧竖线，和上下文区分开。 */
+.ko-citation-md__mark {
+  margin: 6px 0;
+  border-left: 3px solid var(--color-warning);
+  border-radius: 4px;
+  background: var(--color-warning-surface);
+  padding: 2px 10px;
+}

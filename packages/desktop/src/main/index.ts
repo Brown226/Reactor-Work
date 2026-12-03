@@ -1805,6 +1805,16 @@ async function executeDesktopCommandForApp(
     zcodeEndpointEnvBaseOrigin: resolveZCodeEndpointEnvBaseOrigin(hostProcessLocalEnv),
     onRelaunchApp: async () => {
       await prepareAppQuit("desktop-command-relaunch");
+      // 开发模式下 Electron 由 scripts/dev.mjs 监管：app.relaunch() 拉起的新进程不受
+      // dev.mjs 管理，而 dev.mjs 看到旧进程退出会跟着退出，concurrently -k 随即杀掉
+      // vite/tsup，重启后的窗口只能加载已消失的 dev server（灰屏，登录后必现）。
+      // 这里改用 dev.mjs 注入的约定退出码退出，由它原地重启 Electron 并保活 dev server；
+      // 打包版没有该环境变量，仍走 app.relaunch()。
+      const devRelaunchExitCode = Number(process.env["ZCODE_DEV_RELAUNCH_EXIT_CODE"]);
+      if (!app.isPackaged && Number.isInteger(devRelaunchExitCode)) {
+        app.exit(devRelaunchExitCode);
+        return;
+      }
       app.relaunch();
       app.quit();
     },

@@ -2097,8 +2097,14 @@ export const MessageResponse = memo(
       workspaceIdentity,
       workspaceRemoteSessionId,
     ]);
-    const messageComponents = useMemo(
-      () => ({
+    const messageComponents = useMemo(() => {
+      /**
+       * 句内引用编号：同一条回复里按渲染顺序给每个 chunk 分配 `[1]`、`[2]`…
+       * 同一 chunk 重复引用复用同一编号。Map 建在本次 useMemo 内，随消息实例重建，
+       * 因此每条消息都从 1 开始编号（与 ChatGPT/Perplexity 的角标语义一致）。
+       */
+      const citationIndexByChunk = new Map<string, number>();
+      return {
         a: ({
           children,
           className: linkClassName,
@@ -2109,8 +2115,18 @@ export const MessageResponse = memo(
             typeof href === "string" ? stripBalancedAssistantPathQuotes(href) : "";
           const knowledgeCitation = parseKnowledgeCitationHref(resolvedHref);
           if (knowledgeCitation) {
+            const chunkKey = knowledgeCitation.chunkId;
+            let citationIndex = citationIndexByChunk.get(chunkKey);
+            if (citationIndex === undefined) {
+              citationIndex = citationIndexByChunk.size + 1;
+              citationIndexByChunk.set(chunkKey, citationIndex);
+            }
             return (
-              <KnowledgeCitationLink citation={knowledgeCitation} className={linkClassName}>
+              <KnowledgeCitationLink
+                citation={knowledgeCitation}
+                className={linkClassName}
+                index={citationIndex}
+              >
                 {children}
               </KnowledgeCitationLink>
             );
@@ -2271,7 +2287,8 @@ export const MessageResponse = memo(
         thead: MarkdownTableHeader,
         tr: MarkdownTableRow,
         ul: MarkdownUnorderedList,
-      }),
+      };
+      },
       [
         codeBlockTheme,
         codePreviewSettings.fontSizePx,

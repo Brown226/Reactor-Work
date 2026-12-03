@@ -54,6 +54,7 @@ import {
   type SettingsSectionId,
 } from "@/lib/settingsNavigation.js";
 import { runWorkspaceVisibleCommand } from "@/lib/workspaceVisibleCommand.js";
+import { KNOWLEDGE_NAVIGATION_EVENT } from "@/lib/knowledgeNavigation.js";
 import { toast } from "@/components/ui/toast.js";
 // 左上角应用标记：Z.ai 的 logo 已随品牌替换移除，这里改用 Reactor 立方标记，
 // 与登录页/启动页保持同一视觉（vite 资源导入，路径别名同 ReactorLogo）。
@@ -971,6 +972,12 @@ export function App({
   const handleOpenKnowledge = useCallback(() => {
     setWorkspaceMainView("knowledge");
   }, []);
+  // 引用浮层等子视图无法直接改 App 的局部 mainView state，通过导航事件统一入口。
+  useEffect(() => {
+    const onKnowledgeNavigation = () => handleOpenKnowledge();
+    window.addEventListener(KNOWLEDGE_NAVIGATION_EVENT, onKnowledgeNavigation);
+    return () => window.removeEventListener(KNOWLEDGE_NAVIGATION_EVENT, onKnowledgeNavigation);
+  }, [handleOpenKnowledge]);
   const handleManageModelsFromMarket = useCallback(() => {
     // 子智能体表单「管理模型」→ 设置·模型分区；该分区被治理隐藏时由 settingsNavigation 回落。
     setPendingSettingsSection("modelProvider");

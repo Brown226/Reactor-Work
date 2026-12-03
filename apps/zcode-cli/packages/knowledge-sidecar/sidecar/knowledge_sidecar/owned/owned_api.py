@@ -659,6 +659,42 @@ def set_models(params: dict[str, Any]) -> dict[str, Any]:
     return list_models({})
 
 
+def set_local_chat_models(params: dict[str, Any]) -> dict[str, Any]:
+    """登记本地供应商（非企业服务端）的聊天模型。
+
+    renderer 从自己的 provider 配置里读出可用聊天模型，带 baseUrl/apiKey 一并送来。
+    这些模型与企业服务端下发的目录分开存放，`kb.models` 合并展示，
+    让库设置的「解析摘要模型」也能选本地供应商的模型。
+    """
+    from knowledge_sidecar.evoflow.config.app_config import set_local_chat_models as _set
+
+    raw = params.get("models")
+    if raw is None:
+        raw = []
+    if not isinstance(raw, list):
+        raise StorageError("INVALID_PARAMS", "models 必须是数组")
+    entries: list[dict[str, Any]] = []
+    for item in raw:
+        if not isinstance(item, dict):
+            raise StorageError("INVALID_PARAMS", "models 元素必须是对象")
+        name = str(item.get("name") or item.get("model") or "").strip()
+        model = str(item.get("model") or name).strip()
+        if not name or not model:
+            raise StorageError("INVALID_PARAMS", "models 缺少 name/model")
+        entries.append(
+            {
+                "name": name,
+                "model": model,
+                "display_name": str(item.get("displayName") or item.get("display_name") or name),
+                "base_url": str(item.get("baseUrl") or item.get("base_url") or "").strip(),
+                "api_key": str(item.get("apiKey") or item.get("api_key") or "").strip(),
+                "provider_id": str(item.get("providerId") or item.get("provider_id") or "").strip(),
+            }
+        )
+    _set(entries)
+    return list_models({})
+
+
 def get_settings(_params: dict[str, Any]) -> dict[str, Any]:
     from knowledge_sidecar.owned import settings as kb_settings
 
@@ -797,6 +833,7 @@ REGISTRY: dict[str, Any] = {
     # 模型与设置
     "kb.models": list_models,
     "kb.models.set": set_models,
+    "kb.chatModels.set": set_local_chat_models,
     "kb.settings.get": get_settings,
     "kb.settings.set": _set_settings,
     # 检索

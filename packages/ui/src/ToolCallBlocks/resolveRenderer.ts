@@ -54,8 +54,10 @@ import { TaskStopToolCallBlock } from "@/ToolCallBlocks/renderers/task-stop.js";
 import { TodoToolCallBlock } from "@/ToolCallBlocks/renderers/todo.js";
 import { AskQuestionToolCallBlock } from "@/ToolCallBlocks/renderers/ask-question.js";
 import { KnowledgeCheckToolCallBlock } from "@/ToolCallBlocks/renderers/knowledge-check.js";
+import { KnowledgeToolCallBlock } from "@/ToolCallBlocks/renderers/knowledge.js";
 import { ReportReviewIssuesToolCallBlock } from "@/ToolCallBlocks/renderers/report-review-issues.js";
 import { isKnowledgeCheckToolCall, isReportReviewIssuesToolCall } from "@/lib/reviewToolNames.js";
+import { isKnowledgeSearchToolCall } from "@/ToolCallBlocks/knowledgeSources.js";
 import { isEmitUiToolCall } from "@/lib/genUiToolNames.js";
 import { EmitUiTreeToolCallBlock } from "@/ToolCallBlocks/renderers/emit-ui-tree.js";
 import { resolveToolCallIdentity } from "@/lib/toolIdentity.js";
@@ -73,6 +75,13 @@ export function resolveToolCallRenderer(context: ToolCallBlockRenderContext) {
   // 必须渲染成可点击的问题条才能「点问题 → 打开正文并高亮」。
   if (isKnowledgeCheckToolCall(context.toolCallNode.toolCall)) {
     return KnowledgeCheckToolCallBlock;
+  }
+
+  // 知识库检索（`Knowledge`，与上面的标准自检是不同工具）：模型不保证把
+  // citationMarkdown 写进回答，这里在工具卡片内固定渲染可点来源，
+  // 保证「点一下就能看原文」不依赖模型自觉。
+  if (isKnowledgeSearchToolCall(context.toolCallNode.toolCall)) {
+    return KnowledgeToolCallBlock;
   }
 
   // 自述型审查（校对/一致性/以文审文/合同风险）的问题清单同样要能点：结论由模型给出，

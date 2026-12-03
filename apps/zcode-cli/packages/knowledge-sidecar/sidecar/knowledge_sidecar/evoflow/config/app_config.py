@@ -88,6 +88,9 @@ def _build_env_models() -> list[ModelConfig]:
 
 
 _runtime_models: list[ModelConfig] | None = None
+# 本地供应商（非企业服务端）的聊天模型。单独一份，避免被 kb.models.set 的整体
+# 覆盖清掉；_build_models 时与 Host 下发模型合并。
+_local_chat_models: list[ModelConfig] | None = None
 
 
 def set_runtime_models(entries: list[dict[str, Any]]) -> None:
@@ -130,9 +133,50 @@ def set_runtime_models(entries: list[dict[str, Any]]) -> None:
     _config = None
 
 
+def set_local_chat_models(entries: list[dict[str, Any]]) -> None:
+    """更新本地供应商提供的聊天模型（问答/摘要）。
+
+    与 `set_runtime_models` 分开存放：企业服务端目录每次同步都会整体覆盖，
+    而本地供应商模型来自用户自己的 provider 配置，必须独立保留、合并展示。
+    """
+    global _local_chat_models, _config
+    local: list[ModelConfig] = []
+    for raw in entries:
+        if not isinstance(raw, dict):
+            raise ValueError("local chat model entry must be an object")
+        name = str(raw.get("name") or raw.get("model") or "").strip()
+        model = str(raw.get("model") or name).strip()
+        if not name or not model:
+            raise ValueError("local chat model name/model is required")
+        local.append(
+            ModelConfig(
+                name=name,
+                model=model,
+                use="openai-compatible",
+                vendor="openai-compatible",
+                base_url=str(raw.get("base_url") or "").strip() or None,
+                api_key=str(raw.get("api_key") or "").strip() or None,
+                display_name=str(raw.get("display_name") or name).strip() or name,
+                extra={
+                    "kind": "chat",
+                    "source": "local",
+                    "provider_id": str(raw.get("provider_id") or "").strip(),
+                },
+            )
+        )
+    _local_chat_models = local or None
+    _config = None
+
+
 def _build_models() -> list[ModelConfig]:
-    """Host 运行时模型优先，环境变量补充；同名模型以 Host 下发为准。"""
+    """Host 运行时模型优先，本地聊天模型与环境变量补充。
+
+    同名模型以 Host 下发为准（企业服务端目录是权威）；本地聊天模型只在
+    名字不冲突时补进来，避免覆盖服务端同名模型的凭据与端点。
+    """
     merged = {entry.name: entry for entry in _runtime_models or []}
+    for entry in _local_chat_models or []:
+        merged.setdefault(entry.name, entry)
     for entry in _build_env_models():
         merged.setdefault(entry.name, entry)
     return list(merged.values())
@@ -161,5 +205,6 @@ __all__ = [
     "ModelEntry",
     "get_app_config",
     "reset_app_config_for_tests",
+    "set_local_chat_models",
     "set_runtime_models",
 ]

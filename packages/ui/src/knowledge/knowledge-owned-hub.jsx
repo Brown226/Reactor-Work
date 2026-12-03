@@ -464,7 +464,7 @@ export function KnowledgeList({
               共 {paged.total} 个 · 第 {paged.from}–{paged.to} 个
             </span>
             <label className="ef-list-pager-size">
-              每页
+              <span className="ef-list-pager-size-label">每页</span>
               <select
                 aria-label="每页条数"
                 value={pageSize}

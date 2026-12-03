@@ -113,21 +113,56 @@ if (process.platform === "darwin" && existsSync(electronBinary)) {
   console.log(`[dev] Prepared macOS Reactor Dev bundle: ${devBundle.appPath}`);
 }
 
-const electron = spawn(electronCommand, ["."], {
-  cwd: root,
-  stdio: "inherit",
-  env: { ...process.env, ELECTRON_RENDERER_URL: rendererUrl },
-  windowsHide: true,
-  detached: process.platform !== "win32",
-});
+// Main 在 dev 下要求重启时使用的约定退出码，见 src/main/index.ts 的 ZCODE_DEV_RELAUNCH_EXIT_CODE。
+const DEV_RELAUNCH_EXIT_CODE = 75;
 
+let electron;
 let electronClosed = false;
 let shuttingDown = false;
 let forceKillTimer;
 let hardExitTimer;
 
+function startElectron() {
+  electronClosed = false;
+  electron = spawn(electronCommand, ["."], {
+    cwd: root,
+    stdio: "inherit",
+    env: {
+      ...process.env,
+      ELECTRON_RENDERER_URL: rendererUrl,
+      ZCODE_DEV_RELAUNCH_EXIT_CODE: String(DEV_RELAUNCH_EXIT_CODE),
+    },
+    windowsHide: true,
+    detached: process.platform !== "win32",
+  });
+
+  electron.on("error", (error) => {
+    console.error("[dev] Failed to start Electron:", error);
+    process.exit(1);
+  });
+
+  electron.on("close", (code, signal) => {
+    electronClosed = true;
+    clearTimeout(forceKillTimer);
+    clearTimeout(hardExitTimer);
+    if (shuttingDown) {
+      process.exit(0);
+    }
+    if (code === DEV_RELAUNCH_EXIT_CODE) {
+      // 登录切换数据命名空间后 Main 要求重启：原地拉起新的 Electron，
+      // vite/tsup 保持存活，避免 concurrently -k 把 dev server 一起收掉。
+      console.log("[dev] Electron requested relaunch, restarting Electron only...");
+      startElectron();
+      return;
+    }
+    process.exit(code ?? (signal ? 1 : 0));
+  });
+}
+
+startElectron();
+
 function signalElectronTree(signal) {
-  if (electronClosed || !electron.pid) {
+  if (electronClosed || !electron?.pid) {
     return;
   }
 
@@ -144,7 +179,7 @@ function signalElectronTree(signal) {
 }
 
 function forceKillElectronTree() {
-  if (electronClosed || !electron.pid) {
+  if (electronClosed || !electron?.pid) {
     return;
   }
 
@@ -178,18 +213,3 @@ function shutdownFromSignal(signal) {
 for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) {
   process.once(signal, () => shutdownFromSignal(signal));
 }
-
-electron.on("error", (error) => {
-  console.error("[dev] Failed to start Electron:", error);
-  process.exit(1);
-});
-
-electron.on("close", (code, signal) => {
-  electronClosed = true;
-  clearTimeout(forceKillTimer);
-  clearTimeout(hardExitTimer);
-  if (shuttingDown) {
-    process.exit(0);
-  }
-  process.exit(code ?? (signal ? 1 : 0));
-});

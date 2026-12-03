@@ -207,8 +207,14 @@ async function fetchPypiVersionFiles(name, version) {
   throw new Error(`PyPI 查询失败（${errors.join("; ")}）`);
 }
 
-/** 按钉死的文件名从官方 PyPI JSON API 取下载地址（地址含 hash 路径段，无法手拼）。 */
-async function resolvePinnedUrl(name, filename) {
+/**
+ * 按钉死的文件名从官方 PyPI JSON API 取下载地址（地址含 hash 路径段，无法手拼）。
+ *
+ * 返回**候选列表**：镜像优先，官方源兜底。修复原因（2026-12-02）：原先只返回
+ * 镜像地址，而镜像会对 Node fetch 的默认 UA 返回 403，导致整条 staging 直接失败；
+ * 上面的注释一直写着「镜像缺文件时回退原地址」，但调用点只传了单个 URL。
+ */
+async function resolvePinnedUrls(name, filename) {
   const match = /-([0-9][^-]*)-[^-]+-[^-]+-[^-]+\.whl$/i.exec(filename);
   const version = match?.[1];
   if (!version) throw new Error(`无法从文件名解析版本：${filename}`);
@@ -222,7 +228,8 @@ async function resolvePinnedUrl(name, filename) {
         .join(", ")}）。如升级版本，改 WHEEL_PINS 并删清单对应条目。`,
     );
   }
-  return mirrorUrl(hit.url);
+  const mirrored = mirrorUrl(hit.url);
+  return mirrored === hit.url ? [hit.url] : [mirrored, hit.url];
 }
 
 // ── 清单与下载 ───────────────────────────────────────────────────────────────
@@ -367,6 +374,11 @@ function stagePython() {
     if (existsSync(pythonExe)) copyFileSync(pythonExe, join(pythonRoot, "python3.exe"));
 
     // embeddable 的 ._pth 默认不含 import site，site-packages 不会生效。
+    //
+    // 修复原因（2026-12-02）：Windows embeddable 只要存在 ._pth 就**完全忽略
+    // PYTHONPATH**（CPython isolated mode 语义），而 KnowledgeClient 正是靠
+    // PYTHONPATH 注入 sidecar 目录的。不把 `..\sidecar` 写进 ._pth，
+    // 打包后 `python -m knowledge_sidecar` 必然 ModuleNotFoundError。
     const pthPath = join(pythonRoot, `python${major}${minor}._pth`);
     const pthLines = existsSync(pthPath)
       ? readFileSync(pthPath, "utf8").split(/\r?\n/)
@@ -374,6 +386,9 @@ function stagePython() {
     if (!pthLines.includes("import site")) pthLines.push("import site");
     if (!pthLines.some((line) => line.replace(/\\/g, "/") === "Lib/site-packages")) {
       pthLines.push("Lib\\site-packages");
+    }
+    if (!pthLines.some((line) => line.replace(/\\/g, "/") === "../sidecar")) {
+      pthLines.push("..\\sidecar");
     }
     writeFileSync(pthPath, `${pthLines.filter(Boolean).join("\n")}\n`, "utf8");
 
@@ -393,7 +408,7 @@ async function stagePackages(sitePackages) {
   for (const [name, filename] of Object.entries(WHEEL_PINS)) {
     const wheelPath = join(downloadRoot, "wheels", filename);
     if (!existsSync(wheelPath)) {
-      await download([await resolvePinnedUrl(name, filename)], wheelPath);
+      await download(await resolvePinnedUrls(name, filename), wheelPath);
     }
     verifyOrRecord(`wheel:${name}`, wheelPath);
     extractZip(wheelPath, sitePackages);
@@ -414,7 +429,7 @@ async function stagePackages(sitePackages) {
     }
     const wheelPath = join(downloadRoot, "wheels", filename);
     if (!existsSync(wheelPath)) {
-      await download([await resolvePinnedUrl(name, filename)], wheelPath);
+      await download(await resolvePinnedUrls(name, filename), wheelPath);
     }
     verifyOrRecord(`wheel:${name}:${platformKey}`, wheelPath);
     extractZip(wheelPath, sitePackages);
@@ -458,6 +473,11 @@ async function resolvePlatformWheelFilename(name, version, markers) {
  *
  * 刻意用 copyFileSync 逐文件而非 cpSync 递归：工作区路径含中文时 cpSync 会让 Node
  * 直接崩（STATUS_STACK_BUFFER_OVERRUN，office-engines 的 stageOfficeSkillLib 踩过）。
+ *
+ * 修复原因（2026-12-02）：原实现只拷 knowledge_sidecar 顶层的 .py，跳过了所有子目录，
+ * 于是 evoflow/、owned/、embedding/ 三个子包和 assets/ 数据目录全部缺失，
+ * 打包后 `python -m knowledge_sidecar` 报 ModuleNotFoundError: knowledge_sidecar.evoflow。
+ * 现在递归整棵包树，但跳过 __pycache__ 与 .pyc。
  */
 function stageSidecar() {
   const target = join(stagingRoot, "sidecar");
@@ -467,14 +487,23 @@ function stageSidecar() {
 
   const pkgSource = join(sidecarSource, "knowledge_sidecar");
   let copied = 0;
-  for (const entry of readdirSync(pkgSource)) {
-    const from = join(pkgSource, entry);
-    if (!statSync(from).isFile()) continue;
-    if (!entry.endsWith(".py")) continue;
-    copyFileSync(from, join(pkgTarget, entry));
-    copied += 1;
-  }
-  console.log(`  ✓ sidecar 代码（${copied} 个 .py）→ sidecar/knowledge_sidecar`);
+  const copyTree = (fromDir, toDir) => {
+    mkdirSync(toDir, { recursive: true });
+    for (const entry of readdirSync(fromDir, { withFileTypes: true })) {
+      if (entry.name === "__pycache__") continue;
+      const from = join(fromDir, entry.name);
+      const to = join(toDir, entry.name);
+      if (statSync(from).isDirectory()) {
+        copyTree(from, to);
+        continue;
+      }
+      if (entry.name.endsWith(".pyc")) continue;
+      copyFileSync(from, to);
+      copied += 1;
+    }
+  };
+  copyTree(pkgSource, pkgTarget);
+  console.log(`  ✓ sidecar 代码（${copied} 个文件，含子包）→ sidecar/knowledge_sidecar`);
 }
 
 function sumDirectorySize(root) {

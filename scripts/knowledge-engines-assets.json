@@ -1,4 +1,7 @@
 {
+  "python.embed": {
+    "sha256": "8d3f33be9eb810f23c102f08475af2854e50484b8e4e06275e937be61ce3d2fb"
+  },
   "wheel:beautifulsoup4": {
     "sha256": "b80878c9f40111313e55da8ba20bdba06d8fa3969fc68304167741bbf9e082ed"
   },
@@ -25,6 +28,9 @@
   },
   "wheel:sqlite-vec:linux-arm64": {
     "sha256": "4e921e592f24a5f9a18f590b6ddd530eb637e2d474e3b1972f9bbeb773aa3cb9"
+  },
+  "wheel:sqlite-vec:win32-x64": {
+    "sha256": "4a28dc12fa4b53d7b1dced22da2488fade444e96b5d16fd2d698cd670675cf32"
   },
   "wheel:urllib3": {
     "sha256": "0cf3cae568d36aa9576b28dfb35f11328f1cb974ca7647d9475ebb86c75ac6e3"
