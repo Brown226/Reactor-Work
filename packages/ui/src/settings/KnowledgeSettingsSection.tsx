@@ -9,7 +9,7 @@
  * 添加 Streamable HTTP 服务器即可。
  */
 import { useCallback, useEffect, useState } from "react";
-import { ArrowUpRight, Check, ChevronDown, LoaderCircle, RefreshCw } from "lucide-react";
+import { ArrowUpRight, ChevronDown, LoaderCircle, RefreshCw } from "lucide-react";
 
 import { LOCAL_KNOWLEDGE_GATEWAY_TOKEN_HEADER } from "@zcode/shared";
 
@@ -385,49 +385,41 @@ export function KnowledgeSettingsSection({ isDesktop = false }: KnowledgeSetting
 
   return (
     <div className="space-y-6">
-      <SettingsGroupCard>
-        <SettingsRow
-          label={
-            <span className="flex items-center gap-2">
-              <span
-                className={cn(
-                  "size-2 rounded-full",
-                  status === "running"
-                    ? "bg-success"
-                    : status === "stopped"
-                      ? "bg-warning"
-                      : "bg-foreground-subtlest",
-                )}
-                aria-hidden
-              />
-              {label("settings.knowledge.engineStatus")}
-            </span>
-          }
-          description={label("settings.knowledge.engineStatusHint")}
-          detail={
-            <span className="flex items-center gap-2 text-ui-xs text-foreground-subtle">
-              {status === "loading" ? (
-                <LoaderCircle className="size-3 animate-spin" aria-hidden />
-              ) : null}
-              {statusText}
-            </span>
-          }
-          control={
-            <Button
-              size="sm"
-              variant="ghost"
-              disabled={status === "loading"}
-              onClick={() => {
-                void probe();
-                void syncAndLoad();
-              }}
-            >
-              <RefreshCw className="size-3.5" aria-hidden />
-              {label("knowledge.local.retry")}
-            </Button>
-          }
+      {/*
+        引擎状态（2026-12-03 收敛）：原来「状态 + 描述 + 详情 + 重试」四段堆在一行，
+        信息密度低且和下面「运行详情」重复。现在压成一行状态条：圆点 + 名称 + 状态词，
+        右侧只留刷新图标；技术细节统一收进下方「运行详情」折叠。
+      */}
+      <div className="flex items-center gap-3 rounded-xl border border-border bg-surface px-4 py-3">
+        <span
+          className={cn(
+            "size-2 shrink-0 rounded-full",
+            status === "running"
+              ? "bg-success"
+              : status === "stopped"
+                ? "bg-warning"
+                : "bg-foreground-subtlest",
+          )}
+          aria-hidden
         />
-      </SettingsGroupCard>
+        <span className="min-w-0 flex-1 truncate text-ui-base text-foreground">
+          {label("settings.knowledge.engineStatus")}
+        </span>
+        <span className="shrink-0 text-ui-sm text-foreground-subtle">{statusText}</span>
+        <button
+          aria-label={label("knowledge.local.retry")}
+          className="shrink-0 rounded-md p-1.5 text-foreground-subtle transition-colors hover:bg-surface-hover hover:text-foreground disabled:opacity-40"
+          disabled={status === "loading"}
+          onClick={() => {
+            void probe();
+            void syncAndLoad();
+          }}
+          title={label("knowledge.local.retry")}
+          type="button"
+        >
+          <RefreshCw className={cn("size-3.5", status === "loading" && "animate-spin")} aria-hidden />
+        </button>
+      </div>
 
       {modelSyncFailed ? (
         <p className="px-1 text-ui-sm text-destructive">
@@ -475,10 +467,8 @@ export function KnowledgeSettingsSection({ isDesktop = false }: KnowledgeSetting
                       disabled={scopeBusy || !scopeLoaded}
                       onCheckedChange={() => void toggleAgentBase(base.id)}
                     />
+                    {/* 勾选框本身已表达选中，右侧再放一个对勾是冗余（2026-12-03）。 */}
                     <span className="min-w-0 flex-1 truncate">{base.name}</span>
-                    {selectedScopeIds.has(base.id) ? (
-                      <Check className="size-4 shrink-0 text-foreground-subtlest" aria-hidden />
-                    ) : null}
                   </label>
                 ))}
               </div>
