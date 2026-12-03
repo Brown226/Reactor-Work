@@ -1,40 +1,43 @@
 /* Owned KB — follows global theme: light = system tokens; dark = tech palette */
 
 .knowledge-owned-page {
-  /* Light (default): follow global */
-  --kb-bg: var(--bg-primary);
-  --kb-bg-secondary: var(--bg-secondary);
-  --kb-panel: var(--bg-card);
-  --kb-panel-hover: var(--bg-card-hover);
-  --kb-border: var(--border-primary);
-  --kb-border-active: var(--border-focus);
-  --kb-text-primary: var(--text-primary);
-  --kb-text-secondary: var(--text-secondary);
-  --kb-text-muted: var(--text-tertiary);
-  --kb-blue: var(--accent);
-  --kb-cyan: var(--info, var(--accent));
-  --kb-purple: var(--accent-secondary);
-  --kb-green: var(--success);
-  --kb-warning: var(--warning);
-  --kb-error: var(--error);
-  --kb-card-bg: var(--bg-card);
+  /* Light (default): follow global.
+     修复原因：这批变量名（--bg-primary / --bg-card / --text-primary 等）来自
+     EvoFlow，Reactor 主题里并不存在，全部落空。改为 Reactor 的真实 token，
+     否则弹窗/面板背景透明、文字取不到颜色。 */
+  --kb-bg: var(--color-background);
+  --kb-bg-secondary: var(--color-card);
+  --kb-panel: var(--color-card);
+  --kb-panel-hover: var(--color-surface-hover);
+  --kb-border: var(--color-border);
+  --kb-border-active: var(--color-brand);
+  --kb-text-primary: var(--color-foreground);
+  --kb-text-secondary: var(--color-foreground-subtle);
+  --kb-text-muted: var(--color-foreground-subtle);
+  --kb-blue: var(--color-brand);
+  --kb-cyan: var(--color-brand);
+  --kb-purple: var(--color-brand);
+  --kb-green: var(--color-success);
+  --kb-warning: var(--color-warning);
+  --kb-error: var(--color-destructive);
+  --kb-card-bg: var(--color-card);
   --kb-card-shadow: var(--shadow-md);
-  --kb-glow: 0 0 0 3px var(--accent-muted);
-  --kb-grad: linear-gradient(135deg, var(--accent) 0%, var(--accent-secondary) 100%);
-  --kb-input-bg: var(--bg-primary);
-  --kb-elevated: var(--bg-secondary);
-  --kb-nav-bg: var(--bg-tertiary);
-  --kb-nav-active: var(--accent-muted);
-  --kb-side: var(--bg-secondary);
+  --kb-glow: 0 0 0 3px var(--color-accent);
+  --kb-grad: var(--color-brand);
+  --kb-input-bg: var(--color-input);
+  --kb-elevated: var(--color-popover);
+  --kb-nav-bg: var(--color-sidebar);
+  --kb-nav-active: var(--color-accent);
+  --kb-side: var(--color-sidebar);
   --kb-overlay: color-mix(in oklab, var(--color-neutral-950) 40%, transparent);
-  --kb-drawer: var(--bg-card);
-  --kb-on-accent: var(--text-inverse);
+  --kb-drawer: var(--color-popover);
+  --kb-on-accent: var(--color-foreground-inverse);
   /* 本仓视觉语言不用大面积装饰渐变；保留 token 只为兼容旧规则。 */
   --kb-hero-grad-a: transparent;
   --kb-hero-grad-b: transparent;
-  --kb-code-bg: var(--bg-tertiary);
-  --kb-code-inline: var(--code-inline-bg, var(--accent-muted));
-  --kb-quote-bg: var(--accent-muted);
+  --kb-code-bg: var(--color-surface-hover);
+  --kb-code-inline: var(--color-surface-hover);
+  --kb-quote-bg: var(--color-accent);
 
   /* legacy aliases */
   --ko-ink: var(--kb-text-primary);
@@ -4928,7 +4931,10 @@ html[data-theme="light"] .ko-catalog {
   width: min(440px, 100%);
   padding: 22px 22px 18px;
   border-radius: 16px;
-  background: var(--kb-surface, var(--bg-primary, #fff));
+  /* 修复原因：--kb-surface 这个 token 从未定义（只有 --kb-bg / --kb-card-bg /
+     --kb-drawer），var() 三级回退全部落空 → 弹窗背景透明，能看穿到底层列表。
+     改用真实存在的卡片底色 token。 */
+  background: var(--kb-card-bg, var(--color-card));
   border: 1px solid var(--kb-border);
   box-shadow: 0 24px 64px rgba(0, 0, 0, 0.28);
 }
@@ -4963,11 +4969,12 @@ html[data-theme="light"] .ko-catalog {
   overflow: hidden;
   border-radius: 16px;
   border: 1px solid color-mix(in srgb, var(--ko-line) 80%, transparent);
+  /* 同 .ko-modal：--kb-surface 未定义会落空，统一改用 --kb-card-bg。 */
   background:
     linear-gradient(
       165deg,
-      color-mix(in srgb, var(--ko-accent) 6%, var(--kb-surface, var(--bg-primary))) 0%,
-      var(--kb-surface, var(--bg-primary, #fff)) 32%
+      color-mix(in srgb, var(--ko-accent) 6%, var(--kb-card-bg, var(--color-card))) 0%,
+      var(--kb-card-bg, var(--color-card)) 32%
     );
   box-shadow:
     0 1px 0 color-mix(in srgb, #fff 8%, transparent) inset,
@@ -5988,4 +5995,10 @@ html.dark .ef-list-pager-btn {
 html[data-theme="dark"] .ef-list-pager-cur,
 html.dark .ef-list-pager-cur {
   color: var(--ko-ink);
+}
+
+/* 引用浮层正文：复用知识库阅读器的 Markdown 渲染，压缩行距适配 420px 弹窗。 */
+.ko-citation-md .ko-v4-md__inner {
+  font-size: var(--text-ui-sm, 13px);
+  line-height: 1.75;
 }
