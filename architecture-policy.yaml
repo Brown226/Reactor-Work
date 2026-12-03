@@ -2662,7 +2662,8 @@ exceptions:
       - packages/ui/src/ToolCallBlocks/knowledgeSources.ts
       - packages/ui/src/ToolCallBlocks/renderers/knowledge.tsx
       - packages/ui/src/lib/knowledgeNavigation.ts
-    reason: 知识库引用链路（docs/specs/2026-12-03-knowledge-citation-inline.md）新增三个纯前端模块：从工具结果反解来源、渲染来源按钮、派发主视图切换事件。三者分别与同目录既有 ToolCallBlocks renderers 和 lib 导航模块同属未受管的 ui 包，接管整个 ui 目录需要单独的模块边界整理，不在本次引用修复内展开。
+      - packages/ui/src/v4/composer/KnowledgeScopeToggle.tsx
+    reason: 知识库引用与检索范围链路新增四个纯前端模块：从工具结果反解来源、渲染来源按钮、派发主视图切换事件，以及输入框的知识库开关（会话级 knowledgeKbIds，协议早已支持、renderer 之前无入口）。四者分别与同目录既有 ToolCallBlocks renderers、lib 导航模块与 v4 composer 同属未受管的 ui 包，接管整个 ui 目录需要单独的模块边界整理，不在本次改动内展开。
   - id: knowledge-local-chat-models-unmanaged-file
     rule: unmanaged-new-file
     paths:
