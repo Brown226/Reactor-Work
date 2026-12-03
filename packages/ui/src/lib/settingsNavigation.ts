@@ -104,6 +104,7 @@ function isSettingsSectionId(value: string): value is SettingsSectionId {
     value === "computerUse" ||
     value === "automations" ||
     value === "shortcuts" ||
+    value === "knowledge" ||
     value === "engineering"
   );
 }

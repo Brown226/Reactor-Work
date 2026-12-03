@@ -8,6 +8,7 @@ import {
   shouldSkipKnowledgeRelPath,
 } from "./knowledge-file-filter.js";
 import { collectEmbeddingModelOptions } from "./model-classification.js";
+import { setPendingSettingsSection } from "@/lib/settingsNavigation.js";
 import { KnowledgeHubLayout } from "./knowledge-owned-hub.jsx";
 import {
   DocumentChunksPanel,
@@ -48,7 +49,8 @@ const KB_GRAPH_UI_ENABLED = true;
 const LazyKnowledgeForceGraph = KnowledgeForceGraph;
 
 function openModelsEmbeddingSettings() {
-  window.location.hash = "#/settings?tab=models";
+  setPendingSettingsSection("knowledge");
+  window.location.hash = "#/settings";
 }
 
 function statusBadge(status) {
@@ -350,27 +352,29 @@ function HitAssets({ assets }) {
 }
 
 function parseOwnedRoute() {
-  const path = String(window.location.hash || "")
-    .replace(/^#/, "")
-    .split("?")[0] || "/knowledge/owned";
+  const raw = String(window.location.hash || "").replace(/^#/, "") || "/knowledge/owned";
+  const queryStart = raw.indexOf("?");
+  const path = queryStart >= 0 ? raw.slice(0, queryStart) : raw;
+  const query = new URLSearchParams(queryStart >= 0 ? raw.slice(queryStart + 1) : "");
+  const docId = query.get("doc") || "";
   if (
     path === "/knowledge" ||
     path === "/knowledge/" ||
     path === "/knowledge/owned" ||
     path === "/knowledge/owned/"
   ) {
-    return { view: "list", kbId: "" };
+    return { view: "list", kbId: "", docId };
   }
   const m = path.match(/^\/knowledge\/owned\/([^/]+)$/);
   if (m && m[1]) {
-    return { view: "detail", kbId: decodeURIComponent(m[1]) };
+    return { view: "detail", kbId: decodeURIComponent(m[1]), docId };
   }
   // Legacy: /knowledge/:id (when not vaults) → treat as owned detail
   const legacy = path.match(/^\/knowledge\/([^/]+)$/);
   if (legacy && legacy[1] && legacy[1] !== "vaults" && legacy[1] !== "owned") {
-    return { view: "detail", kbId: decodeURIComponent(legacy[1]) };
+    return { view: "detail", kbId: decodeURIComponent(legacy[1]), docId };
   }
-  return { view: "list", kbId: "" };
+  return { view: "list", kbId: "", docId };
 }
 
 function goOwnedList() {
@@ -856,8 +860,9 @@ function AskAiPanel({
               onAsk();
             }
           }}
-          placeholder="输入问题，Enter 发送 · Shift+Enter 换行"
+          placeholder="输入问题…"
           rows={2}
+          title="Enter 发送 · Shift+Enter 换行"
           value={askInput}
         />
         <button
@@ -1267,14 +1272,17 @@ export default function KnowledgeOwnedPage() {
     };
   }, [detailMoreOpen]);
 
-  // Load available chat models for the Ask AI model selector
+  // 解析摘要模型的候选。
+  // 修复原因：sidecar `/models` 只返回 embedding 条目且不带 supportsChat，
+  // 原先 `supportsChat !== false` 会把向量模型当成聊天模型列进下拉（合并展示）。
+  // 现在只接受显式声明 supportsChat === true 的条目，其余保持「跟随全局默认」。
   const [chatModels, setChatModels] = useState([]);
   useEffect(() => {
     let cancelled = false;
     (async () => {
       try {
         const { models = [] } = await api.listModels();
-        if (!cancelled) setChatModels(models.filter((m) => m.supportsChat !== false));
+        if (!cancelled) setChatModels(models.filter((m) => m.supportsChat === true));
       } catch {
         if (!cancelled) setChatModels([]);
       }
@@ -1435,6 +1443,16 @@ export default function KnowledgeOwnedPage() {
       })
       .catch(() => {});
   }, [selectedId, loadDocs]);
+
+  // 从 Agent 回答的引用浮层跳进来时，URL 带 ?doc=<docId>；等文档列表加载完成后
+  // 直接打开阅读器。这里不修改 hash，避免打开后 effect 再次触发形成循环。
+  useEffect(() => {
+    if (route.view !== "detail" || !route.docId) return;
+    if (!docs.some((d) => d.id === route.docId)) return;
+    setSelectedDocId(route.docId);
+    setTab("docs");
+    setRightMode("reader");
+  }, [route.view, route.docId, docs]);
 
   const loadWiki = useCallback(async (kbId) => {
     if (!kbId) return;
@@ -1740,17 +1758,16 @@ export default function KnowledgeOwnedPage() {
     settingsBase?.embeddingModelRef || settingsBase?.embeddingModel || ""
   ).trim();
 
-  // Dropdown options; always surface the current binding so the select never
-  // falls back to an unrelated first option when it is not in the model catalog.
+  // Dropdown options；全局默认作为真实选项列出。
+  // 修复原因：旧绑定已不在模型目录时，原先会插入一条「text-embedding-3-small
+  // （当前旧绑定 · 不在模型列表中）」的占位项，用户既选不了也删不掉，看起来像
+  // 假模型。现在只列 sidecar 真实可用的模型；旧绑定在下方提示里说明。
   const settingsEmbOptions = useMemo(() => {
-    const opts = Array.isArray(embOptions) ? embOptions : [];
-    if (!settingsCurrentRef) return opts;
-    if (opts.some((o) => String(o.value) === settingsCurrentRef)) return opts;
-    return [
-      { value: settingsCurrentRef, label: `${settingsCurrentRef}（当前 · 不在模型列表中）` },
-      ...opts,
-    ];
-  }, [embOptions, settingsCurrentRef]);
+    const opts = Array.isArray(embOptions) ? [...embOptions] : [];
+    return opts.map((o) =>
+      String(o.value) === defaultEmbRef ? { ...o, label: `${o.label}（全局默认）` } : o,
+    );
+  }, [embOptions, defaultEmbRef]);
 
   const settingsEmbChanged = useMemo(() => {
     const next = String(settingsEmbRef || "").trim();
@@ -2153,7 +2170,7 @@ export default function KnowledgeOwnedPage() {
       return;
     }
     if (!embOptions.length) {
-      notify("请先在 设置 → 模型 → 向量模型 中添加向量模型");
+      notify("请先在 设置 → 知识库 中添加向量模型");
       return;
     }
     setBusy(true);
@@ -2178,12 +2195,12 @@ export default function KnowledgeOwnedPage() {
     // accept a real base object, otherwise fall back to the selected base.
     const base = baseOrNull && baseOrNull.id ? baseOrNull : selected;
     if (!base) return;
-    const { opts } = await loadEmbeddingOptions();
+    const { opts, effective } = await loadEmbeddingOptions();
     const current =
       base.embeddingModelRef ||
       opts.find((o) => o.value === base.embeddingModel)?.value ||
       base.embeddingModel ||
-      defaultEmbRef ||
+      effective ||
       "";
     setSettingsKbId(base.id);
     setSettingsName(base.name || "");
@@ -2281,8 +2298,9 @@ export default function KnowledgeOwnedPage() {
     }
   }
 
-  async function rebuildVectors() {
-    const kbId = settingsKbId || selectedId;
+  async function rebuildVectors(kbIdOverride) {
+    const kbId =
+      (typeof kbIdOverride === "string" ? kbIdOverride : "") || settingsKbId || selectedId || selected?.id;
     const base = bases.find((b) => b.id === kbId) || settingsBase;
     if (!kbId) return;
     // In-place rebuild: keep the current binding, do NOT pass embeddingModelRef.
@@ -2760,12 +2778,18 @@ export default function KnowledgeOwnedPage() {
                 </strong>
                 <span>
                   {selected.embeddedChunks > 0
-                    ? `已完成 ${selected.embeddedChunks}/${selected.totalChunks || 0} 个分块，仍缺 ${selected.missingEmbeddingChunks || 0} 个。`
-                    : "库内文档还未按向量模型建索引。可在「库设置」选择 Agent Plan / 向量模型页中的模型，再点「按当前模型建立索引」。"}
+                    ? `已完成 ${selected.embeddedChunks}/${selected.totalChunks || 0} 个分块，仍缺 ${selected.missingEmbeddingChunks || 0} 个。点「继续建立索引」补齐。`
+                    : "库内文档还未按向量模型建索引。可在「库设置」选择模型，再点「按当前模型建立索引」。"}
                 </span>
               </div>
-              <button className="ko-btn primary" disabled={busy} onClick={() => openBaseSettings()} type="button">
-                打开库设置
+              <button
+                className="ko-btn primary"
+                disabled={busy || !(selected.embeddingModelRef || selected.embeddingModel)}
+                onClick={() => rebuildVectors(selected.id)}
+                title="按当前绑定的向量模型补齐/重建索引"
+                type="button"
+              >
+                {selected.embeddedChunks > 0 ? "继续建立索引" : "建立索引"}
               </button>
             </div>
           ) : null}
@@ -4043,7 +4067,7 @@ export default function KnowledgeOwnedPage() {
               )}
             </label>
             <p className="ko-modal__hint">
-              模型目录来自「设置 → 模型 → 向量模型」。
+              模型目录来自「设置 → 知识库」。
               <button
                 className="ko-link-btn"
                 onClick={openModelsEmbeddingSettings}
@@ -4207,6 +4231,16 @@ export default function KnowledgeOwnedPage() {
                   </label>
                 )}
 
+                {defaultEmbRef ? (
+                  <p className="ko-sheet__hint">
+                    全局默认：{defaultEmbRef}
+                    {settingsCurrentRef && settingsCurrentRef !== defaultEmbRef
+                      ? `；当前库绑定：${settingsCurrentRef}`
+                      : ""}
+                    。已有库不会自动切换，选择全局默认并保存后才会重建。
+                  </p>
+                ) : null}
+
                 {settingsEmbChanged ? (
                   <p className="ko-sheet__hint is-warn">保存后将清空现有向量并整库重建。</p>
                 ) : null}
@@ -4275,8 +4309,16 @@ export default function KnowledgeOwnedPage() {
                 </button>
                 <button
                   className="ko-btn primary"
-                  disabled={busy || !settingsDirty || !String(settingsName || "").trim()}
-                  onClick={submitBaseSettings}
+                  disabled={busy || !String(settingsName || "").trim()}
+                  onClick={() => {
+                    // 修复原因：无改动时按钮原先直接 disabled，用户点下去毫无反馈，
+                    // 看起来像「保存没反应」。改为可点并明确提示没有改动。
+                    if (!settingsDirty) {
+                      notify("没有需要保存的改动");
+                      return;
+                    }
+                    void submitBaseSettings();
+                  }}
                   type="button"
                 >
                   {busy ? "保存中…" : settingsEmbChanged ? "保存并重建" : "保存"}

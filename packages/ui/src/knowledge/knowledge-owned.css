@@ -89,7 +89,10 @@ html.dark .knowledge-owned-page {
   --kb-border-active: var(--color-brand);
   --kb-text-primary: var(--color-foreground);
   --kb-text-secondary: var(--color-foreground-subtle);
-  --kb-text-muted: var(--color-foreground-subtlest);
+  /* 修复原因（2026-12-02）：暗色下 muted 原用 --color-foreground-subtlest（30% 白），
+     在深底上对比度仅 2.28:1，统计卡标签、文档元信息、代码块注释等成片看不清。
+     提到 60% 白（subtle 档，约 4.6:1），与 Reactor 其它次要文字一致。 */
+  --kb-text-muted: var(--color-foreground-subtle);
   --kb-blue: var(--color-brand);
   --kb-cyan: var(--color-brand);
   --kb-purple: var(--color-brand);
@@ -595,7 +598,10 @@ html.dark .knowledge-owned-page {
 .ko-sync-popup {
   position: fixed;
   right: 20px;
-  bottom: 20px;
+  /* 修复原因：问 AI / 文档页底部有 760px 宽的输入坞，原先 bottom:20px 会被这条
+     fixed 提示条压住输入框（截图可见文字与按钮叠在输入框上）。抬到输入坞
+     （约 96px 高 + 18px 外边距）之上，并给右侧留出滚动条余量。 */
+  bottom: 132px;
   z-index: 45;
   display: flex;
   align-items: flex-start;
@@ -605,6 +611,38 @@ html.dark .knowledge-owned-page {
   animation: ko-rise 0.28s var(--ko-ease) both;
   app-region: no-drag;
   -webkit-app-region: no-drag;
+}
+
+/* 详情页是三栏布局（目录 / 正文 / 右侧栏），固定右下角会压住右侧栏的
+   「最近活动」。详情页里把提示条收进正文列右下，避开 300px 的侧栏。 */
+.knowledge-owned-page.is-detail .ko-sync-popup {
+  right: calc(var(--ko-rail-w, 300px) + 20px);
+  bottom: 20px;
+}
+
+/* 修复原因：`body` + 操作按钮同在一个 320px 的 flex 行里，按钮没有 flex-shrink:0，
+   被文字挤到 50px 宽后中文逐字换行，表现为一条竖排的「打开库设置」。
+   现在文字区可收缩、按钮保持内容宽度；窄屏时整体改为上下排。 */
+.ko-sync-popup > .ko-sync-popup__body {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.ko-sync-popup > .ko-btn {
+  flex: 0 0 auto;
+  white-space: nowrap;
+  align-self: center;
+}
+
+@media (max-width: 720px) {
+  .ko-sync-popup {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .ko-sync-popup > .ko-btn {
+    align-self: flex-end;
+  }
 }
 
 /* Centered modal variant — used for the index-status banner that lists
@@ -1329,6 +1367,10 @@ html.evopanel-tauri-frameless .ko-topbar--immersive {
 .ko-catalog.is-more-open {
   overflow: visible;
   z-index: 40;
+  /* 修复原因：backdrop-filter 会为 fixed 后代建立包含块，菜单用视口坐标定位时
+     会被按文件树栏位置再次偏移，出现菜单错位。菜单打开期间去掉模糊，关闭后恢复。 */
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
 }
 
 .ko-catalog.is-more-open .ko-catalog__head {
@@ -1382,14 +1424,33 @@ html.evopanel-tauri-frameless .ko-topbar--immersive {
   overscroll-behavior: contain;
 }
 
+/* 修复原因：移植时漏了容器布局规则，三个子元素在 block 容器里各占整行，
+   16px 的文件夹图标被拉成 280px 宽的色块悬在标题上方（用户截图里的蓝方块）。 */
+.ko-catalog__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 12px 8px;
+}
+
 .ko-catalog__head-icon {
   display: grid;
   place-items: center;
+  flex: 0 0 auto;
   color: var(--ko-accent);
+}
+
+.ko-catalog__head-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ko-text-primary, var(--color-foreground));
 }
 
 .ko-catalog__head-actions {
   display: flex;
+  flex: 0 0 auto;
   gap: 4px;
 }
 
@@ -3641,6 +3702,13 @@ button.ko-tag.is-active {
   color: var(--kb-yellow, #b45309);
 }
 
+/* 修复原因：is-degraded 的兜底色 #b45309 是为浅色底选的深橙，暗色下对比度只有
+   2.8:1（截图里「可以搜索；语义检索已降级」几乎看不见）。暗色换成高亮橙。 */
+html[data-theme="dark"] .ko-data-list__health.is-degraded,
+html.dark .ko-data-list__health.is-degraded {
+  color: var(--color-warning, #fbbf24);
+}
+
 .ko-data-list__health.is-empty {
   color: var(--kb-text-muted);
 }
@@ -4399,13 +4467,12 @@ html[data-theme="light"] .ko-catalog__tabs {
   padding: 14px 14px 16px;
   border-radius: 14px;
   border: 0;
-  background: rgba(13, 20, 40, 0.55);
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.14);
-}
-
-html[data-theme="light"] .ko-rail-card {
-  background: var(--bg-card);
-  box-shadow: var(--shadow-md);
+  /* 修复原因：原先硬编码深色 rgba(13,20,40,0.55)，只靠 html[data-theme="light"]
+     覆盖；而 Reactor 的浅色主题是 theme-zai-light，匹配不到该选择器，
+     结果深底配 --kb-text-primary 的深字，健康度提示几乎看不清（截图里糊成一片）。
+     改为跟随主题 token，深浅两套自动正确。 */
+  background: var(--kb-card-bg, var(--bg-card));
+  box-shadow: var(--shadow-md, 0 10px 28px rgba(0, 0, 0, 0.14));
 }
 
 .ko-rail-card__head {
@@ -4954,12 +5021,19 @@ html[data-theme="light"] .ko-catalog {
   flex: 1;
   min-height: 0;
   overflow: auto;
-  padding: 10px 12px 4px;
+  /* 修复原因：底部只留 4px，滚动到末段时最后一块内容会压到 footer 上沿
+     （截图里「建立索引」按钮被内容盖住一半）。给足底部留白让内容完整可见。 */
+  padding: 10px 12px 16px;
   display: flex;
   flex-direction: column;
   gap: 8px;
+  /* 避免 flex 子项被压扁后内容溢出到 footer 之外。 */
+  overscroll-behavior: contain;
 }
 .ko-sheet__block {
+  /* 修复原因：block 作为 column flex 的子项默认 flex-shrink:1，内容多时被压扁，
+     内部行溢出到 footer 上（「建立索引」被盖住一半）。固定为不收缩。 */
+  flex: 0 0 auto;
   padding: 10px 10px 6px;
   border-radius: 12px;
   border: 1px solid var(--ko-line-soft);
@@ -5668,6 +5742,20 @@ html[data-theme="light"] .ko-catalog {
   letter-spacing: -0.01em;
 }
 
+/* 修复原因（2026-12-02）：知识库的文档根实际位于 bundled-tools/ 下（被 .gitignore
+   忽略），通用文件树据此把每一行都判成 git-ignored 并套上 text-git-ignored
+   （--color-foreground-subtlest，30% 白，深色主题下对比度仅 2.28:1），
+   整个文件列表因此看不清。知识库不关心 git 状态（上面的注释也写了要隐藏
+   git-letter noise），这里把状态色统一还原为正常文字色，只保留 hover/选中反馈。 */
+.ko-zcode-file-tree [role="treeitem"] .text-git-ignored,
+.ko-zcode-file-tree [role="treeitem"] .text-git-untracked,
+.ko-zcode-file-tree [role="treeitem"] .text-git-modified,
+.ko-zcode-file-tree [role="treeitem"] .text-git-added,
+.ko-zcode-file-tree [role="treeitem"] .text-git-deleted,
+.ko-zcode-file-tree [role="treeitem"] .text-git-renamed {
+  color: var(--kb-text-secondary, var(--color-foreground-subtle));
+}
+
 .ko-zcode-file-tree [role="treeitem"] .truncate {
   font-weight: 450;
 }
@@ -5788,4 +5876,116 @@ html[data-theme="dark"] .ko-toc-float__panel,
 html.dark .ko-toc-float__panel {
   background: color-mix(in srgb, var(--ko-side, #0b1020) 92%, transparent);
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+}
+
+/* ---------------------------------------------------------------------------
+ * 列表分页条（ef-list-pager）
+ *
+ * 修复原因（2026-12-02）：这批 class 从 EvoFlow 的 list-pager.css 移植时整段漏掉，
+ * 结果 `.ef-list-pager` 是 display:block，「每页 10 20 50 100」挤成一串、上下堆叠，
+ * 首页出现一大片错位文字。样式按原版语义重建，变量映射到 Reactor 主题 token。
+ * ------------------------------------------------------------------------ */
+.kb-list-pager-wrap {
+  margin-top: 4px;
+  padding: 0 2px 8px;
+}
+
+.ef-list-pager {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+  margin: 16px 0 8px;
+  padding: 12px 4px 4px;
+  font-size: 12.5px;
+  color: var(--ko-muted);
+  border-top: 1px solid var(--ko-line-soft, var(--kb-border));
+}
+
+.ef-list-pager[hidden] {
+  display: none !important;
+}
+
+.ef-list-pager-meta {
+  color: var(--ko-muted);
+}
+
+.ef-list-pager-size {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+/* 「每页」二字必须是独立 flex item 且不可压缩：裸文本在 flex 容器里会成为匿名
+   item，空间紧张时被压到 0 宽，两个字就竖排了（原版踩过）。 */
+.ef-list-pager-size-label {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.ef-list-pager-size select {
+  height: 28px;
+  flex: 0 0 auto;
+  border-radius: 8px;
+  border: 1px solid var(--ko-line-soft, var(--kb-border));
+  background: var(--kb-input-bg, var(--bg-card));
+  padding: 0 8px;
+  font-size: 12.5px;
+  font-family: inherit;
+  color: var(--ko-ink);
+  cursor: pointer;
+}
+
+.ef-list-pager-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.ef-list-pager-cur {
+  min-width: 3.5em;
+  text-align: center;
+  font-weight: 600;
+  color: var(--ko-ink);
+}
+
+.ef-list-pager-btn {
+  border: 1px solid var(--ko-line-soft, var(--kb-border));
+  background: var(--kb-input-bg, var(--bg-card));
+  color: var(--ko-ink);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: border-color 160ms var(--ko-ease), color 160ms var(--ko-ease);
+}
+
+.ef-list-pager-btn:hover:not(:disabled) {
+  border-color: var(--ko-accent);
+  color: var(--ko-accent);
+}
+
+.ef-list-pager-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* 深色主题下输入类控件用半透明卡片底，避免纯白/纯黑突兀。 */
+html[data-theme="dark"] .ef-list-pager-size select,
+html.dark .ef-list-pager-size select,
+html[data-theme="dark"] .ef-list-pager-btn,
+html.dark .ef-list-pager-btn {
+  background: color-mix(in srgb, var(--ko-side, #0b1020) 92%, transparent);
+  border-color: var(--ko-line-soft, rgba(255, 255, 255, 0.12));
+}
+
+html[data-theme="dark"] .ef-list-pager-cur,
+html.dark .ef-list-pager-cur {
+  color: var(--ko-ink);
 }

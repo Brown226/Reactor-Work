@@ -24,11 +24,12 @@ export function filterChatModels(models) {
 
 /** @param {Record<string, unknown>[]} models */
 export function collectEmbeddingModelOptions(models) {
+  // sidecar 的 /models 已按 embedding 分类，这里不再按名字猜测；
+  // 否则 bge 之外的自定义 embedding（名称不含 embed/bge/e5）会被二次过滤掉。
   return (models || [])
-    .filter(isEmbeddingModel)
     .map((m) => ({
       value: String(m.name || '').trim(),
-      label: String(m.display_name || m.name || m.model || '').trim() || m.name,
+      label: String(m.display_name || m.displayName || m.name || m.model || '').trim() || m.name,
     }))
     .filter((o) => o.value)
 }
