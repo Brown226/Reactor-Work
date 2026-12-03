@@ -213,6 +213,7 @@ import {
 } from "@/lib/conversationSelectionReference.js";
 import { deleteConversationAnnotationWithUndo } from "@/selection-comment/index.js";
 import { ConversationBackgroundWorkTrigger } from "@/v4/composer/ConversationBackgroundWorkTrigger.js";
+import { KnowledgeScopeToggle } from "@/v4/composer/KnowledgeScopeToggle.js";
 import { V4ComposerCuaEntry } from "@/v4/composer/V4ComposerCuaEntry.js";
 import {
   V4ComposerModeSwitch,
@@ -404,6 +405,13 @@ export interface ConversationComposerProps {
   draftMode?: boolean;
   /** renderer 当前草稿配置意图；只在 draftMode 下覆盖迟到的 prewarm projection。 */
   draftConfig?: Partial<SessionConfigState>;
+  /**
+   * 会话级知识库范围：`undefined` 跟随全局 Agent 范围、`[]` 禁止、非空只查这些库。
+   * 由 SessionPane 持有，随 createSession / resume 一起下发。
+   */
+  knowledgeEnabled?: boolean;
+  knowledgeSelectedIds?: readonly string[];
+  onKnowledgeScopeChange?: (next: { enabled: boolean; selectedIds: string[] }) => void;
   /** SessionPane 注入的完整 Draft owner；生产路径不再由编辑器直接覆盖持久记录。 */
   composerDraft: V4ComposerDraft;
   rootDraftScopeKey?: string;
@@ -579,6 +587,9 @@ function ConversationComposerImpl({
   pluginUiSessionId = sessionId,
   draftMode = false,
   draftConfig,
+  knowledgeEnabled,
+  knowledgeSelectedIds,
+  onKnowledgeScopeChange,
   composerDraft,
   composerDraftScopeToken,
   rootDraftScopeKey,
@@ -2823,6 +2834,15 @@ function ConversationComposerImpl({
   const leadingActionsNode = useMemo(
     () => (
       <>
+        {/* 知识库检索开关：放左下与模式/权限同排，右上模型区空间不足会与选择器重叠。 */}
+        {onKnowledgeScopeChange ? (
+          <KnowledgeScopeToggle
+            disabled={disabled || runtimeBlocked}
+            enabled={knowledgeEnabled ?? false}
+            onChange={onKnowledgeScopeChange}
+            selectedIds={knowledgeSelectedIds ?? []}
+          />
+        ) : null}
         <V4ComposerModeSwitch
           workspacePath={workspacePath}
           workspaceIdentity={workspaceIdentity}
@@ -2893,6 +2913,11 @@ function ConversationComposerImpl({
       backgroundWorks,
       workspaceIdentity,
       workspacePath,
+      // 知识库开关的状态来自 SessionPane，不在这份 memo 的其它依赖里；
+      // 漏掉会让开关点了但界面仍渲染旧值（2026-12-03 实测复现）。
+      knowledgeEnabled,
+      knowledgeSelectedIds,
+      onKnowledgeScopeChange,
     ],
   );
   const isBlockedByInteraction = blockingRequestId !== null;

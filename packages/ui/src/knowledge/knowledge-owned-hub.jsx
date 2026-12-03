@@ -345,7 +345,7 @@ function KnowledgeListItem({
                     ? keywordOnly
                       ? "仅关键词检索（已关闭向量）"
                       : "可以搜索；语义检索已降级"
-                    : "可以开始搜索或问 AI"}
+                    : "可以开始检索文档"}
           </span>
         </div>
         <div className="ko-data-list__meta">

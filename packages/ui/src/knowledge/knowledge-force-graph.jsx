@@ -66,9 +66,37 @@ function normalizeGraph(rawNodes, rawEdges) {
  * 确定性力导向布局：斥力让节点散开，边把关联节点拉近，向心引力防止漂移。
  * O(n² × ticks) 对知识库规模（≤180 节点）足够，且不依赖 d3-force。
  */
+/**
+ * 无边的图用网格布局。
+ *
+ * 修复原因（2026-12-03）：斥力对孤立节点会把它们均匀推散，最后被边界夹在画布四边，
+ * 视觉上变成「一圈贴在边上的点」——实测 45 个文档节点就是这种效果。
+ * 没有关系数据时网格更符合企业软件的扫读习惯，也天然不重叠。
+ */
+function computeGridLayout(nodes, width, height) {
+  const count = nodes.length;
+  const result = new Map();
+  if (!count) return result;
+  const cols = Math.max(1, Math.ceil(Math.sqrt(count * (width / Math.max(1, height)))));
+  const rows = Math.ceil(count / cols);
+  const cellW = (width - PADDING * 2) / cols;
+  const cellH = (height - PADDING * 2) / rows;
+  nodes.forEach((node, index) => {
+    const col = index % cols;
+    const row = Math.floor(index / cols);
+    result.set(node.id, {
+      x: PADDING + cellW * (col + 0.5),
+      y: PADDING + cellH * (row + 0.5),
+      degree: 0,
+    });
+  });
+  return result;
+}
+
 function computeLayout(nodes, edges, width, height) {
   const count = nodes.length;
   if (!count) return new Map();
+  if (!edges.length) return computeGridLayout(nodes, width, height);
   const cx = width / 2;
   const cy = height / 2;
   const radius = Math.min(width, height) * 0.32;
@@ -244,7 +272,40 @@ export default function KnowledgeForceGraph({
     return <div className="ko-empty">暂无图谱数据</div>;
   }
 
-  const showLabels = graph.nodes.length <= 50;
+  /*
+   * 没有关系边时不画图，直接给可点的节点清单。
+   *
+   * 修复原因（2026-12-03）：无边数据画出来只是一堆无名圆点（实测 45 个文档节点），
+   * 既看不出内容也点不明白。企业软件里这种情形应该是「列表」，让人直接读名字、
+   * 点进去看正文；只有真正存在关系时才值得画成图。
+   */
+  if (!graph.edges.length) {
+    return (
+      <div className="ko-graph-list" data-testid="ko-graph-node-list">
+        <p className="ko-graph-list__hint">
+          当前没有关系数据，先按文档列表展示。
+        </p>
+        <div className="ko-graph-list__grid">
+          {graph.nodes.map((node) => (
+            <button
+              className="ko-graph-list__item"
+              key={node.id}
+              onClick={() => onNodeClick?.(node.raw)}
+              title={node.label}
+              type="button"
+            >
+              <span className="ko-graph-list__dot" aria-hidden="true" />
+              <span className="ko-graph-list__label">{node.label}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  // 修复原因（2026-12-03）：原先 <=50 个节点就全量画标签，实测 45 个文档名重叠成糊。
+  // 现在只在稀疏图（<=16）常显；其余图靠悬停显示当前节点与邻接标签。
+  const showLabels = graph.nodes.length <= 16;
 
   const handlePointerDown = (event) => {
     if (event.button !== 0) return;

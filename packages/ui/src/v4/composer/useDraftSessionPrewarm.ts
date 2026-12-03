@@ -44,8 +44,21 @@ export function startDraftSessionPrewarm(params: {
   onSettled?: () => void;
   /** 预热会话初始 config（全局「上次选择」，同步解析）；让投影首帧即全局、不闪。 */
   resolveInitialConfig?: () => Partial<SessionConfigState> | undefined;
+  /**
+   * 会话级知识库范围。`undefined` 不下发（跟随全局 Agent 范围）、`[]` 禁止检索、
+   * 非空只查这些库。必须在 createSession 时就带上：CLI 只在建会话时读它，
+   * 之后 sendPrompt 补不上。
+   */
+  resolveKnowledgeKbIds?: () => string[] | undefined;
 }): DraftPrewarmController {
-  const { workspaceKey, dispatchCommand, onReady, onSettled, resolveInitialConfig } = params;
+  const {
+    workspaceKey,
+    dispatchCommand,
+    onReady,
+    onSettled,
+    resolveInitialConfig,
+    resolveKnowledgeKbIds,
+  } = params;
   let disposed = false;
   let promotionState: "draft" | "pending" | "promoted" | "discarded" = "draft";
   let createdSessionId: string | null = null;
@@ -72,6 +85,10 @@ export function startDraftSessionPrewarm(params: {
     if (initialConfig && Object.keys(initialConfig).length > 0) {
       // 预热会话首帧即用全局模型（CLI 归并 createSession.config），不闪 workspace 缺省。
       createPayload.config = initialConfig;
+    }
+    const knowledgeKbIds = resolveKnowledgeKbIds?.();
+    if (knowledgeKbIds !== undefined) {
+      createPayload.knowledgeKbIds = knowledgeKbIds;
     }
     return createPayload;
   };
@@ -208,23 +225,28 @@ class DraftSessionPrewarmCoordinator {
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
   private dispatchCommand: DispatchCommand;
   private resolveInitialConfig: (() => Partial<SessionConfigState> | undefined) | undefined;
+  private resolveKnowledgeKbIds: (() => string[] | undefined) | undefined;
 
   constructor(
     private readonly workspaceKey: string,
     dispatchCommand: DispatchCommand,
     resolveInitialConfig: (() => Partial<SessionConfigState> | undefined) | undefined,
+    resolveKnowledgeKbIds: (() => string[] | undefined) | undefined,
     private readonly onEmpty: () => void,
   ) {
     this.dispatchCommand = dispatchCommand;
     this.resolveInitialConfig = resolveInitialConfig;
+    this.resolveKnowledgeKbIds = resolveKnowledgeKbIds;
   }
 
   update(
     dispatchCommand: DispatchCommand,
     resolveInitialConfig: (() => Partial<SessionConfigState> | undefined) | undefined,
+    resolveKnowledgeKbIds: (() => string[] | undefined) | undefined,
   ): void {
     this.dispatchCommand = dispatchCommand;
     this.resolveInitialConfig = resolveInitialConfig;
+    this.resolveKnowledgeKbIds = resolveKnowledgeKbIds;
   }
 
   async waitForSession(
@@ -380,6 +402,7 @@ class DraftSessionPrewarmCoordinator {
       dispatchCommand: (type, payload, targetSessionId) =>
         this.dispatchCommand(type, payload, targetSessionId),
       resolveInitialConfig: () => this.resolveInitialConfig?.(),
+      resolveKnowledgeKbIds: () => this.resolveKnowledgeKbIds?.(),
       onReady: (sessionId) => {
         if (this.current !== current || current.retiring) {
           return;
@@ -524,6 +547,7 @@ function getDraftSessionPrewarmCoordinator(params: {
   transportIdentity: unknown;
   dispatchCommand: DispatchCommand;
   resolveInitialConfig: (() => Partial<SessionConfigState> | undefined) | undefined;
+  resolveKnowledgeKbIds: (() => string[] | undefined) | undefined;
 }): DraftSessionPrewarmCoordinator {
   let transportCoordinators = draftPrewarmCoordinatorsByTransport.get(params.transportIdentity);
   if (!transportCoordinators) {
@@ -537,6 +561,7 @@ function getDraftSessionPrewarmCoordinator(params: {
       params.workspaceKey,
       params.dispatchCommand,
       params.resolveInitialConfig,
+      params.resolveKnowledgeKbIds,
       () => {
         if (transportCoordinators?.get(ownerKey) !== coordinator) {
           return;
@@ -586,6 +611,11 @@ export function useDraftSessionPrewarm(params: {
   dispatchCommand: DispatchCommand;
   /** 预热会话初始 config（全局「上次选择」，同步解析）；让投影首帧即全局、不闪。 */
   resolveInitialConfig?: () => Partial<SessionConfigState> | undefined;
+  /**
+   * 会话级知识库范围。`undefined` 不下发（跟随全局 Agent 范围）、`[]` 禁止检索、
+   * 非空只查这些库。必须在 createSession 时带上，之后 sendPrompt 补不上。
+   */
+  resolveKnowledgeKbIds?: () => string[] | undefined;
 }): DraftSessionPrewarm {
   const {
     enabled,
@@ -595,6 +625,7 @@ export function useDraftSessionPrewarm(params: {
     invalidationVersion = 0,
     dispatchCommand,
     resolveInitialConfig,
+    resolveKnowledgeKbIds,
   } = params;
   // workspace/pane/transport 共同定义逻辑 owner：同 owner 重挂复用 single-flight，transport
   // 换代仍生成新 coordinator，确保旧 session 的清理不会误走新 transport。
@@ -606,9 +637,13 @@ export function useDraftSessionPrewarm(params: {
   const acquired = useRef<AcquiredDraftPrewarm | null>(null);
   useLayoutEffect(() => {
     if (acquired.current?.generation === generation) {
-      acquired.current.coordinator.update(dispatchCommand, resolveInitialConfig);
+      acquired.current.coordinator.update(
+        dispatchCommand,
+        resolveInitialConfig,
+        resolveKnowledgeKbIds,
+      );
     }
-  }, [dispatchCommand, generation, resolveInitialConfig]);
+  }, [dispatchCommand, generation, resolveInitialConfig, resolveKnowledgeKbIds]);
   const [ready, setReady] = useState<{
     generation: typeof generation;
     binding: DraftPrewarmBinding;
@@ -622,8 +657,9 @@ export function useDraftSessionPrewarm(params: {
       ...owner,
       dispatchCommand,
       resolveInitialConfig,
+      resolveKnowledgeKbIds,
     });
-    coordinator.update(dispatchCommand, resolveInitialConfig);
+    coordinator.update(dispatchCommand, resolveInitialConfig, resolveKnowledgeKbIds);
     acquired.current = { generation, coordinator };
     const release = coordinator.acquire({
       generation,

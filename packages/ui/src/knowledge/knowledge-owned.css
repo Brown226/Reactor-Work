@@ -1331,7 +1331,62 @@ html.evopanel-tauri-frameless .ko-topbar--immersive {
   max-width: 180px;
 }
 
+/*
+ * 详情区（2026-12-03 重构）：
+ * 顶部一条显式页签栏，下面才是「目录 + 正文」两列。原先纯 grid 两列，
+ * 视图切换只能塞进「⋯」菜单，用户看不到还有检索/Wiki/图谱。
+ */
 .ko-detail {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1;
+  overflow: hidden;
+}
+
+.ko-detail-tabs {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 2px;
+  padding: 0 var(--ko-gap, 16px);
+  border-bottom: 1px solid var(--ko-line);
+  background: var(--ko-surface);
+}
+
+.ko-detail-tab {
+  position: relative;
+  padding: 10px 14px 9px;
+  border: 0;
+  background: none;
+  color: var(--ko-text-muted, var(--text-secondary));
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: color 0.15s ease;
+}
+
+.ko-detail-tab:hover {
+  color: var(--ko-ink);
+}
+
+.ko-detail-tab.is-active {
+  color: var(--ko-ink);
+  font-weight: 600;
+}
+
+.ko-detail-tab.is-active::after {
+  content: "";
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: -1px;
+  height: 2px;
+  border-radius: 1px 1px 0 0;
+  background: var(--ko-accent, currentColor);
+}
+
+/* 页签栏下方才是原来的两列（有右侧概览时三列）。 */
+.ko-detail-body {
   display: grid;
   grid-template-columns: var(--ko-side-w) minmax(0, 1fr);
   min-height: 0;
@@ -1340,14 +1395,14 @@ html.evopanel-tauri-frameless .ko-topbar--immersive {
   align-items: stretch;
 }
 
-.ko-detail:has(.ko-rail) {
+.ko-detail-body:has(.ko-rail) {
   grid-template-columns: var(--ko-side-w) minmax(0, 1fr) var(--ko-rail-w, 300px);
 }
 
 /* Lock each column height so only inner panes scroll */
-.ko-detail > .ko-catalog,
-.ko-detail > .ko-main,
-.ko-detail > .ko-rail {
+.ko-detail-body > .ko-catalog,
+.ko-detail-body > .ko-main,
+.ko-detail-body > .ko-rail {
   min-height: 0;
   min-width: 0;
   height: 100%;
@@ -2783,6 +2838,11 @@ html.evopanel-tauri-frameless .ko-topbar--immersive {
   cursor: not-allowed;
 }
 
+/*
+ * 检索页（2026-12-03 重做）：
+ * 原布局里结果没有卡片边界、正文与标签挤成一团、右侧留大片空白。
+ * 现在按企业级检索界面重排：固定搜索区 + 可滚动的卡片列表，正文限行高亮可扫读。
+ */
 .ko-search {
   flex: 1;
   min-height: 0;
@@ -2793,12 +2853,12 @@ html.evopanel-tauri-frameless .ko-topbar--immersive {
 
 .ko-search__bar {
   flex-shrink: 0;
-  padding: 16px 20px 12px;
+  padding: 16px 24px 14px;
   border-bottom: 1px solid var(--ko-line-soft);
-  background: var(--ko-side);
+  background: var(--ko-surface);
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
 }
 
 .ko-search__modes {
@@ -2806,9 +2866,9 @@ html.evopanel-tauri-frameless .ko-topbar--immersive {
   align-self: flex-start;
   gap: 2px;
   padding: 3px;
-  border: 1px solid var(--kb-border);
+  border: 1px solid var(--ko-line);
   border-radius: 8px;
-  background: var(--kb-nav-bg);
+  background: var(--ko-side);
 }
 
 .ko-search__mode {
@@ -2817,18 +2877,18 @@ html.evopanel-tauri-frameless .ko-topbar--immersive {
   background: transparent;
   color: var(--ko-muted);
   cursor: pointer;
-  padding: 5px 12px;
+  padding: 5px 14px;
   border-radius: 6px;
   font: inherit;
   font-size: 12.5px;
   font-weight: 500;
-  transition: background 180ms var(--ko-ease), color 180ms var(--ko-ease);
+  transition: background 0.15s ease, color 0.15s ease;
 }
 
 .ko-search__mode.is-active {
-  background: var(--kb-nav-active);
-  color: var(--kb-text-primary);
-  box-shadow: inset 0 0 0 1px var(--kb-border-active);
+  background: var(--ko-surface);
+  color: var(--ko-ink);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06), inset 0 0 0 1px var(--ko-line);
 }
 
 .ko-search__input-row {
@@ -2849,53 +2909,68 @@ html.evopanel-tauri-frameless .ko-topbar--immersive {
   font: inherit;
   font-size: 14px;
   outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
 .ko-search__input-row input:focus {
-  border-color: var(--ko-focus-ring);
-  box-shadow: 0 0 0 3px var(--ko-accent-soft);
+  border-color: var(--ko-focus-ring, var(--ko-accent));
+  box-shadow: 0 0 0 3px var(--ko-accent-soft, rgba(79, 124, 255, 0.14));
 }
 
 .ko-search__results {
   flex: 1;
   min-height: 0;
   overflow: auto;
-  padding: 8px 20px 28px;
+  padding: 16px 24px 32px;
 }
 
 .ko-search__count {
-  padding: 10px 0 6px;
+  padding: 0 0 10px;
   font-size: 12px;
   color: var(--ko-muted);
 }
 
+.ko-search__list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
 .ko-search__empty {
   max-width: 420px;
-  padding: 48px 8px;
+  padding: 56px 8px;
 }
 
 .ko-search__empty-title {
   margin: 0 0 6px;
-  font-size: 18px;
-  font-weight: 650;
-  letter-spacing: -0.02em;
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
   color: var(--ko-ink);
 }
 
 .ko-search__empty-desc {
   margin: 0;
   font-size: 13px;
-  line-height: 1.55;
+  line-height: 1.6;
   color: var(--ko-muted);
 }
 
+/* 每条命中是一张独立卡片：边界清楚，正文最多 4 行，避免一屏塞不下第二条。 */
 .ko-search__hit {
-  padding: 14px 0;
-  border-top: 1px solid var(--ko-line-soft);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 16px;
+  border: 1px solid var(--ko-line);
+  border-radius: 10px;
+  background: var(--ko-surface);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
-.ko-search__hit:first-of-type {
-  border-top: 0;
+.ko-search__hit:hover {
+  border-color: var(--ko-accent, var(--ko-focus-ring));
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.05);
 }
 
 .ko-search__hit-head {
@@ -2908,7 +2983,7 @@ html.evopanel-tauri-frameless .ko-topbar--immersive {
   justify-content: space-between;
   gap: 12px;
   padding: 0;
-  margin: 0 0 6px;
+  margin: 0;
   cursor: pointer;
   text-align: left;
   color: inherit;
@@ -2916,28 +2991,55 @@ html.evopanel-tauri-frameless .ko-topbar--immersive {
 }
 
 .ko-search__hit-head strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-size: 14px;
-  font-weight: 650;
+  font-weight: 600;
   color: var(--ko-ink);
 }
 
-.ko-search__hit-head span {
-  flex-shrink: 0;
-  font-size: 11px;
-  color: var(--ko-muted);
-}
-
 .ko-search__hit-head:hover strong {
-  color: var(--ko-accent);
+  color: var(--ko-accent, var(--ko-focus-ring));
 }
 
-.ko-search__hit pre {
+.ko-search__hit-kind {
+  flex-shrink: 0;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--ko-side);
+  color: var(--ko-muted);
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+.ko-search__hit-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.ko-search__hit-tag {
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--ko-accent-soft, rgba(79, 124, 255, 0.12));
+  color: var(--ko-accent, var(--ko-focus-ring));
+  font-size: 11px;
+  line-height: 1.7;
+}
+
+/* 正文摘要：限 4 行，超出用省略号，避免单条结果占满整屏。 */
+.ko-search__hit-body {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  overflow: hidden;
   margin: 0;
   white-space: pre-wrap;
   word-break: break-word;
   font-family: var(--ko-font-body);
   font-size: 13px;
-  line-height: 1.55;
+  line-height: 1.65;
   color: var(--ko-muted);
 }
 
@@ -3219,15 +3321,24 @@ button.ko-tag.is-active {
 
 .ko-wiki,
 .ko-graph {
+  /* 修复原因（2026-12-03）：块级元素只有 max-width + margin auto 时会收缩到内容宽度
+     （实测 980 的父容器里只有 488），图谱与节点清单都被压成窄条。补 width 撑满。 */
+  width: 100%;
   max-width: 1100px;
   margin: 0 auto;
 }
 
+/*
+ * Wiki 页（2026-12-03 修尺寸）：
+ * 原来 min-height: 52vh 定死高度，内容区在 424px 就截断，下面留一大片空白。
+ * 改成撑满可用高度：左目录、右编辑器各自独立滚动，页面本身不出现外层滚动条。
+ */
 .ko-wiki-layout {
   display: grid;
   grid-template-columns: minmax(200px, 280px) minmax(0, 1fr);
   gap: 16px;
-  min-height: 52vh;
+  height: 100%;
+  min-height: 0;
 }
 
 .ko-wiki-list {
@@ -3239,7 +3350,7 @@ button.ko-tag.is-active {
   border-radius: var(--ko-radius);
   background: var(--ko-surface);
   overflow: auto;
-  max-height: min(64vh, 720px);
+  min-height: 0;
 }
 
 .ko-base-item {
@@ -3278,10 +3389,26 @@ button.ko-tag.is-active {
 }
 
 .ko-wiki-editor {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: auto;
   border: 1px solid var(--ko-line);
   border-radius: var(--ko-radius);
   padding: 16px;
   background: var(--ko-surface);
+}
+
+/* Wiki 容器自身撑满，工具栏固定在顶部，下面才是左右两栏。 */
+.ko-wiki {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.ko-wiki > .ko-toolbar {
+  flex: 0 0 auto;
 }
 
 .ko-wiki-editor h2 {
@@ -6003,4 +6130,120 @@ html.dark .ef-list-pager-cur {
   border-radius: 4px;
   background: var(--color-warning-surface);
   padding: 2px 10px;
+}
+
+/* ── 图谱：无边时的节点清单（2026-12-03）────────────────────────────── */
+.ko-graph-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  /* 与 .ko-graph-canvas 同高同边，避免清单被压成窄单列、右侧留大片空白。 */
+  height: min(68vh, 640px);
+  padding: 16px 20px;
+  border: 1px solid var(--ko-line);
+  border-radius: var(--ko-radius);
+  background: var(--ko-surface);
+  overflow: auto;
+}
+
+.ko-graph-list__hint {
+  margin: 0;
+  color: var(--ko-text-muted, var(--text-secondary));
+  font-size: 12px;
+}
+
+.ko-graph-list__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 8px;
+}
+
+.ko-graph-list__item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 9px 12px;
+  border: 1px solid var(--ko-line);
+  border-radius: 8px;
+  background: var(--ko-surface);
+  color: var(--ko-ink);
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.ko-graph-list__item:hover {
+  border-color: var(--ko-accent, currentColor);
+  background: var(--ko-hover, rgba(0, 0, 0, 0.03));
+}
+
+.ko-graph-list__dot {
+  flex: 0 0 auto;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--kb-blue, #4f7cff);
+}
+
+.ko-graph-list__label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 检索页顶部标签筛选：限制高度并横向滚动，避免抽出的杂标签把搜索区撑高。 */
+.ko-tags--filter {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 6px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+  scrollbar-width: thin;
+}
+
+.ko-tags--filter .ko-tag {
+  flex: 0 0 auto;
+}
+
+/* Wiki 空态：单张居中说明卡，替代原先两个空白面板。 */
+.ko-wiki-empty {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 0;
+  padding: 48px 24px;
+  border: 1px dashed var(--ko-line);
+  border-radius: var(--ko-radius);
+  background: var(--ko-surface);
+  text-align: center;
+}
+
+.ko-wiki-empty__icon {
+  font-size: 28px;
+  line-height: 1;
+  color: var(--ko-muted);
+}
+
+.ko-wiki-empty h3 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--ko-ink);
+}
+
+.ko-wiki-empty p {
+  max-width: 380px;
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--ko-muted);
+}
+
+.ko-wiki-empty .ko-btn {
+  margin-top: 6px;
 }

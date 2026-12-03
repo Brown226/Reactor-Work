@@ -39,6 +39,7 @@ import type {
   SessionUsageState,
 } from "@zcode/shared/zcode-protocol-v4";
 import { ModelConfigSelect, type ModelConfigSelectGuide, type ModelSelectGroup } from "@/ModelConfigSelect.js";
+import { KnowledgeScopeToggle } from "@/v4/composer/KnowledgeScopeToggle.js";
 import { useReactorServer } from "@/hooks/useReactorServer.js";
 import { useDevModeUnlocked } from "@/lib/devMode.js";
 import { resolveEnterpriseModelScope, scopeModelSelectionView } from "@/lib/modelScope.js";
@@ -438,6 +439,10 @@ export interface V4ComposerToolbarProps {
     sourceModel: ModelSelectionSource | null,
   ) => Promise<void> | void;
   onSendCompressionCommand?: (command: string) => void;
+  /** 知识库检索开关（会话级）。不传则不渲染开关，兼容未接入的宿主。 */
+  knowledgeEnabled?: boolean;
+  knowledgeSelectedIds?: readonly string[];
+  onKnowledgeScopeChange?: (next: { enabled: boolean; selectedIds: string[] }) => void;
 }
 
 /** 模型 / 思考深度 / context usage 簇（渲染在发送键左侧，与旧 UI 同位）。 */
@@ -471,6 +476,9 @@ function V4ComposerModelControlsImpl({
   onSelectThought,
   onSendCompressionCommand,
   onRecoverCustomModelSelection,
+  knowledgeEnabled,
+  knowledgeSelectedIds,
+  onKnowledgeScopeChange,
 }: V4ComposerToolbarProps) {
   const { intl, locale } = useZCodeIntl();
   const { openCodingPlanUpgrade } = useCodingPlanUpgradeDialog();
@@ -1301,6 +1309,17 @@ function V4ComposerModelControlsImpl({
         data-usage-max={usage?.contextWindow?.maxTokens ?? ""}
         className="hidden"
       />
+      {/* 知识库检索开关：只在宿主提供回调时渲染，避免影响未接入的宿主。 */}
+      {onKnowledgeScopeChange ? (
+        <span className="mr-1">
+          <KnowledgeScopeToggle
+            disabled={disabled}
+            enabled={knowledgeEnabled ?? false}
+            onChange={onKnowledgeScopeChange}
+            selectedIds={knowledgeSelectedIds ?? []}
+          />
+        </span>
+      ) : null}
       {/* Highspeed 卡激活即锁定模型；不能等动效交接完成才隐藏，否则 usage 圈圈会短暂闪现。 */}
       {!modelLocked ? (
         <ChatContextUsage

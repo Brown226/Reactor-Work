@@ -309,8 +309,6 @@ function jobErrorHeadline(raw) {
   return s.split("\n[traceback] ")[0] || s;
 }
 
-const ASK_HINTS = ["总结当前文档要点", "这份知识库讲了什么？", "有哪些关键结论或数据？"];
-
 function HitAssets({ assets }) {
   const list = Array.isArray(assets) ? assets : [];
   const [urls, setUrls] = useState({});
@@ -387,16 +385,6 @@ function goOwnedDetail(kbId) {
     return;
   }
   window.location.hash = `/knowledge/owned/${encodeURIComponent(kbId)}`;
-}
-
-function goOwnedDetailAsk(kbId, prompt) {
-  try {
-    sessionStorage.setItem("ko-open-ask", "1");
-    if (prompt) sessionStorage.setItem("ko-pending-ask", String(prompt));
-  } catch {
-    /* ignore */
-  }
-  goOwnedDetail(kbId);
 }
 
 function formatUpdatedAt(v) {
@@ -731,153 +719,6 @@ function CatalogTreeNodes({
   );
 }
 
-function AskAiPanel({
-  messages,
-  askInput,
-  onInput,
-  onAsk,
-  askBusy,
-  askListRef,
-  askModel,
-  chatModels,
-  effectiveChatModel,
-  onAskModelChange,
-  onClear,
-  onHint,
-  onCitation,
-  selectedTitle,
-  emptyHint,
-}) {
-  const canSend = !askBusy && Boolean(String(askInput || "").trim());
-  return (
-    <div className="ko-ask" data-testid="ko-ask-panel">
-      <header className="ko-ask__header">
-        <div className="ko-ask__heading">
-          <span className="ko-ask__eyebrow">KNOWLEDGE Q&A</span>
-          <h2>问知识库</h2>
-          <p>{selectedTitle ? `当前聚焦：${selectedTitle}` : emptyHint || "基于整个知识库检索、归纳并回答"}</p>
-        </div>
-        <button
-          aria-label="新建问答会话"
-          className="ko-ask__new"
-          disabled={!messages.length || askBusy}
-          onClick={onClear}
-          title="新建会话"
-          type="button"
-        >
-          <span aria-hidden="true">＋</span>
-          新会话
-        </button>
-      </header>
-
-      <div className="ko-ask__toolbar">
-        <div className="ko-ask__scope">
-          <span className="ko-ask__scope-dot" aria-hidden="true" />
-          <span>{selectedTitle ? "当前文档" : "整个知识库"}</span>
-          {!askModel && effectiveChatModel ? (
-            <span className="ko-ask__scope-model" title="未选择时使用知识库默认对话模型">
-              {effectiveChatModel}
-            </span>
-          ) : null}
-        </div>
-        {chatModels.length > 0 ? (
-          <select
-            className="ko-ask__model-select"
-            disabled={askBusy}
-            onChange={(e) => onAskModelChange(e.target.value)}
-            value={askModel || ""}
-          >
-            <option value="">默认模型</option>
-            {chatModels.map((m) => (
-              <option key={m.name} value={m.name}>
-                {m.name}
-              </option>
-            ))}
-          </select>
-        ) : null}
-      </div>
-
-      <div className="ko-ask__thread" ref={askListRef}>
-        {!messages.length && !askBusy ? (
-          <div className="ko-ask__empty">
-            <p className="ko-ask__empty-title">问知识库</p>
-            <p className="ko-ask__empty-desc">用自然语言检索与归纳，回答会附带可跳转的引用。</p>
-            <div className="ko-ask__chips">
-              {ASK_HINTS.map((h) => (
-                <button className="ko-ask__chip" key={h} onClick={() => onHint(h)} type="button">
-                  {h}
-                </button>
-              ))}
-            </div>
-          </div>
-        ) : null}
-
-        {messages.map((m) => (
-          <div
-            className={`ko-ask__msg ko-ask__msg--${m.role}${m.error ? " is-error" : ""}`}
-            key={m.id}
-          >
-            {m.role === "assistant" ? <div className="ko-ask__role">回答</div> : null}
-            <div className="ko-ask__body">{m.content}</div>
-            {m.role === "assistant" && m.citations?.length ? (
-              <div className="ko-ask__refs">
-                {m.citations.map((c, i) => (
-                  <button
-                    className="ko-ask__ref"
-                    key={c.chunkId || `${c.docId}-${i}`}
-                    onClick={() => onCitation(c.docId)}
-                    title={c.snippet || ""}
-                    type="button"
-                  >
-                    <span>{i + 1}</span>
-                    {c.title || "文档"}
-                  </button>
-                ))}
-              </div>
-            ) : null}
-          </div>
-        ))}
-
-        {askBusy ? (
-          <div className="ko-ask__msg ko-ask__msg--assistant is-pending">
-            <div className="ko-ask__role">回答</div>
-            <div className="ko-ask__pending">
-              <span />
-              <span />
-              <span />
-            </div>
-          </div>
-        ) : null}
-      </div>
-
-      <div className="ko-ask__dock">
-        <textarea
-          disabled={askBusy}
-          onChange={(e) => onInput(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.shiftKey) {
-              e.preventDefault();
-              onAsk();
-            }
-          }}
-          placeholder="输入问题…"
-          rows={2}
-          title="Enter 发送 · Shift+Enter 换行"
-          value={askInput}
-        />
-        <button
-          className="ko-ask__send"
-          disabled={!canSend}
-          onClick={() => onAsk()}
-          type="button"
-        >
-          发送
-        </button>
-      </div>
-    </div>
-  );
-}
-
 function ManualNoteModal({ title, onTitleChange, body, onBodyChange, onSubmit, onClose, busy }) {
   // ESC closes; backdrop click closes. Body scroll is locked while open.
   useEffect(() => {
@@ -1031,39 +872,41 @@ function SearchPanel({
       <div className="ko-search__results" data-testid="ko-search-hits">
         {!hits?.length ? (
           <div className="ko-search__empty">
-            <p className="ko-search__empty-title">{query.trim() ? "没有匹配结果" : "检索分块"}</p>
+            <p className="ko-search__empty-title">{query.trim() ? "没有匹配结果" : "检索知识库"}</p>
             <p className="ko-search__empty-desc">
               {query.trim()
-                ? "试试换关键词，或切换混合 / 关键词 / 语义模式。"
-                : "混合检索会同时使用关键词与向量；点结果可打开对应文档。"}
+                ? "换个关键词，或切换混合 / 关键词 / 语义模式。"
+                : "混合检索同时使用关键词与向量，命中后点卡片打开原文。"}
             </p>
           </div>
         ) : (
           <>
             <div className="ko-search__count">{hits.length} 条结果</div>
-            {hits.map((h) => (
-              <article className="ko-search__hit" key={h.chunkId}>
-                <button
-                  className="ko-search__hit-head"
-                  onClick={() => onOpenDoc?.(h.docId)}
-                  type="button"
-                >
-                  <strong>{h.title || h.fileName || "文档"}</strong>
-                  <span>{h.chunkKind || "text"}</span>
-                </button>
-                {h.tags?.length ? (
-                  <div className="ko-tags">
-                    {h.tags.map((t) => (
-                      <span className="ko-tag" key={t}>
-                        #{t}
-                      </span>
-                    ))}
-                  </div>
-                ) : null}
-                <pre>{h.content}</pre>
-                <HitAssets assets={h.assets} />
-              </article>
-            ))}
+            <div className="ko-search__list">
+              {hits.map((h) => (
+                <article className="ko-search__hit" key={h.chunkId}>
+                  <button
+                    className="ko-search__hit-head"
+                    onClick={() => onOpenDoc?.(h.docId)}
+                    type="button"
+                  >
+                    <strong>{h.title || h.fileName || "文档"}</strong>
+                    <span className="ko-search__hit-kind">{h.chunkKind || "text"}</span>
+                  </button>
+                  {h.tags?.length ? (
+                    <div className="ko-search__hit-tags">
+                      {h.tags.slice(0, 6).map((t) => (
+                        <span className="ko-search__hit-tag" key={t}>
+                          {t}
+                        </span>
+                      ))}
+                    </div>
+                  ) : null}
+                  <p className="ko-search__hit-body">{h.content}</p>
+                  <HitAssets assets={h.assets} />
+                </article>
+              ))}
+            </div>
           </>
         )}
       </div>
@@ -1071,7 +914,7 @@ function SearchPanel({
   );
 }
 
-function KnowledgeHome({ base, docs, recentDocs, onAsk, onOpenDoc, onSearch, onSyncFolder, onWrite, globalSettings }) {
+function KnowledgeHome({ base, docs, recentDocs, onOpenDoc, onSearch, onSyncFolder, onWrite, globalSettings }) {
   const baseName = String(base?.name || "知识库");
   const description = String(base?.description || "集中阅读、检索和维护团队知识");
   return (
@@ -1092,7 +935,7 @@ function KnowledgeHome({ base, docs, recentDocs, onAsk, onOpenDoc, onSearch, onS
         <div><strong>{recentDocs.length}</strong><span>近期更新</span></div>
       </div>
       <p className="ko-reader-home__runtime" data-testid="ko-runtime-models">
-        问答 / 摘要模型：
+        摘要模型：
         <strong>{globalSettings?.effectiveChatModel || "未配置"}</strong>
         {globalSettings?.chatModel ? "（知识库专用）" : "（跟随全局默认）"}
         <span aria-hidden="true"> · </span>
@@ -1101,7 +944,6 @@ function KnowledgeHome({ base, docs, recentDocs, onAsk, onOpenDoc, onSearch, onS
       <section className="ko-reader-home__section">
         <div className="ko-reader-home__section-head"><h2>开始使用</h2><span>选择一个入口</span></div>
         <div className="ko-reader-home__actions">
-          <button type="button" onClick={onAsk}><span>✦</span><strong>问 AI</strong><small>从知识库获得答案</small></button>
           <button type="button" onClick={onSyncFolder}><span>↻</span><strong>同步本地文件夹</strong><small>改文件后核对清单再同步</small></button>
           <button type="button" onClick={onWrite}><span>＋</span><strong>写一篇笔记</strong><small>记录可复用的知识</small></button>
         </div>
@@ -1173,11 +1015,6 @@ export default function KnowledgeOwnedPage() {
   const [readerFormat, setReaderFormat] = useState("preview");
   const [relatedDocs, setRelatedDocs] = useState([]);
   const [summaryBusy, setSummaryBusy] = useState(false);
-  const [rightMode, setRightMode] = useState("reader"); // reader | ask
-  const [askInput, setAskInput] = useState("");
-  const [askMessages, setAskMessages] = useState([]);
-  const [askBusy, setAskBusy] = useState(false);
-  const [askModel, setAskModel] = useState("");
   const [editDraft, setEditDraft] = useState("");
   const [editDirty, setEditDirty] = useState(false);
   const [bodyEditing, setBodyEditing] = useState(false);
@@ -1217,7 +1054,6 @@ export default function KnowledgeOwnedPage() {
   const [chunksPanelOpen, setChunksPanelOpen] = useState(false);
   const syncPreviewGuardRef = useRef(0);
   const folderRef = useRef(null);
-  const askListRef = useRef(null);
   const prevParseStatusRef = useRef("");
   const readerBodyRef = useRef(null);
 
@@ -1417,15 +1253,12 @@ export default function KnowledgeOwnedPage() {
     loadDocs(selectedId);
     setHits([]);
     setQuery("");
-    setAskInput("");
-    setAskMessages([]);
     setRelatedDocs([]);
     setWikiPages([]);
     setWikiPage(null);
     setWikiSlug("");
     setGraphData({ nodes: [], edges: [] });
     setTab("docs");
-    setRightMode("reader");
     setChunksPanelOpen(false);
     if (!selectedId) return;
     // Detail payload includes syncSourcePath; list rows can lag after import.
@@ -1451,7 +1284,6 @@ export default function KnowledgeOwnedPage() {
     if (!docs.some((d) => d.id === route.docId)) return;
     setSelectedDocId(route.docId);
     setTab("docs");
-    setRightMode("reader");
   }, [route.view, route.docId, docs]);
 
   const loadWiki = useCallback(async (kbId) => {
@@ -1807,25 +1639,6 @@ export default function KnowledgeOwnedPage() {
     settingsVectorChanged,
   ]);
 
-  // Hub Insight → open first base in Ask mode (optional pending prompt)
-  useEffect(() => {
-    if (route.view !== "detail" || !selected) return;
-    let openAsk = false;
-    let pending = "";
-    try {
-      openAsk = sessionStorage.getItem("ko-open-ask") === "1";
-      pending = sessionStorage.getItem("ko-pending-ask") || "";
-      if (openAsk) sessionStorage.removeItem("ko-open-ask");
-      if (pending) sessionStorage.removeItem("ko-pending-ask");
-    } catch {
-      /* ignore */
-    }
-    if (!openAsk) return;
-    setTab("docs");
-    setRightMode("ask");
-    if (pending) setAskInput(pending);
-  }, [route.view, selected?.id]);
-
   const filteredBases = useMemo(() => {
     const q = listFilter.trim().toLowerCase();
     if (!q) return bases;
@@ -1894,7 +1707,6 @@ export default function KnowledgeOwnedPage() {
       setTreeRevealPath(null);
       setTreeMissPath("");
       setTab("docs");
-      setRightMode("reader");
       if (hit.id === selectedDocId) {
         // 同一文档再点：给反馈并强制刷新正文
         setDocContentEpoch((n) => n + 1);
@@ -1911,7 +1723,6 @@ export default function KnowledgeOwnedPage() {
     setSelectedDocId("");
     setDocContent(null);
     setTab("docs");
-    setRightMode("reader");
     notify("该文件尚未入库索引；可在上方「再同步」后重试");
   }
 
@@ -2120,12 +1931,6 @@ export default function KnowledgeOwnedPage() {
       cancelled = true;
     };
   }, [selectedId, selectedDocId, (docContent || selectedDoc)?.title, (docContent || selectedDoc)?.fileName]);
-
-  useEffect(() => {
-    if (askListRef.current) {
-      askListRef.current.scrollTop = askListRef.current.scrollHeight;
-    }
-  }, [askMessages, askBusy]);
 
   function toggleFolder(path) {
     setExpandedFolders((prev) => {
@@ -2461,47 +2266,6 @@ export default function KnowledgeOwnedPage() {
     }
   }
 
-  async function runAsk(rawQuery) {
-    const q = String(rawQuery ?? askInput).trim();
-    if (!selectedId || !q || askBusy) return;
-    setAskBusy(true);
-    setAskInput("");
-    const userMsg = { id: `u_${Date.now()}`, role: "user", content: q };
-    setAskMessages((prev) => [...prev, userMsg]);
-    try {
-      const res = await api.askOwnedKnowledge(selectedId, {
-        query: q,
-        docId: selectedDocId || undefined,
-        topK: 6,
-        modelName: askModel || undefined,
-      });
-      setAskMessages((prev) => [
-        ...prev,
-        {
-          id: `a_${Date.now()}`,
-          role: "assistant",
-          content: res.answer || "",
-          citations: res.citations || [],
-          degraded: !!res.degraded,
-        },
-      ]);
-      if (res.degraded) notify("检索已降级或模型回退，回答仅供参考");
-    } catch (e) {
-      setAskMessages((prev) => [
-        ...prev,
-        {
-          id: `e_${Date.now()}`,
-          role: "assistant",
-          content: e?.message || "提问失败",
-          citations: [],
-          error: true,
-        },
-      ]);
-    } finally {
-      setAskBusy(false);
-    }
-  }
-
   async function generateOverview(force = false) {
     if (!selectedDocId || summaryBusy) return;
     setSummaryBusy(true);
@@ -2534,7 +2298,6 @@ export default function KnowledgeOwnedPage() {
     if (reveal) setTreeRevealPath(reveal);
     setSelectedDocId(docId);
     setTab("docs");
-    setRightMode("reader");
   }
 
   async function removeDoc(docId) {
@@ -2734,13 +2497,15 @@ export default function KnowledgeOwnedPage() {
           filteredBases={filteredBases}
           listFilter={listFilter}
           loading={loading}
-          onAssistantPrompt={(prompt) => {
+          onAssistantPrompt={() => {
+            // 「问 AI」已删除（2026-12-03）：提问交给原生 Agent 会话，
+            // 这里只把用户带进该库，不再维护第二套问答入口。
             const target = filteredBases[0] || bases[0];
             if (!target) {
               notify("请先新建知识库");
               return;
             }
-            goOwnedDetailAsk(target.id, prompt);
+            goOwnedDetail(target.id);
           }}
           onCreate={openCreateBase}
           onDelete={deleteBase}
@@ -3085,6 +2850,31 @@ export default function KnowledgeOwnedPage() {
             <div
               className={`ko-detail${catalogOpen ? " is-catalog-open" : ""}${railOpen ? " is-rail-open" : ""}`}
             >
+              {/*
+                页签栏（2026-12-03）：原先「文档 / 检索 / Wiki / 图谱」全藏在「⋯」菜单里，
+                主界面只露出文件树，用户根本不知道还有这些视图。提到顶部做成显式页签。
+              */}
+              <nav className="ko-detail-tabs" role="tablist" aria-label="知识库视图">
+                {[
+                  { id: "docs", label: "文档" },
+                  { id: "search", label: "检索" },
+                  { id: "wiki", label: "Wiki" },
+                  ...(KB_GRAPH_UI_ENABLED ? [{ id: "graph", label: "图谱" }] : []),
+                ].map((item) => (
+                  <button
+                    aria-selected={tab === item.id}
+                    className={`ko-detail-tab${tab === item.id ? " is-active" : ""}`}
+                    data-testid={`ko-tab-${item.id}`}
+                    key={item.id}
+                    onClick={() => setTab(item.id)}
+                    role="tab"
+                    type="button"
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </nav>
+              <div className="ko-detail-body">
               {(catalogOpen || railOpen) ? (
                 <button
                   aria-label="关闭侧栏"
@@ -3153,65 +2943,10 @@ export default function KnowledgeOwnedPage() {
                             返回列表
                           </button>
                           <div className="ko-more-menu__sep" role="separator" />
-                          <button
-                            className={tab === "docs" && rightMode === "reader" ? "is-active" : ""}
-                            onClick={() => {
-                              setDetailMoreOpen(false);
-                              setTab("docs");
-                              setRightMode("reader");
-                            }}
-                            role="menuitem"
-                            type="button"
-                          >
-                            文档
-                          </button>
-                          <button
-                            className={tab === "docs" && rightMode === "ask" ? "is-active" : ""}
-                            onClick={() => {
-                              setDetailMoreOpen(false);
-                              setTab("docs");
-                              setRightMode("ask");
-                            }}
-                            role="menuitem"
-                            type="button"
-                          >
-                            问 AI
-                          </button>
-                          <button
-                            className={tab === "search" ? "is-active" : ""}
-                            onClick={() => {
-                              setDetailMoreOpen(false);
-                              setTab("search");
-                            }}
-                            role="menuitem"
-                            type="button"
-                          >
-                            检索
-                          </button>
-                          <button
-                            className={tab === "wiki" ? "is-active" : ""}
-                            onClick={() => {
-                              setDetailMoreOpen(false);
-                              setTab("wiki");
-                            }}
-                            role="menuitem"
-                            type="button"
-                          >
-                            Wiki
-                          </button>
-                          {KB_GRAPH_UI_ENABLED ? (
-                            <button
-                              className={tab === "graph" ? "is-active" : ""}
-                              onClick={() => {
-                                setDetailMoreOpen(false);
-                                setTab("graph");
-                              }}
-                              role="menuitem"
-                              type="button"
-                            >
-                              图谱
-                            </button>
-                          ) : null}
+                          {/*
+                            视图切换已提到顶部 ko-detail-tabs（2026-12-03）；「问 AI」整块删除——
+                            库内问答与原生 Agent 会话重复，保留两套只会让人不知道在哪提问。
+                          */}
                           <button
                             onClick={() => {
                               setDetailMoreOpen(false);
@@ -3340,7 +3075,6 @@ export default function KnowledgeOwnedPage() {
                         onSelectDoc={(id) => {
                           setSelectedDocId(id);
                           setTab("docs");
-                          setRightMode("reader");
                         }}
                         onToggle={toggleFolder}
                         selectedDocId={selectedDocId}
@@ -3423,8 +3157,7 @@ export default function KnowledgeOwnedPage() {
                                 );
                               })()
                             : null}
-                          {rightMode === "reader" ? (
-                            <div
+                          <div
                               className="ko-format-toggle"
                               role="group"
                               aria-label="文档显示格式"
@@ -3493,7 +3226,6 @@ export default function KnowledgeOwnedPage() {
                                 </>
                               )}
                             </div>
-                          ) : null}
                           <button
                             className="ko-icon-btn"
                             onClick={() => setChunksPanelOpen(true)}
@@ -3502,7 +3234,7 @@ export default function KnowledgeOwnedPage() {
                           >
                             <IconChunks />
                           </button>
-                          {canEditBody && rightMode === "reader" ? (
+                          {canEditBody ? (
                             bodyEditing ? (
                               <>
                                 <button
@@ -3555,9 +3287,8 @@ export default function KnowledgeOwnedPage() {
                         </div>
                       </div>
 
-                      {rightMode === "reader" ? (
-                        <>
-                          {docContentLoading && !showBinaryOriginalPane ? (
+                      <>
+                        {docContentLoading && !showBinaryOriginalPane ? (
                             <div className="ko-empty">加载正文…</div>
                           ) : showBinaryOriginalPane && selectedDocId ? (
                             <KnowledgeOriginalFilePreview
@@ -3644,59 +3375,9 @@ export default function KnowledgeOwnedPage() {
                                     : "暂无原文件预览，可切换到 MD 查看解析正文。"
                                   : "暂无正文。"}
                             </div>
-                          )}
-                        </>
-                      ) : (
-                        <AskAiPanel
-                          askBusy={askBusy}
-                          askInput={askInput}
-                          askListRef={askListRef}
-                          askModel={askModel}
-                          chatModels={chatModels}
-                          effectiveChatModel={kbGlobalSettings?.effectiveChatModel || ""}
-                          messages={askMessages}
-                          onAsk={runAsk}
-                          onAskModelChange={setAskModel}
-                          onClear={() => setAskMessages([])}
-                          onCitation={openDocFromCitation}
-                          onHint={(h) => {
-                            setAskInput(h);
-                            runAsk(h);
-                          }}
-                          onInput={setAskInput}
-                          selectedTitle={
-                            (docContent || selectedDoc)?.title ||
-                            (docContent || selectedDoc)?.fileName ||
-                            ""
-                          }
-                        />
-                      )}
+                        )}
+                      </>
                     </div>
-                  ) : rightMode === "ask" ? (
-                    <AskAiPanel
-                      askBusy={askBusy}
-                      askInput={askInput}
-                      askListRef={askListRef}
-                      emptyHint={
-                        docs.length
-                          ? "从左侧目录打开文档查看正文，或直接提问整个知识库"
-                          : "绑定本地文件夹并同步后即可阅读与提问"
-                      }
-                      messages={askMessages}
-                      onAsk={runAsk}
-                      onAskModelChange={setAskModel}
-                      onClear={() => setAskMessages([])}
-                      onCitation={openDocFromCitation}
-                      onHint={(h) => {
-                        setAskInput(h);
-                        runAsk(h);
-                      }}
-                      onInput={setAskInput}
-                      askModel={askModel}
-                      chatModels={chatModels}
-                      effectiveChatModel={kbGlobalSettings?.effectiveChatModel || ""}
-                      selectedTitle=""
-                    />
                   ) : treeMissPath ? (
                     <div className="ko-empty" data-testid="ko-tree-miss">
                       <p>该文件尚未入库索引</p>
@@ -3713,7 +3394,6 @@ export default function KnowledgeOwnedPage() {
                       globalSettings={kbGlobalSettings}
                       docs={docs}
                       recentDocs={recentDocs}
-                      onAsk={() => setRightMode("ask")}
                       onOpenDoc={(id) => openDocFromCitation(id)}
                       onSearch={() => setTab("search")}
                       onSyncFolder={() => {
@@ -3755,6 +3435,7 @@ export default function KnowledgeOwnedPage() {
                 />
               ) : tab === "wiki" ? (
                 <div className="ko-wiki" data-testid="ko-wiki">
+                  {wikiPages.length || wikiPage ? (
                   <div className="ko-toolbar">
                     <button
                       className="ko-btn primary"
@@ -3800,6 +3481,35 @@ export default function KnowledgeOwnedPage() {
                       </button>
                     ) : null}
                   </div>
+                  ) : null}
+                  {/* 空态合并：两个面板都空时摆两个空框只会显得没做完，
+                      直接给一张居中说明卡，把「下一步做什么」说清楚。 */}
+                  {!wikiPages.length && !wikiPage ? (
+                    <div className="ko-wiki-empty">
+                      <span className="ko-wiki-empty__icon" aria-hidden="true">◫</span>
+                      <h3>还没有 Wiki</h3>
+                      <p>从文档摘要自动生成一套相互链接的页面，用于梳理与复用知识。</p>
+                      <button
+                        className="ko-btn primary"
+                        disabled={busy}
+                        onClick={async () => {
+                          setBusy(true);
+                          try {
+                            await api.rebuildOwnedWiki(selectedId);
+                            notify("已排队生成 Wiki…");
+                            window.setTimeout(() => loadWiki(selectedId), 1500);
+                          } catch (e) {
+                            notify(e?.message || "Wiki 生成失败");
+                          } finally {
+                            setBusy(false);
+                          }
+                        }}
+                        type="button"
+                      >
+                        生成 Wiki
+                      </button>
+                    </div>
+                  ) : (
                   <div className="ko-wiki-layout">
                     <div className="ko-wiki-list">
                       {wikiPages.length ? (
@@ -3848,6 +3558,7 @@ export default function KnowledgeOwnedPage() {
                       )}
                     </div>
                   </div>
+                  )}
                 </div>
               ) : KB_GRAPH_UI_ENABLED && tab === "graph" ? (
                 <div className="ko-graph" data-testid="ko-wiki-graph">
@@ -3941,7 +3652,6 @@ export default function KnowledgeOwnedPage() {
                             if (id) {
                               setTab("docs");
                               setSelectedDocId(id);
-                              setRightMode("reader");
                             }
                           }
                         }}
@@ -3987,6 +3697,7 @@ export default function KnowledgeOwnedPage() {
                   />
                 </aside>
               ) : null}
+              </div>
             </div>
           )}
           </div>

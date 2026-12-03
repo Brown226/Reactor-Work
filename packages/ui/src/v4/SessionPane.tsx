@@ -3436,6 +3436,25 @@ export function SessionPane({
   // ── 草稿态 v4 draft session 预热（m5）──
   // pane 未绑定会话时后台建 phase=draft 会话作预热载体：配置写 CAS 直达、首发复用。
   // 对外绑定语义不变（shell activeTaskId 仍 null），预热会话只是 pane 内部 effective 订阅目标。
+  // ── 会话级知识库范围 ──
+  // 后端协议（createSession/resume/send）一直支持 knowledgeKbIds，renderer 之前没有入口。
+  // 这里持有「是否启用 + 勾选的库」，随预热 createSession 一起下发；undefined 表示跟随全局。
+  const [knowledgeEnabled, setKnowledgeEnabled] = useState(false);
+  const [knowledgeSelectedIds, setKnowledgeSelectedIds] = useState<string[]>([]);
+  const knowledgeKbIdsRef = useRef<string[] | undefined>(undefined);
+  knowledgeKbIdsRef.current = knowledgeEnabled ? knowledgeSelectedIds : [];
+  const resolveKnowledgeKbIds = useCallback(
+    () => knowledgeKbIdsRef.current,
+    [],
+  );
+  const handleKnowledgeScopeChange = useCallback(
+    (next: { enabled: boolean; selectedIds: string[] }) => {
+      setKnowledgeEnabled(next.enabled);
+      setKnowledgeSelectedIds(next.selectedIds);
+    },
+    [],
+  );
+
   const { binding: prewarmBinding, waitForSession: waitForDraftSession } = useDraftSessionPrewarm({
     // worktree 草稿不预热：会话要等 worktree 建好后由 Host 创建，cwd 一次确定（§3.2）。
     enabled:
@@ -3449,6 +3468,8 @@ export function SessionPane({
     dispatchCommand,
     // 预热会话只消费当前 Root Composer Draft 的一次性初始化结果。
     resolveInitialConfig: resolveInitialDraftConfig,
+    // 知识库范围必须在 createSession 时下发，之后补不上。
+    resolveKnowledgeKbIds,
   });
   const prewarmBindingRef = useRef(prewarmBinding);
   prewarmBindingRef.current = prewarmBinding;
@@ -6351,6 +6372,9 @@ export function SessionPane({
       pluginUiSessionId={effectiveSessionId}
       draftMode={isDraft}
       draftConfig={draftConfig}
+      knowledgeEnabled={knowledgeEnabled}
+      knowledgeSelectedIds={knowledgeSelectedIds}
+      onKnowledgeScopeChange={handleKnowledgeScopeChange}
       composerDraft={composerDraft}
       composerDraftScopeToken={composerDraftScopeToken}
       rootDraftScopeKey={composerScopeKey(newTaskComposerScope)}
