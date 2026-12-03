@@ -286,10 +286,19 @@ export function registerKnowledgeExtraRoutes(app: Hono, client: KnowledgeClient)
   );
 
   // ── 模型 ──────────────────────────────────────────────────────────────
-  // 知识库可用的向量模型。数据源是 sidecar（合并 Host 服务端下发与环境变量），
-  // 而不是本仓 provider 体系 —— 后者管的是对话模型，与嵌入模型是两套端点。
+  // 知识库可用的模型。数据源是 sidecar：embedding / rerank 来自 Host 下发的
+  // 企业服务端目录，chat 另含本地供应商（由渲染层经 PUT 注入）。
   app.get("/api/knowledge/owned/models", async (c) =>
     handle(c, client, "kb.models", () => ({})),
+  );
+
+  // 本地供应商的聊天模型注入。渲染层读自己的 provider 配置后送来，
+  // sidecar 与 Host 目录分开存放，`kb.models` 合并返回。
+  app.put("/api/knowledge/owned/chat-models", async (c) =>
+    handle(c, client, "kb.chatModels.set", async () => {
+      const body = await c.req.json<Record<string, unknown>>();
+      return { models: body.models };
+    }),
   );
 
   // ── 设置 ──────────────────────────────────────────────────────────────

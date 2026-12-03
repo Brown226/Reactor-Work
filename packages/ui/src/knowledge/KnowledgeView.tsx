@@ -16,13 +16,16 @@
 import React, { useEffect, useState } from "react";
 
 import { useOptionalPlatform } from "../hooks/usePlatform.js";
+import { useOptionalServices } from "../hooks/useServices.js";
 import { logger } from "../logger.js";
 
 import KnowledgeOwnedPage from "./knowledge-owned.jsx";
 import { setKnowledgeGatewayAuthResolver, setKnowledgeHostBridge } from "./kb-api.js";
+import { syncLocalChatModels } from "./localChatModels.js";
 
 export function KnowledgeView(): React.JSX.Element {
   const platform = useOptionalPlatform();
+  const services = useOptionalServices();
   /**
    * 等网关凭据 resolver 注册后再挂载页面。
    *
@@ -76,6 +79,15 @@ export function KnowledgeView(): React.JSX.Element {
       window.location.hash = "/knowledge/owned";
     }
   }, []);
+
+  // 本地供应商的聊天模型注入：知识库原先只认企业服务端下发的目录，
+  // 用户在「设置 → 模型设置」里额外加的供应商（如阶跃星辰）选不到。
+  // 这里读一次 provider 配置推给 sidecar；失败只记日志，不影响知识库其它功能。
+  useEffect(() => {
+    const providerSettingsService = services?.providerSettingsService;
+    if (!authReady || !providerSettingsService) return;
+    void syncLocalChatModels(providerSettingsService);
+  }, [authReady, services?.providerSettingsService]);
 
   // 原生目录选择 + 在文件管理器中打开：页面拿不到 React context，只能桥接。
   useEffect(() => {

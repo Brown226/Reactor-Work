@@ -2663,6 +2663,11 @@ exceptions:
       - packages/ui/src/ToolCallBlocks/renderers/knowledge.tsx
       - packages/ui/src/lib/knowledgeNavigation.ts
     reason: 知识库引用链路（docs/specs/2026-12-03-knowledge-citation-inline.md）新增三个纯前端模块：从工具结果反解来源、渲染来源按钮、派发主视图切换事件。三者分别与同目录既有 ToolCallBlocks renderers 和 lib 导航模块同属未受管的 ui 包，接管整个 ui 目录需要单独的模块边界整理，不在本次引用修复内展开。
+  - id: knowledge-local-chat-models-unmanaged-file
+    rule: unmanaged-new-file
+    paths:
+      - packages/ui/src/knowledge/localChatModels.ts
+    reason: 知识库聊天模型打通新增的纯前端适配模块：从 provider 视图挑出可用的本地聊天模型并推给 sidecar。与同目录既有 knowledge-owned / kb-api 等文件同属未受管的 ui 包，接管整个 ui 目录需要单独的模块边界整理，不在本次范围内。
   - id: windows-cua-operation-indicator-existing-file
     rule: unmanaged-new-file
     paths: [ packages/desktop/src/main/windowsCuaOperationIndicatorContent.ts ]

@@ -455,6 +455,16 @@ export const api = {
     }
   },
 
+  /**
+   * 注入本地供应商的聊天模型。
+   *
+   * 与 `listModels` 的 chatModels 是同一个池子：sidecar 把它们与 Host 下发的
+   * 企业服务端目录合并，库设置里可以一起选。空数组表示清除本地模型。
+   */
+  setLocalChatModels: async (models: unknown[]): Promise<void> => {
+    await request("PUT", "/chat-models", { models });
+  },
+
   // ── 宿主能力（桌面端「打开所在目录」）─────────────────────────────────
   revealPathInFileManager: async (path: string) => {
     const reveal = hostBridge.revealPath;
