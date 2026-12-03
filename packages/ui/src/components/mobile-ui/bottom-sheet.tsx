@@ -26,12 +26,12 @@ function BottomSheetContent({ className, children, ...props }: BottomSheetConten
     <DialogPrimitive.Portal>
       <DialogPrimitive.Overlay
         data-slot="bottom-sheet-overlay"
-        className="fixed inset-0 z-50 bg-black/45 duration-150 data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0"
+        className="fixed inset-0 z-[100] bg-black/45 duration-150 data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0"
       />
       <DialogPrimitive.Content
         data-slot="bottom-sheet-content"
         className={cn(
-          "fixed inset-x-0 bottom-0 z-50 mx-auto flex max-h-[85dvh] w-full max-w-md flex-col rounded-t-2xl border-t border-popover-border bg-popover pb-[calc(env(safe-area-inset-bottom)+12px)] text-foreground shadow-2xl outline-none duration-200 data-open:animate-in data-open:slide-in-from-bottom data-closed:animate-out data-closed:slide-out-to-bottom",
+          "fixed inset-x-0 bottom-0 z-[100] mx-auto flex max-h-[85dvh] w-full max-w-md flex-col rounded-t-2xl border-t border-popover-border bg-popover pb-[calc(env(safe-area-inset-bottom)+12px)] text-foreground shadow-2xl outline-none duration-200 data-open:animate-in data-open:slide-in-from-bottom data-closed:animate-out data-closed:slide-out-to-bottom",
           className,
         )}
         {...props}
