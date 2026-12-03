@@ -33,7 +33,6 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
-import { Textarea } from "@/components/ui/textarea"
 import { api } from "@/lib/api"
 import { useAppToast } from "@/components/animated-toast-provider"
 import { requestErrorToast } from "@/lib/request-error-toast"
@@ -317,14 +316,14 @@ export function ModelProviderPanel() {
       )}
 
       <Dialog open={draft !== null} onOpenChange={(open) => !open && setDraft(null)}>
-        <DialogContent className="sm:max-w-lg">
+        <DialogContent className="max-h-[calc(100dvh-2rem)] grid-rows-[auto_minmax(0,1fr)_auto] sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>{draft?.id ? "编辑供应商" : "添加供应商"}</DialogTitle>
             <DialogDescription>
               供应商只保存连接信息；保存后可测试连通性并拉取模型。
             </DialogDescription>
           </DialogHeader>
-          <FieldGroup className="gap-4">
+          <FieldGroup className="min-h-0 gap-4 overflow-y-auto pe-1">
             <Field>
               <FieldLabel htmlFor="provider-name">名称</FieldLabel>
               <Input
@@ -403,18 +402,6 @@ export function ModelProviderPanel() {
                   )
                 }
                 placeholder="留空表示统一经网关转发"
-              />
-            </Field>
-            <Field>
-              <FieldLabel htmlFor="provider-headers">自定义请求头（JSON）</FieldLabel>
-              <Textarea
-                id="provider-headers"
-                rows={3}
-                value={draft?.headers ?? "{}"}
-                onChange={(event) =>
-                  setDraft((prev) => (prev ? { ...prev, headers: event.target.value } : prev))
-                }
-                placeholder='{"X-Tenant": "demo"}'
               />
             </Field>
             <div className="flex items-center justify-between">

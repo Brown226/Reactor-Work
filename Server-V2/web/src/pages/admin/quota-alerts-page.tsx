@@ -8,6 +8,11 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import { useTranslation } from "react-i18next"
 
 import { useAppToast } from "@/components/animated-toast-provider"
+import {
+  GroupSelect,
+  type GroupSelectOption,
+  type GroupSelectUser,
+} from "@/components/group-select"
 import { TableLoadError } from "@/components/table-load-error"
 import { TableLoading } from "@/components/table-loading"
 import { TablePagination } from "@/components/table-pagination"
@@ -67,6 +72,8 @@ import {
   type QuotaAlertRule,
   type QuotaAlertScopeType,
 } from "@/lib/reactor-batch3-api"
+import { useSubjects } from "@/lib/resources"
+import type { AuthorizationGroupNode } from "@/lib/authorization-groups"
 
 const DEFAULT_PAGE_SIZE = 20
 const SCOPE_TYPES: QuotaAlertScopeType[] = ["all", "group", "user"]
@@ -108,10 +115,44 @@ function shortId(value: string): string {
   return value.length > 16 ? `${value.slice(0, 8)}…${value.slice(-4)}` : value
 }
 
+function flattenGroupOptions(
+  nodes: AuthorizationGroupNode[],
+  parentId: string | null = null
+): GroupSelectOption[] {
+  return nodes.flatMap((node) => [
+    { id: node.value, name: node.labelKey, parentId },
+    ...flattenGroupOptions(node.children ?? [], node.value),
+  ])
+}
+
 export function QuotaAlertsPage() {
   const { i18n, t } = useTranslation()
   const { showToast } = useAppToast()
   const locale = i18n.resolvedLanguage ?? i18n.language
+  const subjects = useSubjects()
+  const groupOptions = useMemo(
+    () => flattenGroupOptions(subjects.groups),
+    [subjects.groups]
+  )
+  const memberOptions = useMemo<GroupSelectUser[]>(
+    () =>
+      subjects.members.map((member) => ({
+        id: member.id,
+        name: member.name,
+        email: member.email,
+        groupIds: member.groupId ? [member.groupId] : [],
+      })),
+    [subjects.members]
+  )
+  const scopeNames = useMemo(() => {
+    const groups = new Map(
+      subjects.flatGroups.map((group) => [group.value, group.labelKey])
+    )
+    const members = new Map(
+      subjects.members.map((member) => [member.id, member.name])
+    )
+    return { groups, members }
+  }, [subjects.flatGroups, subjects.members])
   const dateFormatter = useMemo(
     () =>
       new Intl.DateTimeFormat(locale, {
@@ -423,10 +464,13 @@ export function QuotaAlertsPage() {
                             </Badge>
                             {rule.scopeId && (
                               <p
-                                className="mt-1 max-w-64 truncate font-mono text-xs text-muted-foreground"
+                                className="mt-1 max-w-64 truncate text-xs text-muted-foreground"
                                 title={rule.scopeId}
                               >
-                                {shortId(rule.scopeId)}
+                                {(rule.scopeType === "group"
+                                  ? scopeNames.groups.get(rule.scopeId)
+                                  : scopeNames.members.get(rule.scopeId)) ??
+                                  shortId(rule.scopeId)}
                               </p>
                             )}
                           </TableCell>
@@ -759,17 +803,36 @@ export function QuotaAlertsPage() {
                   <FieldLabel htmlFor="quota-rule-scope-id">
                     {t("pages.batch3.quotaAlerts.scopeId")}
                   </FieldLabel>
-                  <Input
+                  <GroupSelect
                     id="quota-rule-scope-id"
-                    className="font-mono"
-                    value={form.scopeId}
-                    disabled={form.scopeType === "all"}
-                    placeholder={t(
-                      "pages.batch3.quotaAlerts.scopeIdPlaceholder"
-                    )}
-                    onChange={(event) =>
-                      setForm({ ...form, scopeId: event.target.value })
+                    options={groupOptions}
+                    users={memberOptions}
+                    value={
+                      form.scopeType === "group"
+                        ? { groupIds: form.scopeId ? [form.scopeId] : [], userIds: [] }
+                        : { groupIds: [], userIds: form.scopeId ? [form.scopeId] : [] }
                     }
+                    onValueChange={(next) =>
+                      setForm({
+                        ...form,
+                        scopeId:
+                          form.scopeType === "group"
+                            ? (next.groupIds[0] ?? "")
+                            : (next.userIds[0] ?? ""),
+                      })
+                    }
+                    label={t("pages.batch3.quotaAlerts.scopeId")}
+                    placeholder={t("pages.models.authorizationPlaceholder")}
+                    emptyText={t("pages.models.noMatchingAuthorization")}
+                    locale={locale}
+                    multiple={false}
+                    selectionMode={
+                      form.scopeType === "user" ? "users" : "groups"
+                    }
+                    disabled={form.scopeType === "all"}
+                    searchable
+                    searchPlaceholder={t("pages.models.searchAuthorization")}
+                    noResultsText={t("pages.models.noMatchingAuthorization")}
                   />
                   <FieldDescription>
                     {t("pages.batch3.quotaAlerts.scopeIdHint")}

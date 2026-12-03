@@ -2,6 +2,11 @@ import { useCallback, useEffect, useMemo, useState } from "react"
 import { useTranslation } from "react-i18next"
 
 import { useAppToast } from "@/components/animated-toast-provider"
+import {
+  GroupSelect,
+  type GroupSelectOption,
+  type GroupSelectUser,
+} from "@/components/group-select"
 import { TableLoading } from "@/components/table-loading"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -16,7 +21,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { Textarea } from "@/components/ui/textarea"
+import { useSubjects } from "@/lib/resources"
+import type { AuthorizationGroupNode } from "@/lib/authorization-groups"
 import {
   interfaceModeApi,
   type InterfaceModePolicy,
@@ -36,11 +42,14 @@ function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
 
-function splitIDs(value: string): string[] {
-  return value
-    .split(",")
-    .map((entry) => entry.trim())
-    .filter(Boolean)
+function flattenGroupOptions(
+  nodes: AuthorizationGroupNode[],
+  parentId: string | null = null
+): GroupSelectOption[] {
+  return nodes.flatMap((node) => [
+    { id: node.value, name: node.labelKey, parentId },
+    ...flattenGroupOptions(node.children ?? [], node.value),
+  ])
 }
 
 function currentPolicyLabel(
@@ -75,14 +84,15 @@ function currentPolicyLabel(
 }
 
 export function InterfaceModePage() {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const { showToast } = useAppToast()
+  const subjects = useSubjects()
   const [policy, setPolicy] = useState<InterfaceModePolicy | null>(null)
   const [scopeKind, setScopeKind] =
     useState<InterfaceModeScopeKind>("off")
   const [roles, setRoles] = useState<string[]>([])
-  const [groupIDs, setGroupIDs] = useState("")
-  const [uids, setUIDs] = useState("")
+  const [groupIDs, setGroupIDs] = useState<string[]>([])
+  const [uids, setUIDs] = useState<string[]>([])
   const [revision, setRevision] = useState(0)
   const [response, setResponse] = useState<{
     key: string
@@ -94,12 +104,27 @@ export function InterfaceModePage() {
   const loadError =
     response?.key === requestKey ? (response.error ?? "") : ""
 
+  const groupOptions = useMemo(
+    () => flattenGroupOptions(subjects.groups),
+    [subjects.groups]
+  )
+  const memberOptions = useMemo<GroupSelectUser[]>(
+    () =>
+      subjects.members.map((member) => ({
+        id: member.id,
+        name: member.name,
+        email: member.email,
+        groupIds: member.groupId ? [member.groupId] : [],
+      })),
+    [subjects.members]
+  )
+
   const applyPolicy = useCallback((next: InterfaceModePolicy) => {
     setPolicy(next)
     setScopeKind(next.scopeKind)
     setRoles(next.roles)
-    setGroupIDs(next.groupIds.join(", "))
-    setUIDs(next.uids.join(", "))
+    setGroupIDs(next.groupIds)
+    setUIDs(next.uids)
   }, [])
 
   useEffect(() => {
@@ -132,8 +157,6 @@ export function InterfaceModePage() {
   )
 
   const save = async () => {
-    const groupIds = splitIDs(groupIDs)
-    const scopeUIDs = splitIDs(uids)
     if (scopeKind === "role" && roles.length === 0) {
       showToast({
         status: "error",
@@ -141,14 +164,14 @@ export function InterfaceModePage() {
       })
       return
     }
-    if (scopeKind === "group" && groupIds.length === 0) {
+    if (scopeKind === "group" && groupIDs.length === 0) {
       showToast({
         status: "error",
         title: t("pages.governance.interfaceMode.emptyScope"),
       })
       return
     }
-    if (scopeKind === "user" && scopeUIDs.length === 0) {
+    if (scopeKind === "user" && uids.length === 0) {
       showToast({
         status: "error",
         title: t("pages.governance.interfaceMode.emptyScope"),
@@ -160,8 +183,8 @@ export function InterfaceModePage() {
       const next = await interfaceModeApi.putPolicy({
         scopeKind,
         roles: scopeKind === "role" ? roles : [],
-        groupIds: scopeKind === "group" ? groupIds : [],
-        uids: scopeKind === "user" ? scopeUIDs : [],
+        groupIds: scopeKind === "group" ? groupIDs : [],
+        uids: scopeKind === "user" ? uids : [],
         updatedAt: null,
         updatedBy: null,
       })
@@ -284,17 +307,22 @@ export function InterfaceModePage() {
               <FieldLabel htmlFor="interface-mode-groups">
                 {t("pages.governance.interfaceMode.groupIds")}
               </FieldLabel>
-              <Textarea
+              <GroupSelect
                 id="interface-mode-groups"
-                value={groupIDs}
-                onChange={(event) => setGroupIDs(event.target.value)}
-                placeholder={t(
-                  "pages.governance.interfaceMode.groupPlaceholder"
-                )}
+                options={groupOptions}
+                users={memberOptions}
+                value={{ groupIds: groupIDs, userIds: [] }}
+                onValueChange={(next) => setGroupIDs([...next.groupIds])}
+                label={t("pages.governance.interfaceMode.groupIds")}
+                placeholder={t("pages.models.authorizationPlaceholder")}
+                emptyText={t("pages.models.noMatchingAuthorization")}
+                locale={i18n.resolvedLanguage ?? i18n.language}
+                multiple
+                selectionMode="groups"
+                searchable
+                searchPlaceholder={t("pages.models.searchAuthorization")}
+                noResultsText={t("pages.models.noMatchingAuthorization")}
               />
-              <p className="text-sm text-muted-foreground">
-                {t("pages.governance.interfaceMode.uuidHint")}
-              </p>
             </Field>
           )}
 
@@ -303,17 +331,22 @@ export function InterfaceModePage() {
               <FieldLabel htmlFor="interface-mode-users">
                 {t("pages.governance.interfaceMode.uids")}
               </FieldLabel>
-              <Textarea
+              <GroupSelect
                 id="interface-mode-users"
-                value={uids}
-                onChange={(event) => setUIDs(event.target.value)}
-                placeholder={t(
-                  "pages.governance.interfaceMode.userPlaceholder"
-                )}
+                options={groupOptions}
+                users={memberOptions}
+                value={{ groupIds: [], userIds: uids }}
+                onValueChange={(next) => setUIDs([...next.userIds])}
+                label={t("pages.governance.interfaceMode.uids")}
+                placeholder={t("pages.models.authorizationPlaceholder")}
+                emptyText={t("pages.models.noMatchingAuthorization")}
+                locale={i18n.resolvedLanguage ?? i18n.language}
+                multiple
+                selectionMode="users"
+                searchable
+                searchPlaceholder={t("pages.models.searchAuthorization")}
+                noResultsText={t("pages.models.noMatchingAuthorization")}
               />
-              <p className="text-sm text-muted-foreground">
-                {t("pages.governance.interfaceMode.uuidHint")}
-              </p>
             </Field>
           )}
 

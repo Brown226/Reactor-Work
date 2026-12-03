@@ -49,7 +49,9 @@ func TestResourceIntegration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfg.ConnConfig.RuntimeParams["search_path"] = schema
+	// pgvector 扩展通常安装在 public；隔离业务 schema 时仍让 PostgreSQL
+	// 回退到 public 查找扩展类型，否则迁移会在 vector(...) 处报 42704。
+	cfg.ConnConfig.RuntimeParams["search_path"] = schema + ", public"
 	pool, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
 		t.Fatal(err)
@@ -124,6 +126,23 @@ func TestResourceIntegration(t *testing.T) {
 		return o
 	}
 	must("POST", "/api/auth/v1/admin/login", resource.Object{"email": "resources@example.com", "password": "resource-test-password"}, "", "")
+	t.Run("未配置LDAP时管理接口仍可读取", func(t *testing.T) {
+		cfg := must("GET", "/api/admin/v1/ldap/config", nil, "", "")
+		if cfg.Bool("enabled") {
+			t.Fatal("未配置 LDAP 时 config.enabled 应为 false")
+		}
+		logs := must("GET", "/api/admin/v1/ldap/logs?limit=100", nil, "", "")
+		if entries, ok := logs["logs"].([]any); !ok || len(entries) != 0 {
+			t.Fatalf("未配置 LDAP 时应返回空日志: %v", logs)
+		}
+		status := must("GET", "/api/admin/v1/ldap/status", nil, "", "")
+		if status.Bool("enabled") || status["last_sync"] != nil {
+			t.Fatalf("未配置 LDAP 时 status 应禁用且无同步记录: %v", status)
+		}
+		if code, body, _ := call("POST", "/api/admin/v1/ldap/sync", nil, "", ""); code != http.StatusBadRequest || !strings.Contains(fmt.Sprint(body["error"]), "LDAP 未配置") {
+			t.Fatalf("未配置 LDAP 时手动同步应明确拒绝: %d %v", code, body)
+		}
+	})
 	users := []string{}
 	for _, name := range []string{"a", "b"} {
 		id := resource.ID()

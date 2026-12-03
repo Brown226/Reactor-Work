@@ -252,6 +252,12 @@ func newApplicationHandlerWithMembers(ctx context.Context, logger *slog.Logger, 
 			ldapService = reactorldap.New(cfg.LDAP, pool)
 			identities.WithExternalAuthenticator(ldapService)
 			go ldapService.Run(ctx)
+		} else {
+			// 未启用 LDAP 时也必须构造服务并注册管理接口：管理台「同步日志」页
+			// 依赖 /ldap/logs、/ldap/config 读取状态。此前走 nil 分支导致这些路由
+			// 完全不存在，页面只能显示「请求失败」。未配置时接口返回 enabled=false
+			// 与空日志，同步入口本身仍由 cfg.Enabled() 拒绝。
+			ldapService = reactorldap.New(cfg.LDAP, pool)
 		}
 	}
 	charges := billing.NewService(pool)

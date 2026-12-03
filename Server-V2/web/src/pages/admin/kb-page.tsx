@@ -217,7 +217,6 @@ export function KbPage() {
         page={remote}
         typeLabel={t("pages.knowledgeBases.type")}
         systemLabel={t("pages.knowledgeBases.systemKnowledgeBase")}
-        userLabel={t("pages.knowledgeBases.userKnowledgeBase")}
         actions={
           remote.type === "system" ? (
             <Dialog open={kbDialogOpen} onOpenChange={handleKbDialogOpenChange}>

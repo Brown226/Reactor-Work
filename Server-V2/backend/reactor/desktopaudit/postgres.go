@@ -4,20 +4,23 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/chaitin/MonkeyCode/monkeyai/backend/logging"
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const auditColumns = `id, event_id, ts, received_at, user_id, session_id, session_type,
 	action, tool_name, target, outcome, approval_decision, policy_mode, duration_ms,
 	error_code, summary, model, provider, input_tokens, output_tokens, total_tokens,
-	cost, currency, details`
+	cost, currency, details, direct_base_url`
 
 func (s *Service) insertBatch(ctx context.Context, userID string, events []auditEvent) (int, error) {
-	args := make([]any, 0, len(events)*22)
+	const columns = 23
+	args := make([]any, 0, len(events)*columns)
 	tuples := make([]string, 0, len(events))
 	for _, event := range events {
 		start := len(args)
@@ -44,8 +47,9 @@ func (s *Service) insertBatch(ctx context.Context, userID string, events []audit
 			nullableFloat(event.Cost),
 			nullableString(event.Currency),
 			nullableJSON(event.Details),
+			nullableString(event.DirectBaseURL),
 		)
-		placeholders := make([]string, 22)
+		placeholders := make([]string, columns)
 		for index := range placeholders {
 			placeholders[index] = "$" + strconv.Itoa(start+index+1)
 		}
@@ -55,7 +59,8 @@ func (s *Service) insertBatch(ctx context.Context, userID string, events []audit
 		INSERT INTO desktop_audit_event (
 			event_id, ts, user_id, session_id, session_type, action, tool_name, target,
 			outcome, approval_decision, policy_mode, duration_ms, error_code, summary,
-			model, provider, input_tokens, output_tokens, total_tokens, cost, currency, details
+			model, provider, input_tokens, output_tokens, total_tokens, cost, currency, details,
+			direct_base_url
 		) VALUES `+strings.Join(tuples, ",")+`
 		ON CONFLICT (event_id) DO NOTHING
 		RETURNING event_id`, args...)
@@ -71,7 +76,113 @@ func (s *Service) insertBatch(ctx context.Context, userID string, events []audit
 		}
 		inserted++
 	}
-	return inserted, rows.Err()
+	if err := rows.Err(); err != nil {
+		return inserted, err
+	}
+	// 直连调用不经过网关，model_calls 里没有记录，用量报表与额度统计都看不到。
+	// 审计事件已带 token 数与 directBaseUrl，这里回流一条用量记录补上。
+	// 失败不影响审计入库：用量是补充信息，不能反过来让审计丢数据。
+	if err := s.recordDirectUsage(ctx, userID, events); err != nil {
+		logging.Event(ctx, slog.Default(), slog.LevelWarn, "desktop_audit.direct_usage.failed",
+			"直连用量回流失败", "module", "desktop_audit", "operation", "recordDirectUsage", "error", err)
+	}
+	return inserted, nil
+}
+
+// recordDirectUsage 把直连调用的审计事件回流成 model_calls 记录。
+//
+// 口径与网关一致：input_tokens 含缓存命中，cached_input_tokens 是其中命中部分。
+// 幂等键用审计 event_id（写入 request_id），重复上报不会重复计。
+func (s *Service) recordDirectUsage(ctx context.Context, userID string, events []auditEvent) error {
+	type directUsage struct {
+		eventID      string
+		modelID      string
+		sessionID    *string
+		inputTokens  int64
+		cachedTokens int64
+		outputTokens int64
+		startedAt    time.Time
+		completedAt  time.Time
+		firstTokenMS *int64
+	}
+	pending := make([]directUsage, 0, len(events))
+	for _, event := range events {
+		if event.Action != "model_call" || event.DirectBaseURL == nil || event.Model == nil {
+			continue
+		}
+		if event.Outcome != nil && *event.Outcome != "ok" {
+			continue
+		}
+		if event.InputTokens == nil && event.OutputTokens == nil {
+			continue
+		}
+		var input, cached, output int64
+		if event.InputTokens != nil {
+			input = *event.InputTokens
+		}
+		if event.CacheReadTokens != nil {
+			cached = *event.CacheReadTokens
+		}
+		if event.OutputTokens != nil {
+			output = *event.OutputTokens
+		}
+		if cached > input {
+			cached = input
+		}
+		// 网关口径：input_tokens 已包含缓存命中，这里保持同一语义。
+		if input == 0 && cached > 0 {
+			input = cached
+		}
+		if input == 0 && output == 0 {
+			continue
+		}
+		completed := event.TS
+		pending = append(pending, directUsage{
+			eventID: event.EventID, modelID: *event.Model, sessionID: event.SessionID,
+			inputTokens: input, cachedTokens: cached, outputTokens: output,
+			startedAt: completed, completedAt: completed, firstTokenMS: event.DurationMS,
+		})
+	}
+	if len(pending) == 0 {
+		return nil
+	}
+	for _, item := range pending {
+		// 幂等：同一审计事件只回流一次。model_calls 是分区表，无法只对
+		// request_id 建唯一索引，这里先查后插。
+		var exists bool
+		if err := s.pool.QueryRow(ctx, `
+			SELECT EXISTS (
+				SELECT 1 FROM model_calls
+				WHERE source = 'desktop_direct' AND request_id = $1
+			)`, item.eventID).Scan(&exists); err != nil {
+			return err
+		}
+		if exists {
+			continue
+		}
+		// 模型按 model_id 匹配；查不到（已删除或改名）就跳过，不伪造外键。
+		if _, err := s.pool.Exec(ctx, `
+			INSERT INTO model_calls (
+				session_id, user_id, model_id, request_id, status, input_tokens,
+				cached_input_tokens, output_tokens, cache_hit, started_at, completed_at,
+				first_token_duration_ms, source
+			)
+			SELECT NULLIF($1::text, '')::uuid, $2::uuid, m.id, $3::text, 'succeeded',
+			       $4::bigint, $5::bigint, $6::bigint, $5::bigint > 0,
+			       $7::timestamptz, $8::timestamptz, $9::integer, 'desktop_direct'
+			FROM models m
+			WHERE m.model_id = $10::text AND m.deleted_at IS NULL
+			ORDER BY m.created_at
+			LIMIT 1`,
+			nullableString(item.sessionID), userID, item.eventID,
+			item.inputTokens, item.cachedTokens, item.outputTokens,
+			item.startedAt, item.completedAt, nullableInt64(item.firstTokenMS),
+			item.modelID,
+		); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 type auditRecord struct {
@@ -99,6 +210,7 @@ type auditRecord struct {
 	Cost             *float64        `json:"cost,omitempty"`
 	Currency         *string         `json:"currency,omitempty"`
 	Details          json.RawMessage `json:"details,omitempty"`
+	DirectBaseURL    *string         `json:"directBaseUrl,omitempty"`
 }
 
 type listParams struct {
@@ -138,7 +250,7 @@ func (s *Service) listEvents(ctx context.Context, params listParams) ([]auditRec
 			&item.Target, &item.Outcome, &item.ApprovalDecision, &item.PolicyMode,
 			&item.DurationMS, &item.ErrorCode, &item.Summary, &item.Model,
 			&item.Provider, &item.InputTokens, &item.OutputTokens, &item.TotalTokens,
-			&cost, &item.Currency, &details,
+			&cost, &item.Currency, &details, &item.DirectBaseURL,
 		); err != nil {
 			return nil, 0, err
 		}

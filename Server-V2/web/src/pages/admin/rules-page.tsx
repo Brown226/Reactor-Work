@@ -279,7 +279,6 @@ export function RulesPage() {
         error={subjects.error}
         typeLabel={t("pages.rules.type")}
         systemLabel={t("pages.rules.systemRule")}
-        userLabel={t("pages.rules.userRule")}
         searchPlaceholder={t("resources.searchPlaceholder", {
           resource: t("pages.rules.title"),
         })}

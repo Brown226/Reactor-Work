@@ -26,6 +26,10 @@ type usageInput struct {
 	TotalTokens  *int64   `json:"totalTokens"`
 	Cost         *float64 `json:"cost"`
 	Currency     *string  `json:"currency"`
+	// DirectBaseURL 只在直连调用时出现；服务端据此把用量回流成 model_calls。
+	DirectBaseURL *string `json:"directBaseUrl"`
+	// CacheReadTokens 供回流时还原缓存命中数（网关口径的 cached_input_tokens）。
+	CacheReadTokens *int64 `json:"cacheReadTokens"`
 }
 
 type eventInput struct {
@@ -75,6 +79,10 @@ type auditEvent struct {
 	Cost             *float64
 	Currency         *string
 	Details          json.RawMessage
+	// DirectBaseURL 非空表示这条 model_call 走的是客户端直连，服务端需要回流用量。
+	DirectBaseURL *string
+	// CacheReadTokens 直连回流的缓存命中 token 数。
+	CacheReadTokens *int64
 }
 
 type rejectedEvent struct {
@@ -166,6 +174,12 @@ func normalizeEvent(raw json.RawMessage) (auditEvent, error) {
 	}
 	event.Cost = cost
 	event.Currency = firstString(input.Currency, usageString(input.Usage, func(usage *usageInput) *string { return usage.Currency }))
+	// 直连回流字段：只从 usage 里取，不接受事件顶层注入，避免伪造。
+	event.DirectBaseURL = usageString(input.Usage, func(usage *usageInput) *string { return usage.DirectBaseURL })
+	event.CacheReadTokens, err = normalizeCount(usageInt(input.Usage, func(usage *usageInput) *int64 { return usage.CacheReadTokens }), "cacheReadTokens")
+	if err != nil {
+		return auditEvent{}, err
+	}
 	return event, nil
 }
 

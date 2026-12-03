@@ -22,7 +22,6 @@ import {
   PlusSignIcon,
   Radar03Icon,
   SquareIcon,
-  Tag01Icon,
   UserGroupIcon,
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
@@ -42,7 +41,6 @@ import {
   ModelBulkPatchDialog,
   type ModelBatchResult,
 } from "@/components/model-bulk-actions"
-import { SkillTagSelect } from "@/components/skill-tag-select"
 import { ResourceAuthorizationBadge } from "@/components/resource-authorization-badge"
 import {
   AlertDialog,
@@ -121,9 +119,7 @@ import { requestErrorToast } from "@/lib/request-error-toast"
 import { deleteModelBatch } from "@/lib/model-batch-delete"
 import { SystemProxySelect } from "@/components/proxy-settings"
 import { loadProxies, type SystemProxy } from "@/lib/proxy-settings"
-import { useSkillTags } from "@/hooks/use-skill-tags"
 import { getModelIconName } from "@/lib/model-utils"
-import type { SkillTag } from "@/lib/skill-tags"
 import { cn } from "@/lib/utils"
 import {
   VIDEO_MODELS,
@@ -258,7 +254,6 @@ type ModelBase = {
   embeddingConfig?: EmbeddingConfig
   fallbackModelId: string
   apiKeyConfigured: boolean
-  tagIds: string[]
   authorization: AuthorizationSelection
   enabled: boolean
   // Reactor：直连模式——开启后桌面端按用户自己的出口 IP 直连该模型上游（不经网关）。
@@ -301,7 +296,6 @@ type ApiModel = {
     supports_pdf?: boolean
   }
   credit_multiplier: number
-  tags?: { id: string; name: string }[]
   authorization: {
     user_ids: string[] | null
     group_ids: string[] | null
@@ -360,7 +354,6 @@ function fromApiModel(model: ApiModel): Model {
     fallbackModelId: model.fallback_model_id ?? "",
     apiKeyConfigured: model.api_key_configured,
     multiplier: model.credit_multiplier,
-    tagIds: (model.tags ?? []).map((tag) => tag.id),
     authorization: {
       groupIds: model.authorization.group_ids ?? [],
       memberIds: model.authorization.user_ids ?? [],
@@ -372,38 +365,9 @@ function fromApiModel(model: ApiModel): Model {
   }
 }
 
-function ModelTagBadges({
-  tagIds,
-  tags,
-  leading,
-}: {
-  tagIds: string[]
-  tags: SkillTag[]
-  leading?: ReactNode
-}) {
-  const { t } = useTranslation()
-  const selectedTags = tags.filter((tag) => tagIds.includes(tag.id))
-
-  if (!selectedTags.length && !leading) {
-    return (
-      <span className="text-muted-foreground">{t("pages.models.noTags")}</span>
-    )
-  }
-
+function ModelBadgeRow({ leading }: { leading?: ReactNode }) {
   return (
-    <div className="flex min-w-0 flex-wrap items-center gap-2">
-      {leading}
-      {selectedTags.map((tag) => (
-        <Badge
-          key={tag.id}
-          variant="outline"
-          className="max-w-full truncate"
-          title={tag.name}
-        >
-          {tag.name}
-        </Badge>
-      ))}
-    </div>
+    <div className="flex min-w-0 flex-wrap items-center gap-2">{leading}</div>
   )
 }
 
@@ -429,7 +393,6 @@ function ModelPricingSkeleton() {
 
 export function ModelsPage() {
   const { t, i18n } = useTranslation()
-  const { tags: availableTags } = useSkillTags()
   const { showToast } = useAppToast()
   const remote = useResourceList<ApiModel>("/models", "models")
   const models = remote.items.map(fromApiModel)
@@ -475,10 +438,6 @@ export function ModelsPage() {
     total: 0,
   })
   const [batchEnabled, setBatchEnabled] = useState<boolean | null>(null)
-  const [batchTagsOpen, setBatchTagsOpen] = useState(false)
-  const [batchTagsConfirm, setBatchTagsConfirm] = useState(false)
-  const [batchTagIds, setBatchTagIds] = useState<string[]>([])
-  const [batchTagsMenuOpen, setBatchTagsMenuOpen] = useState(false)
   const [batchAuthorizationOpen, setBatchAuthorizationOpen] = useState(false)
   const [batchAuthorizationConfirm, setBatchAuthorizationConfirm] =
     useState(false)
@@ -543,8 +502,6 @@ export function ModelsPage() {
   const [supportsVideo, setSupportsVideo] = useState(false)
   const [supportsAudio, setSupportsAudio] = useState(false)
   const [supportsPdf, setSupportsPdf] = useState(false)
-  const [tagsOpen, setTagsOpen] = useState(false)
-  const [tagIds, setTagIds] = useState<string[]>([])
   const [authorizationOverride, setAuthorization] =
     useState<AuthorizationSelection | null>(null)
   const authorization = useMemo(() => {
@@ -787,9 +744,6 @@ export function ModelsPage() {
     setBatchDeleteOpen(false)
     setBatchEnabled(null)
     setBulkPatchOpen(false)
-    setBatchTagsOpen(false)
-    setBatchTagsConfirm(false)
-    setBatchTagIds([])
     setBatchAuthorizationOpen(false)
     setBatchAuthorizationConfirm(false)
     setBatchAuthorization({ groupIds: [], memberIds: [] })
@@ -898,7 +852,6 @@ export function ModelsPage() {
         proxy_id: model.proxyId,
         api_key: "",
         fallback_model_id: model.fallbackModelId,
-        tag_ids: model.tagIds,
         authorization: {
           group_ids: model.authorization.groupIds,
           user_ids: model.authorization.memberIds,
@@ -978,17 +931,6 @@ export function ModelsPage() {
     })
   }
 
-  const openBatchTags = () => {
-    if (selectedIds.length === 0) {
-      showToast({ status: "error", title: "请先选择模型" })
-      return
-    }
-    setSelectionMenuOpen(false)
-    setBatchTagIds([])
-    setBatchTagsMenuOpen(false)
-    setBatchTagsOpen(true)
-  }
-
   const openBatchAuthorization = () => {
     if (selectedIds.length === 0) {
       showToast({ status: "error", title: "请先选择模型" })
@@ -998,9 +940,6 @@ export function ModelsPage() {
     setBatchAuthorization({ groupIds: [], memberIds: [] })
     setBatchAuthorizationOpen(true)
   }
-
-  const applyBatchTags = () =>
-    applyBatchUpdate(() => ({ tag_ids: batchTagIds }))
 
   const applyBatchAuthorization = () => {
     if (
@@ -1061,8 +1000,6 @@ export function ModelsPage() {
     setSupportsVideo(false)
     setSupportsAudio(false)
     setSupportsPdf(false)
-    setTagsOpen(false)
-    setTagIds([])
     setAuthorization(null)
     // Reactor：供应商引用随表单重置。
     setProviderRef("")
@@ -1139,7 +1076,6 @@ export function ModelsPage() {
     setSupportsVideo(model.supportsVideo)
     setSupportsAudio(model.supportsAudio)
     setSupportsPdf(model.supportsPdf)
-    setTagIds(model.tagIds)
     setAuthorization(model.authorization)
     setDialogOpen(true)
   }
@@ -1386,7 +1322,6 @@ export function ModelsPage() {
         api_key: apiKey,
         // Reactor：供应商引用——base_url/api_key 留空时由服务端继承供应商连接配置。
         provider_ref: providerRef,
-        tag_ids: tagIds,
         fallback_model_id: fallbackSupported ? fallbackModelId : "",
         authorization: {
           group_ids: authorization.groupIds,
@@ -1579,14 +1514,12 @@ export function ModelsPage() {
                                 setBulkPatchOpen(true)
                               },
                             ],
-                            ["设置标签", Tag01Icon, openBatchTags],
                             [
                               "设置授权范围",
                               UserGroupIcon,
                               openBatchAuthorization,
                             ],
-                          ] as const
-                        ).map(([label, icon, action]) => (
+                          ] as const                        ).map(([label, icon, action]) => (
                           <DropdownMenuItem
                             key={label}
                             disabled={selectedIds.length === 0}
@@ -2064,40 +1997,6 @@ export function ModelsPage() {
                               </Field>
                             )}
                           </FieldGroup>
-                          <FieldGroup className="grid gap-4 sm:grid-cols-2">
-                            <Field>
-                              <FieldLabel htmlFor="model-base-url">
-                                {t("pages.models.baseUrl")}
-                              </FieldLabel>
-                              <Input
-                                id="model-base-url"
-                                name="baseUrl"
-                                defaultValue={formModel?.baseUrl}
-                                type="url"
-                                placeholder={t(
-                                  "pages.models.baseUrlPlaceholder"
-                                )}
-                                required
-                              />
-                            </Field>
-
-                            <Field>
-                              <FieldLabel htmlFor="model-api-key">
-                                {t("pages.models.apiKey")}
-                              </FieldLabel>
-                              <Input
-                                autoComplete="new-password"
-                                id="model-api-key"
-                                name="apiKey"
-                                defaultValue=""
-                                placeholder={t(
-                                  "pages.models.apiKeyPlaceholder"
-                                )}
-                                type="password"
-                                required={!editingModel?.apiKeyConfigured}
-                              />
-                            </Field>
-                          </FieldGroup>
 
                           {kind === "embedding" && (
                             <FieldDescription>
@@ -2403,21 +2302,6 @@ export function ModelsPage() {
                           )}
                           <FieldGroup className="grid gap-4 sm:grid-cols-2">
                             <Field>
-                              <FieldLabel htmlFor="model-tags">
-                                {t("pages.skills.tags")}
-                              </FieldLabel>
-                              <SkillTagSelect
-                                id="model-tags"
-                                open={tagsOpen}
-                                options={availableTags}
-                                placeholder={t("pages.skills.tagsPlaceholder")}
-                                value={tagIds}
-                                onOpenChange={setTagsOpen}
-                                onValueChange={setTagIds}
-                              />
-                            </Field>
-
-                            <Field>
                               <FieldLabel htmlFor="model-authorization">
                                 {t("pages.models.authorizedScope")}
                               </FieldLabel>
@@ -2454,6 +2338,17 @@ export function ModelsPage() {
                                   "pages.models.noMatchingAuthorization"
                                 )}
                               />
+                              {/* Reactor：未选择任何分组/用户时提前提示。保存虽会被
+                                  后端拒绝，但等到提交才报错，容易让人以为模型已经可用。 */}
+                              {authorization.groupIds.length === 0 &&
+                                authorization.memberIds.length === 0 && (
+                                  <p
+                                    role="alert"
+                                    className="text-sm text-destructive"
+                                  >
+                                    {t("pages.models.noAuthorizationHint")}
+                                  </p>
+                                )}
                             </Field>
                           </FieldGroup>
                           <Collapsible
@@ -2982,9 +2877,7 @@ export function ModelsPage() {
                                     "border-gray-300 dark:border-gray-700"
                                 )}
                               >
-                                <ModelTagBadges
-                                  tagIds={model.tagIds}
-                                  tags={availableTags}
+                                <ModelBadgeRow
                                   leading={
                                     <>
                                       <ResourceAuthorizationBadge
@@ -2997,6 +2890,19 @@ export function ModelsPage() {
                                             : undefined
                                         }
                                       />
+                                      {/* Reactor：模型启用但没有任何授权时，网关会在
+                                          resolve_model 阶段以 401 拒绝所有调用，界面必须
+                                          先暴露这个状态，否则表现为“模型已启用却用不了”。 */}
+                                      {model.type === "system" &&
+                                        model.authorization.groupIds.length === 0 &&
+                                        model.authorization.memberIds.length === 0 && (
+                                          <Badge
+                                            variant="outline"
+                                            className="border-destructive/50 bg-destructive/10 text-destructive"
+                                          >
+                                            {t("pages.models.noAuthorization")}
+                                          </Badge>
+                                        )}
                                       {model.kind === "text" &&
                                         model.supportsVision && (
                                           <Badge
@@ -3240,61 +3146,6 @@ export function ModelsPage() {
               loading={batchPending}
               onClick={applyBatchEnabled}
             >
-              确定
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-      <Dialog
-        open={batchTagsOpen}
-        onOpenChange={(open) => {
-          if (!open && !batchPending) setBatchTagsOpen(false)
-        }}
-      >
-        <DialogContent className="sm:max-w-sm" showCloseButton={!batchPending}>
-          <DialogHeader>
-            <DialogTitle>设置标签</DialogTitle>
-          </DialogHeader>
-          <SkillTagSelect
-            id="batch-model-tags"
-            open={batchTagsMenuOpen}
-            options={availableTags}
-            placeholder={t("pages.skills.tagsPlaceholder")}
-            value={batchTagIds}
-            onOpenChange={setBatchTagsMenuOpen}
-            onValueChange={setBatchTagIds}
-          />
-          <DialogFooter>
-            <Button
-              type="button"
-              variant="outline"
-              disabled={batchPending}
-              onClick={() => setBatchTagsOpen(false)}
-            >
-              取消
-            </Button>
-            <Button type="button" onClick={() => setBatchTagsConfirm(true)}>
-              保存
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-      <AlertDialog
-        open={batchTagsConfirm}
-        onOpenChange={(open) => {
-          if (!open && !batchPending) setBatchTagsConfirm(false)
-        }}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>设置所选模型的标签？</AlertDialogTitle>
-          </AlertDialogHeader>
-          <AlertDialogDescription>
-            {`确定将已选择的 ${selectedIds.length} 个模型设置为所选标签吗？`}
-          </AlertDialogDescription>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={batchPending}>取消</AlertDialogCancel>
-            <AlertDialogAction loading={batchPending} onClick={applyBatchTags}>
               确定
             </AlertDialogAction>
           </AlertDialogFooter>

@@ -18,7 +18,9 @@ type Props = {
   page: Omit<ReturnType<typeof useResourceList<unknown>>, "run">
   typeLabel: string
   systemLabel: string
-  userLabel: string
+  /** 不传则不渲染「用户」页签：Reactor 部署里终端用户不会创建资源，
+   *  用户页签永远为空且只读（模型页例外，它用该页签挂供应商设置）。 */
+  userLabel?: string
   searchPlaceholder?: string
   searchClassName?: string
   error?: string
@@ -57,9 +59,11 @@ export function ResourceList({
             <TabsTrigger value="system" disabled={busy}>
               {systemLabel}
             </TabsTrigger>
-            <TabsTrigger value="user" disabled={busy}>
-              {userLabel}
-            </TabsTrigger>
+            {userLabel ? (
+              <TabsTrigger value="user" disabled={busy}>
+                {userLabel}
+              </TabsTrigger>
+            ) : null}
           </TabsList>
           <form
             className={cn(

@@ -36,8 +36,7 @@ export const batch3EnUS = {
       group: "Group",
       user: "User",
     },
-    scopeId: "Group or user ID",
-    scopeIdPlaceholder: "Enter a group or user UUID",
+    scopeId: "Group or user",
     scopeIdHint: "Not required when the scope is all users.",
     thresholdPercent: "Alert threshold",
     thresholdPercentHint:

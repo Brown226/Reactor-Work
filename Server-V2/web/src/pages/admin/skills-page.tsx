@@ -529,7 +529,6 @@ export function SkillsPage() {
         error={subjects.error}
         typeLabel={t("pages.skills.type")}
         systemLabel={t("pages.skills.systemSkill")}
-        userLabel={t("pages.skills.userSkill")}
         searchPlaceholder={t("resources.searchPlaceholder", {
           resource: t("pages.skills.title"),
         })}

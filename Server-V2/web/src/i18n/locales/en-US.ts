@@ -1651,6 +1651,8 @@ export const enUS = {
           "Each quality's per-image credits must be nonnegative, with at most six decimal places.",
       },
       noTags: "No tags",
+      noAuthorization: "No one authorized",
+      noAuthorizationHint: "A model with no authorization cannot be used by anyone. Select at least one group or user.",
       directOn: "Enable client direct connection",
       directOff: "Disable client direct connection",
       provider: "Provider",

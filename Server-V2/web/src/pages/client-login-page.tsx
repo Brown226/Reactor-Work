@@ -31,6 +31,7 @@ import {
 import { Field, FieldGroup } from "@/components/ui/field"
 import { Marker, MarkerContent } from "@/components/ui/marker"
 import { useAuth } from "@/hooks/use-auth"
+import { useBranding } from "@/hooks/use-branding"
 import { api } from "@/lib/api"
 import type { AuthUser } from "@/lib/auth-context"
 import { isLocalRedirect, isSafeClientLaunchURL } from "@/lib/client-callback"
@@ -64,6 +65,7 @@ const callbackErrorMessages: Record<string, string> = {
 export function ClientLoginPage() {
   const { t, i18n } = useTranslation()
   const { logout } = useAuth()
+  const { logoURL, failLogo } = useBranding()
   const errorMessages: Record<string, string> = {
     ...callbackErrorMessages,
     seats_exceeded: t("login.seatsExceeded"),
@@ -212,14 +214,18 @@ export function ClientLoginPage() {
         <CardHeader className="items-center px-8 text-center">
           <div className="mx-auto mb-5 flex max-w-full items-center justify-center gap-3">
             <img
-              key={avatarURL}
-              src={avatarSrc || "/monkeyai-logo.webp"}
+              key={avatarURL || logoURL}
+              src={avatarSrc || logoURL || "/monkeyai-logo.webp"}
               alt={avatarSrc ? request?.user?.name || "用户头像" : productName}
               width={48}
               height={48}
               className="size-12 shrink-0 rounded-md object-cover"
               onError={
-                avatarSrc ? () => setFailedAvatarURL(avatarSrc) : undefined
+                avatarSrc
+                  ? () => setFailedAvatarURL(avatarSrc)
+                  : logoURL
+                    ? failLogo
+                    : undefined
               }
             />
           </div>

@@ -680,7 +680,6 @@ export function ExpertsPage() {
         error={subjects.error}
         typeLabel={t("pages.models.type")}
         systemLabel={t("resources.systemExpert")}
-        userLabel={t("resources.userExpert")}
         searchPlaceholder={t("resources.searchPlaceholder", {
           resource: t("pages.experts.title"),
         })}

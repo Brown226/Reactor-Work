@@ -858,7 +858,6 @@ export function ToolsPage() {
         error={subjects.error}
         typeLabel={t("pages.tools.type")}
         systemLabel={t("pages.tools.systemTool")}
-        userLabel={t("pages.tools.userTool")}
         searchPlaceholder={t("resources.searchPlaceholder", {
           resource: t("pages.tools.title"),
         })}

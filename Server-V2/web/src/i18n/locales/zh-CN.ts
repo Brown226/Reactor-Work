@@ -1554,6 +1554,8 @@ export const zhCN = {
         imagePriceInvalid: "每种清晰度的单张积分必须为非负数，且最多六位小数。",
       },
       noTags: "没有标签",
+      noAuthorization: "未授权任何用户",
+      noAuthorizationHint: "未选择授权范围时模型保存后无人可用，请至少选择一个分组或用户。",
       directOn: "开启客户端直连",
       directOff: "关闭客户端直连",
       provider: "供应商",
