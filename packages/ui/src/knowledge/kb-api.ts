@@ -120,6 +120,20 @@ export interface KnowledgeModelOption {
   dimension?: number;
 }
 
+/**
+ * 补一个可读的展示名。
+ *
+ * 企业服务端的下发标识是 `模型名@模型ID`（用于区分同名模型），直接展示会露出
+ * 一长串 UUID。这里只在缺 display_name 时把 @ 之后的部分去掉，`name` 本身
+ * 保持完整——它同时是写回 sidecar 的主键，不能改。
+ */
+function withReadableDisplayName(option: KnowledgeModelOption): KnowledgeModelOption {
+  if (option.display_name?.trim()) return option;
+  const at = option.name.lastIndexOf("@");
+  const readable = at > 0 ? option.name.slice(0, at).trim() : "";
+  return readable ? { ...option, display_name: readable } : option;
+}
+
 async function request<T>(
   method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE",
   path: string,
@@ -448,7 +462,10 @@ export const api = {
         models?: KnowledgeModelOption[];
         chatModels?: KnowledgeModelOption[];
       }>("GET", "/models");
-      return { models: res.models ?? [], chatModels: res.chatModels ?? [] };
+      return {
+        models: (res.models ?? []).map(withReadableDisplayName),
+        chatModels: (res.chatModels ?? []).map(withReadableDisplayName),
+      };
     } catch (error) {
       log("listModels 从 sidecar 取模型失败，回退空列表", error);
       return { models: [], chatModels: [] };
