@@ -2656,4 +2656,21 @@ exceptions:
       - packages/services/src/server-agents/serverV2AgentSyncService.ts
       - packages/services/src/server-skills/serverV2SkillSyncService.ts
       - packages/services/src/reactor-server/serverV2ManagedMcp.ts
+  - id: knowledge-citation-unmanaged-new-files
+    rule: unmanaged-new-file
+    paths:
+      - packages/ui/src/ToolCallBlocks/knowledgeSources.ts
+      - packages/ui/src/ToolCallBlocks/renderers/knowledge.tsx
+      - packages/ui/src/lib/knowledgeNavigation.ts
+    reason: 知识库引用链路（docs/specs/2026-12-03-knowledge-citation-inline.md）新增三个纯前端模块：从工具结果反解来源、渲染来源按钮、派发主视图切换事件。三者分别与同目录既有 ToolCallBlocks renderers 和 lib 导航模块同属未受管的 ui 包，接管整个 ui 目录需要单独的模块边界整理，不在本次引用修复内展开。
+  - id: windows-cua-operation-indicator-existing-file
+    rule: unmanaged-new-file
+    paths: [ packages/desktop/src/main/windowsCuaOperationIndicatorContent.ts ]
+    reason: 该文件在开源导入提交 872ad960（2026-09-21）已存在，早于架构门禁 2026-09-10 之后的上游合并；本次仅随分支历史被 --changed 基线重新计入，未做任何修改，也未新增模块或状态 owner。接管整个 desktop 未受管模块不在本次范围内。
+  - id: reactor-server-v2-resource-sync
+    rule: unmanaged-new-file
+    paths:
+      - packages/services/src/server-agents/serverV2AgentSyncService.ts
+      - packages/services/src/server-skills/serverV2SkillSyncService.ts
+      - packages/services/src/reactor-server/serverV2ManagedMcp.ts
     reason: Server-V2 P5 的资源同步适配器复用既有 server-agents/server-skills 未受管目录与公开接口，完成技能 ZIP/专家 manifest 到旧落盘契约的桥接；接管整个 services 未受管模块需要单独的边界重构，不在本次切换内展开。
