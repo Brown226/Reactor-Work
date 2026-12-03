@@ -53,6 +53,22 @@ export function getProviderFormLabel(
   return provider.providerName?.trim() || provider.providerId;
 }
 
+/**
+ * 模型 ID 的展示名。
+ *
+ * 企业服务端为了区分同名模型，把下发标识拼成 `模型名@模型ID`（见 Server-V2
+ * internal/model/service.go 的 AgentModel.Model）。这个标识必须原样用于请求与配置，
+ * 但直接显示会让用户看到一长串 UUID 尾串。展示层只取 @ 之前的可读名，
+ * 内部仍使用完整 modelId，不做任何截断存储。
+ */
+export function formatModelDisplayId(modelId: string): string {
+  const at = modelId.lastIndexOf("@");
+  if (at <= 0) return modelId;
+  const readable = modelId.slice(0, at).trim();
+  // 没有可读前缀时保留原值，避免把异常标识显示成空。
+  return readable || modelId;
+}
+
 export function getProviderFormApiKey(
   provider: Pick<ProviderSettingsFormProvider, "config">,
 ): string {

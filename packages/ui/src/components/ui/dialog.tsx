@@ -4,6 +4,7 @@ import { Dialog as DialogPrimitive } from "radix-ui";
 
 import { cn } from "../lib/utils.js";
 import { Button } from "./button.js";
+import { useRadixCloseAnimationFallback } from "./useRadixCloseAnimationFallback.js";
 import { XIcon } from "lucide-react";
 
 function DialogCloseText() {
@@ -58,10 +59,13 @@ function DialogContent({
   showOverlay?: boolean;
   overlayClassName?: string;
 }) {
+  const contentRef = React.useRef<HTMLDivElement>(null);
+  useRadixCloseAnimationFallback(contentRef);
   return (
     <DialogPortal>
       {showOverlay ? <DialogOverlay className={overlayClassName} /> : null}
       <DialogPrimitive.Content
+        ref={contentRef}
         data-slot="dialog-content"
         className={cn(
           // Electron 自绘标题栏下，弹窗可能会落进窗口顶部的 drag 区域。

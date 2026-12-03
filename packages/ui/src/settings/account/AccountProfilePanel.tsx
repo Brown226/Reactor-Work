@@ -17,6 +17,7 @@ import {
 import { Avatar, AvatarFallback } from "@/components/ui/avatar.js";
 import { Button } from "@/components/ui/button.js";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
+import { formatModelDisplayId } from "@/lib/providerSettingsFormTypes.js";
 import { resolveAccountRoleProfile } from "@/settings/account/accountCapabilityProjection.js";
 import { AccountCardHeader } from "@/settings/account/accountUiParts.js";
 import { PasswordInput } from "@/settings/account/PasswordInput.js";
@@ -314,9 +315,10 @@ export function AccountProfilePanel({
                 {visibleModels.map((modelId) => (
                   <span
                     key={modelId}
+                    title={modelId}
                     className="rounded-md bg-surface px-2 py-0.5 font-mono text-ui-base text-foreground-subtle"
                   >
-                    {modelId}
+                    {formatModelDisplayId(modelId)}
                   </span>
                 ))}
                 {hiddenModelCount > 0 ? (

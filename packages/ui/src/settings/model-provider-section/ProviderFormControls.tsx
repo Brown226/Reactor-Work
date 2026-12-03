@@ -1,5 +1,8 @@
 import { useCallback, useRef, useState } from "react";
-import type { ProviderSettingsFormModel } from "@/lib/providerSettingsFormTypes.js";
+import {
+  formatModelDisplayId,
+  type ProviderSettingsFormModel,
+} from "@/lib/providerSettingsFormTypes.js";
 import type { ModelConnectivityResult } from "@zcode/shared";
 import { LoaderCircle, Trash2, Unplug } from "lucide-react";
 import { Button } from "@/components/ui/button.js";
@@ -248,9 +251,10 @@ export function ModelRowInput({
         <div className="flex min-w-0 flex-1 items-center gap-2">
           <span
             data-testid={inputTestId}
+            title={model.modelId}
             className="min-w-0 truncate font-mono text-ui-base text-foreground"
           >
-            {model.modelId}
+            {formatModelDisplayId(model.modelId)}
           </span>
           <span
             className="inline-flex h-5 max-w-20 shrink-0 items-center truncate rounded-md border border-border bg-surface px-1.5 font-mono text-ui-sm text-foreground-subtle"
