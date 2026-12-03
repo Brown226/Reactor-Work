@@ -2677,3 +2677,38 @@ body {
   + :is(.summary-hover-text, :has(.summary-hover-text)):not([data-consecutive-summary-group]) {
   padding-top: 0;
 }
+
+/*
+ * Radix 模态浮层的动画兜底。
+ *
+ * Bug 原因：Electron 窗口失去焦点或被其它窗口完全遮挡时，Chromium 会把页面判定为
+ * `document.hidden`，compositor 停摆，CSS 动画不推进也不派发 `animationend`。于是：
+ *   1. 打开弹窗时 enter 动画停在 currentTime=0、opacity=0，弹窗看不见但遮罩已生效；
+ *   2. 关闭弹窗时 exit 动画同样卡住，Radix Presence 收不到 animationend 不卸载节点。
+ * 两种情况下 `body` 都被锁在 `pointer-events: none`，整个界面点不动。
+ * 模型设置页「编辑」按钮点击后卡死即此现象（窗口失焦时点编辑最容易触发）。
+ *
+ * 处理：文档不可见时不播放入场/退出动画，Radix 检测不到动画名会直接按最终态挂载或
+ * 同步卸载；文档可见时保留原有动画。Overlay 与 Content 是两个独立 Presence，一起覆盖。
+ * 同类先例见 highspeed-share.css 的 `.highspeed-share-dialog__overlay[data-state="closed"]`。
+ */
+[data-slot="dialog-overlay"][data-state="closed"],
+[data-slot="dialog-content"][data-state="closed"],
+[data-slot="alert-dialog-overlay"][data-state="closed"],
+[data-slot="alert-dialog-content"][data-state="closed"],
+[data-slot="bottom-sheet-overlay"][data-state="closed"],
+[data-slot="bottom-sheet-content"][data-state="closed"] {
+  /* 关闭态一律不播退出动画，避免 Presence 等待一个永远不会到来的 animationend。 */
+  animation: none !important;
+}
+
+/* 文档不可见期间打开/关闭的浮层直接落到最终态，不依赖被暂停的动画推进。 */
+html[data-reactor-doc-hidden] [data-slot="dialog-overlay"],
+html[data-reactor-doc-hidden] [data-slot="dialog-content"],
+html[data-reactor-doc-hidden] [data-slot="alert-dialog-overlay"],
+html[data-reactor-doc-hidden] [data-slot="alert-dialog-content"],
+html[data-reactor-doc-hidden] [data-slot="bottom-sheet-overlay"],
+html[data-reactor-doc-hidden] [data-slot="bottom-sheet-content"] {
+  animation: none !important;
+  opacity: 1 !important;
+}

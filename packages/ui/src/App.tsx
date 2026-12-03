@@ -15,6 +15,7 @@ import { usePlatform } from "@/hooks/usePlatform.js";
 import { useWorkspaceProviderConfigFile } from "@/hooks/useWorkspaceProviderConfigFile.js";
 import { useWorkspaceActiveTaskState } from "@/hooks/useWorkspaceActiveTaskState.js";
 import { useEnsureWorkspaceMcpLoaded } from "@/hooks/useEnsureWorkspaceMcpLoaded.js";
+import { useDocumentHiddenAttribute } from "@/hooks/useDocumentHiddenAttribute.js";
 import { useTabStore, useTabStoreApi } from "@/store/TabStoreProvider.js";
 import { isSettingsTab, isWorkspaceReadOnly, isWorkspaceTab } from "@/store/tabStore.js";
 import type { TaskChatMessage as TestChatMessage } from "@/lib/taskChatMessageTypes.js";
@@ -875,6 +876,8 @@ export function App({
   });
 
   useEnsureWorkspaceMcpLoaded(workspaceAbsPath, workspaceIdentity, workspaceRpcReady);
+  // 窗口不可见时让浮层跳过被暂停的 CSS 动画，避免打开弹窗后停在 opacity:0 锁死界面。
+  useDocumentHiddenAttribute();
 
   const [workspaceMainView, setWorkspaceMainView] = useState<WorkspaceMainView>("chat");
   const testActions = useMemo<TestActions>(
