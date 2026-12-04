@@ -2834,15 +2834,6 @@ function ConversationComposerImpl({
   const leadingActionsNode = useMemo(
     () => (
       <>
-        {/* 知识库检索开关：放左下与模式/权限同排，右上模型区空间不足会与选择器重叠。 */}
-        {onKnowledgeScopeChange ? (
-          <KnowledgeScopeToggle
-            disabled={disabled || runtimeBlocked}
-            enabled={knowledgeEnabled ?? false}
-            onChange={onKnowledgeScopeChange}
-            selectedIds={knowledgeSelectedIds ?? []}
-          />
-        ) : null}
         <V4ComposerModeSwitch
           workspacePath={workspacePath}
           workspaceIdentity={workspaceIdentity}
@@ -2874,6 +2865,16 @@ function ConversationComposerImpl({
             workspacePath={workspacePath}
             workspaceIdentity={workspaceIdentity}
             admission={workspaceMcpAdmission}
+          />
+        ) : null}
+        {/* 知识库检索开关：与「电脑控制」同为能力入口，放在模式切换之后、CUA 之前，
+            视觉上用同一个 ghost Button 形态（见 KnowledgeScopeToggle）。 */}
+        {onKnowledgeScopeChange ? (
+          <KnowledgeScopeToggle
+            disabled={disabled || runtimeBlocked}
+            enabled={knowledgeEnabled ?? false}
+            onChange={onKnowledgeScopeChange}
+            selectedIds={knowledgeSelectedIds ?? []}
           />
         ) : null}
         {/* Bug 原因：附件画廊 rebase 曾整段覆盖 leadingActions，误删 staging 的 CUA 常驻入口。

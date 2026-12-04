@@ -23,6 +23,7 @@ import { BookOpenIcon, CheckIcon, ChevronDownIcon } from "lucide-react";
 
 import { LOCAL_KNOWLEDGE_GATEWAY_TOKEN_HEADER } from "@zcode/shared";
 
+import { Button } from "@/components/ui/button.js";
 import { cn } from "@/components/lib/utils.js";
 import { useOptionalPlatform } from "@/hooks/usePlatform.js";
 import { logger } from "@/logger.js";
@@ -105,34 +106,45 @@ export function KnowledgeScopeToggle({
 
   return (
     <div className={cn("relative", className)}>
-      <div className="flex items-center gap-1">
-        <button
+      {/*
+        视觉对齐「电脑控制」入口（V4ComposerCuaEntry）：同为 composer 左下常驻按钮，
+        用 ghost Button + 图标 + 文字，而不是自绘胶囊——同一行里两种形态会显得杂。
+        点主按钮切换开关；开启后右侧出现下拉箭头，用来勾选具体库。
+      */}
+      <div className="flex items-center">
+        <Button
+          aria-label={enabled ? "知识库检索已开启" : "知识库检索未开启"}
           aria-pressed={enabled}
-          className={cn(
-            // 与「完全访问」胶囊同一视觉语言：中性前景 + 边框，启用时用 accent 描边强调，
-            // 不用 text-accent 铺满（浅色主题下几乎看不清，2026-12-03 实测）。
-            "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-ui-xs transition-colors",
-            enabled
-              ? "border-accent/50 bg-accent/8 text-foreground"
-              : "border-border text-foreground-subtle hover:bg-surface-hover",
-            disabled && "cursor-not-allowed opacity-50",
-          )}
+          className="group/kb h-7 w-fit justify-center gap-1 rounded-lg px-1.5 py-1.5 text-ui-base data-[composer-compact=true]:size-7 data-[composer-compact=true]:gap-0 data-[composer-compact=true]:p-0"
+          data-kb-state={enabled ? "on" : "off"}
           disabled={disabled}
           onClick={() => onChange({ enabled: !enabled, selectedIds: [...selectedIds] })}
+          size="default"
           title={enabled ? "本次对话会检索知识库" : "本次对话不检索知识库"}
           type="button"
+          variant="ghost"
         >
-          <BookOpenIcon className="size-3.5" aria-hidden />
-          <span>知识库</span>
-          <span className={cn("text-[10px]", enabled ? "text-foreground-subtle" : "opacity-60")}>
+          <BookOpenIcon
+            className={cn("size-4 shrink-0", enabled ? "text-accent" : "")}
+            aria-hidden
+          />
+          <span className="inline-flex whitespace-nowrap group-data-[composer-compact=true]/kb:hidden">
+            知识库
+          </span>
+          <span
+            className={cn(
+              "whitespace-nowrap text-[10px] group-data-[composer-compact=true]/kb:hidden",
+              enabled ? "text-foreground-subtle" : "text-foreground-subtlest",
+            )}
+          >
             {scopeLabel}
           </span>
-        </button>
+        </Button>
         {enabled ? (
           <button
             aria-expanded={open}
             aria-label="选择知识库范围"
-            className="rounded-full p-1 text-foreground-subtle transition-colors hover:bg-surface-hover hover:text-foreground"
+            className="rounded-md p-1 text-foreground-subtle transition-colors hover:bg-surface-hover hover:text-foreground"
             onClick={() => setOpen((prev) => !prev)}
             title="选择知识库范围"
             type="button"
