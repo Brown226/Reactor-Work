@@ -3622,6 +3622,20 @@ const zhCN: Record<string, string> = {
   "settings.knowledge.publicHint":
     "公共知识库不在此配置：请在「MCP」设置中添加 WeKnora 的 Streamable HTTP 端点。",
   "settings.knowledge.details": "运行详情",
+  "settings.knowledge.localModels": "本地模型（向量 / 重排序）",
+  "settings.knowledge.localModelsActive": "已启用",
+  "settings.knowledge.localModelsHint":
+    "在这里配置自己的向量与重排序模型，优先级高于服务端下发的目录。向量维度必须与实际模型一致，填错会导致检索失效；更换向量模型后需要重建索引。",
+  "settings.knowledge.localEmbedding": "向量模型",
+  "settings.knowledge.localRerank": "重排序模型",
+  "settings.knowledge.localModelName": "显示名称",
+  "settings.knowledge.localModelId": "模型 ID",
+  "settings.knowledge.localDimension": "向量维度",
+  "settings.knowledge.localModelsSave": "保存",
+  "settings.knowledge.localModelsClear": "清除",
+  "settings.knowledge.localModelsSaved": "已保存，下次检索生效",
+  "settings.knowledge.localModelsSavedRebuild":
+    "已保存。向量模型变了，需要到各知识库里重建索引，已有索引不会自动迁移。",
   "settings.knowledge.modelCounts": "可用模型",
   "settings.knowledge.defaultEmbedding": "默认向量模型",
   "settings.knowledge.defaultEmbeddingHint": "新建知识库和检索默认使用该模型。",
@@ -9133,6 +9147,11 @@ const zhCN: Record<string, string> = {
   "settings.reactorServer.username": "企业账号",
   "settings.reactorServer.password": "密码",
   "settings.reactorServer.login": "登录",
+  "settings.reactorServer.apiMode.label": "服务端版本",
+  "settings.reactorServer.apiMode.legacy": "旧版登录",
+  "settings.reactorServer.apiMode.v2": "新版登录",
+  "settings.reactorServer.apiMode.restartHint":
+    "已切换，登录后自动重启生效。新版登录会启用组织策略、技能下发等新版服务端能力。",
   "settings.reactorServer.browserLogin": "使用浏览器登录",
   "settings.reactorServer.browserLoginDescription":
     "将在系统浏览器中打开企业登录页，完成后自动返回桌面端。",

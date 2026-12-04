@@ -301,6 +301,16 @@ export function registerKnowledgeExtraRoutes(app: Hono, client: KnowledgeClient)
     }),
   );
 
+  // 本地手工配置的知识库模型（向量 / 重排序）。
+  // 与 chat-models 分开：这两类要求显式给出端点、密钥和（向量的）维度，
+  // 因为维度决定索引空间，填错会让检索失效，不能靠推断。
+  app.put("/api/knowledge/owned/kb-models", async (c) =>
+    handle(c, client, "kb.kbModels.set", async () => {
+      const body = await c.req.json<Record<string, unknown>>();
+      return { models: body.models };
+    }),
+  );
+
   // ── 设置 ──────────────────────────────────────────────────────────────
   // 知识库设置是全局的（不挂在某个 kbId 下）：默认向量模型、对话模型、
   // 新建库是否默认开摘要、以及「自建库 / 内置库」的主次。

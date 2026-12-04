@@ -27,6 +27,7 @@ import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 import { setPendingSettingsSection } from "@/lib/settingsNavigation.js";
 import { logger } from "@/logger.js";
 import { SettingsGroupCard, SettingsRow } from "@/settings/SettingsPageParts.js";
+import { KnowledgeLocalModelsSection } from "@/settings/KnowledgeLocalModelsSection.js";
 
 type EngineStatus = "loading" | "running" | "stopped" | "unsupported";
 
@@ -482,6 +483,9 @@ export function KnowledgeSettingsSection({ isDesktop = false }: KnowledgeSetting
           )}
         </div>
       </SettingsGroupCard>
+
+      {/* 本地向量/重排序模型：与 provider 分开配，凭据只存这一份。 */}
+      <KnowledgeLocalModelsSection />
 
       <SettingsGroupCard>
         <Collapsible>

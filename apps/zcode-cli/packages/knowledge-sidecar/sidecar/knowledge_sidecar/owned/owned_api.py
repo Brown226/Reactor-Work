@@ -642,6 +642,14 @@ def set_models(params: dict[str, Any]) -> dict[str, Any]:
         raise StorageError("INVALID_PARAMS", "baseUrl 不能为空")
 
     set_runtime_models([*embedding_models, *rerank_models, *chat_models])
+    # 本地手工配置优先（2026-12-04）：用户在知识库设置里显式填了本地向量/重排序
+    # 模型时，服务端目录同步不能把运行时 client 覆盖掉——否则本地配置看起来
+    # 「存下来了但不生效」。目录本身照常写入 registry（供下拉选择），
+    # 只是不重建 client。
+    from knowledge_sidecar.evoflow.config.app_config import has_local_kb_models
+
+    if has_local_kb_models():
+        return list_models({})
     if embedding_models or rerank_models:
         set_runtime_model_client(
             ModelServiceClient(
@@ -700,6 +708,102 @@ def set_local_chat_models(params: dict[str, Any]) -> dict[str, Any]:
         )
     _set(entries)
     return list_models({})
+
+
+def set_local_kb_models(params: dict[str, Any]) -> dict[str, Any]:
+    """登记本地手工配置的知识库模型（向量 / 重排序）。
+
+    与企业服务端下发的目录、以及从 provider 体系自动读的聊天模型都分开存放。
+    这两类模型直接影响索引维度与检索质量，要求用户显式给出端点、密钥
+    和（向量的）维度——维度填错会让检索失效，不能靠推断。
+    """
+    from knowledge_sidecar.evoflow.config.app_config import set_local_kb_models as _set
+
+    raw = params.get("models")
+    if raw is None:
+        raw = []
+    if not isinstance(raw, list):
+        raise StorageError("INVALID_PARAMS", "models 必须是数组")
+    entries: list[dict[str, Any]] = []
+    for item in raw:
+        if not isinstance(item, dict):
+            raise StorageError("INVALID_PARAMS", "models 元素必须是对象")
+        name = str(item.get("name") or item.get("model") or "").strip()
+        model = str(item.get("model") or name).strip()
+        kind = str(item.get("kind") or "").strip().lower()
+        if not name or not model:
+            raise StorageError("INVALID_PARAMS", "models 缺少 name/model")
+        if kind not in {"embedding", "rerank"}:
+            raise StorageError("INVALID_PARAMS", "kind 必须是 embedding 或 rerank")
+        entry: dict[str, Any] = {
+            "name": name,
+            "model": model,
+            "kind": kind,
+            "display_name": str(item.get("displayName") or item.get("display_name") or name),
+            "base_url": str(item.get("baseUrl") or item.get("base_url") or "").strip(),
+            "api_key": str(item.get("apiKey") or item.get("api_key") or "").strip(),
+        }
+        if kind == "embedding":
+            dimension = item.get("dimension")
+            if dimension is not None:
+                try:
+                    entry["dimension"] = int(dimension)
+                except (TypeError, ValueError) as exc:
+                    raise StorageError("INVALID_PARAMS", "dimension 必须是整数") from exc
+        entries.append(entry)
+    try:
+        _set(entries)
+    except ValueError as exc:
+        raise StorageError("INVALID_PARAMS", str(exc)) from exc
+    # 本地向量/重排序模型要能真正参与索引与检索：ModelServiceClient 的
+    # rerank 只认自己 _config 里的 base_url/api_key，所以这里按「本地条目优先、
+    # 服务端条目兜底」重建一次运行时 client。没有本地条目时保持原状不动。
+    _rebuild_runtime_client_with_local(entries)
+    return list_models({})
+
+
+def _rebuild_runtime_client_with_local(entries: list[dict[str, Any]]) -> None:
+    """用本地向量/重排序条目重建 ModelServiceClient。
+
+    企业服务端目录（`kb.models.set`）与本地手工配置是两份独立来源：
+    - 有本地条目 → 用本地端点与密钥构造 client（本地是用户显式选择，优先级更高）；
+    - 没有本地条目 → 不动，保留服务端下发的那份。
+    """
+    from knowledge_sidecar.models import (
+        ModelServiceClient,
+        ModelServiceConfig,
+        get_active_model_client,
+        set_runtime_model_client,
+    )
+
+    if not entries:
+        return
+    embedding = next((e for e in entries if e.get("kind") == "embedding"), None)
+    rerank = next((e for e in entries if e.get("kind") == "rerank"), None)
+    primary = embedding or rerank
+    if not primary:
+        return
+    base_url = str(primary.get("base_url") or "").strip()
+    api_key = str(primary.get("api_key") or "").strip()
+    if not base_url or not api_key:
+        return
+    current = get_active_model_client()
+    set_runtime_model_client(
+        ModelServiceClient(
+            ModelServiceConfig(
+                base_url=base_url,
+                api_key=api_key,
+                embedding_model=str((embedding or {}).get("model") or ""),
+                rerank_model=str((rerank or {}).get("model") or ""),
+                rerank_format=os.environ.get("ZCODE_KNOWLEDGE_RERANK_FORMAT", "").strip()
+                or "auto",
+                # 沿用当前 client 的超时设置，避免本地路径引入不同的默认值。
+                timeout=getattr(getattr(current, "_config", None), "timeout", 30.0)
+                if current is not None
+                else 30.0,
+            )
+        )
+    )
 
 
 def get_settings(_params: dict[str, Any]) -> dict[str, Any]:
@@ -841,6 +945,7 @@ REGISTRY: dict[str, Any] = {
     "kb.models": list_models,
     "kb.models.set": set_models,
     "kb.chatModels.set": set_local_chat_models,
+    "kb.kbModels.set": set_local_kb_models,
     "kb.settings.get": get_settings,
     "kb.settings.set": _set_settings,
     # 检索

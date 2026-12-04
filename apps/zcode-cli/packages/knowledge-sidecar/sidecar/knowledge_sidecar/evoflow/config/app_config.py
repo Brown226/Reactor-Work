@@ -91,6 +91,10 @@ _runtime_models: list[ModelConfig] | None = None
 # 本地供应商（非企业服务端）的聊天模型。单独一份，避免被 kb.models.set 的整体
 # 覆盖清掉；_build_models 时与 Host 下发模型合并。
 _local_chat_models: list[ModelConfig] | None = None
+# 本地手工配置的知识库模型（向量 / 重排序）。与 chat 分开存：
+# 这两类直接影响索引维度与检索质量，需要用户显式填写端点、密钥与维度，
+# 不走 provider 体系自动推断（见 settings 页「本地模型」表单）。
+_local_kb_models: list[ModelConfig] | None = None
 
 
 def set_runtime_models(entries: list[dict[str, Any]]) -> None:
@@ -168,6 +172,59 @@ def set_local_chat_models(entries: list[dict[str, Any]]) -> None:
     _config = None
 
 
+def set_local_kb_models(entries: list[dict[str, Any]]) -> None:
+    """登记本地手工配置的知识库模型（向量 / 重排序）。
+
+    与 `set_local_chat_models` 分开：聊天模型从 provider 体系自动读，
+    而向量/重排序模型需要用户显式给出端点、密钥和（向量的）维度——
+    维度决定索引空间，填错会让检索失效，不能靠推断。
+
+    同样与 `_runtime_models`（企业服务端目录）分开存，服务端每次同步
+    整体覆盖自己那份，不会把用户手配的本地模型冲掉。
+    """
+    global _local_kb_models, _config
+    local: list[ModelConfig] = []
+    for raw in entries:
+        if not isinstance(raw, dict):
+            raise ValueError("local kb model entry must be an object")
+        name = str(raw.get("name") or raw.get("model") or "").strip()
+        model = str(raw.get("model") or name).strip()
+        kind = str(raw.get("kind") or "").strip().lower()
+        if not name or not model:
+            raise ValueError("local kb model name/model is required")
+        if kind not in {"embedding", "rerank"}:
+            raise ValueError("local kb model kind must be embedding or rerank")
+        base_url = str(raw.get("base_url") or "").strip()
+        api_key = str(raw.get("api_key") or "").strip()
+        if not base_url or not api_key:
+            raise ValueError("local kb model requires base_url and api_key")
+        extra: dict[str, Any] = {"kind": kind, "source": "local"}
+        if kind == "embedding":
+            dimension = raw.get("dimension")
+            if dimension is not None:
+                try:
+                    dimension = int(dimension)
+                except (TypeError, ValueError) as exc:
+                    raise ValueError("embedding dimension must be an integer") from exc
+                if dimension <= 0:
+                    raise ValueError("embedding dimension must be positive")
+                extra["dimension"] = dimension
+        local.append(
+            ModelConfig(
+                name=name,
+                model=model,
+                use="openai-compatible",
+                vendor="openai-compatible",
+                base_url=base_url,
+                api_key=api_key,
+                display_name=str(raw.get("display_name") or name).strip() or name,
+                extra=extra,
+            )
+        )
+    _local_kb_models = local or None
+    _config = None
+
+
 def _build_models() -> list[ModelConfig]:
     """Host 运行时模型优先，本地聊天模型与环境变量补充。
 
@@ -177,9 +234,21 @@ def _build_models() -> list[ModelConfig]:
     merged = {entry.name: entry for entry in _runtime_models or []}
     for entry in _local_chat_models or []:
         merged.setdefault(entry.name, entry)
+    # 本地手工配置的向量/重排序模型：同样只在名字不冲突时补进来。
+    for entry in _local_kb_models or []:
+        merged.setdefault(entry.name, entry)
     for entry in _build_env_models():
         merged.setdefault(entry.name, entry)
     return list(merged.values())
+
+
+def has_local_kb_models() -> bool:
+    """是否有本地手工配置的向量/重排序模型。
+
+    服务端目录同步据此决定要不要重建 ModelServiceClient：
+    本地配置是用户显式选择，优先于服务端下发。
+    """
+    return bool(_local_kb_models)
 
 
 _config: AppConfig | None = None
@@ -206,5 +275,7 @@ __all__ = [
     "get_app_config",
     "reset_app_config_for_tests",
     "set_local_chat_models",
+    "has_local_kb_models",
+    "set_local_kb_models",
     "set_runtime_models",
 ]

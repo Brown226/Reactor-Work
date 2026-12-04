@@ -3873,6 +3873,20 @@ const enUS: Record<string, string> = {
   "settings.knowledge.publicHint":
     "Public knowledge bases are not configured here. Add WeKnora's Streamable HTTP endpoint under Settings → MCP.",
   "settings.knowledge.details": "Runtime details",
+  "settings.knowledge.localModels": "Local models (embedding / rerank)",
+  "settings.knowledge.localModelsActive": "Active",
+  "settings.knowledge.localModelsHint":
+    "Configure your own embedding and rerank models here; they take precedence over the server catalog. The embedding dimension must match the real model or retrieval will break. Rebuild the index after switching embedding models.",
+  "settings.knowledge.localEmbedding": "Embedding model",
+  "settings.knowledge.localRerank": "Rerank model",
+  "settings.knowledge.localModelName": "Display name",
+  "settings.knowledge.localModelId": "Model ID",
+  "settings.knowledge.localDimension": "Dimension",
+  "settings.knowledge.localModelsSave": "Save",
+  "settings.knowledge.localModelsClear": "Clear",
+  "settings.knowledge.localModelsSaved": "Saved. Takes effect on the next search.",
+  "settings.knowledge.localModelsSavedRebuild":
+    "Saved. The embedding model changed, so each knowledge base needs its index rebuilt; existing indexes are not migrated automatically.",
   "settings.knowledge.modelCounts": "Available models",
   "settings.knowledge.defaultEmbedding": "Default embedding model",
   "settings.knowledge.defaultEmbeddingHint":
@@ -9667,6 +9681,11 @@ const enUS: Record<string, string> = {
   "settings.reactorServer.username": "Enterprise account",
   "settings.reactorServer.password": "Password",
   "settings.reactorServer.login": "Sign in",
+  "settings.reactorServer.apiMode.label": "Server version",
+  "settings.reactorServer.apiMode.legacy": "Legacy sign-in",
+  "settings.reactorServer.apiMode.v2": "New sign-in",
+  "settings.reactorServer.apiMode.restartHint":
+    "Switched. Takes effect after signing in and the app restarts. The new sign-in enables org policy, skill delivery and other new-server capabilities.",
   "settings.reactorServer.browserLogin": "Sign in with browser",
   "settings.reactorServer.browserLoginDescription":
     "Opens the enterprise sign-in page in your system browser and returns here when complete.",

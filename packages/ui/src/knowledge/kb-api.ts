@@ -473,6 +473,17 @@ export const api = {
   },
 
   /**
+   * 注入本地手工配置的知识库模型（向量 / 重排序）。
+   *
+   * 与聊天模型分开：这两类要求显式给出端点、密钥和（向量的）维度——
+   * 维度决定索引空间，填错会让检索失效，不能靠推断。
+   * 与 `listModels` 合并展示；有本地配置时优先级高于服务端下发目录。
+   * 空数组表示清除本地模型。
+   */
+  setLocalKbModels: async (models: unknown[]): Promise<void> => {
+    await request("PUT", "/kb-models", { models });
+  },
+  /**
    * 注入本地供应商的聊天模型。
    *
    * 与 `listModels` 的 chatModels 是同一个池子：sidecar 把它们与 Host 下发的
