@@ -413,13 +413,6 @@ function goOwnedDetail(kbId) {
   window.location.hash = `/knowledge/owned/${encodeURIComponent(kbId)}`;
 }
 
-function formatUpdatedAt(v) {
-  if (!v) return "";
-  const d = new Date(v);
-  if (Number.isNaN(d.getTime())) return String(v).slice(0, 16);
-  return d.toLocaleString("zh-CN", { hour12: false });
-}
-
 /** Keep one doc per folderPath+fileName (newest updatedAt wins). */
 function dedupeDocsByRelPath(docs) {
   const best = new Map();
@@ -1006,7 +999,6 @@ export default function KnowledgeOwnedPage() {
   const [reindexingAll, setReindexingAll] = useState(false);
   const [toast, setToast] = useState("");
   const [listFilter, setListFilter] = useState("");
-  const [docFilter, setDocFilter] = useState("");
   const [manualOpen, setManualOpen] = useState(false);
   const [manualTitle, setManualTitle] = useState("");
   const [manualBody, setManualBody] = useState("");
@@ -1701,17 +1693,7 @@ export default function KnowledgeOwnedPage() {
     );
   }, [bases, listFilter]);
 
-  const filteredDocs = useMemo(() => {
-    const q = docFilter.trim().toLowerCase();
-    if (!q) return docs;
-    return docs.filter((doc) =>
-      [doc.title, doc.fileName, doc.folderPath, doc.summaryText]
-        .filter(Boolean)
-        .some((value) => String(value).toLowerCase().includes(q)),
-    );
-  }, [docs, docFilter]);
-
-  const docTree = useMemo(() => buildDocTree(filteredDocs, folders), [filteredDocs, folders]);
+  const docTree = useMemo(() => buildDocTree(docs, folders), [docs, folders]);
 
   const recentDocs = useMemo(
     () => [...docs].sort((a, b) => String(b.updatedAt || b.createdAt || '').localeCompare(String(a.updatedAt || a.createdAt || ''))).slice(0, 4),
@@ -3165,7 +3147,7 @@ export default function KnowledgeOwnedPage() {
                   </>
                 ) : (
                   <div className="ko-catalog-tree" data-testid="ko-doc-list">
-                    {filteredDocs.length || folders.length ? (
+                    {docs.length || folders.length ? (
                       <CatalogTreeNodes
                         dragDocId={dragDocId}
                         dragFolderPath={dragFolderPath}
@@ -3205,7 +3187,7 @@ export default function KnowledgeOwnedPage() {
                         </div>
                       </div>
                     )}
-                    {filteredDocs.length || folders.length ? (
+                    {docs.length || folders.length ? (
                       <div
                         className="ko-tree-root-drop"
                         onDragOver={(e) => {
