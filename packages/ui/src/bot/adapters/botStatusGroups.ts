@@ -185,33 +185,86 @@ export function createStatusGroups(
         };
       }
 
-      // 按 Bot 拆分：每个 Agent 取它最近的会话读一次 token 用量，归到该 Agent（owner index）。
+      // 按 Bot 拆分：累加该 Agent **全部会话**的 token 用量。
+      //
+      // Bug 根因：早先只取 `bot.sessionId`（= 项目里最后一个任务）读一次用量。
+      // 但一个 Agent 的历史分散在多个会话里——最后一个会话常常是刚开的、还没跑出
+      // token（甚至两次调用全失败、tokens=0），而真正的大头在更早的会话里。
+      // 表现为「用量页整页 0，但数据库里有几百万 token」。
+      // `bot.parts` 是该项目下全部任务 id（见 rosterSource.ts 的 buildRoster），
+      // 逐个累加才能覆盖完整历史。
       await Promise.all(
         bots.map(async (bot, botIndex) => {
-          const sessionId = bot.sessionId?.startsWith("sess_") ? bot.sessionId : null;
-          if (!sessionId) return;
-          try {
-            const usage = await deps.getTaskTokenUsage?.({
-              workspacePath: deps.workspacePath,
-              sessionId,
-            });
-            if (!usage) return;
-            rows.push([
-              new Date().toISOString().slice(0, 13).replace("T", " "),
-              botIndex,
-              0,
-              0,
-              usage.inputTokens ?? 0,
-              0,
-              0,
-              usage.outputTokens ?? 0,
-              0,
-            ]);
-          } catch {
-            // 单个 Agent 的用量读取失败不影响整张表。
-          }
+          // 兼容旧 roster（没有 parts）：退回单会话。
+          const sessionIds = (bot.parts?.length ? bot.parts : [bot.sessionId]).filter(
+            (id): id is string => typeof id === "string" && id.startsWith("sess_"),
+          );
+          if (sessionIds.length === 0) return;
+          let inputTokens = 0;
+          let outputTokens = 0;
+          await Promise.all(
+            sessionIds.map(async (sessionId) => {
+              try {
+                const usage = await deps.getTaskTokenUsage?.({
+                  workspacePath: deps.workspacePath,
+                  sessionId,
+                });
+                if (!usage) return;
+                inputTokens += usage.inputTokens ?? 0;
+                outputTokens += usage.outputTokens ?? 0;
+              } catch {
+                // 单个会话的用量读取失败不影响该 Agent 的其它会话，也不影响整张表。
+              }
+            }),
+          );
+          // 全部会话都读不到用量时不产出行：owner 列表里仍保留该 Bot（显示 0），
+          // 但不要用一行全 0 撑起「有数据」的假象。
+          if (inputTokens === 0 && outputTokens === 0) return;
+          rows.push([
+            new Date().toISOString().slice(0, 13).replace("T", " "),
+            botIndex,
+            0,
+            0,
+            inputTokens,
+            0,
+            0,
+            outputTokens,
+            0,
+          ]);
         }),
       );
+
+      // 归属维度全军覆没时退回全应用聚合。
+      //
+      // 为什么需要这条兜底：Bot 的归属只认「项目下的任务」（rosterSource 的 parts），
+      // 而用户大量用量发生在**不属于任何项目**的会话里（无项目草稿、系统任务等）。
+      // 这些用量按 Bot 永远查不到，页面就会一片空白——但数据库里明明有几百万 token。
+      // 与其显示「还没有用量」误导用户以为没在计费，不如退回「全部 Agent」聚合，
+      // 至少让总量、走势、模型分布可见；归属维度诚实留空。
+      if (rows.length === 0 && snapshot) {
+        const indexOf = new Map<string, number>();
+        models.forEach((model, index) => {
+          if (model.model) indexOf.set(model.model, index);
+        });
+        for (const day of snapshot.dailyModelUsage ?? []) {
+          for (const item of day.models ?? []) {
+            const modelIndex = item.modelId ? indexOf.get(item.modelId) : undefined;
+            if (modelIndex === undefined) continue;
+            if ((item.totalTokens ?? 0) === 0) continue;
+            rows.push([`${day.date} 00`, 0, modelIndex, 0, item.totalTokens ?? 0, 0, 0, 0, 0]);
+          }
+        }
+        if (rows.length > 0) {
+          return {
+            now,
+            rows,
+            owners: [{ key: "all", kind: "agent", id: "all", name: "全部 Agent" }],
+            models,
+            kinds: ["chat"],
+            scanning: false,
+          };
+        }
+      }
       return {
         now,
         rows,
