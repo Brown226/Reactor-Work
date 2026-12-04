@@ -199,16 +199,16 @@ def set_local_kb_models(entries: list[dict[str, Any]]) -> None:
         if not base_url or not api_key:
             raise ValueError("local kb model requires base_url and api_key")
         extra: dict[str, Any] = {"kind": kind, "source": "local"}
+        dimension: int | None = None
         if kind == "embedding":
-            dimension = raw.get("dimension")
-            if dimension is not None:
+            raw_dim = raw.get("dimension")
+            if raw_dim is not None:
                 try:
-                    dimension = int(dimension)
+                    dimension = int(raw_dim)
                 except (TypeError, ValueError) as exc:
                     raise ValueError("embedding dimension must be an integer") from exc
                 if dimension <= 0:
                     raise ValueError("embedding dimension must be positive")
-                extra["dimension"] = dimension
         local.append(
             ModelConfig(
                 name=name,
@@ -218,6 +218,9 @@ def set_local_kb_models(entries: list[dict[str, Any]]) -> None:
                 base_url=base_url,
                 api_key=api_key,
                 display_name=str(raw.get("display_name") or name).strip() or name,
+                # embedding_dim 是 ModelConfig 的独立字段（不是 extra），
+                # 只有写在这里 `list_models` 才能把它读出来给前端下拉展示。
+                embedding_dim=dimension,
                 extra=extra,
             )
         )

@@ -561,6 +561,9 @@ def list_models(_params: dict[str, Any]) -> dict[str, Any]:
                     "name": name,
                     "display_name": str(row.get("display_name") or name),
                     "model": model_id,
+                    # 来源标记（server/env/local）：设置页据此回填「本地模型」表单，
+                    # 也便于用户分辨当前用的是服务端下发还是自己配的。
+                    "source": str(row.get("source") or source),
                 }
             )
             continue
@@ -577,6 +580,7 @@ def list_models(_params: dict[str, Any]) -> dict[str, Any]:
                 "display_name": str(row.get("display_name") or name),
                 "model": model_id,
                 "supportsChat": False,
+                "source": str(row.get("source") or source),
                 **({"dimension": int(row["embedding_dim"])} if row.get("embedding_dim") else {}),
             }
         )
