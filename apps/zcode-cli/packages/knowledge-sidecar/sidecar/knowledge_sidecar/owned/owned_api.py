@@ -22,6 +22,7 @@ from __future__ import annotations
 import base64
 import logging
 import mimetypes
+import os
 from typing import Any
 
 from . import kg as kg_store
@@ -649,7 +650,13 @@ def set_models(params: dict[str, Any]) -> dict[str, Any]:
                     api_key=api_key,
                     embedding_model=embedding_models[0]["model"] if embedding_models else "",
                     rerank_model=rerank_models[0]["model"] if rerank_models else "",
-                    rerank_format="auto",
+                    # 修复原因（2026-12-04）：原先写死 auto，环境变量
+                    # ZCODE_KNOWLEDGE_RERANK_FORMAT 在 Host 下发模型的路径上被忽略。
+                    # 某些服务商的 rerank 响应既不是 {results:[]} 也不是顶层数组，
+                    # auto 探测失败会静默降级到词面启发式——用户完全不知道重排序没生效。
+                    # 这里改为优先读环境变量，未设置时才回落到 auto。
+                    rerank_format=os.environ.get("ZCODE_KNOWLEDGE_RERANK_FORMAT", "").strip()
+                    or "auto",
                 )
             )
         )

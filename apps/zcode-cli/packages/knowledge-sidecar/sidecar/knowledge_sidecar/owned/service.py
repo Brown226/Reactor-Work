@@ -2213,7 +2213,10 @@ async def ask(
     if not get_base(kb_id):
         raise ValueError("knowledge base not found")
     k = max(1, min(int(top_k or 6), 20))
-    fetch_k = max(k * 2, 12) if doc_id else k
+    # 召回池（2026-12-04）：原来 fetch_k = k（默认 6），意味着重排序只能在这 6 条里
+    # 排序，几乎没有发挥空间。改成至少 30 条候选再精排到 k；指定 doc_id 时下面还要
+    # 按文档过滤，过滤会损耗一批，所以同样取 30 起步。
+    fetch_k = max(k * 4, 30)
 
     result = await search(kb_id, q, mode="hybrid", top_k=fetch_k, record_activity=False)
     items = list(result.get("items") or [])
@@ -3060,7 +3063,30 @@ async def search_all(
         item["kbId"] = item.get("kbId") or item.get("kb_id")
         item["rrfScore"] = item.get("rrfScore", item.get("rrf_score"))
         items.append(item)
-    items = rerank_by_query_match(items, q)[:top_k]
+    # 跨库检索同样走模型精排（2026-12-04）：原来这里只做词面启发式，
+    # Agent 用「搜全部库」时等于完全没用上重排序模型。
+    rerank_applied = False
+    rerank_error = ""
+    rerank_candidates = len(items)
+    if mode in {"hybrid", "semantic", "vector", "fulltext"}:
+        from knowledge_sidecar.models import get_active_model_client
+        from knowledge_sidecar.search import apply_model_rerank
+
+        model_client = get_active_model_client()
+        if model_client is not None and model_client.has_rerank:
+            try:
+                items = apply_model_rerank(items, q, model_client, top_k=top_k)
+                rerank_applied = True
+            except Exception as exc:  # noqa: BLE001 — 精排失败回退词面启发式
+                logger.warning("跨库模型重排失败，回退词面启发式：%s", exc)
+                rerank_error = str(exc) or exc.__class__.__name__
+                items = rerank_by_query_match(items, q)[:top_k]
+        else:
+            rerank_error = "no_rerank_model"
+            items = rerank_by_query_match(items, q)[:top_k]
+    else:
+        rerank_error = "mode_not_reranked"
+        items = rerank_by_query_match(items, q)[:top_k]
     if record_activity:
         owned_activity.record(
             "",
@@ -3075,6 +3101,9 @@ async def search_all(
         "degraded": degraded,
         "tags": [str(t) for t in (tags or [])],
         "scope": "all",
+        "rerankApplied": rerank_applied,
+        "rerankError": rerank_error,
+        "rerankCandidates": rerank_candidates,
         "kbCount": len(per_kb),
     }
 
@@ -3106,7 +3135,11 @@ async def search(
     keyword_hits: list[dict[str, Any]] = []
     vector_hits: list[dict[str, Any]] = []
     tag_filters = [str(t).strip().lstrip("#") for t in (tags or []) if str(t).strip()]
-    fetch_k = 20 if not tag_filters else 60
+    # 召回池（2026-12-04）：重排序的价值取决于「从多少候选里挑」。
+    # 原来固定 20，cross-encoder 只能在这 20 条里排序，效果受限；
+    # 业界惯例是召回 50~100 再精排到 top-k。这里放宽到 50（带标签过滤时 80，
+    # 因为过滤会先损耗一批）。候选多只会让重排序更有意义，不会改变最终返回条数。
+    fetch_k = 50 if not tag_filters else 80
 
     if mode == "title":
         fused = search_title(kb_id, query, top_k=max(top_k * 3, fetch_k))
@@ -3244,6 +3277,11 @@ async def search(
     items = enrich_hits(fused)
     if tag_filters:
         items = _filter_hits_by_tags(items, tag_filters)
+    # 重排序状态（2026-12-04）：原来失败只写日志，UI 完全看不到「重排序到底有没有生效」。
+    # 这里把结果透出给调用方，前端可以据此提示用户「当前是词面排序」。
+    rerank_applied = False
+    rerank_error = ""
+    rerank_candidates = len(items)
     if mode in {"hybrid", "semantic", "vector", "fulltext"}:
         from knowledge_sidecar.models import get_active_model_client
         from knowledge_sidecar.search import apply_model_rerank
@@ -3252,12 +3290,16 @@ async def search(
         if model_client is not None and model_client.has_rerank:
             try:
                 items = apply_model_rerank(items, query, model_client, top_k=top_k)
+                rerank_applied = True
             except Exception as exc:  # noqa: BLE001 — 精排失败回退词面启发式
                 logger.warning("模型重排失败，回退词面启发式：%s", exc)
+                rerank_error = str(exc) or exc.__class__.__name__
                 items = rerank_by_query_match(items, query)[:top_k]
         else:
+            rerank_error = "no_rerank_model"
             items = rerank_by_query_match(items, query)[:top_k]
     else:
+        rerank_error = "mode_not_reranked"
         items = rerank_by_query_match(items, query)[:top_k]
     out = {
         "items": items,
@@ -3268,6 +3310,11 @@ async def search(
         "vectorConfigured": vector_expected,
         "kgBoosted": kg_boosted,
         "tags": tag_filters,
+        # 重排序诊断：rerankApplied=True 表示候选经过了模型精排；
+        # 否则 rerankError 说明原因（no_rerank_model / 具体异常 / mode_not_reranked）。
+        "rerankApplied": rerank_applied,
+        "rerankError": rerank_error,
+        "rerankCandidates": rerank_candidates,
     }
     if record_activity:
         owned_activity.record(

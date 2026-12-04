@@ -836,6 +836,7 @@ function SearchPanel({
   searchMode,
   onSearchMode,
   onOpenDoc,
+  rerankStatus,
 }) {
   return (
     <div className="ko-search" data-testid="ko-search-panel">
@@ -900,7 +901,25 @@ function SearchPanel({
           </div>
         ) : (
           <>
-            <div className="ko-search__count">{hits.length} 条结果</div>
+            <div className="ko-search__count">
+              <span>{hits.length} 条结果</span>
+              {rerankStatus ? (
+                <span
+                  className={`ko-search__rerank${rerankStatus.applied ? " is-applied" : " is-fallback"}`}
+                  title={
+                    rerankStatus.applied
+                      ? `已用重排序模型对 ${rerankStatus.candidates} 条候选精排`
+                      : rerankStatus.error === "no_rerank_model"
+                        ? "未配置重排序模型，当前按关键词相关度排序"
+                        : rerankStatus.error === "mode_not_reranked"
+                          ? "当前检索模式不做重排序"
+                          : `重排序失败（${rerankStatus.error || "未知原因"}），已回退词面排序`
+                  }
+                >
+                  {rerankStatus.applied ? "已重排" : "未重排"}
+                </span>
+              ) : null}
+            </div>
             <div className="ko-search__list">
               {hits.map((h) => (
                 <article className="ko-search__hit" key={h.chunkId}>
@@ -1780,6 +1799,13 @@ export default function KnowledgeOwnedPage() {
    * 只在用户主动点「再同步」时才算。
    */
   const [syncDiff, setSyncDiff] = useState(null); // { create, update, prune } | null
+  /**
+   * 上一次检索的重排序状态（2026-12-04）。
+   *
+   * 后端返回 rerankApplied / rerankError / rerankCandidates；用户需要知道
+   * 「这次结果到底有没有经过模型精排」，否则重排序悄悄降级了也没人发现。
+   */
+  const [rerankStatus, setRerankStatus] = useState(null);
 
   useEffect(() => {
     const paths = new Set();
@@ -2313,6 +2339,11 @@ export default function KnowledgeOwnedPage() {
         tags,
       });
       setHits(res.items || []);
+      setRerankStatus({
+        applied: Boolean(res.rerankApplied),
+        error: String(res.rerankError || ""),
+        candidates: Number(res.rerankCandidates || 0),
+      });
       if (res.degraded) notify("语义索引未就绪，已降级为关键词检索");
     } catch (e) {
       notify(e?.message || "检索失败");
@@ -3532,6 +3563,7 @@ export default function KnowledgeOwnedPage() {
                   query={query}
                   searchMode={searchMode}
                   tagFilter={tagFilter}
+                  rerankStatus={rerankStatus}
                 />
               ) : tab === "wiki" ? (
                 <div className="ko-wiki" data-testid="ko-wiki">

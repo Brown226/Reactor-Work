@@ -6355,3 +6355,30 @@ html.dark .ef-list-pager-cur {
   background: var(--ko-hover, rgba(0, 0, 0, 0.06));
   color: var(--ko-ink);
 }
+
+/* ── 检索结果的重排序状态（2026-12-04）────────────────────────────
+   重排序失败会静默降级到词面排序，用户看不出差别。这里给一个小标签，
+   鼠标悬停能看到具体原因（未配置模型 / 模式不适用 / 失败原因）。 */
+.ko-search__count {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ko-search__rerank {
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  line-height: 1.7;
+  cursor: help;
+}
+
+.ko-search__rerank.is-applied {
+  background: var(--color-success-surface, rgba(70, 191, 114, 0.14));
+  color: var(--color-success-surface-foreground, #1a7f45);
+}
+
+.ko-search__rerank.is-fallback {
+  background: var(--ko-side);
+  color: var(--ko-muted);
+}
