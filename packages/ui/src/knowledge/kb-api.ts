@@ -385,10 +385,14 @@ export const api = {
     request<Record<string, unknown>>("GET", `/bases/${encodeURIComponent(kbId)}/wiki/graph`),
 
   // ── 知识图谱 ──────────────────────────────────────────────────────────
-  rebuildOwnedKg: (kbId: string, force = false) =>
-    request<Record<string, unknown>>("POST", `/bases/${encodeURIComponent(kbId)}/reindex`, {
-      force,
-    }),
+  /**
+   * 抽取实体关系（图谱 G2）。
+   *
+   * 修复原因（2026-12-04）：原先这里打的是 `/reindex`——那是重建向量索引，
+   * 不会产生任何实体关系，所以「抽取实体」按钮点了图还是空的。
+   */
+  rebuildOwnedKg: (kbId: string, _force = false) =>
+    request<Record<string, unknown>>("POST", `/bases/${encodeURIComponent(kbId)}/kg/extract`, {}),
   getOwnedKgGraph: (kbId: string, options: { center?: string; limit?: number } = {}) =>
     request<Record<string, unknown>>(
       "GET",

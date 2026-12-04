@@ -236,6 +236,19 @@ export function registerKnowledgeExtraRoutes(app: Hono, client: KnowledgeClient)
     handle(c, client, "kb.kg.stats", () => ({ kbId: c.req.param("kbId") })),
   );
 
+  // 抽取实体关系（图谱 G2）。原先 UI 点「抽取实体」打的是 /reindex，
+  // 那只是重建向量索引，实体图永远是空的。
+  app.post("/api/knowledge/owned/bases/:kbId/kg/extract", async (c) =>
+    handle(c, client, "kb.kg.extract", async () => {
+      const body = await c.req.json<Record<string, unknown>>().catch(() => ({}));
+      return {
+        kbId: c.req.param("kbId"),
+        ...(typeof body.docId === "string" ? { docId: body.docId } : {}),
+        ...(body.heuristicOnly === true ? { heuristicOnly: true } : {}),
+      };
+    }),
+  );
+
   app.get("/api/knowledge/owned/bases/:kbId/kg/nodes", async (c) =>
     handle(c, client, "kb.kg.nodes", () => ({
       kbId: c.req.param("kbId"),

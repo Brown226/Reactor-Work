@@ -908,6 +908,26 @@ def get_kg_stats(params: dict[str, Any]) -> dict[str, Any]:
     return kg_store.stats(_require(params, "kbId"))
 
 
+def enqueue_kg_extract_rpc(params: dict[str, Any]) -> dict[str, Any]:
+    """排队抽取实体关系（图谱 G2）。
+
+    修复原因（2026-12-04）：`kg_pipeline.enqueue_kg_extract` 早已实现，
+    但既没进 REGISTRY 也没有任何调用方——UI 上点「抽取实体」实际打的是
+    `/reindex`（重建向量索引），实体图永远是空的，图谱增强检索也就永远
+    不会生效。这里把真正的抽取入口暴露出来。
+    """
+    from knowledge_sidecar.owned.kg_pipeline import enqueue_kg_extract
+
+    kb_id = _require(params, "kbId")
+    doc_id = _opt(params, "docId")
+    job = enqueue_kg_extract(
+        kb_id,
+        doc_id=str(doc_id) if doc_id else None,
+        heuristic_only=_bool(params, "heuristicOnly"),
+    )
+    return {"job": job, "queued": True}
+
+
 # ── 注册表：RPC 方法名 → 处理函数 ────────────────────────────────────────
 #
 # 方法名沿用 EvoFlow 前端的既有契约（`kb_bases.*` / `kb_docs.*` / `kb_wiki.*`），
@@ -977,6 +997,7 @@ REGISTRY: dict[str, Any] = {
     "kb.kg.nodes": list_kg_nodes,
     "kb.kg.graph": get_kg_graph,
     "kb.kg.stats": get_kg_stats,
+    "kb.kg.extract": enqueue_kg_extract_rpc,
 }
 
 __all__ = ["REGISTRY"]
