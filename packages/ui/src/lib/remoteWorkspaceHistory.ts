@@ -581,6 +581,41 @@ export function buildPersistedWorkspaceSessionEntries(
   }, []);
 }
 
+/**
+ * 判断 `lastActiveWorkspace` 指向的本地目录是否仍属于一个**未删除**的项目。
+ *
+ * ## 为什么需要这个校验
+ *
+ * `lastActiveWorkspace` 只在切换工作区时写入，**删除项目时没有任何地方清理它**。
+ * 于是「在项目 A 里操作 → 删除项目 A → 重启」之后，应用会按 A 的路径恢复工作区，
+ * 但项目表里 A 已经 `deleted=1`。此时在 Agents 集群里新建 Bot 会拿这个失效路径
+ * 作为 project root，随后发消息时 Host 侧的 `reserveCreatedTask` 校验
+ * `project.roots.some(root => root.rootPath === task.workspacePath)` 必然失败，
+ * 抛 `project.cwd-not-in-roots`——用户看到的就是「Bot 发不出消息」。
+ *
+ * ## 为什么不只修「删除时清理」
+ *
+ * 那只覆盖「通过界面删除」一条路径。手工改配置、外部删目录、换数据根、
+ * 项目在另一个窗口被删，都会重新制造失效指针。恢复时校验是唯一能覆盖全部成因的收口点。
+ *
+ * @param workspacePath 待校验的本地工作区路径
+ * @param projectRoots  当前 Host 上**未删除**项目的全部 root（`readTree()` 默认已排除 deleted）
+ * @param conversationWorkspacePath 兜底用的无项目工作区；未提供则返回 null 让调用方保留原值
+ * @returns 可用的工作区路径；失效且无兜底时返回 null
+ */
+export function resolveUsableRestoredWorkspacePath(
+  workspacePath: string,
+  projectRoots: readonly string[],
+  conversationWorkspacePath?: string,
+): string | null {
+  // 未提供项目数据（Host 未装配 projectService、读树失败）时不做判断：
+  // 宁可恢复一个可能失效的入口让用户看到历史，也不能凭空把用户丢到无项目工作区。
+  if (projectRoots.length === 0) return workspacePath;
+  if (projectRoots.includes(workspacePath)) return workspacePath;
+  // 失效：回退到无项目工作区。没有兜底路径时返回 null，由调用方决定如何处理。
+  return conversationWorkspacePath ?? null;
+}
+
 export function readPersistedWorkspaceSessionEntries(
   settings: Pick<
     AppSettings,

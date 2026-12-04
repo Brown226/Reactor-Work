@@ -49,6 +49,7 @@ import {
   getRemoteWorkspaceSessionEntries,
   projectRemoteWorkspaceSessionIdentityAliases,
   removeRemoteWorkspaceSessionEntries,
+  resolveUsableRestoredWorkspacePath,
 } from "@/lib/remoteWorkspaceHistory.js";
 import { getErrorMessage } from "@/lib/errorMessage.js";
 import { logger } from "@/logger.js";
@@ -1735,6 +1736,62 @@ export function useRemoteWorkspaceHistory({
     tabStoreApi,
   ]);
 
+  /**
+   * 把指向已删除项目的 `lastActiveWorkspace` 改写成无项目工作区。
+   *
+   * 读项目树失败或宿主未装配 projectService 时**原样返回**：宁可恢复一个可能失效的
+   * 入口让用户看到历史，也不能因为一次读失败就把用户凭空丢到无项目工作区。
+   */
+  const resolveStaleActiveWorkspace = useCallback(
+    async (settings: AppSettings, conversationWorkspacePath?: string): Promise<AppSettings> => {
+      const active = settings.lastActiveWorkspace;
+      // 只校验本地项目入口：远程条目由 remoteProjectService 的目录校验负责，
+      // 无项目（conversation）入口本身就没有项目归属，不需要校验。
+      if (!active || active.kind !== "local" || active.workspacePurpose === "conversation") {
+        return settings;
+      }
+      const projectService = services.projectService;
+      if (!projectService) return settings;
+      let projectRoots: string[];
+      try {
+        const tree = await projectService.readTree({});
+        // readTree 默认排除 deleted；这里再显式过滤一次，避免调用方传入 includeDeleted。
+        projectRoots = tree.projects
+          .filter((project) => !project.deleted)
+          .flatMap((project) => project.roots.map((root) => root.rootPath));
+      } catch (error) {
+        logger.warn("[Root] 读取项目树失败，跳过 lastActiveWorkspace 有效性校验", { error });
+        return settings;
+      }
+      const usable = resolveUsableRestoredWorkspacePath(
+        active.workspacePath,
+        projectRoots,
+        conversationWorkspacePath,
+      );
+      if (usable === active.workspacePath) return settings;
+      logger.warn("[Root] lastActiveWorkspace 指向已删除或不存在的项目，回退无项目工作区", {
+        staleWorkspacePath: active.workspacePath,
+        fallbackWorkspacePath: usable,
+      });
+      const corrected = {
+        ...settings,
+        lastActiveWorkspace: usable
+          ? { kind: "local" as const, workspacePath: usable, workspacePurpose: "conversation" as const }
+          : null,
+      };
+      // 立即把修正值写回磁盘：tab store 的写回只在状态**变化**时触发，而回退本身不改变
+      // 任何 tab（仍是一个工作区，只是路径不同），不主动写就会把失效指针一直留在
+      // setting.json 里——下次启动重复回退，日志每次刷同一条告警。
+      void services.settingService
+        ?.update({ lastActiveWorkspace: corrected.lastActiveWorkspace })
+        .catch((error: unknown) => {
+          logger.warn("[Root] 回退后写回 lastActiveWorkspace 失败（不影响本次运行）", { error });
+        });
+      return corrected;
+    },
+    [services.projectService, services.settingService],
+  );
+
   const restorePersistedSession = useCallback(
     async (settings: AppSettings) => {
       const persistedRemoteSessions = getRemoteWorkspaceSessionEntries(settings);
@@ -1752,11 +1809,17 @@ export function useRemoteWorkspaceHistory({
           });
         }
       }
+      // Bug 根因：`lastActiveWorkspace` 只在切换工作区时写入，删除项目时无人清理。
+      // 「在项目 A 操作 → 删掉 A → 重启」之后会按 A 的路径恢复，但项目表里 A 已删除；
+      // 在 Agents 集群新建 Bot 会拿这个失效路径当 project root，发消息时 Host 的
+      // reserveCreatedTask 校验 root 归属必然失败（project.cwd-not-in-roots）。
+      // 恢复前用未删除项目的 roots 校验一次，失效就回退到无项目工作区。
+      const effectiveSettings = await resolveStaleActiveWorkspace(settings, conversationWorkspacePath);
       // R3 先把历史恢复为断连 tab；上方自动恢复 effect 只消费近 7 天、Source 已 online 的
       // remote:server stable history。legacy/过期历史仍保持手动入口，Web 普通模式则
       // 继续把 allowRemoteWorkspaceRestore 置为 false，不恢复 tab 或创建远端 runtime。
       const workspaceRestore = restorePersistedRemoteWorkspaceSessions({
-        settings,
+        settings: effectiveSettings,
         tabStoreApi,
         allowRemoteWorkspaceRestore,
         unavailableWorkspacePath,
@@ -1778,6 +1841,7 @@ export function useRemoteWorkspaceHistory({
       allowRemoteWorkspaceRestore,
       deferInactiveWorkspaceRestore,
       ensureConversationWorkspaceOnRestore,
+      resolveStaleActiveWorkspace,
       services.fileService,
       tabStoreApi,
       unavailableWorkspacePath,
