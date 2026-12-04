@@ -44,6 +44,14 @@ import "./knowledge-source-tabs.css";
  */
 const KB_GRAPH_UI_ENABLED = true;
 
+/**
+ * 进库时自动比对磁盘与索引的文档数上限。
+ *
+ * `kb.sync.preview` 会 rglob 整个同步源目录；几千文件的目录有明显耗时，
+ * 超过这个数量就不自动比对，改由用户点「再同步」时按需计算。
+ */
+const SYNC_DIFF_MAX_DOCS = 800;
+
 // 图组件本身很轻（纯 SVG，无额外依赖），直接静态挂载；保留 Lazy 名字，
 // 避免改动下方已有的渲染分支与 Suspense 结构。
 const LazyKnowledgeForceGraph = KnowledgeForceGraph;
@@ -1276,7 +1284,7 @@ export default function KnowledgeOwnedPage() {
     setWikiPage(null);
     setWikiSlug("");
     setGraphData({ nodes: [], edges: [] });
-    setUnindexedPaths(new Set());
+    setSyncDiff(null);
     setTab("docs");
     setChunksPanelOpen(false);
     if (!selectedId) return;
@@ -1295,6 +1303,7 @@ export default function KnowledgeOwnedPage() {
       })
       .catch(() => {});
   }, [selectedId, loadDocs]);
+
 
   // 从 Agent 回答的引用浮层跳进来时，URL 带 ?doc=<docId>；等文档列表加载完成后
   // 直接打开阅读器。这里不修改 hash，避免打开后 effect 再次触发形成循环。
@@ -1358,26 +1367,6 @@ export default function KnowledgeOwnedPage() {
   useEffect(() => {
     if (!KB_GRAPH_UI_ENABLED && tab === "graph") setTab("docs");
   }, [tab]);
-
-  const [preparedGraph, setPreparedGraph] = useState(null);
-  useEffect(() => {
-    let cancelled = false;
-    setPreparedGraph(null);
-    if (
-      !KB_GRAPH_UI_ENABLED ||
-      tab !== "graph" ||
-      !(graphData.nodes?.length || graphData.edges?.length)
-    ) {
-      return undefined;
-    }
-    // [Reactor 适配] 同上：图视图未搬迁，这里不再动态加载
-    // KnowledgeForceGraph（它的 prepareForceGraphData 依赖 EvoFlow 的
-    // lib/knowledge-graph-layout.js）。KB_GRAPH_UI_ENABLED 恒 false，
-    // 上面的 early-return 已经拦住，这段不会执行到。
-    return () => {
-      cancelled = true;
-    };
-  }, [tab, graphData]);
 
   // When jobs finish (or KB changes), keep the ledger closed — corner chip reappears next run.
   useEffect(() => {
@@ -1523,6 +1512,46 @@ export default function KnowledgeOwnedPage() {
     () => bases.find((b) => b.id === selectedId) || null,
     [bases, selectedId]
   );
+
+  /**
+   * 进库时主动比对磁盘与索引（2026-12-04）。
+   *
+   * 复用后端 `kb.sync.preview` 的干跑结果，只取 create/update/prune 三个总数。
+   * 只在库绑定了本地文件夹时才有意义；未绑定（手写笔记 / 单文件上传）直接跳过。
+   *
+   * 上限保护：文档数超过 `SYNC_DIFF_MAX_DOCS` 时不做自动比对——rglob 整个大目录
+   * 会有明显耗时，宁可让用户点「再同步」时再算。
+   */
+  useEffect(() => {
+    if (!selectedId) return undefined;
+    const sourcePath = String(selected?.syncSourcePath || "").trim();
+    if (!sourcePath) {
+      setSyncDiff(null);
+      return undefined;
+    }
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      void (async () => {
+        try {
+          // 文档数过多时跳过自动比对，避免大目录扫描拖慢打开速度。
+          if (docs.length > SYNC_DIFF_MAX_DOCS) return;
+          const plan = await api.previewOwnedKnowledgeSync(selectedId, { path: sourcePath });
+          if (cancelled) return;
+          const create = Number(plan?.createTotal || 0);
+          const update = Number(plan?.updateTotal || 0);
+          const prune = Number(plan?.pruneTotal || 0);
+          setSyncDiff(create + update + prune > 0 ? { create, update, prune } : null);
+        } catch {
+          // 差异检测是辅助信息，失败不该打扰用户。
+          if (!cancelled) setSyncDiff(null);
+        }
+      })();
+    }, 1500);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [selectedId, selected?.syncSourcePath, docs.length]);
 
   // 库名挂到客户端全局顶栏（#tauri-main-chrome），不占页面内顶区。
   useEffect(() => {
@@ -1738,11 +1767,6 @@ export default function KnowledgeOwnedPage() {
       return;
     }
     const miss = String(absPath || "").replace(/\\/g, "/");
-    setUnindexedPaths((prev) => {
-      const next = new Set(prev);
-      next.add(miss);
-      return next;
-    });
     setTreeMissPath(miss);
     setSelectedDocId("");
     setDocContent(null);
@@ -1764,13 +1788,16 @@ export default function KnowledgeOwnedPage() {
   }
 
   /**
-   * 磁盘上点过、但库里没有的文件路径集合（2026-12-04）。
+   * 磁盘与索引的差异（2026-12-04）。
    *
-   * 文件树显示的是磁盘内容，索引只覆盖入库过的文件；两者不一致时用户
-   * 只能一个个点才发现「这个打不开」。这里把失败过的路径记下来，
-   * 在树上给一条汇总提示，点「再同步」就能补齐。
+   * 文件树显示磁盘内容、索引只覆盖入库文件，两者不一致时用户点开才知道打不开。
+   * 这里复用后端已有的 `kb.sync.preview`（干跑，不写库）在进库时主动比对一次，
+   * 只取总数用于提示条；详细清单仍走原有的「同步预览」弹窗。
+   *
+   * 大目录（几千文件）扫描有成本，所以设了上限：文件数超过阈值时不自动扫，
+   * 只在用户主动点「再同步」时才算。
    */
-  const [unindexedPaths, setUnindexedPaths] = useState(() => new Set());
+  const [syncDiff, setSyncDiff] = useState(null); // { create, update, prune } | null
 
   useEffect(() => {
     const paths = new Set();
@@ -3099,26 +3126,30 @@ export default function KnowledgeOwnedPage() {
                 </div>
                 {localTreeRoot ? (
                   <>
-                    {unindexedPaths.size > 0 ? (
+                    {syncDiff ? (
                       <div className="ko-tree-unindexed" role="status">
                         <span className="ko-tree-unindexed__text">
-                          {unindexedPaths.size} 份文件在磁盘上但未入库
+                          {[
+                            syncDiff.create ? `${syncDiff.create} 份未入库` : "",
+                            syncDiff.update ? `${syncDiff.update} 份有改动` : "",
+                            syncDiff.prune ? `${syncDiff.prune} 份已删除` : "",
+                          ]
+                            .filter(Boolean)
+                            .join(" · ")}
                         </span>
                         <button
                           className="ko-tree-unindexed__action"
                           disabled={busy}
-                          onClick={() => {
-                            setUnindexedPaths(new Set());
-                            resyncRemembered();
-                          }}
+                          onClick={() => void openSyncPreview({ mode: "resync", path: selected?.syncSourcePath || "" })}
+                          title="查看差异清单后再决定是否同步"
                           type="button"
                         >
-                          再同步
+                          查看差异
                         </button>
                         <button
                           aria-label="忽略"
                           className="ko-tree-unindexed__dismiss"
-                          onClick={() => setUnindexedPaths(new Set())}
+                          onClick={() => setSyncDiff(null)}
                           title="忽略"
                           type="button"
                         >
@@ -3742,7 +3773,7 @@ export default function KnowledgeOwnedPage() {
                             }
                           }
                         }}
-                        prepared={preparedGraph}
+                        prepared={null}
                         rawEdges={graphData.edges}
                         rawNodes={graphData.nodes}
                         showDetailPanel={false}
