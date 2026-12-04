@@ -1081,6 +1081,10 @@ export default function KnowledgeOwnedPage() {
   const [settingsRebind, setSettingsRebind] = useState(false);
   const [settingsSummary, setSettingsSummary] = useState(false);
   const [settingsVectorEnabled, setSettingsVectorEnabled] = useState(true);
+  // 图谱 / Wiki 开关（2026-12-04）：原先建库写死关闭且 UI 无入口，
+  // 用户点「抽取实体」才能被动打开图谱，Wiki 同理。
+  const [settingsWiki, setSettingsWiki] = useState(false);
+  const [settingsGraph, setSettingsGraph] = useState(false);
   const [syncPreviewOpen, setSyncPreviewOpen] = useState(false);
   const [syncPreviewLoading, setSyncPreviewLoading] = useState(false);
   const [syncPreview, setSyncPreview] = useState(null);
@@ -2094,6 +2098,8 @@ export default function KnowledgeOwnedPage() {
     setSettingsEmbRef(current);
     setSettingsRebind(false);
     setSettingsSummary(Boolean(base.summaryEnabled));
+    setSettingsWiki(Boolean(base.wikiEnabled));
+    setSettingsGraph(Boolean(base.graphEnabled));
     setSettingsVectorEnabled(base.vectorEnabled !== false);
     setSettingsOpen(true);
     const global = await reloadKbGlobalSettings();
@@ -2119,6 +2125,8 @@ export default function KnowledgeOwnedPage() {
     const nameChanged = name !== String(base?.name || "").trim();
     const descChanged = description !== String(base?.description || "").trim();
     const summaryChanged = settingsSummary !== Boolean(base?.summaryEnabled);
+    const wikiChanged = settingsWiki !== Boolean(base?.wikiEnabled);
+    const graphChanged = settingsGraph !== Boolean(base?.graphEnabled);
     const prevVectorOn = base?.vectorEnabled !== false;
     const vectorChanged = settingsVectorEnabled !== prevVectorOn;
 
@@ -2152,6 +2160,8 @@ export default function KnowledgeOwnedPage() {
       if (nameChanged) metaPatch.name = name;
       if (descChanged) metaPatch.description = description;
       if (summaryChanged) metaPatch.summaryEnabled = settingsSummary;
+      if (wikiChanged) metaPatch.wikiEnabled = settingsWiki;
+      if (graphChanged) metaPatch.graphEnabled = settingsGraph;
       if (vectorChanged) metaPatch.vectorEnabled = settingsVectorEnabled;
 
       // Only touch embedding binding when it actually changed; a metadata-only
@@ -2174,6 +2184,14 @@ export default function KnowledgeOwnedPage() {
             ? `正在重建索引 ${res.reindexQueued} 篇文档…`
             : `正在按仅关键词修复 ${res.reindexQueued} 篇文档…`,
         );
+      } else if ((graphChanged && settingsGraph) || (wikiChanged && settingsWiki)) {
+        // 开关只是打开能力，实际数据要另外生成——不提示的话用户会以为
+        // 「开了就生效」，然后发现图谱/ Wiki 还是空的。
+        const steps = [
+          graphChanged && settingsGraph ? "「图谱」页点「抽取实体」" : "",
+          wikiChanged && settingsWiki ? "「Wiki」页点「生成 Wiki」" : "",
+        ].filter(Boolean);
+        notify(`已开启。还需到 ${steps.join("、")} 才会产生内容`);
       } else {
         notify("知识库设置已保存");
       }
@@ -4124,6 +4142,42 @@ export default function KnowledgeOwnedPage() {
                     checked={settingsSummary}
                     disabled={busy}
                     onChange={(e) => setSettingsSummary(e.target.checked)}
+                    type="checkbox"
+                  />
+                  <span aria-hidden="true" className="ko-sheet__switch-track" />
+                </label>
+
+                {/*
+                  图谱 / Wiki 开关（2026-12-04）：原先建库时写死关闭、界面无入口，
+                  用户只能靠点「抽取实体」「生成 Wiki」被动开启，不知道有这个能力。
+                */}
+                <label className={`ko-sheet__switch${settingsGraph ? " is-on" : ""}`}>
+                  <span className="ko-sheet__switch-copy">
+                    <strong>知识图谱增强检索</strong>
+                    <small>
+                      开启后检索会沿实体关系补充相关片段，提升召回；需先在「图谱」页点「抽取实体」建图
+                    </small>
+                  </span>
+                  <input
+                    checked={settingsGraph}
+                    disabled={busy}
+                    onChange={(e) => setSettingsGraph(e.target.checked)}
+                    type="checkbox"
+                  />
+                  <span aria-hidden="true" className="ko-sheet__switch-track" />
+                </label>
+
+                <label className={`ko-sheet__switch${settingsWiki ? " is-on" : ""}`}>
+                  <span className="ko-sheet__switch-copy">
+                    <strong>Wiki 知识页</strong>
+                    <small>
+                      按文档生成摘要/摘录页并支持双链导航；仅用于浏览，不参与检索。需配摘要模型才有内容
+                    </small>
+                  </span>
+                  <input
+                    checked={settingsWiki}
+                    disabled={busy}
+                    onChange={(e) => setSettingsWiki(e.target.checked)}
                     type="checkbox"
                   />
                   <span aria-hidden="true" className="ko-sheet__switch-track" />

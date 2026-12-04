@@ -648,6 +648,10 @@ def update_base(kb_id: str, payload: dict[str, Any]) -> dict[str, Any]:
     summary_enabled = payload.get("summaryEnabled", payload.get("summary_enabled"))
     image_caption = payload.get("imageCaptionEnabled", payload.get("image_caption_enabled"))
     hidden = payload.get("hidden")
+    # 图谱 / Wiki 开关（2026-12-04）：原先建库时写死 0 且 UI 无入口，
+    # 等于这两个能力做了却用不上。改为库设置里可随时开关。
+    wiki_enabled = payload.get("wikiEnabled", payload.get("wiki_enabled"))
+    graph_enabled = payload.get("graphEnabled", payload.get("graph_enabled"))
     vector_enabled_raw = payload.get("vectorEnabled", payload.get("vector_enabled", _MISSING))
 
     embedding_touch = any(
@@ -706,6 +710,12 @@ def update_base(kb_id: str, payload: dict[str, Any]) -> dict[str, Any]:
         if hidden is not None:
             sets.append("hidden=?")
             vals.append(1 if hidden else 0)
+        if wiki_enabled is not None:
+            sets.append("wiki_enabled=?")
+            vals.append(1 if wiki_enabled else 0)
+        if graph_enabled is not None:
+            sets.append("graph_enabled=?")
+            vals.append(1 if graph_enabled else 0)
 
         vector_enabled_changed = False
         vector_enabled_next: bool | None = None
