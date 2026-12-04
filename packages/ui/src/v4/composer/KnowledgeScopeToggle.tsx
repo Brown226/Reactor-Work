@@ -18,7 +18,8 @@
  * 状态由 composer 的草稿配置持有（`SessionConfigState` 之外的会话级字段），
  * 组件本身只渲染与回调，不自己存真相。
  */
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { BookOpenIcon, CheckIcon, ChevronDownIcon } from "lucide-react";
 
 import { LOCAL_KNOWLEDGE_GATEWAY_TOKEN_HEADER } from "@zcode/shared";
@@ -54,6 +55,43 @@ export function KnowledgeScopeToggle({
   const [bases, setBases] = useState<KnowledgeBaseOption[]>([]);
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
+  /**
+   * 面板用 Portal 渲染到 body（2026-12-04）。
+   *
+   * composer 底部工具条外层有 overflow:hidden，absolute 定位的面板会被裁掉——
+   * 实测只能看到提示行、列表被输入框遮住。改用 createPortal + 锚点坐标，
+   * 与引用浮层（KnowledgeCitationLink）同一套做法。
+   */
+  const anchorRef = useRef<HTMLDivElement | null>(null);
+  const [anchor, setAnchor] = useState<{ top: number; left: number } | null>(null);
+
+  const updateAnchor = useCallback(() => {
+    const el = anchorRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const PANEL_W = 256;
+    const GAP = 8;
+    const margin = 8;
+    // 优先向上弹（工具条在屏幕底部），空间不够再向下。
+    const above = rect.top;
+    const top = above > 280 ? rect.top - GAP - 280 : rect.bottom + GAP;
+    const left = Math.min(
+      Math.max(margin, rect.left),
+      Math.max(margin, window.innerWidth - PANEL_W - margin),
+    );
+    setAnchor({ top, left });
+  }, []);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    updateAnchor();
+    window.addEventListener("resize", updateAnchor);
+    window.addEventListener("scroll", updateAnchor, true);
+    return () => {
+      window.removeEventListener("resize", updateAnchor);
+      window.removeEventListener("scroll", updateAnchor, true);
+    };
+  }, [open, updateAnchor]);
 
   // 库列表只在首次展开时拉一次：收起状态下不产生任何网络请求。
   useEffect(() => {
@@ -105,7 +143,7 @@ export function KnowledgeScopeToggle({
   };
 
   return (
-    <div className={cn("relative", className)}>
+    <div className={cn("relative", className)} ref={anchorRef}>
       {/*
         视觉对齐「电脑控制」入口（V4ComposerCuaEntry）：同为 composer 左下常驻按钮，
         用 ghost Button + 图标 + 文字，而不是自绘胶囊——同一行里两种形态会显得杂。
@@ -157,9 +195,11 @@ export function KnowledgeScopeToggle({
         ) : null}
       </div>
 
-      {open && enabled ? (
+      {open && enabled && anchor
+        ? createPortal(
         <div
-          className="absolute bottom-full left-0 z-50 mb-2 w-64 overflow-hidden rounded-lg border border-border bg-popover text-foreground shadow-lg"
+          className="fixed z-[100] w-64 overflow-hidden rounded-lg border border-border bg-popover text-foreground shadow-xl"
+          style={{ top: anchor.top, left: anchor.left }}
           role="dialog"
           aria-label="知识库范围"
         >
@@ -207,8 +247,10 @@ export function KnowledgeScopeToggle({
           <p className="border-t border-border px-3 py-2 text-[11px] leading-relaxed text-foreground-subtle">
             不勾选任何库时检索全部；勾选后只在这些库里查。
           </p>
-        </div>
-      ) : null}
+        </div>,
+            document.body,
+          )
+        : null}
     </div>
   );
 }
