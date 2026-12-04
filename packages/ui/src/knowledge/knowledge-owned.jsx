@@ -53,18 +53,36 @@ function openModelsEmbeddingSettings() {
   window.location.hash = "#/settings";
 }
 
-function statusBadge(status) {
-  const s = String(status || "");
-  if (s === "completed") return { cls: "ok", kind: "ready", label: "已就绪" };
-  if (s === "processing" || s === "pending") {
-    return {
-      cls: "busy",
-      kind: "processing",
-      label: s === "pending" ? "排队中" : "处理中",
-    };
+/**
+ * 文档的索引状态（2026-12-03）。
+ *
+ * 库里每个文档有三个独立状态：parseStatus（解析）、indexStatus（索引）、
+ * vectorStatus（向量）。之前界面上只在打开后的小圆点里体现一部分，
+ * 文件树里完全看不到——用户无法判断「哪个能搜、哪个还没建好」。
+ *
+ * 这里归并成一个三态：
+ * - `ready`：解析完成 + 索引就绪（关键词可搜）
+ * - `partial`：关键词可搜但向量降级（语义检索不可用，仍能搜到）
+ * - `busy`：排队或处理中
+ * - `failed`：解析或索引失败
+ */
+function docIndexState(doc) {
+  const parse = String(doc?.parseStatus || "");
+  const index = String(doc?.indexStatus || "");
+  const vector = String(doc?.vectorStatus || "");
+  const chunks = Number(doc?.chunkCount || 0);
+  const detail =
+    `解析：${parse || "—"} · 索引：${index || "—"} · 向量：${vector || "—"}` +
+    (chunks ? ` · ${chunks} 块` : "");
+  if (parse === "failed" || index === "failed") return { kind: "failed", detail };
+  if (parse === "pending" || parse === "processing" || index === "processing") {
+    return { kind: "busy", detail };
   }
-  if (s === "failed") return { cls: "err", kind: "attention", label: "失败" };
-  return { cls: "", kind: "empty", label: s || "—" };
+  if (parse === "completed" && index === "ready") {
+    // 向量降级不影响关键词检索，单独标出来提醒语义检索不可用。
+    return { kind: vector === "ready" ? "ready" : "partial", detail };
+  }
+  return { kind: "pending", detail };
 }
 
 /** Prefer fileName in trees/headers — folder path already lives in the left rail. */
@@ -3145,14 +3163,26 @@ export default function KnowledgeOwnedPage() {
                         <div className="ko-page-view__actions">
                           {selectedDoc
                             ? (() => {
-                                const badge = statusBadge(selectedDoc.parseStatus);
+                                // 状态灯改用三态归并（解析 + 索引 + 向量），title 里给全明细：
+                                // 原来只看 parseStatus，用户无法判断「能搜但语义不可用」这种中间态。
+                                const state = docIndexState(selectedDoc);
+                                const label =
+                                  state.kind === "ready"
+                                    ? "已就绪"
+                                    : state.kind === "partial"
+                                      ? "关键词可搜（向量未就绪）"
+                                      : state.kind === "busy"
+                                        ? "处理中"
+                                        : state.kind === "failed"
+                                          ? "失败"
+                                          : "待索引";
                                 return (
                                   <span
-                                    className={`ko-status-lamp is-${badge.kind}${
-                                      badge.kind === "ready" ? " is-breathe" : ""
-                                    }${badge.kind === "processing" ? " is-pulse" : ""}`}
-                                    title={badge.label}
-                                    aria-label={badge.label}
+                                    className={`ko-status-lamp is-${state.kind === "partial" ? "attention" : state.kind}${
+                                      state.kind === "ready" ? " is-breathe" : ""
+                                    }${state.kind === "busy" ? " is-pulse" : ""}`}
+                                    title={`${label} · ${state.detail}`}
+                                    aria-label={`${label} · ${state.detail}`}
                                   />
                                 );
                               })()
