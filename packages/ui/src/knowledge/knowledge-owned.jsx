@@ -1276,6 +1276,7 @@ export default function KnowledgeOwnedPage() {
     setWikiPage(null);
     setWikiSlug("");
     setGraphData({ nodes: [], edges: [] });
+    setUnindexedPaths(new Set());
     setTab("docs");
     setChunksPanelOpen(false);
     if (!selectedId) return;
@@ -1737,12 +1738,39 @@ export default function KnowledgeOwnedPage() {
       return;
     }
     const miss = String(absPath || "").replace(/\\/g, "/");
+    setUnindexedPaths((prev) => {
+      const next = new Set(prev);
+      next.add(miss);
+      return next;
+    });
     setTreeMissPath(miss);
     setSelectedDocId("");
     setDocContent(null);
     setTab("docs");
-    notify("该文件尚未入库索引；可在上方「再同步」后重试");
+    // 区分两种「点不开」，给的下一步动作不同：
+    // - 同目录下有同名但不同扩展名的文档 → 多半是格式不支持或被改名
+    // - 完全找不到 → 磁盘上有、库里没有，需要同步
+    const leaf = miss.split("/").pop() || "";
+    const stem = leaf.replace(/\.[^.]+$/, "");
+    const sameStem = docs.find((d) => {
+      const other = String(d.fileName || "");
+      return other && other !== leaf && other.replace(/\.[^.]+$/, "") === stem;
+    });
+    notify(
+      sameStem
+        ? `库里只有同名文件的其它格式（${sameStem.fileName}）；该扩展名可能不支持或已被改名`
+        : "该文件尚未入库索引；可在上方「再同步」后重试",
+    );
   }
+
+  /**
+   * 磁盘上点过、但库里没有的文件路径集合（2026-12-04）。
+   *
+   * 文件树显示的是磁盘内容，索引只覆盖入库过的文件；两者不一致时用户
+   * 只能一个个点才发现「这个打不开」。这里把失败过的路径记下来，
+   * 在树上给一条汇总提示，点「再同步」就能补齐。
+   */
+  const [unindexedPaths, setUnindexedPaths] = useState(() => new Set());
 
   useEffect(() => {
     const paths = new Set();
@@ -3070,11 +3098,40 @@ export default function KnowledgeOwnedPage() {
                   </div>
                 </div>
                 {localTreeRoot ? (
-                  <KnowledgeV4FileTree
-                    activePreviewPath={treeRevealPath}
-                    onOpenFile={openDocFromTreePath}
-                    workspacePath={localTreeRoot}
-                  />
+                  <>
+                    {unindexedPaths.size > 0 ? (
+                      <div className="ko-tree-unindexed" role="status">
+                        <span className="ko-tree-unindexed__text">
+                          {unindexedPaths.size} 份文件在磁盘上但未入库
+                        </span>
+                        <button
+                          className="ko-tree-unindexed__action"
+                          disabled={busy}
+                          onClick={() => {
+                            setUnindexedPaths(new Set());
+                            resyncRemembered();
+                          }}
+                          type="button"
+                        >
+                          再同步
+                        </button>
+                        <button
+                          aria-label="忽略"
+                          className="ko-tree-unindexed__dismiss"
+                          onClick={() => setUnindexedPaths(new Set())}
+                          title="忽略"
+                          type="button"
+                        >
+                          ×
+                        </button>
+                      </div>
+                    ) : null}
+                    <KnowledgeV4FileTree
+                      activePreviewPath={treeRevealPath}
+                      onOpenFile={openDocFromTreePath}
+                      workspacePath={localTreeRoot}
+                    />
+                  </>
                 ) : (
                   <div className="ko-catalog-tree" data-testid="ko-doc-list">
                     {filteredDocs.length || folders.length ? (

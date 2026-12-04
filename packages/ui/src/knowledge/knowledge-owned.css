@@ -6293,3 +6293,65 @@ html.dark .ef-list-pager-cur {
     opacity: 0.35;
   }
 }
+
+/* ── 未入库文件提示条（2026-12-04）──────────────────────────────────
+   文件树显示磁盘内容、索引只覆盖入库文件。用户点到没入库的文件才知道打不开，
+   这里给一条汇总提示 + 一键再同步，不用逐个试。 */
+.ko-tree-unindexed {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 6px 8px;
+  padding: 7px 10px;
+  border: 1px solid var(--color-warning, #e0b400);
+  border-radius: 8px;
+  background: var(--color-warning-surface, rgba(224, 180, 0, 0.1));
+  font-size: 12px;
+}
+
+.ko-tree-unindexed__text {
+  flex: 1;
+  min-width: 0;
+  color: var(--color-warning-surface-foreground, var(--ko-ink));
+}
+
+.ko-tree-unindexed__action {
+  flex: 0 0 auto;
+  padding: 3px 10px;
+  border: 1px solid currentColor;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--color-warning-surface-foreground, var(--ko-ink));
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.ko-tree-unindexed__action:hover:not(:disabled) {
+  background: var(--color-warning-surface, rgba(224, 180, 0, 0.2));
+}
+
+.ko-tree-unindexed__action:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.ko-tree-unindexed__dismiss {
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--ko-muted);
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.ko-tree-unindexed__dismiss:hover {
+  background: var(--ko-hover, rgba(0, 0, 0, 0.06));
+  color: var(--ko-ink);
+}
