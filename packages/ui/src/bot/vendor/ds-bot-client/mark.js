@@ -141,7 +141,13 @@ function clusterSeats(count, frame) {
 }
 
 export function RoomAvatar({ room, roster, size = 36 }) {
-  const members = room.members.map(id => roster.byId[id]).filter(Boolean)
+  // Bug 根因：Reactor 的设置总览（adapters/settingsConsole.js 的 SettingsOverview）
+  // 只传 size 当「群聊」卡片的占位图标，没有 room。上游这里直接 room.members.map()，
+  // undefined 时抛 Cannot read properties of undefined (reading 'members')，
+  // 被 PageBoundary 捕获后整页显示「这个页面无法显示」——总览页因此完全打不开。
+  // 无 room 时退化成空群占位，与 BotAvatar 对 bot === undefined 的处理一致。
+  if (!room) return h(BotMark, { size })
+  const members = (room.members ?? []).map(id => roster?.byId?.[id]).filter(Boolean)
   // A group with one Bot left shows the user beside it.
   const people = members.length === 1 ? [members[0], null] : members
   const seat = (bot, seatSize, key) => (bot
