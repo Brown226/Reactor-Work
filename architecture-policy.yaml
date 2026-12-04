@@ -2663,12 +2663,19 @@ exceptions:
       - packages/ui/src/ToolCallBlocks/renderers/knowledge.tsx
       - packages/ui/src/lib/knowledgeNavigation.ts
       - packages/ui/src/v4/composer/KnowledgeScopeToggle.tsx
-    reason: 知识库引用与检索范围链路新增四个纯前端模块：从工具结果反解来源、渲染来源按钮、派发主视图切换事件，以及输入框的知识库开关（会话级 knowledgeKbIds，协议早已支持、renderer 之前无入口）。四者分别与同目录既有 ToolCallBlocks renderers、lib 导航模块与 v4 composer 同属未受管的 ui 包，接管整个 ui 目录需要单独的模块边界整理，不在本次改动内展开。
+      - packages/ui/src/settings/KnowledgeLocalModelsSection.tsx
+    reason: 知识库引用、检索范围与本地模型配置链路新增五个纯前端模块：从工具结果反解来源、渲染来源按钮、派发主视图切换事件，以及输入框的知识库开关（会话级 knowledgeKbIds，协议早已支持、renderer 之前无入口）。四者分别与同目录既有 ToolCallBlocks renderers、lib 导航模块与 v4 composer 同属未受管的 ui 包，接管整个 ui 目录需要单独的模块边界整理，不在本次改动内展开。
   - id: knowledge-local-chat-models-unmanaged-file
     rule: unmanaged-new-file
     paths:
       - packages/ui/src/knowledge/localChatModels.ts
     reason: 知识库聊天模型打通新增的纯前端适配模块：从 provider 视图挑出可用的本地聊天模型并推给 sidecar。与同目录既有 knowledge-owned / kb-api 等文件同属未受管的 ui 包，接管整个 ui 目录需要单独的模块边界整理，不在本次范围内。
+  - id: server-api-mode-dual-protocol-unmanaged-file
+    rule: unmanaged-new-file
+    paths:
+      - packages/shared/src/serverApiMode.ts
+      - packages/services/src/serverApiMode.ts
+    reason: 双协议客户端新增的两个纯数据模块。shared 侧只放类型、常量与归一化/序列化（与 userDataScope.ts 同构，无 IO）；services 侧只放 marker 文件读写与优先级链（env > marker > 构建期注入 > 默认），是 `{数据根}/server-api.json` 的唯一写者。两者都落在未受管的 shared / services 包，接管整包需要单独的模块边界整理，不在本次范围内。
   - id: windows-cua-operation-indicator-existing-file
     rule: unmanaged-new-file
     paths: [ packages/desktop/src/main/windowsCuaOperationIndicatorContent.ts ]
