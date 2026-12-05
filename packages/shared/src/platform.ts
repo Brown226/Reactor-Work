@@ -1507,13 +1507,15 @@ export interface IPlatformService {
   unavailableReason?(feature: PlatformFeatureId): string | null;
 
   /**
-   * 本平台是否支持「重启应用进程」。桌面端为 true（登录后必须重启，
-   * 数据命名空间变更后旧 db 句柄不会迁移）；Web 端不实现 = 不支持，
-   * 登录后走 onLoggedIn 直接进入工作区。
+   * 本平台是否支持「重启应用进程」。两个宿主都必须显式声明：
+   * - 桌面端 `true`：Main 的 onRelaunchApp → app.relaunch()（开发模式走 dev.mjs 约定退出码原地重启）。
+   * - Web 端 `true`：语义是刷新页面（`window.location.reload()`），用于重算登录后的用户空间。
    *
-   * 为什么需要这个显式能力位：过去用 `typeof executeDesktopCommand === "function"`
-   * 判断，但 Web 的 stub 同样实现了该方法（no-op），判据在 Web 上恒真，
-   * 登录成功后卡在「登录中…」（2026-10-31 实测）。
+   * 为什么不省略字段：省略会被调用方的 `=== true` 判成"不支持"而静默跳过，
+   * 表现为按钮点了没反应（2026-12-05 桌面端实测：只补了 Web 侧，桌面端漏填）。
+   *
+   * 为什么不能用 `typeof executeDesktopCommand === "function"` 代替：Web 的 stub 同样
+   * 实现了该方法（no-op），旧判据在 Web 上恒真，登录成功后卡在「登录中…」（2026-10-31 实测）。
    */
   supportsAppRelaunch?: boolean;
 

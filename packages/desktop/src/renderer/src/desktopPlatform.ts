@@ -241,6 +241,10 @@ export function createDesktopPlatform(options: {
     openInEditor: (editorId, path, editorOptions) =>
       window.zcode.openInEditor(editorId, path, editorOptions),
     executeDesktopCommand: (command) => window.zcode.executeDesktopCommand(command),
+    // 桌面端是唯一真正能"重启应用"的宿主（Main 侧 onRelaunchApp → app.relaunch()，
+    // 开发模式走 dev.mjs 约定退出码原地重启）。登录、协议切换、数据命名空间切换都靠它。
+    // 缺了这个能力位，调用方按 `=== true` 判断会静默跳过重启。
+    supportsAppRelaunch: true,
     setApplicationLocale: (locale) => window.zcode.setApplicationLocale(locale),
     setReplyLanguage: (language) => window.zcode.setReplyLanguage(language),
     getSystemLocale: () =>
