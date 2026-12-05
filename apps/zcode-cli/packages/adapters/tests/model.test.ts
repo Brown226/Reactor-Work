@@ -464,6 +464,59 @@ describe("Model", () => {
     expect(receivedHeaders[0]).toMatchObject({ Authorization: "Bearer personal-key" });
   });
 
+  it("refreshes runtime headers for a Reactor-managed API-key model instead of sending the sentinel key", async () => {
+    // 回归（2026-12-05 实测）：企业服务端托管 provider 的 apiKey 是哨兵值，真实网关令牌由 Host
+    // 每次请求现场签发。2c0fc9dd 用上游覆盖 runner.ts 时删掉了这条判定，哨兵值被当成静态密钥
+    // 直接发给网关 → 401「Provider authentication failed.」，表现为模型能下发、一点测试就失败。
+    const refresh = vi.fn(async () => ({
+      headersApplied: true,
+      requestAuth: { apiKey: "gateway-token", headers: { "X-Reactor-Auth": "applied" } },
+    }));
+    const receivedHeaders: unknown[] = [];
+    const runtime: AiSdkModelRuntime = {
+      async generateText(options) {
+        receivedHeaders.push(options.headers);
+        return {
+          finishReason: "stop",
+          text: "done",
+          totalUsage: {},
+          usage: {},
+        } as never;
+      },
+      streamText() {
+        throw new Error("not used");
+      },
+    };
+    const adapter = new AiSdkModelAdapter({
+      registry: new TestProviderConfigFixture({
+        providers: {
+          reactor: {
+            kind: "custom",
+            apiKey: "managed-by-reactor-server",
+            createLanguageModel: () =>
+              ({ specificationVersion: "v3", provider: "reactor", modelId: "a" }) as never,
+          },
+        },
+      }),
+      runtime,
+    });
+    const model = adapter.createModel({
+      providerId: "reactor" as never,
+      modelId: "model-a" as never,
+      optionSpecs: {
+        maxOutputTokens: { max: 8_000 },
+      },
+      properties,
+    });
+
+    await runWithModelInvocationContext({ refreshRuntimeHeadersBeforeAttempt: refresh }, () =>
+      model.generateText({ messages: [{ role: "user", content: "hello" }] }),
+    );
+
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(receivedHeaders[0]).toMatchObject({ "X-Reactor-Auth": "applied" });
+  });
+
   it("resolves Model-bound request auth before every request without exposing it on ModelRequest", async () => {
     const resolve = vi
       .fn()
