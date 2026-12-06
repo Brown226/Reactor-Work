@@ -42,6 +42,7 @@ export class ToolExecutorImpl implements ToolExecutor {
       sessionId: options.sessionId,
       turnId: options.turnId,
       knowledgeScope: options.knowledgeScope,
+      getKnowledgeScope: options.getKnowledgeScope,
       defaultTimeoutMs: options.defaultTimeoutMs ?? 300000,
       permissionTimeoutMs: options.permissionTimeoutMs,
       logger: options.logger,

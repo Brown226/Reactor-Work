@@ -63,6 +63,9 @@ async function createSession(
     offPeakToolEnabled: payload.offPeakToolEnabled,
     dynamicWorkflowEnabled: payload.dynamicWorkflowEnabled,
     dynamicWorkflowMode: payload.dynamicWorkflowMode,
+    // 输入框「知识库」勾选：null = 全部库，[] = 不检索；createSession 时先落一份，
+    // 之后每次 sendText 再按最新勾选刷新。
+    knowledgeKbIds: payload.knowledgeKbIds,
   });
   if (payload.worktreeCreation) {
     // 首轮持久化会话后、TurnStarted 之前落盘并投影（docs/git/worktree.md §6.6.4）。

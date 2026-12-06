@@ -5,7 +5,15 @@
  * 交给本组件：点击后按 docId 拉正文与分块，找到被引用的 chunk，在原文上下文里
  * 高亮展示。数据仍走本地网关（带本次启动的 token），不绕过 sidecar。
  */
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { createPortal } from "react-dom";
 import { ArrowUpRight, BookOpen, LoaderCircle, X } from "lucide-react";
 
@@ -189,6 +197,21 @@ export function KnowledgeCitationLink({
     [source],
   );
 
+  // 高亮块排在 240 字前文之后，弹窗默认停在顶部时它常在可视区外。
+  // 修复原因（2026-12-06）：引用片段渲染完成后把滚动容器直接定位到高亮块，
+  // 用户点引用即可看到标黄内容，不必再手动下滑。
+  const bodyRef = useRef<HTMLDivElement | null>(null);
+  const markRef = useRef<HTMLDivElement | null>(null);
+
+  useLayoutEffect(() => {
+    const body = bodyRef.current;
+    const mark = markRef.current;
+    if (!open || !body || !mark) return;
+    // 用 rect 差值而不是 offsetTop：不受 markdown 包装层 offsetParent 影响。
+    const delta = mark.getBoundingClientRect().top - body.getBoundingClientRect().top;
+    body.scrollTop += delta - 12; // 12px 约等于容器 py-3，保留一点上边距
+  }, [excerpt, open]);
+
   /**
    * 浮层位置：贴着引用标记弹出，而不是居中遮住整屏。
    *
@@ -312,7 +335,10 @@ export function KnowledgeCitationLink({
                     </button>
                   </div>
                 </header>
-                <div className="max-h-[260px] min-h-32 flex-1 overflow-auto px-4 py-3">
+                <div
+                  ref={bodyRef}
+                  className="max-h-[260px] min-h-32 flex-1 overflow-auto px-4 py-3"
+                >
                   {loading ? (
                     <div className="flex items-center gap-2 text-ui-sm text-foreground-subtle">
                       <LoaderCircle className="size-4 animate-spin" aria-hidden />
@@ -339,7 +365,7 @@ export function KnowledgeCitationLink({
                       {excerpt.before ? (
                         <KnowledgeV4Markdown content={excerpt.before} />
                       ) : null}
-                      <div className="ko-citation-md__mark">
+                      <div ref={markRef} className="ko-citation-md__mark">
                         <KnowledgeV4Markdown content={excerpt.mark} />
                       </div>
                       {excerpt.after ? (

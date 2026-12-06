@@ -102,19 +102,23 @@ async function gatewayPost<T>(path: string, body: unknown): Promise<T> {
   return (payload ?? {}) as T;
 }
 
-const AGENT_SCOPE_NOTICE = "该知识库不在 Agent 检索范围内（可在 设置 → 知识库 调整）。";
-const EMPTY_SCOPE_NOTICE = "当前会话没有可用的知识库（Agent 知识库范围为空白）。";
+const AGENT_SCOPE_NOTICE = "该知识库不在本次对话勾选的知识库范围内（可在输入框下方「知识库」中调整）。";
+const EMPTY_SCOPE_NOTICE = "本次对话未勾选任何知识库（知识库检索已关闭）。";
 
 interface KnowledgeScope {
-  /** true 表示有显式范围（会话绑定或全局设置）；false = 不限制。 */
+  /** true 表示有显式范围（会话绑定）；false = 不限制。 */
   restricted: boolean;
   ids: string[];
 }
 
 /**
- * 会话级范围优先：
+ * 会话级范围是唯一事实源：
  * - runtimeConfig.knowledgeKbIds 存在（哪怕是 []）→ 以它为准，[] 明确禁止；
- * - 未绑定时回退设置 → 知识库 的全局 agentKbIds；空数组表示不限制。
+ * - 未绑定（老会话 / CLI）→ 不限制，检索全部库。
+ *
+ * 2026-12-06 之前这里会回落 设置 → 知识库 的全局 agentKbIds，导致「输入框只勾一个库、
+ * 检索却是全部库」（会话级范围没送到时会读到全局默认）。设置页入口已删除，
+ * 回落一并移除，勾选什么就查什么。
  */
 async function resolveKnowledgeScope(
   context?: ToolExecutionContext,
@@ -126,21 +130,7 @@ async function resolveKnowledgeScope(
       ids: runtimeIds.map((id) => String(id)).filter(Boolean),
     };
   }
-  const globalIds = await fetchAgentKbIds();
-  return { restricted: globalIds.length > 0, ids: globalIds };
-}
-
-/**
- * Agent 检索范围：设置 → 知识库 里勾选的库。
- * 空数组表示不限制；读取失败时按不限制处理，避免网关小故障把知识库整个关死。
- */
-async function fetchAgentKbIds(): Promise<string[]> {
-  try {
-    const res = await gatewayGet<{ agentKbIds?: unknown }>("/settings");
-    return Array.isArray(res.agentKbIds) ? res.agentKbIds.map((id) => String(id)) : [];
-  } catch {
-    return [];
-  }
+  return { restricted: false, ids: [] };
 }
 
 function isKbAllowed(scope: KnowledgeScope, kbId: string): boolean {
@@ -221,7 +211,7 @@ async function knowledgeHandler(
           notice:
             bases.length === 0
               ? scope.restricted
-                ? "Agent 检索范围内没有可用知识库（可在 设置 → 知识库 调整）。"
+                ? "本次对话勾选的知识库里没有可用库（可在输入框下方「知识库」中调整）。"
                 : "还没有知识库。请先在「知识库」页新建一个并上传文档。"
               : null,
         };

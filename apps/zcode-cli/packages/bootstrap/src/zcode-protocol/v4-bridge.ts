@@ -1279,6 +1279,7 @@ export function createConversationV4Gateway(
       dynamicWorkflowEnabled,
       dynamicWorkflowMode,
       permissionScope,
+      knowledgeKbIds,
     }) => {
       if (permissionScope && !context.deps.sessionStore)
         throw new Error("Group task permission scope requires persistence");
@@ -1313,6 +1314,8 @@ export function createConversationV4Gateway(
         ...(dynamicWorkflowEnabled === true && dynamicWorkflowMode !== undefined
           ? { dynamicWorkflowMode }
           : {}),
+        // null（全部库）等价于不下发；[] 明确禁止；非空只允许这些库。
+        ...(Array.isArray(knowledgeKbIds) ? { knowledgeKbIds } : {}),
       });
       if (permissionScope) {
         const record = context.sessions.get(created.sessionId);

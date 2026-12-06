@@ -2888,11 +2888,13 @@ export function createZCodeAgentService(
             // 用量事实同时广播到全局面（Host 侧上报的入队源）。这里不做 workspace 过滤：
             // 远程 workspace 的模型调用同样是本机发出的企业用量，必须计入。
             if (parsed.data.kind === "usage.delta") usageFactEmitter.fire(parsed.data);
-            // 行为审计事实（洞②）：同一通知旁路 tool/permission 两支，过滤与映射在上报桥做
+            // 行为审计事实（洞②）：同一通知旁路 tool/permission/subagent 三支，过滤与映射在上报桥做
             // （事实面保持原样透传，避免 Host 侧提前丢掉 renderer 也要用的字段）。
+            // subagent.lifecycle 用于企业专家使用统计（agentId = server:server:<name>）。
             else if (
               parsed.data.kind === "tool.lifecycle" ||
-              parsed.data.kind === "permission.lifecycle"
+              parsed.data.kind === "permission.lifecycle" ||
+              parsed.data.kind === "subagent.lifecycle"
             ) {
               auditFactEmitter.fire(parsed.data);
             }

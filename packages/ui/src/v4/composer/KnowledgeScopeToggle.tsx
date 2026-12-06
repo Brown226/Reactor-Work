@@ -20,11 +20,12 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { BookOpenIcon, CheckIcon, ChevronDownIcon } from "lucide-react";
+import { BookOpenIcon, ChevronDownIcon } from "lucide-react";
 
 import { LOCAL_KNOWLEDGE_GATEWAY_TOKEN_HEADER } from "@zcode/shared";
 
 import { Button } from "@/components/ui/button.js";
+import { Checkbox } from "@/components/ui/checkbox.js";
 import { cn } from "@/components/lib/utils.js";
 import { useOptionalPlatform } from "@/hooks/usePlatform.js";
 import { logger } from "@/logger.js";
@@ -63,7 +64,14 @@ export function KnowledgeScopeToggle({
    * 与引用浮层（KnowledgeCitationLink）同一套做法。
    */
   const anchorRef = useRef<HTMLDivElement | null>(null);
-  const [anchor, setAnchor] = useState<{ top: number; left: number } | null>(null);
+  /**
+   * 锚点用 `bottom` 而不是 `top`。
+   *
+   * 之前按「面板高 280px」倒推 top，但面板实际高度随库数量变化（2 个库时只有 ~130px），
+   * 于是向上弹时被推到按钮上方 280px 处——直接飞到页面中部。
+   * 改用 bottom 定位：把面板**底边**固定在按钮上沿，高度由内容自己决定。
+   */
+  const [anchor, setAnchor] = useState<{ bottom: number; left: number } | null>(null);
 
   const updateAnchor = useCallback(() => {
     const el = anchorRef.current;
@@ -72,14 +80,15 @@ export function KnowledgeScopeToggle({
     const PANEL_W = 256;
     const GAP = 8;
     const margin = 8;
-    // 优先向上弹（工具条在屏幕底部），空间不够再向下。
-    const above = rect.top;
-    const top = above > 280 ? rect.top - GAP - 280 : rect.bottom + GAP;
     const left = Math.min(
       Math.max(margin, rect.left),
       Math.max(margin, window.innerWidth - PANEL_W - margin),
     );
-    setAnchor({ top, left });
+    // 工具条贴近屏幕底部，正常情况一律向上弹；只有上方确实放不下
+    // （窗口很矮 / 工具条在顶部）才改为贴着可视区顶端。
+    const spaceAbove = rect.top - GAP - margin;
+    const bottom = spaceAbove >= 120 ? window.innerHeight - rect.top + GAP : window.innerHeight - margin;
+    setAnchor({ bottom, left });
   }, []);
 
   useEffect(() => {
@@ -92,6 +101,43 @@ export function KnowledgeScopeToggle({
       window.removeEventListener("scroll", updateAnchor, true);
     };
   }, [open, updateAnchor]);
+
+  /**
+   * 浮层关闭（2026-12-06）：面板是 createPortal 到 body，脱离 composer 子树。
+   * 之前只靠「再点一次箭头」关闭，于是展开面板后切到设置页 / 侧栏，面板仍浮在上面，
+   * 与设置内容重叠（实测在「设置 → 知识库」页可见）。
+   * 三条退路：Escape、点面板外、composer 卸载；与引用浮层保持同一套交互。
+   */
+  useEffect(() => {
+    if (!open) return undefined;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [open]);
+
+  /**
+   * 切到设置页时强制收起（2026-12-06）。
+   *
+   * 工作区在设置页打开时并未卸载：`RootWorkspaceContent` 只给壳层加 opacity-0 +
+   * `data-root-workspace-surface="inert"`，子树仍挂载。所以卸载清理不会触发，
+   * portal 到 body 的面板会继续压在设置页上（实测在「设置 → 知识库」重叠）。
+   * 这里监听根节点已有的 `data-reactor-settings-open` 标记，出现即收起。
+   */
+  useEffect(() => {
+    if (!open) return undefined;
+    const html = document.documentElement;
+    const sync = () => {
+      if (html.hasAttribute("data-reactor-settings-open")) setOpen(false);
+    };
+    sync();
+    const observer = new MutationObserver(sync);
+    observer.observe(html, { attributes: true, attributeFilter: ["data-reactor-settings-open"] });
+    return () => observer.disconnect();
+  }, [open]);
+
+  useEffect(() => () => setOpen(false), []);
 
   // 库列表只在首次展开时拉一次：收起状态下不产生任何网络请求。
   useEffect(() => {
@@ -129,11 +175,6 @@ export function KnowledgeScopeToggle({
   }, [bases.length, open, platform]);
 
   const selectedSet = useMemo(() => new Set(selectedIds), [selectedIds]);
-  const scopeLabel = !enabled
-    ? "未启用"
-    : selectedIds.length === 0
-      ? "全部知识库"
-      : `${selectedIds.length} 个库`;
 
   const toggleBase = (id: string) => {
     const next = new Set(selectedSet);
@@ -163,19 +204,11 @@ export function KnowledgeScopeToggle({
           variant="ghost"
         >
           <BookOpenIcon
-            className={cn("size-4 shrink-0", enabled ? "text-accent" : "")}
+            className={cn("size-4 shrink-0", enabled ? "text-primary" : "")}
             aria-hidden
           />
           <span className="inline-flex whitespace-nowrap group-data-[composer-compact=true]/kb:hidden">
             知识库
-          </span>
-          <span
-            className={cn(
-              "whitespace-nowrap text-[10px] group-data-[composer-compact=true]/kb:hidden",
-              enabled ? "text-foreground-subtle" : "text-foreground-subtlest",
-            )}
-          >
-            {scopeLabel}
           </span>
         </Button>
         {enabled ? (
@@ -197,12 +230,22 @@ export function KnowledgeScopeToggle({
 
       {open && enabled && anchor
         ? createPortal(
-        <div
-          className="fixed z-[100] w-64 overflow-hidden rounded-lg border border-border bg-popover text-foreground shadow-xl"
-          style={{ top: anchor.top, left: anchor.left }}
-          role="dialog"
-          aria-label="知识库范围"
-        >
+        <>
+          {/* 透明遮罩：只负责「点外面关闭」，不压暗页面，与引用浮层一致。 */}
+          <div
+            className="fixed inset-0 z-[99]"
+            onMouseDown={(event) => {
+              event.preventDefault();
+              setOpen(false);
+            }}
+            role="presentation"
+          />
+          <div
+            className="fixed z-[100] w-64 overflow-hidden rounded-lg border border-border bg-popover text-foreground shadow-xl"
+            style={{ bottom: anchor.bottom, left: anchor.left }}
+            role="dialog"
+            aria-label="知识库范围"
+          >
           <div className="flex items-center justify-between border-b border-border px-3 py-2">
             <span className="text-ui-xs font-medium">检索范围</span>
             <button
@@ -228,26 +271,22 @@ export function KnowledgeScopeToggle({
                     onClick={() => toggleBase(base.id)}
                     type="button"
                   >
-                    <span
-                      className={cn(
-                        "flex size-4 shrink-0 items-center justify-center rounded border",
-                        checked
-                          ? "border-accent bg-accent text-accent-foreground"
-                          : "border-border",
-                      )}
-                    >
-                      {checked ? <CheckIcon className="size-3" aria-hidden /> : null}
-                    </span>
+                    {/* 复用系统 Checkbox：选中态是品牌蓝底白勾，与设置页一致。
+                        自绘 span 在 Tailwind JIT 下 bg-primary 不生效（实测白底），
+                        改用组件本身的 data-state 变体，样式由已编译的规则提供。 */}
+                    <Checkbox
+                      checked={checked}
+                      className="pointer-events-none"
+                      tabIndex={-1}
+                    />
                     <span className="truncate">{base.name}</span>
                   </button>
                 );
               })
             )}
           </div>
-          <p className="border-t border-border px-3 py-2 text-[11px] leading-relaxed text-foreground-subtle">
-            不勾选任何库时检索全部；勾选后只在这些库里查。
-          </p>
-        </div>,
+          </div>
+        </>,
             document.body,
           )
         : null}

@@ -108,6 +108,89 @@ class RuntimeModelTests(unittest.TestCase):
         self.assertTrue(client.has_rerank)
         self.assertEqual(client.embedding_model, "env-embedding")
 
+    def test_local_models_carry_own_endpoint_and_rank_first(self) -> None:
+        """本地条目自带端点与密钥，且排在服务端条目之前。
+
+        回归：早先本地条目被套上服务端的全局 baseUrl/apiKey，表现为
+        「配了本地模型，检索却打到企业网关」；且来源被误报成 env。
+        """
+        result = owned_api.set_models(
+            {
+                "baseUrl": "https://gateway.example/v1",
+                "apiKey": "gateway-key",
+                "embeddingModels": [
+                    {
+                        "name": "my-local-embedding",
+                        "model": "BAAI/bge-m3",
+                        "baseUrl": "https://local.example/v1",
+                        "apiKey": "local-key",
+                        "dimension": 1024,
+                        "source": "local",
+                    },
+                    {
+                        "name": "server-embedding",
+                        "model": "server-embedding",
+                        "dimension": 1536,
+                        "source": "server",
+                    },
+                ],
+                "rerankModels": [
+                    {
+                        "name": "my-local-rerank",
+                        "model": "BAAI/bge-reranker-v2-m3",
+                        "baseUrl": "https://rerank.example/v1",
+                        "apiKey": "rerank-key",
+                        "source": "local",
+                    }
+                ],
+            }
+        )
+
+        self.assertEqual(result["source"], "local")
+        self.assertEqual(result["models"][0]["model"], "BAAI/bge-m3")
+        self.assertEqual(result["models"][0]["source"], "local")
+        self.assertEqual(result["models"][0]["baseUrl"], "https://local.example/v1")
+        self.assertEqual(result["models"][0]["dimension"], 1024)
+        # 服务端条目仍在列表里（登录后补充显示），只是排在本地之后。
+        self.assertEqual(result["models"][1]["model"], "server-embedding")
+
+        client = get_active_model_client()
+        self.assertIsNotNone(client)
+        assert client is not None
+        self.assertEqual(client.embedding_model, "BAAI/bge-m3")
+        # 向量与重排序各用自己的端点与密钥，不互相覆盖。
+        self.assertEqual(client._config.embedding_endpoint, "https://local.example/v1")
+        self.assertEqual(client._config.embedding_key, "local-key")
+        self.assertEqual(client._config.rerank_endpoint, "https://rerank.example/v1")
+        self.assertEqual(client._config.rerank_key, "rerank-key")
+
+    def test_local_only_models_work_without_server_catalog(self) -> None:
+        """未登录 / 服务端未下发时，只配本地模型也要能生效。"""
+        result = owned_api.set_models(
+            {
+                "baseUrl": "",
+                "apiKey": "",
+                "embeddingModels": [
+                    {
+                        "name": "solo-embedding",
+                        "model": "bge-m3",
+                        "baseUrl": "https://local.example/v1",
+                        "apiKey": "local-key",
+                        "dimension": 1024,
+                        "source": "local",
+                    }
+                ],
+                "rerankModels": [],
+            }
+        )
+
+        self.assertEqual(result["source"], "local")
+        client = get_active_model_client()
+        self.assertIsNotNone(client)
+        assert client is not None
+        self.assertEqual(client.embedding_model, "bge-m3")
+        self.assertEqual(client._config.embedding_endpoint, "https://local.example/v1")
+
 
 class _UserAgentHandler(BaseHTTPRequestHandler):
     user_agents: list[str] = []

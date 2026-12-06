@@ -710,13 +710,16 @@ export interface ZCodeAgentStorageStartupSnapshot {
 /** 全局用量事实：telemetry 事实里 `usage.delta` 这一支（含 providerId/modelId/token 分项）。 */
 export type ZCodeAgentUsageFact = Extract<ConversationTelemetryFact, { kind: "usage.delta" }>;
 /**
- * 全局行为审计事实：`tool.lifecycle` / `permission.lifecycle` 两支（洞②审计补全）。
+ * 全局行为审计事实：`tool.lifecycle` / `permission.lifecycle` / `subagent.lifecycle` 三支。
  * 与用量事实同一 CLI 通知、同一「不按 workspace 分桶」口径：行为审计记的是本机受管会话，
  * 远程 workspace 的工具调用同样是本机发出的，必须计入。
+ *
+ * `subagent.lifecycle`（2026-12-04 加）：企业专家的物化产物是 subagent，拉起即一次专家使用。
+ * 只取 `spawned` 阶段，`agentId` 形如 `server:server:<name>`，映射层据此反解专家名。
  */
 export type ZCodeAgentAuditFact = Extract<
   ConversationTelemetryFact,
-  { kind: "tool.lifecycle" | "permission.lifecycle" }
+  { kind: "tool.lifecycle" | "permission.lifecycle" | "subagent.lifecycle" }
 >;
 
 export interface IZCodeAgentService {

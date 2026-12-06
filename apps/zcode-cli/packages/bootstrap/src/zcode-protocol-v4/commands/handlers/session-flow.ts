@@ -80,6 +80,14 @@ async function sendText(
         modelExecution: undefined,
       }
     : rawPayload;
+  // 知识库范围以输入框「知识库」勾选为唯一事实源：每轮发送都会携带最新勾选，
+  // 这里先刷新 runtimeConfig（工具执行器动态读取），再走 admission。
+  // null = 全部库（不限制）；[] = 不检索；非空 = 只允许这些库。
+  if (payload.knowledgeKbIds !== undefined) {
+    record.app.runtime.updateConfig({
+      knowledgeKbIds: payload.knowledgeKbIds ?? undefined,
+    });
+  }
   // canonical intent 必须和 admission 看同一份净荷，否则 transcript 会留下没有凭据的加速标记。
   const intentEnvelope = { ...envelope, payload } as CommandEnvelope;
   const attachments = await mapAttachmentRefsToTurnAttachments(record.app, payload.attachments);

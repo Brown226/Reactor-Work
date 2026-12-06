@@ -2,7 +2,9 @@ import type {
   KnowledgeCatalogModel,
   KnowledgeModelCatalog,
   KnowledgeRuntimeModelConfig,
+  LocalKnowledgeModelEntry,
 } from "@zcode/shared";
+import { LOCAL_KNOWLEDGE_MODELS_CREDENTIAL_KEY, parseLocalKnowledgeModels } from "@zcode/shared";
 
 import type { ICredentialService } from "../credential/credential.js";
 import type { ReactorServerModelInfo } from "./reactorServerClient.js";
@@ -55,6 +57,28 @@ const SERVER_V2_MODEL_PAGE_SIZE = 100;
 
 /** 非秘密知识库模型投影；API Key 仍只存 modelApiKey。 */
 export const SERVER_V2_KNOWLEDGE_MODELS_CREDENTIAL_KEY = "reactor:v2:knowledgeModels";
+
+/**
+ * 把本地模型条目转成目录条目。
+ *
+ * `id` 与 `model` 都用用户填的模型 ID：sidecar 的注册表主键是 name，
+ * 但下拉展示与调用都用 model，这里保持与服务端条目一致的形状。
+ * 条目自带 baseUrl/apiKey，因为本地模型可能和服务端网关不是同一个端点。
+ */
+function localEntriesToCatalogModels(
+  entries: readonly LocalKnowledgeModelEntry[],
+): KnowledgeCatalogModel[] {
+  return entries.map((entry) => ({
+    id: entry.model,
+    model: entry.model,
+    displayName: entry.name,
+    kind: entry.kind,
+    ...(entry.dimension ? { dimension: entry.dimension } : {}),
+    baseUrl: entry.baseUrl,
+    apiKey: entry.apiKey,
+    source: "local" as const,
+  }));
+}
 
 export async function fetchAllServerV2Models(
   client: ServerV2Client,
@@ -308,23 +332,49 @@ export function parseKnowledgeModelCatalog(raw: string | null): KnowledgeModelCa
   }
 }
 
+/**
+ * 组装下发给 sidecar 的知识库模型配置。
+ *
+ * 优先级（2026-12-04）：**本地手工配置在前，服务端下发在后**。
+ * 用户没登录、服务端没配模型时，本地配置依然要能用 —— 早先只读服务端目录，
+ * 未登录时整份返回 null，sidecar 就只剩环境变量，设置页显示「未配置」。
+ *
+ * 同名模型以本地为准：本地是用户显式选择，且带自己的端点与密钥。
+ */
 export async function loadServerV2KnowledgeModelConfig(
   credentials: ICredentialService,
 ): Promise<KnowledgeRuntimeModelConfig | null> {
-  const [gatewayRaw, keyRaw, catalogRaw] = await Promise.all([
+  const [gatewayRaw, keyRaw, catalogRaw, localRaw] = await Promise.all([
     credentials.load(SERVER_V2_CREDENTIAL_KEYS.gatewayBaseUrl).catch(() => null),
     credentials.load(SERVER_V2_CREDENTIAL_KEYS.modelApiKey).catch(() => null),
     credentials.load(SERVER_V2_KNOWLEDGE_MODELS_CREDENTIAL_KEY).catch(() => null),
+    credentials.load(LOCAL_KNOWLEDGE_MODELS_CREDENTIAL_KEY).catch(() => null),
   ]);
   const catalog = parseKnowledgeModelCatalog(catalogRaw);
   const key = parseStoredModelApiKey(keyRaw);
-  if (!catalog || !key?.apiKey) return null;
+  const localModels = localEntriesToCatalogModels(parseLocalKnowledgeModels(localRaw));
+
+  const serverModels = catalog?.models ?? [];
+  // 本地条目自带端点与密钥，不依赖服务端的网关地址；因此即使 catalog/key
+  // 都没有（未登录），只要本地配了模型也要下发。
+  if (localModels.length === 0 && (!catalog || !key?.apiKey)) return null;
+
+  // 同名去重：本地在前，setdefault 语义——服务端同名条目不再重复下发。
+  const seen = new Set<string>();
+  const merged: KnowledgeCatalogModel[] = [];
+  for (const model of [...localModels, ...serverModels]) {
+    const dedupeKey = `${model.kind}:${model.model}`;
+    if (seen.has(dedupeKey)) continue;
+    seen.add(dedupeKey);
+    merged.push(model);
+  }
+
   return {
-    baseUrl: catalog.gatewayBaseUrl || gatewayRaw?.trim() || "",
-    apiKey: key.apiKey,
-    embeddingModels: catalog.models.filter((model) => model.kind === "embedding"),
-    rerankModels: catalog.models.filter((model) => model.kind === "rerank"),
-    chatModels: catalog.models.filter((model) => model.kind === "chat"),
+    baseUrl: catalog?.gatewayBaseUrl || gatewayRaw?.trim() || "",
+    apiKey: key?.apiKey ?? "",
+    embeddingModels: merged.filter((model) => model.kind === "embedding"),
+    rerankModels: merged.filter((model) => model.kind === "rerank"),
+    chatModels: merged.filter((model) => model.kind === "chat"),
   };
 }
 

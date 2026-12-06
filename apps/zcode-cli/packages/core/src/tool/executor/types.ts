@@ -91,8 +91,10 @@ export interface ToolExecutorOptions {
   shouldEnqueueBackgroundTaskNotification?: ShouldEnqueueBackgroundTaskNotification;
   sessionId: SessionId;
   turnId?: TurnId;
-  /** 会话级知识库范围；undefined = 未绑定，回退全局 Agent 范围。 */
+  /** 会话级知识库范围；undefined = 不限制（全部库）。 */
   knowledgeScope?: readonly string[];
+  /** 动态读取知识库范围（每轮发送都会更新）；优先于静态 knowledgeScope。 */
+  getKnowledgeScope?: () => readonly string[] | undefined;
   defaultTimeoutMs?: number;
   permissionTimeoutMs?: number;
   logger?: Logger;
@@ -228,8 +230,10 @@ export interface ToolExecutorDeps {
   shouldEnqueueBackgroundTaskNotification?: ShouldEnqueueBackgroundTaskNotification;
   sessionId: SessionId;
   turnId?: TurnId;
-  /** 会话级知识库范围；undefined = 未绑定，回退全局 Agent 范围。 */
+  /** 会话级知识库范围；undefined = 不限制（全部库）。 */
   knowledgeScope?: readonly string[];
+  /** 动态读取知识库范围（每轮发送都会更新）；优先于静态 knowledgeScope。 */
+  getKnowledgeScope?: () => readonly string[] | undefined;
   defaultTimeoutMs: number;
   permissionTimeoutMs?: number;
   logger?: Logger;

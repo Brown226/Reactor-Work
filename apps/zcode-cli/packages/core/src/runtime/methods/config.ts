@@ -50,7 +50,10 @@ export async function setExecutionState(
 
 export function updateConfig(
   this: AgentRuntimeInternal,
-  patch: Pick<AgentRuntimeConfig, "mode" | "planEnabled" | "language" | "outputStyle">,
+  patch: Pick<
+    AgentRuntimeConfig,
+    "mode" | "planEnabled" | "language" | "outputStyle" | "knowledgeKbIds"
+  >,
 ): void {
   if (patch.mode !== undefined || patch.planEnabled !== undefined) {
     const previous = resolveExecutionState(this.config);
@@ -58,6 +61,11 @@ export function updateConfig(
     Object.assign(this.config, next);
     if (previous.planEnabled !== next.planEnabled)
       this.needsPlanModeExitReminder = !next.planEnabled;
+  }
+  // 知识库范围每轮发送都可能变：undefined = 不限制（全部库）。用 "in" 判断，
+  // 因为客户端「全部」明确下发 undefined，与「不下发、保持不变」必须区分。
+  if ("knowledgeKbIds" in patch) {
+    this.config.knowledgeKbIds = patch.knowledgeKbIds;
   }
   if (patch.language !== undefined) {
     this.config.language = patch.language;

@@ -291,6 +291,8 @@ export interface V4CommandCoreHost {
     dynamicWorkflowEnabled?: boolean;
     /** 与布尔同行的灰度 mode（launch.md「On demand: activation」）；缺省按 alwaysOn。 */
     dynamicWorkflowMode?: DynamicWorkflowMode;
+    /** 会话级知识库范围（输入框勾选）；null/缺省 = 全部库，[] = 不检索。 */
+    knowledgeKbIds?: readonly string[] | null;
   }): Promise<{ sessionId: string }>;
   /** 从父会话稳定落盘边界创建隐藏 selection_side_chat child。 */
   createSelectionSideSession?(

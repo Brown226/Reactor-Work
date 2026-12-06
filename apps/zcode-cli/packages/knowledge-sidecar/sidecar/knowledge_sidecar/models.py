@@ -49,7 +49,14 @@ class ModelServiceError(Exception):
 
 @dataclass(frozen=True)
 class ModelServiceConfig:
-    """指向一个 OpenAI 兼容的服务端点。"""
+    """指向一个 OpenAI 兼容的服务端点。
+
+    向量与重排序允许指向**不同的端点与密钥**（2026-12-04）：用户在知识库设置里
+    是分两组填写的，很可能向量走本地部署、重排序走云端，或者两家服务商各配一个 key。
+    早先只有一组 base_url/api_key，混配时后写的一方会覆盖另一方 —— 表现为
+    「本地模型配好了但检索没生效」。下面四组字段为空时回落到 base_url/api_key，
+    保持旧配置与只配一家的场景完全不变。
+    """
 
     base_url: str
     api_key: str = ""
@@ -59,6 +66,27 @@ class ModelServiceConfig:
     batch_size: int = DEFAULT_BATCH_SIZE
     # 显式指定 rerank 响应格式；缺省自动探测。
     rerank_format: str = "auto"
+    # 分能力端点（本地模型配置）。空串表示沿用 base_url / api_key。
+    embedding_base_url: str = ""
+    rerank_base_url: str = ""
+    embedding_api_key: str = ""
+    rerank_api_key: str = ""
+
+    @property
+    def embedding_endpoint(self) -> str:
+        return self.embedding_base_url or self.base_url
+
+    @property
+    def rerank_endpoint(self) -> str:
+        return self.rerank_base_url or self.base_url
+
+    @property
+    def embedding_key(self) -> str:
+        return self.embedding_api_key or self.api_key
+
+    @property
+    def rerank_key(self) -> str:
+        return self.rerank_api_key or self.api_key
 
 
 def pack_vector(values: list[float]) -> bytes:
@@ -152,7 +180,12 @@ class ModelServiceClient:
 
     def _embed_batch(self, texts: list[str], model: str) -> list[list[float]]:
         payload: dict[str, Any] = {"model": model, "input": texts}
-        body = self._post(_embeddings_url(self._config.base_url), payload, self._config.timeout)
+        body = self._post(
+            _embeddings_url(self._config.embedding_endpoint),
+            payload,
+            self._config.timeout,
+            self._config.embedding_key,
+        )
         data = body.get("data")
         if not isinstance(data, list) or not data:
             raise ModelServiceError(
@@ -199,7 +232,12 @@ class ModelServiceClient:
         }
         if top_n is not None:
             payload["top_n"] = int(top_n)
-        body = self._post(_rerank_url(self._config.base_url), payload, self._config.timeout)
+        body = self._post(
+            _rerank_url(self._config.rerank_endpoint),
+            payload,
+            self._config.timeout,
+            self._config.rerank_key,
+        )
         return self._parse_rerank_response(body, len(documents))
 
     def _parse_rerank_response(
@@ -257,15 +295,17 @@ class ModelServiceClient:
         )
 
     # ── 传输 ────────────────────────────────────────────────────────────
-    def _post(self, url: str, payload: dict[str, Any], timeout: float) -> Any:
+    def _post(self, url: str, payload: dict[str, Any], timeout: float, api_key: str = "") -> Any:
         headers = {
             "Content-Type": "application/json",
             "Accept": "application/json",
             # Server-V2 模型网关按 User-Agent 做客户端门禁；缺省 urllib UA 会被 401。
             "User-Agent": "ZCode",
         }
-        if self._config.api_key:
-            headers["Authorization"] = f"Bearer {self._config.api_key}"
+        # api_key 显式传入：向量与重排序可能各有自己的密钥（见 ModelServiceConfig）。
+        key = api_key or self._config.api_key
+        if key:
+            headers["Authorization"] = f"Bearer {key}"
         request = urllib.request.Request(
             url, data=json.dumps(payload).encode("utf-8"), headers=headers, method="POST"
         )

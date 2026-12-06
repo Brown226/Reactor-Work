@@ -3437,12 +3437,17 @@ export function SessionPane({
   // pane 未绑定会话时后台建 phase=draft 会话作预热载体：配置写 CAS 直达、首发复用。
   // 对外绑定语义不变（shell activeTaskId 仍 null），预热会话只是 pane 内部 effective 订阅目标。
   // ── 会话级知识库范围 ──
-  // 后端协议（createSession/resume/send）一直支持 knowledgeKbIds，renderer 之前没有入口。
-  // 这里持有「是否启用 + 勾选的库」，随预热 createSession 一起下发；undefined 表示跟随全局。
+  // 唯一事实源是输入框「知识库」的勾选：关闭 → []（不检索）；开启但没勾具体库
+  // → null（全部库）；勾选了 → 这些 id。createSession 先带一份，每次 sendText
+  // 再刷新（CLI 每轮更新 runtimeConfig），设置页不再有全局范围。
   const [knowledgeEnabled, setKnowledgeEnabled] = useState(false);
   const [knowledgeSelectedIds, setKnowledgeSelectedIds] = useState<string[]>([]);
-  const knowledgeKbIdsRef = useRef<string[] | undefined>(undefined);
-  knowledgeKbIdsRef.current = knowledgeEnabled ? knowledgeSelectedIds : [];
+  const knowledgeKbIdsRef = useRef<string[] | null>(null);
+  knowledgeKbIdsRef.current = !knowledgeEnabled
+    ? []
+    : knowledgeSelectedIds.length > 0
+      ? knowledgeSelectedIds
+      : null;
   const resolveKnowledgeKbIds = useCallback(
     () => knowledgeKbIdsRef.current,
     [],
@@ -4266,6 +4271,9 @@ export function SessionPane({
           ...(expectedHeldQueueItemIds ? { expectedHeldQueueItemIds } : {}),
           ...(sharedContextRefs?.length ? { context_refs: sharedContextRefs } : {}),
           ...(options?.source ? { source: options.source } : {}),
+          // 每次发送都带上「知识库」当前勾选，对话中途改勾选立即生效。
+          // 关闭 = []（不检索）；开启未勾具体库 = null（全部）；勾选 = 这些 id。
+          knowledgeKbIds: resolveKnowledgeKbIds(),
           ...highspeed.override,
         },
         targetSessionId,

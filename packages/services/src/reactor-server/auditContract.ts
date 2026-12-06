@@ -20,7 +20,15 @@ export type AuditActionKind =
   | "policy_block"
   | "session"
   | "admin_action"
-  | "auth";
+  | "auth"
+  /**
+   * 资源使用（2026-12-04）：技能被成功加载 / 企业专家被拉起。
+   *
+   * 为什么不复用 `tool_call`：那条路径要求 `sideEffect === true`（只读工具不上报），
+   * 而技能加载与专家拉起都是只读操作，复用等于永远不上报。
+   */
+  | "skill_use"
+  | "expert_use";
 
 /**
  * 审批结论词表（与服务端 `repo.ts` 的 `APPROVALS` 同步，两边一起改）。
@@ -75,6 +83,12 @@ export interface AuditEventInput {
   target?: string;
   /** 审批结论（服务端按 `APPROVALS` 白名单校验）。 */
   approvalDecision?: AuditApprovalDecision;
+  /**
+   * 结构化附加信息（服务端原样存 `details` jsonb）。
+   * 目前只用于 `skill_use` 的 `skillSource`，判断是否为服务端下发技能。
+   * 红线同上：只放枚举/标识类短值，不放正文。
+   */
+  details?: Record<string, string>;
 }
 
 export interface AuditBatchRequest {

@@ -172,9 +172,9 @@ export interface AgentRuntimeConfig {
   /**
    * 本会话允许 knowledge 工具检索的知识库 id。
    *
-   * undefined = 未绑定，回退全局 Agent 检索范围；[] = 明确不允许任何库；
-   * 非空 = 只允许这些库。由 session/create 的 runtimeConfig 或 Agent Profile
-   * 下发，最终在 ToolExecutionContext.knowledgeScope 里做交集。
+   * undefined = 不限制（全部库）；[] = 明确不允许任何库；非空 = 只允许这些库。
+   * 唯一事实源是输入框「知识库」的勾选：createSession 带上初始值、每次 sendText
+   * 再刷新，最终经 ToolExecutionContext.knowledgeScope 生效。不再读设置页的全局范围。
    */
   knowledgeKbIds?: readonly string[];
   /**

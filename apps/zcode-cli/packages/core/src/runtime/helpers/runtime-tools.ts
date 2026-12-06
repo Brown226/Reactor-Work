@@ -248,7 +248,9 @@ function createRuntimeToolExecutor(
     getMemoryRoot: () =>
       deps.memoryRoot ?? resolveEnabledProjectMemoryRoot(runtime.config, runtime.workspaceRoot),
     runtimeScope: runtime.config.taskType === "subagent_child" ? "subagent" : "main",
-    knowledgeScope: runtime.config.knowledgeKbIds,
+    // 知识库范围每轮发送都可能变（输入框勾选即时生效），必须动态读取，
+    // 不能在建执行器时快照，否则会话中途改勾选后仍按旧范围检索。
+    getKnowledgeScope: () => runtime.config.knowledgeKbIds,
     permissionTimeoutMs: runtime.config.permissionTimeoutMs,
     sessionId: runtime.sessionId,
     traceContext: runtime.rootTraceContext,

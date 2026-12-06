@@ -66,7 +66,7 @@ describe("knowledge tool runtime scope", () => {
     )) as { bases?: unknown[]; notice?: string | null };
 
     expect(output.bases).toEqual([]);
-    expect(output.notice).toContain("没有可用");
+    expect(output.notice).toContain("未勾选任何知识库");
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
@@ -80,7 +80,7 @@ describe("knowledge tool runtime scope", () => {
     )) as { items?: unknown[]; notice?: string | null };
 
     expect(output.items).toEqual([]);
-    expect(output.notice).toContain("不在 Agent 检索范围");
+    expect(output.notice).toContain("不在本次对话勾选");
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
@@ -103,12 +103,9 @@ describe("knowledge tool runtime scope", () => {
     expect(requestBody(searchCall?.[1] as RequestInit | undefined).kbIds).toEqual(["kb_a", "kb_b"]);
   });
 
-  it("falls back to the global Agent scope when the session has no binding", async () => {
+  it("treats an unbound session as unrestricted without reading global settings", async () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       const url = requestUrl(input);
-      if (url.endsWith("/settings")) {
-        return jsonResponse({ agentKbIds: ["kb_b"] });
-      }
       if (url.endsWith("/bases")) {
         return jsonResponse({
           bases: [
@@ -125,7 +122,9 @@ describe("knowledge tool runtime scope", () => {
       bases?: Array<{ id: string }>;
     };
 
-    expect(output.bases?.map((base) => base.id)).toEqual(["kb_b"]);
+    // 2026-12-06：设置页的全局 Agent 范围已删除，未绑定 = 不限制（全部库）。
+    expect(output.bases?.map((base) => base.id)).toEqual(["kb_a", "kb_b"]);
+    expect(fetchMock.mock.calls.some(([url]) => requestUrl(url).includes("/settings"))).toBe(false);
   });
 
   it("adds a clickable citation markdown to search hits", async () => {

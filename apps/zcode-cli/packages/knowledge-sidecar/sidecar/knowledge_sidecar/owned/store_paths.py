@@ -162,8 +162,27 @@ def resolve_kb_dir(kb_id: str, *, storage_dir: str | None = None) -> Path:
 
     ``storage_dir`` (from ``kb_bases``) wins; otherwise the configured/default
     location is used. Never creates anything — call :func:`ensure_kb_layout`.
+
+    修复原因（2026-12-05）：``storage_dir`` 是绝对路径，数据目录整体搬移
+    （换 Windows 账号 / 换机器）后会指向不存在的旧用户目录，例如
+    ``C:\\Users\\24800\\...``。``db_for_kb`` 随后在 ``C:\\Users`` 下 mkdir 被系统
+    拒绝（WinError 5），整个库被当成 0 个文档，界面表现为「该文件尚未入库索引」。
+    旧路径不可用而默认位置（``{knowledge_root}/kbs/<kb_id>``）存在时回落到默认位置，
+    让拷贝过来的数据自愈，不再要求手工改库。
     """
     raw = str(storage_dir or "").strip()
     if raw:
-        return Path(raw).expanduser().resolve()
+        explicit = Path(raw).expanduser()
+        if explicit.is_dir():
+            return explicit.resolve()
+        fallback = default_kb_dir(kb_id)
+        if fallback.is_dir():
+            logger.warning(
+                "kb storage_dir missing, falling back to default: %s -> %s (kb=%s)",
+                explicit,
+                fallback,
+                kb_id,
+            )
+            return fallback
+        return explicit.resolve()
     return default_kb_dir(kb_id)

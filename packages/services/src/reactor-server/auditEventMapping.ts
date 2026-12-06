@@ -18,10 +18,15 @@ import {
   type AuditUsage,
 } from "./auditContract.js";
 
-/** 行为审计事实：telemetry 事实里工具生命周期与审批生命周期两支。 */
+/**
+ * 行为审计事实：telemetry 事实里工具生命周期、审批生命周期与子代理生命周期三支。
+ *
+ * `subagent.lifecycle`（2026-12-04）用于企业专家使用统计：专家物化产物是 subagent，
+ * 拉起即一次使用，`agentId` 可反解出专家名（见 `serverExpertName`）。
+ */
 export type BehaviorAuditFact = Extract<
   ConversationTelemetryFact,
-  { kind: "tool.lifecycle" | "permission.lifecycle" }
+  { kind: "tool.lifecycle" | "permission.lifecycle" | "subagent.lifecycle" }
 >;
 
 /** 映射输入：与 Host 流事件 `task_token_usage_delta` 的字段一一对应。 */
@@ -141,6 +146,23 @@ export function resolveBehaviorEventId(fact: BehaviorAuditFact): string {
  * `modify` 是「改了入参再放行」，按放行记；`escalate` 是「上报更高级别裁决」，按 ask 记。
  * 缺结论返回 null —— 不猜、不报（resolved 事实必带 decision，缺失即数据缺陷）。
  */
+/**
+ * 从 subagent 的 `agentId` 反解企业专家名。
+ *
+ * `agentId` 由 `createAgentStateId` 生成，格式 `${source}:${scope}:${name}`
+ * （packages/shared/src/subagents-types.ts:167）。企业专家物化时 source 与 scope
+ * 都是 `server`（subagentsService.ts:250-266），所以前缀固定为 `server:server:`。
+ *
+ * 只认这个前缀：本机专家（`user:user:`）、内置专家（`built-in:built-in:`）、
+ * 插件专家都不是服务端下发的资源，不该进服务端统计。
+ */
+function serverExpertName(agentId: string): string | null {
+  const prefix = "server:server:";
+  if (!agentId.startsWith(prefix)) return null;
+  const name = agentId.slice(prefix.length).trim();
+  return name.length > 0 ? name : null;
+}
+
 function approvalDecisionOf(decision: string | undefined): AuditApprovalDecision | null {
   switch (decision) {
     case "allow":
@@ -186,8 +208,45 @@ export function buildBehaviorAuditEvent(
     sessionId: fact.sessionId,
     ...fields,
   });
+
+  // ① 资源使用：企业专家被拉起（subagent.lifecycle spawned）。
+  //
+  // 企业专家物化成 subagent，`agentId` 形如 `server:server:<name>`
+  // （createAgentStateId，subagents-types.ts:167）。只认这个前缀：本机/插件专家
+  // 不是服务端下发的资源，不进服务端统计。
+  // 放在最前面是因为 subagent 事实没有 toolCallId，后面按 toolCallId 取 target 会崩。
+  if (fact.kind === "subagent.lifecycle") {
+    if (fact.phase !== "spawned") return null;
+    const name = serverExpertName(fact.agentId);
+    if (!name) return null;
+    return base({
+      action: "expert_use",
+      outcome: "ok",
+      target: name.slice(0, 128),
+      summary: truncateAuditSummary(name),
+    });
+  }
+
   const target = fact.toolCallId.slice(0, 128);
   const toolName = fact.toolName ? fact.toolName.slice(0, 128) : undefined;
+
+  // ② 资源使用：技能被成功加载（tool.lifecycle 终态且带 skillName）。
+  //
+  // CLI 只在拿到 skillMetadata（加载成功）时才填 skillName（见
+  // conversation-telemetry-facts.ts 的 skillTelemetryFactFields：「请求参数不证明技能存在」），
+  // 所以这里无需再判成功。必须放在 sideEffect 判断之前：技能加载是只读操作，
+  // 恒不满足 `sideEffect === true`，否则永远不上报（这就是 tool_call 从 10-14 起断流的原因）。
+  if (fact.kind === "tool.lifecycle" && fact.skillName) {
+    if (fact.phase !== "completed" && fact.phase !== "failed") return null;
+    return base({
+      action: "skill_use",
+      outcome: fact.phase === "failed" ? "error" : "ok",
+      target: fact.skillName.slice(0, 128),
+      summary: truncateAuditSummary(fact.skillName),
+      // 来源决定它是不是服务端下发的技能（server-skills 在 CLI 侧是 source=remote）。
+      ...(fact.skillSource ? { details: { skillSource: fact.skillSource } } : {}),
+    });
+  }
 
   if (fact.kind === "permission.lifecycle") {
     if (fact.phase === "requested") return null;

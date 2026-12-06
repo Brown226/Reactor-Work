@@ -266,3 +266,76 @@ test("行为 ts：occurredAt 为 epoch 毫秒；非法时回落调用方时钟",
   const broken = map(permFact({ phase: "resolved", decision: "allow", occurredAt: Number.NaN }));
   assert.equal(broken?.ts, "2026-10-08T09:00:00.000Z");
 });
+
+// ── 资源使用（skill_use / expert_use）──────────────────────────────────────
+//
+// 这两类必须绕过 `sideEffect === true` 过滤：技能加载与专家拉起都是只读操作，
+// 走 tool_call 路径永远不上报（这正是 tool_call 从 2026-10-14 起断流的原因）。
+
+function skillFact(overrides: Record<string, unknown>): BehaviorAuditFact {
+  return behaviorFact({
+    kind: "tool.lifecycle",
+    phase: "completed",
+    toolCallId: "call-skill",
+    toolName: "Skill",
+    skillName: "docx",
+    skillSource: "remote",
+    ...overrides,
+  });
+}
+
+function subagentFact(overrides: Record<string, unknown>): BehaviorAuditFact {
+  return behaviorFact({
+    kind: "subagent.lifecycle",
+    phase: "spawned",
+    agentId: "server:server:code-reviewer",
+    childSessionId: "child-1",
+    background: false,
+    ...overrides,
+  });
+}
+
+test("技能加载映射成 skill_use，且不受 sideEffect 过滤", () => {
+  // 事实不带 sideEffect —— 正是真实 CLI 的形态。
+  const event = map(skillFact({}));
+  assert.ok(event, "技能加载必须上报，不能被只读过滤吞掉");
+  assert.equal(event.action, "skill_use");
+  assert.equal(event.target, "docx");
+  assert.equal(event.outcome, "ok");
+  assert.equal(event.details?.skillSource, "remote");
+});
+
+test("技能加载失败记 error，仍然上报", () => {
+  const event = map(skillFact({ phase: "failed" }));
+  assert.equal(event?.action, "skill_use");
+  assert.equal(event?.outcome, "error");
+});
+
+test("非终态的技能事实不上报（scheduled/started/progress）", () => {
+  for (const phase of ["scheduled", "started", "progress"]) {
+    assert.equal(map(skillFact({ phase })), null, `${phase} 不应上报`);
+  }
+});
+
+test("普通只读工具仍不上报（sideEffect 语义未被改动）", () => {
+  // 回归护栏：本方案只给技能/专家开通道，不能顺带把只读工具放进审计。
+  assert.equal(map(toolFact({ phase: "completed", toolName: "Read" })), null);
+});
+
+test("企业专家拉起映射成 expert_use，专家名从 agentId 反解", () => {
+  const event = map(subagentFact({}));
+  assert.ok(event);
+  assert.equal(event.action, "expert_use");
+  assert.equal(event.target, "code-reviewer");
+  assert.equal(event.outcome, "ok");
+});
+
+test("非服务端专家不上报（本机/内置/插件专家）", () => {
+  for (const agentId of ["user:user:my-agent", "built-in:built-in:general", "plugin:plugin:x"]) {
+    assert.equal(map(subagentFact({ agentId })), null, `${agentId} 不是服务端下发资源`);
+  }
+});
+
+test("专家 stopped 阶段不上报（只认 spawned）", () => {
+  assert.equal(map(subagentFact({ phase: "stopped" })), null);
+});

@@ -114,6 +114,9 @@ export const commandPayloadSchemas = {
       })
       .optional(),
     config: createSessionRequestedConfigSchema.optional(),
+    // 会话级知识库范围（输入框「知识库」勾选）。null = 全部库（不限制）；
+    // [] = 明确禁止检索；非空 = 只允许这些库。缺省不下发（老客户端）。
+    knowledgeKbIds: z.array(z.string().min(1)).max(256).nullable().optional(),
     // MCP 是 runtime 启动期配置，必须随 create 一次性进入 record，不能在首发后补写。
     mcpServers: z.array(zcodeProtocolMcpServerSchema).optional(),
     // Off-Peak 工具面 flag，与 legacy session/create 等价——V4 createSession 是桌面
@@ -171,6 +174,9 @@ export const commandPayloadSchemas = {
       // 加速本轮的模型与凭据走上面的 modelSelection + modelExecution，见
       // docs/highspeed/highspeed-access-mode-migration.md。
       highspeedMeta: highspeedMessageMetaSchema.optional(),
+      // 会话级知识库范围（输入框「知识库」当前勾选）。每次发送都携带，
+      // 让「本次对话只查勾选的库」即时生效；null = 全部库，[] = 不检索，非空 = 只这些。
+      knowledgeKbIds: z.array(z.string().min(1)).max(256).nullable().optional(),
       automationId: z.string().min(1).optional(),
       offPeakTaskId: z.string().min(1).optional(),
       offPeakRunType: z.enum(["init", "resume"]).optional(),
