@@ -1141,6 +1141,7 @@ export default function KnowledgeOwnedPage() {
   const [wikiPage, setWikiPage] = useState(null);
   const [wikiDraft, setWikiDraft] = useState("");
   const [wikiPreview, setWikiPreview] = useState(true);
+  const [wikiBuilding, setWikiBuilding] = useState("");
   const [graphData, setGraphData] = useState({ nodes: [], edges: [] });
   const [graphKind, setGraphKind] = useState("documents"); // wiki | entity | documents
   const [docLinks, setDocLinks] = useState(null);
@@ -1462,6 +1463,44 @@ export default function KnowledgeOwnedPage() {
     },
     [notify],
   );
+
+  // 重建 Wiki 是后台任务：轮询该 job 的进度，完成后自动刷新列表。
+  // 修复（2026-12-06）：此前固定 1.5s 后刷新，大库重建时页面仍是空的。
+  const buildWiki = useCallback(async () => {
+    if (!selectedId) return;
+    setBusy(true);
+    setWikiBuilding("已排队…");
+    try {
+      const res = await api.rebuildOwnedWiki(selectedId);
+      const jobId = res?.job?.id;
+      if (jobId) {
+        for (let i = 0; i < 600; i += 1) {
+          const payload = await api.getOwnedKnowledgeJob(jobId).catch(() => null);
+          const job = payload?.job || payload;
+          if (!job) break;
+          const state = job?.state;
+          const message = job?.progress?.message || "生成中";
+          const percent = job?.progress?.percent;
+          setWikiBuilding(percent != null ? `${message} · ${percent}%` : message);
+          if (state && state !== "queued" && state !== "running") {
+            if (state === "error") {
+              notify(job?.error_message || job?.errorMessage || "Wiki 生成失败");
+            }
+            break;
+          }
+          await new Promise((resolve) => setTimeout(resolve, 1000));
+        }
+      } else {
+        notify("已排队生成 Wiki…");
+      }
+      await loadWiki(selectedId);
+    } catch (e) {
+      notify(e?.message || "Wiki 生成失败");
+    } finally {
+      setWikiBuilding("");
+      setBusy(false);
+    }
+  }, [selectedId, notify, loadWiki]);
 
   const openWikiPage = useCallback(
     async (kbId, slug) => {
@@ -3766,21 +3805,10 @@ export default function KnowledgeOwnedPage() {
                             <button
                               className="ko-btn primary"
                               disabled={busy}
-                              onClick={async () => {
-                                setBusy(true);
-                                try {
-                                  await api.rebuildOwnedWiki(selectedId);
-                                  notify("已排队生成 Wiki…");
-                                  window.setTimeout(() => loadWiki(selectedId), 1500);
-                                } catch (e) {
-                                  notify(e?.message || "Wiki 生成失败");
-                                } finally {
-                                  setBusy(false);
-                                }
-                              }}
+                              onClick={() => void buildWiki()}
                               type="button"
                             >
-                              生成 / 重建 Wiki
+                              {wikiBuilding || "生成 / 重建 Wiki"}
                             </button>
                             {wikiPage ? (
                               <button
@@ -3833,21 +3861,10 @@ export default function KnowledgeOwnedPage() {
                             <button
                               className="ko-btn primary"
                               disabled={busy}
-                              onClick={async () => {
-                                setBusy(true);
-                                try {
-                                  await api.rebuildOwnedWiki(selectedId);
-                                  notify("已排队生成 Wiki…");
-                                  window.setTimeout(() => loadWiki(selectedId), 1500);
-                                } catch (e) {
-                                  notify(e?.message || "Wiki 生成失败");
-                                } finally {
-                                  setBusy(false);
-                                }
-                              }}
+                              onClick={() => void buildWiki()}
                               type="button"
                             >
-                              生成 Wiki
+                              {wikiBuilding || "生成 Wiki"}
                             </button>
                           </div>
                         ) : (
@@ -3885,6 +3902,13 @@ export default function KnowledgeOwnedPage() {
                                     {wikiPage.inLinks?.length
                                       ? ` · 入链 ${wikiPage.inLinks.length}`
                                       : ""}
+                                    {wikiPage.lastEditSource ? (
+                                      <span className="ko-wiki-source">
+                                        {wikiPage.lastEditSource === "manual"
+                                          ? "手动编辑"
+                                          : "自动生成"}
+                                      </span>
+                                    ) : null}
                                   </div>
                                   {wikiPreview ? (
                                     <WikiBodyPreview
