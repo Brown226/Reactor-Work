@@ -1771,6 +1771,10 @@ const zcodeToolCallBasePayloadSchema = z
   .object({
     toolCallId: nonEmptyString,
     toolName: z.string().optional(),
+    // CLI 的 tool result/error 会带 skillMetadata/pluginId；strict schema 漏声明会让
+    // 整条 tool.updated 被丢弃（技能使用统计因此断档）。
+    skillMetadata: jsonObjectSchema.optional(),
+    pluginId: nonEmptyString.optional(),
     parentToolCallId: nonEmptyString.optional(),
     source: z.enum(["subagent"]).optional(),
     agentId: nonEmptyString.optional(),

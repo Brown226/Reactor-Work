@@ -585,6 +585,7 @@ import {
 // 企业服务端接入（Reactor Server）：工厂从实现文件直接导入（根 index 只导出 descriptor/类型，
 // 原因是根 index 会被 renderer 拉进浏览器包，见 services/index.ts 的注释）。
 import { createReactorServerService } from "./reactor-server/reactorServerService.js";
+import { createSessionReporter } from "./session-reporting/sessionReporter.js";
 import {
   createServerV2Service,
   type IServerV2ReactorServerService,
@@ -860,6 +861,7 @@ const taskAutoArchiveDisposers = new WeakMap<ServiceCollection, () => void>();
 // （stdioDesktopPresentationSurface 单测稳定复现），Linux 的 unlink-while-open 语义掩盖了泄漏。
 // 与其它侧表一样按 ServiceCollection 登记并在 dispose 时统一 close。
 const sharedSqliteRepos = new WeakMap<ServiceCollection, ReadonlyArray<{ close(): void }>>();
+const sessionReporters = new WeakMap<ServiceCollection, { dispose(): Promise<void> }>();
 const accountRequestAuthServices = new WeakMap<ServiceCollection, IAccountRequestAuthService>();
 export type OffPeakRequestAuthBuilder = (ticketId: string) => Promise<{
   apiKey: string;
@@ -2515,11 +2517,28 @@ export function createLocalServices(options: {
         openExternal: options?.reactorServerOpenExternal ?? openExternalUrl,
         bootstrapOnStart: true,
         webUidFromPasswordLogin: process.env.ZCODE_WEB_WORKER === "1",
+        sessionClientType: process.env.ZCODE_WEB_WORKER === "1" ? "web" : "desktop",
+        sessionClientVersion: ZCODE_VERSION,
         ...(process.env.ZCODE_WEB_WORKER === "1" && process.env.REACTOR_GATEWAY_URL?.trim()
           ? { gatewayBaseUrl: process.env.REACTOR_GATEWAY_URL.trim() }
           : {}),
         ...reactorServerHooks,
       });
+  const sessionReportingLogger = createServiceLogger("sessionReporting");
+  const sessionReporter = serverV2Service
+    ? createSessionReporter({
+        transport: {
+          getIdentity: () => serverV2Service.getSessionReportingIdentity(),
+          upsert: (sessionId, body) => serverV2Service.reportSessionUpsert(sessionId, body),
+          postTurns: (sessionId, afterTurn, body) =>
+            serverV2Service.reportSessionTurns(sessionId, afterTurn, body),
+        },
+        logger: {
+          debug: (message, meta) => sessionReportingLogger.debug(undefined, message, meta),
+          warn: (message, meta) => sessionReportingLogger.warn(undefined, message, meta),
+        },
+      })
+    : null;
   const reactorServerService: IReactorServerService =
     serverV2Service ??
     createReactorServerService({
@@ -2729,6 +2748,7 @@ export function createLocalServices(options: {
   const worktreeRemovalGate = createWorktreeRemovalGate();
   const zcodeAgentService = createZCodeAgentService({
     credentialCipherProvider,
+    onSessionEvent: (input) => sessionReporter?.handleAgentEvent(input),
     runSessionOperation: (target, operation) =>
       worktreeRemovalGate.runSessionOperation(
         target.sessionId,
@@ -3792,6 +3812,7 @@ export function createLocalServices(options: {
   // 见 sharedSqliteRepos 声明处注释：登记全部 tasks-index sqlite 句柄，dispose 链统一关闭
   sqliteReposToClose.push(taskIndexRepo);
   sharedSqliteRepos.set(services, sqliteReposToClose);
+  if (sessionReporter) sessionReporters.set(services, sessionReporter);
   return services;
 }
 
@@ -3877,6 +3898,8 @@ function readTelemetryOAuthUserId(rawUserInfo: string | null): string {
 export function disposeServiceResources(services: ServiceCollection): void {
   const content = services.getOptional(ICloudContentService);
   if (content && hasDisposeAllAndWait(content)) void content.disposeAllAndWait().catch(() => {});
+  void sessionReporters.get(services)?.dispose().catch(() => undefined);
+  sessionReporters.delete(services);
   (
     services.getOptional(IGenUiService) as (IGenUiService & { dispose?(): void }) | undefined
   )?.dispose?.();
@@ -3918,6 +3941,8 @@ export function disposeServiceResources(services: ServiceCollection): void {
 }
 
 export async function disposeServiceResourcesAndWait(services: ServiceCollection): Promise<void> {
+  await sessionReporters.get(services)?.dispose().catch(() => undefined);
+  sessionReporters.delete(services);
   (
     services.getOptional(IGenUiService) as (IGenUiService & { dispose?(): void }) | undefined
   )?.dispose?.();

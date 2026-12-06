@@ -1160,6 +1160,15 @@ interface CreateZCodeAgentServiceBaseOptions extends Omit<
 > {
   /** 仅供 MCP 状态探测进程使用，不能把空闲回收传给 chat。 */
   mcpStatusIdleTimeoutMs?: number;
+  /**
+   * 会话事件观察者：供 Server-V2 会话上报聚合 turn/tool/usage 事实。
+   * 必须同步、不能阻塞事件投递；抛错会被吞掉，不影响 Agent 主链路。
+   */
+  onSessionEvent?: (input: {
+    workspace: ZCodeAgentWorkspaceTarget;
+    sessionId: string;
+    event: ZCodeAgentServiceEvent;
+  }) => void;
   accountProviderConfigSource?: ProviderSource<AccountProviderConfigSnapshot>;
   accountRequestAuthService?: IAccountRequestAuthService;
   /**
@@ -2490,6 +2499,13 @@ export function createZCodeAgentService(
     event: ZCodeAgentServiceEvent,
   ): void {
     sessionEmitters.get(sessionEventKey({ ...workspace, sessionId }))?.fire(event);
+    if (options?.onSessionEvent) {
+      try {
+        options.onSessionEvent({ workspace, sessionId, event });
+      } catch {
+        // 上报观察者不允许影响 Agent 事件主链路。
+      }
+    }
   }
 
   function emitWorkspaceEvent(

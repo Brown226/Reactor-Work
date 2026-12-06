@@ -17,7 +17,27 @@ export const SERVER_V2_CREDENTIAL_KEYS = {
   modelApiKey: "reactor:v2:modelApiKey",
   mcpApiKey: "reactor:v2:mcpApiKey",
   gatewayBaseUrl: "reactor:v2:gatewayBaseUrl",
+  machineId: "reactor:v2:machineId",
 } as const;
+
+export interface ServerV2SessionReportingIdentity {
+  readonly machineId: string;
+  readonly clientType: string;
+  readonly clientVersion: string;
+}
+
+export interface ServerV2SessionUpsertResult {
+  readonly state_seq: number;
+  readonly acked_turn: number;
+  readonly server_time: string;
+}
+
+export interface ServerV2SessionTurnsResult {
+  readonly acked_turn: number;
+  readonly accepted: number;
+  readonly duplicates: number;
+  readonly snapshots_acked: readonly string[];
+}
 
 export interface ServerV2ResourceSession {
   readonly serverUrl: string;
@@ -36,6 +56,19 @@ export interface IServerV2ReactorServerService extends IReactorServerService {
   getClient(): Promise<ServerV2Client>;
   /** 当前 host 会话；token 过期时走单飞 refresh。 */
   getServerSession(): Promise<ServerV2ResourceSession | null>;
+  /** 会话上报身份：稳定机器 ID + 客户端类型/版本。 */
+  getSessionReportingIdentity(): Promise<ServerV2SessionReportingIdentity>;
+  /** 上报会话元数据快照。 */
+  reportSessionUpsert(
+    sessionId: string,
+    body: Record<string, unknown>,
+  ): Promise<ServerV2SessionUpsertResult>;
+  /** 批量上报轮次事实。 */
+  reportSessionTurns(
+    sessionId: string,
+    afterTurn: number,
+    body: Record<string, unknown>,
+  ): Promise<ServerV2SessionTurnsResult>;
   /** 统一的“取有效会话 + 执行 client 调用”入口，避免 sync 另造鉴权路径。 */
   withSession<T>(operation: (session: ServerV2ResourceSession) => Promise<T>): Promise<T>;
   /** 重读 /api/v1/me 并更新本地用户缓存。 */
@@ -73,6 +106,9 @@ export interface CreateServerV2ServiceOptions {
   /** 仅测试注入；生产缺省就是 loginServerV2WithLoopback。 */
   readonly loginWithLoopback?: typeof loginServerV2WithLoopback;
   readonly modelApiKeyName?: string;
+  /** 会话上报客户端类型（desktop/web）与版本；缺省 desktop / 0.0.0。 */
+  readonly sessionClientType?: string;
+  readonly sessionClientVersion?: string;
   /** Web worker: keep the legacy Web uid returned by password login instead of V2 UUID. */
   readonly webUidFromPasswordLogin?: boolean;
   /** Web worker: explicit model gateway base URL (desktop keeps catalog URL). */

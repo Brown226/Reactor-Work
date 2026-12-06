@@ -502,6 +502,46 @@ export function createServerV2Client(options: ServerV2ClientOptions) {
         },
       }),
 
+    /** 会话元数据快照（Server-V2 会话上报）。 */
+    sessionUpsert: (
+      accessToken: string,
+      sessionId: string,
+      machineId: string,
+      body: Record<string, unknown>,
+    ) =>
+      request<{ state_seq: number; acked_turn: number; server_time: string }>(
+        `/api/v1/sessions/${encodeURIComponent(sessionId)}`,
+        {
+          method: "PUT",
+          accessToken,
+          headers: { "X-MAI-Machine-ID": machineId },
+          body,
+        },
+      ),
+
+    /** 批量追加已完成的轮次事实。 */
+    sessionTurns: (
+      accessToken: string,
+      sessionId: string,
+      machineId: string,
+      afterTurn: number,
+      body: Record<string, unknown>,
+    ) =>
+      request<{
+        acked_turn: number;
+        accepted: number;
+        duplicates: number;
+        snapshots_acked: readonly string[];
+      }>(
+        `/api/v1/sessions/${encodeURIComponent(sessionId)}/turns?after_turn=${encodeURIComponent(String(afterTurn))}`,
+        {
+          method: "POST",
+          accessToken,
+          headers: { "X-MAI-Machine-ID": machineId },
+          body,
+        },
+      ),
+
     createApiKey: (
       accessToken: string,
       input: { name: string; scopes: readonly string[]; expiresInDays?: number },

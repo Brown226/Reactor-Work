@@ -3,6 +3,7 @@
  * node:http，真实 token/API Key 只进 ICredentialService。网络契约全部切到 Server-V2。
  */
 import { join } from "node:path";
+import { randomUUID } from "node:crypto";
 
 import { REACTOR_DESKTOP_POLICY_FILE_NAME, REACTOR_SERVER_API_KEY_SENTINEL } from "@zcode/shared";
 
@@ -23,6 +24,7 @@ import {
   type ReactorServerUsageOverview,
   type ReactorServerUserInfo,
 } from "./reactorServer.js";
+import { resetLocalModeAfterVersionChange } from "./localModeReset.js";
 import type { ReactorServerModelInfo } from "./reactorServerClient.js";
 import {
   loginServerV2WithLoopback,
@@ -116,6 +118,10 @@ export function createServerV2Service(
   const fetchImpl = options.fetchImpl ?? fetch;
   const loginWithLoopback = options.loginWithLoopback ?? loginServerV2WithLoopback;
   const apiKeyName = options.modelApiKeyName?.trim() || DEFAULT_API_KEY_NAME;
+  const sessionClientType = options.sessionClientType?.trim() || "desktop";
+  const sessionClientVersion = options.sessionClientVersion?.trim() || "0.0.0";
+
+  let cachedMachineId: string | null | undefined;
 
   let cachedServerUrl: string | null | undefined;
   let cachedTokens: StoredTokens | null | undefined;
@@ -248,6 +254,9 @@ export function createServerV2Service(
     };
     await credentials.save(SERVER_V2_CREDENTIAL_KEYS.serverUrl, serverUrl);
     await credentials.save(SERVER_V2_CREDENTIAL_KEYS.tokens, JSON.stringify(stored));
+    // 真实登录成功必须清掉本地应急标记；否则 getStatus 仍会优先返回 localMode，
+    // 用户看到“已授权成功”却仍停在应急模式。
+    await credentials.delete(REACTOR_SERVER_CREDENTIAL_KEYS.localMode).catch(() => undefined);
     cachedServerUrl = serverUrl;
     cachedTokens = stored;
     return stored;
@@ -730,6 +739,8 @@ export function createServerV2Service(
   async function getStatus(): Promise<ReactorServerStatus> {
     const serverUrl = await loadServerUrl();
     const tokens = await loadTokens();
+    // 安装/升级后先清掉上一个版本遗留的本地应急标记，强制重新登录。
+    await resetLocalModeAfterVersionChange(credentials, REACTOR_SERVER_CREDENTIAL_KEYS.localMode);
     // 本地应急模式优先：没有企业会话，但必须放行工作区，否则重启后又回登录页。
     if (await credentials.load(REACTOR_SERVER_CREDENTIAL_KEYS.localMode)) {
       let localModels: readonly string[] = cachedModels;
@@ -1145,6 +1156,49 @@ export function createServerV2Service(
     await Promise.resolve(options.openExternal(`${serverUrl}/change-password`));
   }
 
+  async function getOrCreateMachineId(): Promise<string> {
+    if (cachedMachineId) return cachedMachineId;
+    const stored = (await loadCredential(SERVER_V2_CREDENTIAL_KEYS.machineId))?.trim();
+    if (stored) {
+      cachedMachineId = stored;
+      return stored;
+    }
+    const generated = randomUUID();
+    await credentials.save(SERVER_V2_CREDENTIAL_KEYS.machineId, generated);
+    cachedMachineId = generated;
+    return generated;
+  }
+
+  async function reportSessionUpsert(
+    sessionId: string,
+    body: Record<string, unknown>,
+  ): Promise<{ state_seq: number; acked_turn: number; server_time: string }> {
+    const serverUrl = await loadServerUrl();
+    if (!serverUrl) throw new Error("尚未登录企业服务端");
+    const machineId = await getOrCreateMachineId();
+    return withAccessToken((accessToken) =>
+      getClientFor(serverUrl).sessionUpsert(accessToken, sessionId, machineId, body),
+    );
+  }
+
+  async function reportSessionTurns(
+    sessionId: string,
+    afterTurn: number,
+    body: Record<string, unknown>,
+  ): Promise<{
+    acked_turn: number;
+    accepted: number;
+    duplicates: number;
+    snapshots_acked: readonly string[];
+  }> {
+    const serverUrl = await loadServerUrl();
+    if (!serverUrl) throw new Error("尚未登录企业服务端");
+    const machineId = await getOrCreateMachineId();
+    return withAccessToken((accessToken) =>
+      getClientFor(serverUrl).sessionTurns(accessToken, sessionId, machineId, afterTurn, body),
+    );
+  }
+
   if (options.bootstrapOnStart === true) {
     void (async () => {
       if ((await loadTokens()) === null) {
@@ -1209,6 +1263,13 @@ export function createServerV2Service(
     },
     getClient,
     getServerSession,
+    getSessionReportingIdentity: async () => ({
+      machineId: await getOrCreateMachineId(),
+      clientType: sessionClientType,
+      clientVersion: sessionClientVersion,
+    }),
+    reportSessionUpsert,
+    reportSessionTurns,
     withSession,
     refreshProfile,
     rotateModelApiKey,
