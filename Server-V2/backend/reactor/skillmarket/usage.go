@@ -116,6 +116,10 @@ func (s *Service) listResourceUsage(ctx context.Context, kind string) ([]resourc
 				max(used_at) AS last_used_at
 			FROM resource_usage
 			WHERE kind = $1
+			  -- 只认服务端下发的资源：审计里只有名字，本机/插件技能一旦重名
+			  -- 会把它们的使用算到同名服务端资源头上。专家全部来自服务端，
+			  -- resource_source 为 NULL，不参与这条过滤。
+			  AND (kind <> 'skill' OR resource_source = 'remote')
 			GROUP BY resource_name
 		)
 		SELECT r.id::text, r.name, r.enabled,

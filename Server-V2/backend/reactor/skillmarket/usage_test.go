@@ -88,10 +88,10 @@ func TestListResourceUsageIncludesUsageFacts(t *testing.T) {
 		f.aliceID, f.bobID, f.skillD)
 	// 同时有 3 次使用（alice 2 次、bob 1 次）。若安装侧与使用侧直接 JOIN，
 	// installed_users 会被放大成 2×3=6，这里正是回归点。
-	mustExec(`INSERT INTO resource_usage (event_id, user_id, kind, resource_name, used_at) VALUES
-		('e1', $1, 'skill', 'd-all-grant', now() - interval '2 hours'),
-		('e2', $1, 'skill', 'd-all-grant', now() - interval '1 hour'),
-		('e3', $2, 'skill', 'd-all-grant', now())`, f.aliceID, f.bobID)
+	mustExec(`INSERT INTO resource_usage (event_id, user_id, kind, resource_name, resource_source, used_at) VALUES
+		('e1', $1, 'skill', 'd-all-grant', 'remote', now() - interval '2 hours'),
+		('e2', $1, 'skill', 'd-all-grant', 'remote', now() - interval '1 hour'),
+		('e3', $2, 'skill', 'd-all-grant', 'remote', now())`, f.aliceID, f.bobID)
 
 	items, err := s.listResourceUsage(ctx, "skill")
 	if err != nil {
@@ -142,9 +142,9 @@ func TestListResourceUsageIsolatesKind(t *testing.T) {
 		}
 	}
 	// 同名但不同 kind：专家的使用事实不能计入技能。
-	mustExec(`INSERT INTO resource_usage (event_id, user_id, kind, resource_name, used_at) VALUES
-		('x1', $1, 'expert', 'b-expert-group', now()),
-		('x2', $1, 'skill', 'b-expert-group', now())`, f.aliceID)
+	mustExec(`INSERT INTO resource_usage (event_id, user_id, kind, resource_name, resource_source, used_at) VALUES
+		('x1', $1, 'expert', 'b-expert-group', NULL, now()),
+		('x2', $1, 'skill', 'b-expert-group', 'remote', now())`, f.aliceID)
 
 	skills, err := s.listResourceUsage(ctx, "skill")
 	if err != nil {
@@ -155,6 +155,72 @@ func TestListResourceUsageIsolatesKind(t *testing.T) {
 			t.Errorf("技能查询读到了专家使用事实：calls = %d, want 1", item.Calls)
 		}
 	}
+}
+
+// 使用侧只统计服务端下发的技能（resource_source='remote'）。
+//
+// 审计事件里只有资源名字，本机技能（source=local）与插件技能会和服务端技能重名。
+// 不过滤的话，别人本机装的同名技能会把次数算到服务端资源头上。
+func TestListResourceUsageIgnoresNonRemoteSkills(t *testing.T) {
+	s, f := fixtureService(t)
+	ctx := t.Context()
+	mustExec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := s.pool.Exec(ctx, sql, args...); err != nil {
+			t.Fatalf("执行测试 SQL: %v\n%s", err, sql)
+		}
+	}
+	// 三条使用事实同名 d-all-grant：只有 remote 那条该被统计。
+	mustExec(`INSERT INTO resource_usage (event_id, user_id, kind, resource_name, source, resource_source, used_at) VALUES
+		('r1', $1, 'skill', 'd-all-grant', 'desktop_audit', 'remote',    now()),
+		('l1', $2, 'skill', 'd-all-grant', 'desktop_audit', 'local',     now()),
+		('p1', $3, 'skill', 'd-all-grant', 'desktop_audit', 'plugin',    now())`,
+		f.aliceID, f.bobID, f.adminID)
+
+	items, err := s.listResourceUsage(ctx, "skill")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, item := range items {
+		if item.Name != "d-all-grant" {
+			continue
+		}
+		if item.Calls != 1 {
+			t.Errorf("calls = %d, want 1（只算 remote，本机/插件同名技能不计）", item.Calls)
+		}
+		if item.UsedUsers != 1 {
+			t.Errorf("used_users = %d, want 1", item.UsedUsers)
+		}
+		return
+	}
+	t.Fatal("未返回 d-all-grant")
+}
+
+// 专家全部来自服务端，resource_source 为 NULL；不能被上面那条技能过滤误伤。
+func TestListResourceUsageExpertIgnoresResourceSource(t *testing.T) {
+	s, f := fixtureService(t)
+	ctx := t.Context()
+	if _, err := s.pool.Exec(ctx, `
+		INSERT INTO resource_usage (event_id, user_id, kind, resource_name, used_at) VALUES
+		('e-null-1', $1, 'expert', 'b-expert-group', now()),
+		('e-null-2', $2, 'expert', 'b-expert-group', now())`,
+		f.aliceID, f.bobID); err != nil {
+		t.Fatal(err)
+	}
+	items, err := s.listResourceUsage(ctx, "expert")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, item := range items {
+		if item.Name != "b-expert-group" {
+			continue
+		}
+		if item.Calls != 2 || item.UsedUsers != 2 {
+			t.Errorf("专家 calls=%d used_users=%d, want 2/2", item.Calls, item.UsedUsers)
+		}
+		return
+	}
+	t.Fatal("未返回 b-expert-group")
 }
 
 // 专家表没有 installed_at 列（只有 user_skill_state 有，见 migration 000096），
