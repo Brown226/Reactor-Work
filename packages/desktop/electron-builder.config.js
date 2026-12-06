@@ -830,6 +830,14 @@ export default {
             from: `bundled-tools/${targetPlatform.key}/runtime-host/zcode-installer-process-helper.exe`,
             to: "tools/runtime-host/zcode-installer-process-helper.exe",
           },
+          {
+            // 预装工具入口 shim。修复原因（2026-12-06）：aa3103cf8 引入预装工具链时，
+            // 运行时按 resources/preinstalled-entry-shim 解析，但配置从未打包过它，
+            // 安装包内缺少 shim 时 entries.ts 会抛「缺少 Windows 入口 shim」。
+            from: `bundled-tools/${targetPlatform.key}/preinstalled-entry-shim`,
+            to: "preinstalled-entry-shim",
+            filter: ["**/*"],
+          },
         ]
       : []),
     { from: resolve(workspaceRoot, noticesFileName), to: noticesFileName },
@@ -926,6 +934,35 @@ export default {
       to: "tools/ripgrep",
       filter: ["**/*"],
     },
+    {
+      // file-tools：anydoc + canvas（parse_document / pdf-research）。
+      // OCR 在 office-engines，DWG 在 tools/dwg-tools（docs/未完成-file-tools拆三插件方案.md）。
+      // 修复原因（2026-12-06）：上游合并覆盖本配置时丢了这三条，运行时仍按
+      // resources/tools/<tool> 解析，安装包会静默失去文档解析/DWG/OCR 能力。
+      from: `bundled-tools/${targetPlatform.key}/file-tools`,
+      to: "tools/file-tools",
+      filter: ["**/*"],
+    },
+    {
+      // dwg-tools：ACadSharp sidecar（自包含 .NET）。
+      from: `bundled-tools/${targetPlatform.key}/dwg-tools`,
+      to: "tools/dwg-tools",
+      filter: ["**/*"],
+    },
+    // 办公四件套 skill 的本地引擎树（LibreOffice / 便携 Python + wheels / CJK 字体）。
+    // 资产由 scripts/prepare-office-engines-assets.mjs 生成（版本 + sha256 固定，
+    // bundled-tools 不进 git，CI/发布流水线负责准备）。electron-builder 对不存在的
+    // from 目录会直接报错，因此未准备的平台/机器整体跳过该项：安装器与运行时都按
+    // 「无内置引擎」降级（skill env_check 走 on-demand 报告），不影响其他能力。
+    ...(existsSync(resolve(workspaceRoot, "bundled-tools", targetPlatform.key, "office-engines"))
+      ? [
+          {
+            from: `bundled-tools/${targetPlatform.key}/office-engines`,
+            to: "tools/office-engines",
+            filter: ["**/*"],
+          },
+        ]
+      : []),
     // 本地知识库引擎树（embeddable Python + 纯 Python wheels + sidecar 源码）。
     // 资产由 scripts/prepare-knowledge-assets.mjs 生成（url + sha256 固定；bundled-tools
     // 不进 git，发布流水线负责准备）。运行时由 packages/services 的
@@ -934,7 +971,9 @@ export default {
     //
     // electron-builder 对不存在的 from 目录会直接报错，因此未准备的平台整体跳过该项
     // （与 office-engines 的历史处置一致），避免开发机没 staging 就打不出包。
-    ...(existsSync(resolve(desktopPackageRoot, "bundled-tools", targetPlatform.key, "knowledge-engines"))
+    ...(existsSync(
+      resolve(desktopPackageRoot, "bundled-tools", targetPlatform.key, "knowledge-engines"),
+    )
       ? [
           {
             from: `bundled-tools/${targetPlatform.key}/knowledge-engines`,
