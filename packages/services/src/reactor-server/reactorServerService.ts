@@ -3,6 +3,7 @@ import type { ModelId, ProviderConfigObject, ProviderId } from "@zcode/provider"
 import type { ICredentialService } from "../credential/credential.js";
 import type { IProviderSettingsService } from "../model-provider/providerFacadeServices.js";
 import { createServiceLogger } from "../logger/serviceLogger.js";
+import { getReactorServerApiMode, writeReactorServerApiMode } from "../serverApiMode.js";
 import { writeZCodeDataScopeMarker } from "../userDataScope.js";
 import type { BehaviorAuditFact, ModelCallUsageDelta } from "./auditEventMapping.js";
 import { createReactorServerP4Wiring } from "./reactorServerP4Wiring.js";
@@ -17,6 +18,7 @@ import { buildGatewayModelConfig } from "./gatewayModelConfig.js";
 import {
   REACTOR_SERVER_API_KEY_PLACEHOLDER,
   REACTOR_SERVER_CREDENTIAL_KEYS,
+  REACTOR_SERVER_LOCAL_MODE_PASSWORD,
   REACTOR_SERVER_PROVIDER_NAME,
   type IReactorServerService,
   type ReactorServerLoginInput,
@@ -31,6 +33,11 @@ const logger = createServiceLogger("reactorServerService");
 const ACCESS_REFRESH_MARGIN_MS = 5 * 60_000;
 /** 网关令牌剩余不足该时长就先换新的（它 TTL 短，且每次模型请求都要用）。 */
 const GATEWAY_REFRESH_MARGIN_MS = 60_000;
+
+/**
+ * 本地应急模式口令见 `reactorServer.ts` 的 `REACTOR_SERVER_LOCAL_MODE_PASSWORD`：
+ * 填在「服务端地址」输入框里即可跳过真实登录（不是单独的密码框，避免暴露后门）。
+ */
 
 interface CachedTokens {
   accessToken: string;
@@ -1066,6 +1073,21 @@ export function createReactorServerService(
 
   async function getStatus(): Promise<ReactorServerStatus> {
     const serverUrl = await credentials.load(REACTOR_SERVER_CREDENTIAL_KEYS.serverUrl);
+    // 本地应急模式优先：它没有企业会话，但必须放行工作区，否则重启后又回到登录页。
+    if (await isLocalMode()) {
+      return {
+        configured: Boolean(serverUrl),
+        loggedIn: true,
+        localMode: true,
+        serverUrl,
+        gatewayBaseUrl: serverUrl ? deriveGatewayBaseUrl(serverUrl) : null,
+        user: null,
+        models: cachedModels.length > 0 ? cachedModels : await readAllManagedModelIds(),
+        lastError: null,
+        apiMode: "legacy",
+        apiModePending: getReactorServerApiMode(),
+      };
+    }
     // 进程刚启动时内存缓存是空的，但企业 provider 里早已写好模型清单。
     // 这里以本地 provider 配置兜底，避免"重启后打开设置显示 0 个模型"的假象（不需要联网）。
     // 兜底读**全部**托管 provider：只有网关 provider 的话，重启后直连那批模型会显示成 0 个。
@@ -1097,13 +1119,48 @@ export function createReactorServerService(
       user: await readUser(),
       models,
       lastError,
+      apiMode: "legacy",
+      apiModePending: getReactorServerApiMode(),
     };
   }
 
+  /**
+   * 本地应急模式。
+   *
+   * 用途：服务端不可达（断网、容器挂了、升级中）或企业账号暂时登不上时，
+   * 让本机仍能进入工作区继续干活。代价是**没有企业身份、没有服务端下发的模型**，
+   * 只能用本机已配置的 provider。因此：
+   *   - 不写 serverUrl / token / user，避免伪造登录态；
+   *   - 只落一个 localMode 标记，让重启后仍放行；
+   *   - 真登录成功时会清掉该标记。
+   */
+  async function enterLocalMode(serverUrl: string): Promise<ReactorServerStatus> {
+    await credentials.save(REACTOR_SERVER_CREDENTIAL_KEYS.localMode, new Date().toISOString());
+    lastError = null;
+    logger.warn(undefined, "已进入本地应急模式（未连接企业服务端）", {
+      serverUrl,
+    });
+    return getStatus();
+  }
+
+  async function isLocalMode(): Promise<boolean> {
+    return Boolean(await credentials.load(REACTOR_SERVER_CREDENTIAL_KEYS.localMode));
+  }
+
   async function login(input: ReactorServerLoginInput): Promise<ReactorServerStatus> {
+    // 本地应急模式：在「服务端地址」框填固定口令即可跳过真实登录（口令放在地址框里，
+    // 旁人看不出是后门）。判定必须在 normalize 之前，否则口令会被当成非法 URL 处理。
+    if (
+      REACTOR_SERVER_LOCAL_MODE_PASSWORD &&
+      input.serverUrl.trim() === REACTOR_SERVER_LOCAL_MODE_PASSWORD
+    ) {
+      return enterLocalMode(input.serverUrl.trim());
+    }
     const serverUrl = normalizeReactorServerUrl(input.serverUrl);
     const result = await client.login(serverUrl, input.username, input.password);
     await credentials.save(REACTOR_SERVER_CREDENTIAL_KEYS.serverUrl, serverUrl);
+    // 真登录成功即退出本地模式：否则残留标记会让下次启动绕过登录门禁。
+    await credentials.delete(REACTOR_SERVER_CREDENTIAL_KEYS.localMode);
     await persistTokens(
       result.accessToken,
       result.refreshToken,
@@ -1191,6 +1248,8 @@ export function createReactorServerService(
     }
     await clearEnterpriseProviderModels();
     await clearSession();
+    // 本地应急模式标记也要清：否则「退出登录」后重启又会被 localMode 放行。
+    await credentials.delete(REACTOR_SERVER_CREDENTIAL_KEYS.localMode);
     // 数据命名空间回本地态：不切的话，下一个企业用户会看到这个人的任务与会话历史
     // （本机数据原本按「机器 + 工作区」落盘，与登录身份无关，见方案文档 §1）。
     writeZCodeDataScopeMarker("local");
@@ -1336,5 +1395,24 @@ export function createReactorServerService(
     getPolicy: () => p4.policyCache.getView(),
     getUsageOverview: p4.getUsageOverview,
     getManagedMcpRelayAuth: p4.getManagedMcpRelayAuth,
+    // 本实现就是 legacy 链路，返回常量而不是读 marker：marker 可能已被用户改成 v2
+    // （切换后尚未重启），此时界面必须显示「当前实际是旧版」，否则用户以为切换已生效。
+    getApiMode: async () => "legacy",
+    setApiMode: async (mode) => {
+      const changed = getReactorServerApiMode() !== mode;
+      writeReactorServerApiMode(mode);
+      logger.info(undefined, "企业服务端协议偏好已更新，重启后生效", { mode });
+      // 协议真的变了才清缓存：两套协议的模型清单、令牌格式、策略缓存互不兼容，
+      // 留着会让新协议读到旧协议写下的条目（表现为「模型列表在但调用全 401」）。
+      // 只清企业服务端相关状态，不动用户自己配的本地 provider。
+      if (changed && mode !== "legacy") {
+        await clearEnterpriseProviderModels().catch((error: unknown) => {
+          logger.warn(undefined, "切换协议时清理企业 provider 模型失败（不阻断切换）", {
+            error: error instanceof Error ? error.message : String(error),
+          });
+        });
+        await clearSession().catch(() => undefined);
+      }
+    },
   };
 }

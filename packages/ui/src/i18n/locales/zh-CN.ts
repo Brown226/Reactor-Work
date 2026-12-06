@@ -1,4 +1,4 @@
-import { requestSecurityMessagesZhCN } from "@/request-security-edition/messages.js";
+﻿import { requestSecurityMessagesZhCN } from "@/request-security-edition/messages.js";
 /** 中文翻译 */
 const zhCN: Record<string, string> = {
   "plugin.discovery.installAndEnable": "安装并在当前工作区启用",
@@ -3601,68 +3601,54 @@ const zhCN: Record<string, string> = {
   "settings.knowledge.saveFailed": "保存失败",
   "settings.knowledge.desktopDataHint":
     "知识库文件保存在本机；启用服务端向量/重排模型时，检索文本和分块会发送到企业网关。",
-  "settings.knowledge.engineStatus": "本地引擎状态",
+  "settings.knowledge.engineStatus": "本地引擎",
   "settings.knowledge.engineStatusHint": "负责在本机解析和检索知识库，文件不会自动上传。",
   "settings.knowledge.engineRunning": "运行中",
   "settings.knowledge.engineStopped": "未启动",
-  "settings.knowledge.modelMode": "检索模式",
-  "settings.knowledge.modelModeDescription":
-    "优先使用企业服务端下发的向量/重排模型；未登录或未下发时回退本机环境变量，仍未配置时自动使用关键词检索。",
   "settings.knowledge.keywordMode": "关键词（FTS5）",
   "settings.knowledge.vectorMode": "关键词 + 向量",
-  "settings.knowledge.modelSource": "模型来源",
-  "settings.knowledge.modelSourceDescription":
-    "服务端管理台配置的模型会在登录后自动同步到本地知识库。",
-  "settings.knowledge.modelSyncFailed":
-    "服务端模型同步失败，当前显示上次下发的配置。",
-  "settings.knowledge.embeddingUnit": "向量",
-  "settings.knowledge.rerankUnit": "重排",
-  "settings.knowledge.serverSource": "服务端下发",
-  "settings.knowledge.envSource": "环境变量",
+  "settings.knowledge.modelSyncFailed": "服务端模型同步失败，当前显示上次下发的配置。",
   "settings.knowledge.publicHint":
     "公共知识库不在此配置：请在「MCP」设置中添加 WeKnora 的 Streamable HTTP 端点。",
-  "settings.knowledge.details": "运行详情",
   "settings.knowledge.localModels": "本地模型（向量 / 重排序）",
   "settings.knowledge.localModelsActive": "已启用",
   "settings.knowledge.localModelsHint":
-    "在这里配置自己的向量与重排序模型，优先级高于服务端下发的目录。向量维度必须与实际模型一致，填错会导致检索失效；更换向量模型后需要重建索引。",
+    "配置自己的向量与重排序模型，无论是否登录都优先使用。向量维度必须与实际模型一致，填错会导致检索失效；更换向量模型后需要重建索引。",
   "settings.knowledge.localEmbedding": "向量模型",
   "settings.knowledge.localRerank": "重排序模型",
   "settings.knowledge.localModelName": "显示名称",
   "settings.knowledge.localModelId": "模型 ID",
   "settings.knowledge.localDimension": "向量维度",
   "settings.knowledge.localModelsSave": "保存",
+  "settings.knowledge.probe": "测试连接",
+  "settings.knowledge.probeRunning": "测试中",
+  "settings.knowledge.probeOk": "连接正常",
+  "settings.knowledge.probeFailed": "连接失败",
+  "settings.knowledge.probeNeedsFields": "先填写模型 ID 与 Base URL",
+  "settings.knowledge.probeNoEngine": "知识库引擎未启动，无法测试连接",
   "settings.knowledge.localModelsClear": "清除",
   "settings.knowledge.localModelsSaved": "已保存，下次检索生效",
   "settings.knowledge.localModelsSavedRebuild":
     "已保存。向量模型变了，需要到各知识库里重建索引，已有索引不会自动迁移。",
-  "settings.knowledge.modelCounts": "可用模型",
+  "settings.knowledge.defaultModels": "默认模型",
   "settings.knowledge.defaultEmbedding": "默认向量模型",
   "settings.knowledge.defaultEmbeddingHint": "新建知识库和检索默认使用该模型。",
+  "settings.knowledge.embeddingMissingHint":
+    "还没有可用的向量模型。在上方「本地模型」里配置并保存，或由管理员在服务端下发。",
   "settings.knowledge.defaultRerank": "默认重排序模型",
   "settings.knowledge.defaultRerankHint": "混合检索时用它精排结果；留空则用目录中的第一个。",
   "settings.knowledge.rerankMissingHint":
-    "服务端尚未配置重排序模型。需要语义精排请先在服务端添加，再回到这里选择。",
+    "还没有可用的重排序模型。在上方「本地模型」里配置并保存，或由管理员在服务端下发。",
   "settings.knowledge.rerankAuto": "自动（使用第一个）",
   "settings.knowledge.defaultChat": "默认问答 / 摘要模型",
   "settings.knowledge.defaultChatHint": "知识库问答与文档摘要使用该模型；留空则用目录中的第一个。",
-  "settings.knowledge.chatMissingHint": "当前没有可用聊天模型。先在「设置 → 模型设置」添加模型。",
+  "settings.knowledge.chatMissingHint":
+    "还没有读到可用聊天模型。在「设置 → 模型设置」里启用任意供应商模型后，回到本页会自动识别。",
   "settings.knowledge.chatAuto": "自动（使用第一个）",
   "settings.knowledge.modelRebuildHint":
     "已切换默认向量模型。已有知识库的索引不会自动重建，需在库设置里重新建索引才生效。",
   "settings.knowledge.modelSaveFailed": "保存默认模型失败。",
   "settings.knowledge.modelSaveUnavailable": "本地知识库引擎未启动，无法保存模型设置。",
-  "settings.knowledge.agentScope": "Agent 检索范围",
-  "settings.knowledge.agentScopeHint": "勾选允许 Agent 检索的知识库，修改后自动保存。",
-  "settings.knowledge.agentScopeEmptyHint":
-    "先在左侧「知识库」中导入文档，再回来选择 Agent 可以检索的范围。",
-  "settings.knowledge.agentScopeAll": "全部知识库",
-  "settings.knowledge.agentScopeLoading": "正在读取知识库…",
-  "settings.knowledge.agentScopeEmpty": "还没有知识库",
-  "settings.knowledge.agentScopeSaving": "正在保存…",
-  "settings.knowledge.agentScopeLoadFailed": "读取知识库列表失败",
-  "settings.knowledge.agentScopeSaveFailed": "保存检索范围失败",
-  "settings.knowledge.agentScopeAtLeastOne": "至少保留一个知识库；全部勾选表示不限制。",
   "settings.knowledge.mcpTag": "MCP",
   "knowledge.local.title": "本地知识库",
   "knowledge.local.new": "新建知识库",
@@ -9151,7 +9137,8 @@ const zhCN: Record<string, string> = {
   "settings.reactorServer.apiMode.legacy": "旧版登录",
   "settings.reactorServer.apiMode.v2": "新版登录",
   "settings.reactorServer.apiMode.restartHint":
-    "已切换，登录后自动重启生效。新版登录会启用组织策略、技能下发等新版服务端能力。",
+    "协议已切换，需重启应用后生效。点击下方按钮立即重启。新版登录会启用组织策略、技能下发等新版服务端能力。",
+  "settings.reactorServer.apiMode.restartNow": "重启并应用",
   "settings.reactorServer.browserLogin": "使用浏览器登录",
   "settings.reactorServer.browserLoginDescription":
     "将在系统浏览器中打开企业登录页，完成后自动返回桌面端。",

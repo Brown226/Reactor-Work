@@ -107,6 +107,28 @@ if (options.help || options.targets.length === 0) {
 const version = options.version.trim() || repoVersion();
 const delivery = resolveDeliveryRoot(version, options.out);
 
+/**
+ * 服务端协议档校验。
+ *
+ * V1.x 产品线（版本号 1.x）跑的是旧服务端，桌面包必须在构建期锁 `legacy`，
+ * 否则装到客户机器上默认走 Server-V2，一登录就失败。
+ * 这里不替调用方决定，只在「1.x 但没声明 legacy」时把风险喊出来，
+ * 因为也可能是在给新服务端做 1.x 的内部验证包。
+ */
+const serverApi = process.env.ZCODE_REACTOR_SERVER_API?.trim().toLowerCase() ?? "";
+const isLegacyLine = /^1\./.test(version);
+if (options.targets.includes("desktop")) {
+  if (isLegacyLine && serverApi !== "legacy") {
+    console.warn(
+      `\n⚠ 版本 ${version} 属于 V1.x 产品线，但 ZCODE_REACTOR_SERVER_API 未设为 legacy。\n` +
+        `  这样打出的包默认连接 Server-V2，客户旧服务端环境将无法登录。\n` +
+        `  如确属内部验证包可忽略；否则请用 ZCODE_REACTOR_SERVER_API=legacy 重新打包。\n`,
+    );
+  } else if (serverApi === "legacy") {
+    console.log(` 服务端协议  legacy（旧 JWT，V1.x 产品线）`);
+  }
+}
+
 console.log("══════════════════════════════════════════════");
 console.log(" Reactor 交付打包");
 console.log(` 版本      ${version}`);

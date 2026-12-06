@@ -21,6 +21,7 @@ test("没有私有默认配置也没有环境变量时三项能力都关闭", as
     armsRumEndpoint: "",
     telemetryReportEndpoint: "",
     autoUpdateEnabled: false,
+    serverApi: "",
   });
 });
 
@@ -34,6 +35,7 @@ test("私有默认配置启用三项能力", async () => {
     armsRumEndpoint: "https://rum.example.com/x",
     telemetryReportEndpoint: "https://report.example.com/event",
     autoUpdateEnabled: true,
+    serverApi: "",
   });
 });
 
@@ -55,7 +57,33 @@ test("环境变量优先于私有默认配置，显式空字符串关闭单项�
     armsRumEndpoint: "",
     telemetryReportEndpoint: "https://other.example.com/event",
     autoUpdateEnabled: false,
+    serverApi: "",
   });
+});
+
+test("服务端协议档：legacy/v2 归一化为小写，未设置保持空串", async () => {
+  const defaultsPath = join(dir, "missing.json");
+  assert.equal(
+    (await resolveBuildTimeConfig({ ZCODE_REACTOR_SERVER_API: " LEGACY " }, { defaultsPath })).serverApi,
+    "legacy",
+  );
+  assert.equal(
+    (await resolveBuildTimeConfig({ ZCODE_REACTOR_SERVER_API: "V2" }, { defaultsPath })).serverApi,
+    "v2",
+  );
+  // 显式空串 = 跟随代码默认，不能退化成某一种协议。
+  assert.equal(
+    (await resolveBuildTimeConfig({ ZCODE_REACTOR_SERVER_API: "" }, { defaultsPath })).serverApi,
+    "",
+  );
+});
+
+test("服务端协议档取值非法时构建期直接失败", async () => {
+  const defaultsPath = join(dir, "missing.json");
+  await assert.rejects(
+    resolveBuildTimeConfig({ ZCODE_REACTOR_SERVER_API: "v1" }, { defaultsPath }),
+    /invalid ZCODE_REACTOR_SERVER_API/,
+  );
 });
 
 test("私有默认配置格式错误时直接报错，不静默关闭", async () => {
@@ -69,11 +97,13 @@ test("define 以 JSON 字面量注入", () => {
       armsRumEndpoint: "https://rum.example.com/x",
       telemetryReportEndpoint: "",
       autoUpdateEnabled: true,
+      serverApi: "legacy",
     }),
     {
       __ZCODE_ARMS_RUM_ENDPOINT__: '"https://rum.example.com/x"',
       __ZCODE_TELEMETRY_REPORT_ENDPOINT__: '""',
       __ZCODE_AUTO_UPDATE_ENABLED__: "true",
+      __ZCODE_REACTOR_SERVER_API__: '"legacy"',
     },
   );
 });

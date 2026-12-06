@@ -3856,71 +3856,55 @@ const enUS: Record<string, string> = {
     "Parses and searches knowledge on this device. Files are not uploaded automatically.",
   "settings.knowledge.engineRunning": "Running",
   "settings.knowledge.engineStopped": "Not running",
-  "settings.knowledge.modelMode": "Retrieval mode",
-  "settings.knowledge.modelModeDescription":
-    "Server-delivered embedding/rerank models take priority. Local environment variables are used when signed out or when no models are delivered; keyword search remains the final fallback.",
   "settings.knowledge.keywordMode": "Keyword (FTS5)",
   "settings.knowledge.vectorMode": "Keyword + vector",
-  "settings.knowledge.modelSource": "Model source",
-  "settings.knowledge.modelSourceDescription":
-    "Models configured in the server admin console are synced to the local knowledge base after sign-in.",
   "settings.knowledge.modelSyncFailed":
     "Could not sync models from the server. Showing the last delivered configuration.",
-  "settings.knowledge.embeddingUnit": "embedding",
-  "settings.knowledge.rerankUnit": "rerank",
-  "settings.knowledge.serverSource": "server",
-  "settings.knowledge.envSource": "environment",
   "settings.knowledge.publicHint":
     "Public knowledge bases are not configured here. Add WeKnora's Streamable HTTP endpoint under Settings → MCP.",
-  "settings.knowledge.details": "Runtime details",
   "settings.knowledge.localModels": "Local models (embedding / rerank)",
   "settings.knowledge.localModelsActive": "Active",
   "settings.knowledge.localModelsHint":
-    "Configure your own embedding and rerank models here; they take precedence over the server catalog. The embedding dimension must match the real model or retrieval will break. Rebuild the index after switching embedding models.",
+    "Configure your own embedding and rerank models; they are used regardless of sign-in state. The embedding dimension must match the real model or retrieval will break. Rebuild the index after switching embedding models.",
   "settings.knowledge.localEmbedding": "Embedding model",
   "settings.knowledge.localRerank": "Rerank model",
   "settings.knowledge.localModelName": "Display name",
   "settings.knowledge.localModelId": "Model ID",
   "settings.knowledge.localDimension": "Dimension",
   "settings.knowledge.localModelsSave": "Save",
+  "settings.knowledge.probe": "Test connection",
+  "settings.knowledge.probeRunning": "Testing",
+  "settings.knowledge.probeOk": "Connected",
+  "settings.knowledge.probeFailed": "Connection failed",
+  "settings.knowledge.probeNeedsFields": "Fill in the model ID and Base URL first",
+  "settings.knowledge.probeNoEngine": "Knowledge engine is not running, cannot test the connection",
   "settings.knowledge.localModelsClear": "Clear",
   "settings.knowledge.localModelsSaved": "Saved. Takes effect on the next search.",
   "settings.knowledge.localModelsSavedRebuild":
     "Saved. The embedding model changed, so each knowledge base needs its index rebuilt; existing indexes are not migrated automatically.",
-  "settings.knowledge.modelCounts": "Available models",
+  "settings.knowledge.defaultModels": "Default models",
   "settings.knowledge.defaultEmbedding": "Default embedding model",
   "settings.knowledge.defaultEmbeddingHint":
     "New knowledge bases and retrieval use this model by default.",
+  "settings.knowledge.embeddingMissingHint":
+    "No embedding model is available yet. Configure and save one under Local models above, or have an administrator deliver one from the server.",
   "settings.knowledge.defaultRerank": "Default rerank model",
   "settings.knowledge.defaultRerankHint":
     "Used to reorder hybrid search results. Leave empty to use the first available model.",
   "settings.knowledge.rerankMissingHint":
-    "No rerank model is configured on the server. Add one there first, then pick it here.",
+    "No rerank model is available yet. Configure and save one under Local models above, or have an administrator deliver one from the server.",
   "settings.knowledge.rerankAuto": "Automatic (use the first one)",
   "settings.knowledge.defaultChat": "Default Q&A / summary model",
   "settings.knowledge.defaultChatHint":
     "Used for knowledge Q&A and document summaries. Leave empty to use the first available model.",
   "settings.knowledge.chatMissingHint":
-    "No chat model available. Add one in Settings → Model settings first.",
+    "No chat model has been picked up yet. Enable any provider model under Settings → Model settings; this page picks it up automatically when you return.",
   "settings.knowledge.chatAuto": "Automatic (use the first one)",
   "settings.knowledge.modelRebuildHint":
     "Default embedding model changed. Existing knowledge bases are not re-indexed automatically — rebuild the index in the base settings to apply it.",
   "settings.knowledge.modelSaveFailed": "Failed to save the default model.",
   "settings.knowledge.modelSaveUnavailable":
     "The local knowledge engine is not running, so model settings cannot be saved.",
-  "settings.knowledge.agentScope": "Agent retrieval scope",
-  "settings.knowledge.agentScopeHint":
-    "Choose which knowledge bases the Agent may search. Changes save automatically.",
-  "settings.knowledge.agentScopeEmptyHint":
-    "Import documents in Knowledge first, then return to choose what the Agent can search.",
-  "settings.knowledge.agentScopeAll": "All knowledge bases",
-  "settings.knowledge.agentScopeLoading": "Loading knowledge bases…",
-  "settings.knowledge.agentScopeEmpty": "No knowledge bases yet",
-  "settings.knowledge.agentScopeSaving": "Saving…",
-  "settings.knowledge.agentScopeLoadFailed": "Could not load knowledge bases",
-  "settings.knowledge.agentScopeSaveFailed": "Could not save retrieval scope",
-  "settings.knowledge.agentScopeAtLeastOne":
-    "Keep at least one knowledge base selected; selecting all means no restriction.",
   "settings.knowledge.mcpTag": "MCP",
   "knowledge.local.title": "Local Knowledge",
   "knowledge.local.new": "New knowledge base",
@@ -9685,7 +9669,8 @@ const enUS: Record<string, string> = {
   "settings.reactorServer.apiMode.legacy": "Legacy sign-in",
   "settings.reactorServer.apiMode.v2": "New sign-in",
   "settings.reactorServer.apiMode.restartHint":
-    "Switched. Takes effect after signing in and the app restarts. The new sign-in enables org policy, skill delivery and other new-server capabilities.",
+    "Protocol switched. Restart the app to apply it. Click the button below to restart now. The new sign-in enables org policy, skill delivery and other new-server capabilities.",
+  "settings.reactorServer.apiMode.restartNow": "Restart and apply",
   "settings.reactorServer.browserLogin": "Sign in with browser",
   "settings.reactorServer.browserLoginDescription":
     "Opens the enterprise sign-in page in your system browser and returns here when complete.",

@@ -97,7 +97,12 @@ export {
   mapZCodeEnvToArmsRumEnv,
   normalizeZCodeEnv,
   normalizeZCodeProductFlavor,
+  // 构建期注入的服务端协议档（空串 = 跟随代码默认）。消费方见
+  // packages/services/src/serverApiMode.ts 的优先级链。
+  ZCODE_SERVER_API,
+  normalizeZCodeServerApiFlavor,
 } from "./env.js";
+export type { ZCodeServerApiFlavor } from "./env.js";
 export * from "./errors.js";
 export {
   USER_INSTRUCTIONS_MAX_BYTES,
@@ -438,6 +443,7 @@ export * from "./reactorServer.js";
 export * from "./devMode.js";
 export * from "./desktopPolicy.js";
 export * from "./userDataScope.js";
+export * from "./serverApiMode.js";
 export * from "./document-style.js";
 export * from "./endpointHostname.js";
 export * from "./server-agents-types.js";

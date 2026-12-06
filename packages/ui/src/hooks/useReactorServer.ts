@@ -11,6 +11,7 @@ import type {
   ReactorServerStatus,
   ReactorServerUsageOverview,
 } from "@zcode/services";
+import type { ReactorServerApiMode } from "@zcode/shared";
 import { useServices } from "./useServices.js";
 import { useOptionalPlatform } from "./usePlatform.js";
 import { useRestartForDataScopeSwitch } from "./useRestartForDataScopeSwitch.js";
@@ -51,6 +52,16 @@ export interface UseReactorServerResult {
   openChangePasswordPage: (() => Promise<boolean>) | null;
   syncModels: () => Promise<boolean>;
   refreshUsage: () => Promise<boolean>;
+  /**
+   * 切换服务端协议（旧 JWT / Server-V2）。
+   *
+   * **不立即生效**：两套实现的服务对象不同，Host 只在启动时按 marker 创建一套，
+   * 中途互换会让已登录会话半新半旧。写入后需要重启应用才切换 —— 登录流程本身就会
+   * 因数据命名空间切换而重启，正好搭同一次。
+   *
+   * `null` = 该宿主没有企业服务端（Web），此时不渲染切换控件。
+   */
+  setApiMode: ((mode: ReactorServerApiMode) => Promise<void>) | null;
 }
 
 function getErrorMessage(error: unknown): string {
@@ -216,6 +227,14 @@ export function useReactorServer(): UseReactorServerResult {
     [reactorServer, runAction],
   );
 
+  // 切换协议：只写 marker，不重建 service（那需要重启）。不走 runAction：
+  // 它会把 busy 挂到登录按钮上，而切换协议是即时生效的轻动作，不该让登录按钮转圈。
+  const setApiMode = useCallback(
+    (mode: ReactorServerApiMode) =>
+      reactorServer ? reactorServer.setApiMode(mode) : Promise.resolve(),
+    [reactorServer],
+  );
+
   return {
     status,
     overview,
@@ -230,5 +249,7 @@ export function useReactorServer(): UseReactorServerResult {
     openChangePasswordPage,
     syncModels,
     refreshUsage,
+    // 没有企业服务端的宿主（Web）不渲染切换控件。
+    setApiMode: reactorServer ? setApiMode : null,
   };
 }

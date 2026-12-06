@@ -692,9 +692,10 @@ function RootInner({
     }
     if (wasEnterpriseLoggedInRef.current) {
       wasEnterpriseLoggedInRef.current = false;
-      // [本地免登录改造] 原本此处强制回到登录页。本机无身份服务，
-      // 掉线后回到登录页等于锁死应用，因此保持停留在工作区。
-      logger.info("[Root] 企业登录态失效，本地免登录模式下保持当前视图");
+      // 2026-12-03 恢复：dbc38d7d 曾在这里改成「保持工作区」（理由是本机无身份服务），
+      // 结果退出登录/令牌被吊销后应用仍留在工作区，登录约束失效。
+      // 服务端断线兜底走登录页的本地应急口令，不靠这里放行。
+      setWelcomeScreenOpenReason("manual-login");
     }
   }, [enterpriseSession.loading, enterpriseSession.status]);
 

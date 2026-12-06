@@ -50,12 +50,12 @@ export function shouldShowRootStartupLoading(
 export function shouldEnableProviderAvailabilityLoginEntryGuard(
   _state: ProviderAvailabilityLoginEntryGuardState,
 ): boolean {
-  // [本地免登录改造] 原实现恒返回 true：登录门禁只看企业身份，未登录一律停在
-  // EnterpriseLoginScreen。本机没有身份服务(8791)与模型网关(8790)，无法登录，
-  // 因此关闭该门禁，让应用直接进入工作区。
-  // 注意：这只跳过「启动时的身份门禁」，不绕过任何服务端鉴权；
-  // 若之后接入真实企业服务端，把这里改回 `return true;` 即可恢复。
-  return false;
+  // 产品要求「必须先登录企业服务端才能进入工作区」，门禁必须常开。
+  // 历史：dbc38d7d 曾把它改成恒 false（"本地免登录"），因为当时本机没有身份服务，
+  // 结果应用一启动就直进工作区，登录约束形同不存在。2026-12-03 恢复强制登录。
+  // 服务端断线时的兜底不是这里放行，而是登录页「服务端地址」框的本地应急口令，
+  // 见 packages/services/src/reactor-server/reactorServer.ts 的 REACTOR_SERVER_LOCAL_MODE_PASSWORD。
+  return true;
 }
 
 export function shouldResolveProviderStartupState(

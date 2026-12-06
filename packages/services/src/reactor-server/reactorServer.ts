@@ -1,5 +1,5 @@
 import { ServiceChannels } from "@zcode/shared";
-import type { ReactorDesktopPolicy } from "@zcode/shared";
+import type { ReactorDesktopPolicy, ReactorServerApiMode } from "@zcode/shared";
 import { createServiceDescriptor } from "../descriptors.js";
 import type { ReactorMyQuota } from "./reactorServerP4Endpoints.js";
 
@@ -53,6 +53,22 @@ export interface ReactorServerStatus {
   readonly models: readonly string[];
   /** 登录态失效原因（过期/被吊销/服务端不可达），未失效时为 null。 */
   readonly lastError: string | null;
+  /**
+   * 当前处于本地应急模式：用固定应急口令进入，未连企业服务端。
+   * 此时 `loggedIn` 为 true（放行工作区），但没有企业身份、没有服务端下发的模型，
+   * 界面需要明确标示，避免用户误以为仍受企业管控。
+   */
+  readonly localMode?: boolean;
+  /**
+   * 本进程**实际生效**的服务端协议。
+   *
+   * 与 `loginMode` 的分工：`loginMode` 只表达「要不要收集密码」，本字段表达
+   * 「现在跑的是哪套实现」。用户切换协议后、应用重启前，marker 已是新值而本进程仍是旧值
+   * —— 此时界面必须显示「重启后生效」，不能让用户以为切换已完成。
+   */
+  readonly apiMode: ReactorServerApiMode;
+  /** marker 里记录的用户期望协议；与 `apiMode` 不同 = 切换尚未生效（需重启）。 */
+  readonly apiModePending: ReactorServerApiMode;
 }
 
 /** 模型请求的鉴权材料：只暴露 apiKey，调用方负责放进请求头。 */
@@ -179,6 +195,21 @@ export interface IReactorServerService {
     token: string;
     serverUrl: string;
   } | null>;
+  /**
+   * 当前生效的服务端协议（`legacy` / `v2`）。
+   *
+   * 返回的是**本进程实际创建的实现**，不是 marker 里的期望值：用户切换后、应用重启前
+   * 两者会短暂不一致，此时界面以本进程为准并提示「重启后生效」。
+   */
+  getApiMode(): Promise<ReactorServerApiMode>;
+  /**
+   * 写入协议偏好（`{数据根}/server-api.json`）。
+   *
+   * **不立即生效**：两套实现的服务对象不同（旧链路持 JWT + 网关令牌，V2 持 OAuth token
+   * + API Key），中途互换会让已登录会话半新半旧。写入方负责提示「重启后生效」；
+   * 登录流程会借数据命名空间切换的那次重启完成切换。
+   */
+  setApiMode(mode: ReactorServerApiMode): Promise<void>;
 }
 
 export const IReactorServerService = createServiceDescriptor<IReactorServerService>(
@@ -198,6 +229,24 @@ export const REACTOR_SERVER_PROVIDER_NAME = "Reactor 企业服务端";
  */
 export { REACTOR_SERVER_API_KEY_SENTINEL as REACTOR_SERVER_API_KEY_PLACEHOLDER } from "@zcode/shared";
 
+/**
+ * 本地应急模式口令。
+ *
+ * 产品要求「必须先登录」，但服务端断线时不能把用户彻底锁死在登录页。
+ * 这个口令**填在「服务端地址」输入框里**（不是单独的密码框）：外形是个地址，
+ * 旁人看不出这是后门，只有知道的人才会用。命中后跳过真实登录，进本地工作区。
+ *
+ * 注意：这是**可用性兜底**，不是安全边界——它只放行本机已有配置，
+ * 不提供任何企业身份或服务端资源，泄露它不等于泄露企业数据。
+ */
+// 修复（2026-12-06）：口令不再写死在源码里，避免随发布包泄露。
+// 只有显式设置 ZCODE_REACTOR_LOCAL_MODE_PASSWORD 时本地应急模式才可用；
+// 未设置时为空串，登录入口不会命中，功能等同关闭。
+export const REACTOR_SERVER_LOCAL_MODE_PASSWORD =
+  typeof process !== "undefined"
+    ? (process.env.ZCODE_REACTOR_LOCAL_MODE_PASSWORD ?? "").trim()
+    : "";
+
 /** 凭据键（`ICredentialService`）。命名空间隔离，避免与官方账号的键互相覆盖。 */
 export const REACTOR_SERVER_CREDENTIAL_KEYS = {
   serverUrl: "reactor:serverUrl",
@@ -205,4 +254,12 @@ export const REACTOR_SERVER_CREDENTIAL_KEYS = {
   refreshToken: "reactor:refreshToken",
   user: "reactor:user",
   providerId: "reactor:providerId",
+  /**
+   * 本地应急模式标记（值为启用时间戳）。
+   *
+   * 服务端断线或企业账号无法登录时，用固定应急口令进入本地模式：不连企业服务端、
+   * 不写企业 provider，直接用本机已有配置继续工作。标记落盘是为了重启后仍然生效，
+   * 否则每次启动都会被登录门禁拦回登录页。
+   */
+  localMode: "reactor:localMode",
 } as const;

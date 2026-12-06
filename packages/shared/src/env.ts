@@ -11,6 +11,7 @@ declare const __ZCODE_PRODUCT_FLAVOR__: string;
 declare const __ZCODE_ARMS_RUM_ENDPOINT__: string;
 declare const __ZCODE_TELEMETRY_REPORT_ENDPOINT__: string;
 declare const __ZCODE_AUTO_UPDATE_ENABLED__: boolean;
+declare const __ZCODE_REACTOR_SERVER_API__: string;
 
 export function normalizeZCodeEnv(value: string | undefined): ZCodeEnv {
   return value?.trim().toLowerCase() === "production" ? "production" : "test";
@@ -53,6 +54,29 @@ export const ZCODE_PRODUCT_FLAVOR = normalizeZCodeProductFlavor(
  * Reactor Server 策略通道，然后改回 true。
  */
 export const ZCODE_FORCE_UPDATE_GATE_ENABLED = false;
+
+/**
+ * 服务端协议档（构建期定死）：`v2` = Server-V2 原生 OAuth + API Key，`legacy` = 旧 JWT。
+ *
+ * 空串表示「跟随代码默认」（当前是 V2），只有发 V1.x 产品线时由发版脚本显式注入 `legacy`。
+ * 为什么不能只靠运行时 env：安装包到客户机器后没有途径注入环境变量，
+ * 详见 `scripts/build-time-config.mjs` 的同名说明。
+ */
+export type ZCodeServerApiFlavor = "" | "v2" | "legacy";
+
+/**
+ * 归一化构建期注入的协议档。未知取值一律回落到空串（跟随代码默认），
+ * 不在这里抛错：构建期 `scripts/build-time-config.mjs` 已经做过严格校验，
+ * 这里是给「没走构建期 define 的运行环境」（测试、e2e）兜底。
+ */
+export function normalizeZCodeServerApiFlavor(value: string | undefined): ZCodeServerApiFlavor {
+  const normalized = value?.trim().toLowerCase();
+  return normalized === "v2" || normalized === "legacy" ? normalized : "";
+}
+
+export const ZCODE_SERVER_API: ZCodeServerApiFlavor = normalizeZCodeServerApiFlavor(
+  typeof __ZCODE_REACTOR_SERVER_API__ !== "undefined" ? __ZCODE_REACTOR_SERVER_API__ : undefined,
+);
 
 export const ZCODE_APP_VERSION_ENV = "ZCODE_APP_VERSION" as const;
 export const ZCODE_BUILD_COMMIT_ID_ENV = "ZCODE_BUILD_COMMIT_ID" as const;

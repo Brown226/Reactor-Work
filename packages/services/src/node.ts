@@ -168,6 +168,12 @@ export {
   validateDataBaseDirTarget,
   ZCODE_WINDOWS_APP_INSTALL_DIR_ENV,
 } from "./paths.js";
+import { getReactorServerApiMode } from "./serverApiMode.js";
+export {
+  getReactorServerApiMode,
+  getZCodeServerApiMarkerFilePath,
+  writeReactorServerApiMode,
+} from "./serverApiMode.js";
 export { createGitService } from "./git/gitService.js";
 export { GitCommitMessageGenerator } from "./git/gitCommitMessageGenerator.js";
 export { createGitCheckpointService } from "./git/gitCheckpointService.js";
@@ -2432,10 +2438,22 @@ export function createLocalServices(options: {
   // 行为审计事实源（洞②）：与用量源同一套 late-bind 理由与同一回填点。
   let auditFactSourceHolder: Pick<IZCodeAgentService, "onDynamicAuditFact"> | null = null;
   const reactorServerWiringLog = createServiceLogger("reactor-server-wiring");
-  // 默认切到 Server-V2 原生 OAuth + API Key；仅显式 legacy 时保留旧 JWT 链路。
-  // 旧链路只用于迁移回退，不能在同一用户会话里自动降级。
-  const useLegacyReactorServer =
-    process.env.ZCODE_REACTOR_SERVER_API?.trim().toLowerCase() === "legacy";
+  /**
+   * 协议选择：env > `{数据根}/server-api.json` > 默认 `legacy`。
+   *
+   * [本地定制] 原实现只读环境变量、默认走 V2。打包给客户后用户无法设置环境变量，
+   * 于是同一安装包既连不上只有旧服务端的客户、也无法让客户自己切到新服务端。
+   * 登录页提供「旧版 / 新版」切换，选中值写进 marker；Host 启动时读它决定创建哪套实现。
+   *
+   * 为什么必须重启才生效：两套实现的服务对象不同（旧链路持有 JWT 与网关令牌，
+   * V2 持有 OAuth token 与 API Key），中途互换会让已登录会话处于半新半旧状态。
+   * 登录成功后本来就会因数据命名空间切换而重启应用，这里正好搭同一次重启。
+   */
+  const useLegacyReactorServer = getReactorServerApiMode() === "legacy";
+  reactorServerWiringLog.info(
+    undefined,
+    `企业服务端协议：${useLegacyReactorServer ? "legacy（旧 JWT）" : "v2（原生 OAuth）"}`,
+  );
   const reactorServerHooks = {
     onLoginSuccess: () => {
       void serverAgentSyncHolder?.sync();

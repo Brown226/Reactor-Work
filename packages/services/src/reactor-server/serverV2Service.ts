@@ -4,18 +4,17 @@
  */
 import { join } from "node:path";
 
-import {
-  REACTOR_DESKTOP_POLICY_FILE_NAME,
-  REACTOR_SERVER_API_KEY_SENTINEL,
-} from "@zcode/shared";
+import { REACTOR_DESKTOP_POLICY_FILE_NAME, REACTOR_SERVER_API_KEY_SENTINEL } from "@zcode/shared";
 
 import { createServiceLogger } from "../logger/serviceLogger.js";
 import { getZCodeDataRootDir } from "../paths.js";
+import { getReactorServerApiMode, writeReactorServerApiMode } from "../serverApiMode.js";
 import type { AuditBatchRequest, AuditBatchResponse } from "./auditContract.js";
 import { createReactorPolicyCache } from "./reactorPolicyCache.js";
 import { createReactorUsageReporting } from "./reactorUsageReporting.js";
 import {
   REACTOR_SERVER_CREDENTIAL_KEYS,
+  REACTOR_SERVER_LOCAL_MODE_PASSWORD,
   type ReactorServerAuditStatus,
   type ReactorServerLoginInput,
   type ReactorServerPolicyView,
@@ -682,13 +681,20 @@ export function createServerV2Service(
         const directApiKey = group.models.find((model) => model.directApiKey)?.directApiKey ?? null;
         if (directApiKey) {
           await credentials.save(directApiKeyCredentialKey(providerId), directApiKey);
-        } else {
-          await credentials.delete(directApiKeyCredentialKey(providerId));
+        } else if (await credentials.load(directApiKeyCredentialKey(providerId))) {
+          // 本轮没下发 direct_api_key（旧服务端、字段缺失或单条模型未配置密钥）时，
+          // 不能删掉上一轮已保存的密钥：删掉会让直连请求退回占位符并稳定 401，
+          // 而用户只看到「Provider authentication failed」，无法判断是密钥丢了。
+          providerLogger.warn(
+            `直连 provider 本轮未下发上游密钥，保留已保存的密钥: ${group.baseUrl}`,
+          );
         }
       } catch (error) {
         // 直连是"绕开上游 IP 限流"的优化：单个地址配错只跳过它、不抛给调用方，
         // 那些模型本轮不进下拉，仍可由管理员撤掉直连后回落网关。
-        providerLogger.warn(`直连 provider 准备失败，该地址的模型本次不下发: ${errorMessage(error)}`);
+        providerLogger.warn(
+          `直连 provider 准备失败，该地址的模型本次不下发: ${errorMessage(error)}`,
+        );
       }
     }
     await pruneStaleDirectProviders(
@@ -724,6 +730,29 @@ export function createServerV2Service(
   async function getStatus(): Promise<ReactorServerStatus> {
     const serverUrl = await loadServerUrl();
     const tokens = await loadTokens();
+    // 本地应急模式优先：没有企业会话，但必须放行工作区，否则重启后又回登录页。
+    if (await credentials.load(REACTOR_SERVER_CREDENTIAL_KEYS.localMode)) {
+      let localModels: readonly string[] = cachedModels;
+      if (localModels.length === 0) {
+        try {
+          localModels = await readManagedModelIds(providerSettings);
+        } catch {
+          localModels = [];
+        }
+      }
+      return {
+        configured: Boolean(serverUrl),
+        loggedIn: true,
+        localMode: true,
+        serverUrl,
+        gatewayBaseUrl: serverUrl ? normalizeServerUrl(serverUrl) : null,
+        user: null,
+        models: localModels,
+        lastError: null,
+        apiMode: "v2",
+        apiModePending: getReactorServerApiMode(),
+      };
+    }
     let loggedIn = false;
     if (serverUrl && tokens) {
       if (tokens.accessExpiresAt - now() > ACCESS_REFRESH_MARGIN_MS) {
@@ -760,10 +789,25 @@ export function createServerV2Service(
       user: await loadUser(),
       models,
       lastError,
+      apiMode: "v2",
+      apiModePending: getReactorServerApiMode(),
     };
   }
 
   async function login(input: ReactorServerLoginInput): Promise<ReactorServerStatus> {
+    // 本地应急模式：在「服务端地址」框里填固定口令即可跳过浏览器授权，直接进本地工作区。
+    // ⚠ 必须在 normalizeServerUrl 之前判定：口令不是合法地址，先 normalize 会直接抛错。
+    // 也必须在任何网络请求之前：断网时连授权页都打不开，只有这条路能进去。
+    // 口令填在地址框而非单独密码框，是为了不让旁人一眼看出存在后门。
+    if (
+      REACTOR_SERVER_LOCAL_MODE_PASSWORD &&
+      input.serverUrl.trim() === REACTOR_SERVER_LOCAL_MODE_PASSWORD
+    ) {
+      await credentials.save(REACTOR_SERVER_CREDENTIAL_KEYS.localMode, new Date().toISOString());
+      lastError = null;
+      logger.warn(undefined, "已进入本地应急模式（未连接企业服务端）");
+      return getStatus();
+    }
     let serverUrl = normalizeServerUrl(input.serverUrl);
     // 新登录可能换服务端/用户：先作废旧知识库投影，避免旧目录配新 Key 被并发使用。
     sessionGeneration += 1;
@@ -881,13 +925,16 @@ export function createServerV2Service(
     if (!response.ok) {
       const error = payload?.["error"];
       const message =
-        typeof error === "object" && error !== null && typeof (error as { message?: unknown }).message === "string"
+        typeof error === "object" &&
+        error !== null &&
+        typeof (error as { message?: unknown }).message === "string"
           ? (error as { message: string }).message
           : `登录失败（HTTP ${response.status}）`;
       throw new ServerV2ReauthenticationRequiredError(message);
     }
     const accessToken = typeof payload?.["accessToken"] === "string" ? payload["accessToken"] : "";
-    const refreshToken = typeof payload?.["refreshToken"] === "string" ? payload["refreshToken"] : "";
+    const refreshToken =
+      typeof payload?.["refreshToken"] === "string" ? payload["refreshToken"] : "";
     if (!accessToken || !refreshToken) {
       throw new ServerV2ReauthenticationRequiredError("身份服务未返回有效令牌");
     }
@@ -936,7 +983,9 @@ export function createServerV2Service(
     }
     const modelKey = await createNewModelApiKey();
     if (previousKey && previousKey.id !== modelKey.id) {
-      await getClientFor(serverUrl).revokeApiKey(accessToken, previousKey.id).catch(() => undefined);
+      await getClientFor(serverUrl)
+        .revokeApiKey(accessToken, previousKey.id)
+        .catch(() => undefined);
     }
     await syncModels().catch((error: unknown) => {
       lastError = errorMessage(error);
@@ -1014,6 +1063,13 @@ export function createServerV2Service(
         return { apiKey: directKey };
       }
       logger.debug(undefined, "直连 provider 请求使用占位凭据", {
+        providerId,
+        modelId,
+        directBaseUrl,
+      });
+      // 占位符打到真实上游必然 401。明确提示「密钥缺失」而不是让用户去猜认证问题，
+      // 并指出恢复方式：重新同步模型目录（或重新登录）即可从服务端重新拉取密钥。
+      logger.warn(undefined, "直连 provider 缺少上游密钥，请求将失败，请重新同步模型目录", {
         providerId,
         modelId,
         directBaseUrl,
@@ -1131,6 +1187,25 @@ export function createServerV2Service(
     getManagedMcpRelayAuth: async () => {
       // V2 当前没有旧桌面端 MCP relay 的短期凭据与数据面；不能伪造 token/serverUrl。
       return null;
+    },
+    // 本实现就是 v2 链路，返回常量而不是读 marker：marker 可能已被用户改成 legacy
+    // （切换后尚未重启），此时界面必须显示「当前实际是新版」。
+    getApiMode: async () => "v2",
+    setApiMode: async (mode) => {
+      const changed = getReactorServerApiMode() !== mode;
+      writeReactorServerApiMode(mode);
+      logger.info(undefined, "企业服务端协议偏好已更新，重启后生效", { mode });
+      // 切回旧协议时清掉 V2 专属状态（OAuth token / API Key / 策略缓存 / 知识库模型目录）。
+      // 留着会让旧链路读到 V2 格式的凭据，表现为登录态判断错乱。
+      // 企业 provider 模型清单由 V2 自己写，切走后必须一并清空。
+      if (changed && mode === "legacy") {
+        await clearLocalSession(true).catch((error: unknown) => {
+          logger.warn(undefined, "切换协议时清理 V2 会话失败（不阻断切换）", {
+            error: errorMessage(error),
+          });
+        });
+        await policyCache.clear().catch(() => undefined);
+      }
     },
     getClient,
     getServerSession,
