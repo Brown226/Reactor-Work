@@ -503,7 +503,13 @@ async def run_parse_index(
             logger.debug("summary enqueue skipped", exc_info=True)
     elif int(base_d.get("wiki_enabled") or 0) == 1:
         try:
-            jobs.enqueue(kb_id=kb_id, doc_id=doc_id, type="wiki_ingest", priority=220)
+            jobs.enqueue(
+                kb_id=kb_id,
+                doc_id=doc_id,
+                type="wiki_ingest",
+                priority=220,
+                payload={"force": False},
+            )
         except Exception:
             logger.debug("wiki enqueue skipped", exc_info=True)
 

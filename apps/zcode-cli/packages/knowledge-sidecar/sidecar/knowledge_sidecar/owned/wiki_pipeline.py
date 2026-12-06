@@ -149,11 +149,21 @@ async def run_wiki_ingest(job: dict[str, Any]) -> None:
 
     summary_slugs: list[tuple[str, str]] = []
     total = max(1, len(docs))
+    force = bool((job.get("payload") or {}).get("force", True))
     for i, doc in enumerate(docs):
         d = dict(doc)
         did = d["id"]
         title = d.get("title") or d.get("file_name") or did
         slug = f"summary/{did}"
+        # 增量：页面比文档新、且不是强制重建时直接复用，不重复生成摘要。
+        existing = wiki.get_page(kb_id, slug)
+        if (
+            not force
+            and existing
+            and str(existing.get("updatedAt") or "") >= str(d.get("updated_at") or "")
+        ):
+            summary_slugs.append((slug, str(existing.get("title") or title)))
+            continue
         body = _doc_body(did)
         summary = (d.get("summary_text") or "").strip()
         if not summary:
@@ -284,10 +294,14 @@ async def run_wiki_finalize(job: dict[str, Any]) -> None:
     )
 
 
-def enqueue_wiki_rebuild(kb_id: str, *, doc_id: str | None = None) -> dict[str, Any]:
+def enqueue_wiki_rebuild(
+    kb_id: str, *, doc_id: str | None = None, force: bool = True
+) -> dict[str, Any]:
+    """force=True 时全部重写；False 时跳过未变化的文档，供索引流程增量触发。"""
     return jobs.enqueue(
         kb_id=kb_id,
         doc_id=doc_id,
         type="wiki_ingest",
         priority=220,
+        payload={"force": force},
     )
