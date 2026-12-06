@@ -367,6 +367,18 @@ func (s *Service) Subjects(ctx context.Context) (Subjects, error) {
 	return s.repository.Subjects(ctx)
 }
 
+// agentModelName 生成下发给客户端的模型标识。
+//
+// 默认直接使用 model_id，让客户端下拉里显示可读的名字；只有同名模型
+// （同 kind 下 model_id 重复）才追加 @uuid，保证客户端仍能精确选中某一条。
+// 解析侧（ResolveModel）同时接受纯 model_id、纯 uuid 与带后缀三种形态。
+func agentModelName(item Model, duplicates map[string]bool) string {
+	if duplicates[item.ModelID] {
+		return item.ModelID + "@" + item.ID
+	}
+	return item.ModelID
+}
+
 func (s *Service) AgentModels(ctx context.Context, userID string) ([]AgentModel, error) {
 	models, err := s.repository.ListAvailable(ctx, userID)
 	if err != nil {
@@ -381,6 +393,20 @@ func (s *Service) AgentModels(ctx context.Context, userID string) ([]AgentModel,
 		directIDs = map[string]bool{}
 	}
 	result := make([]AgentModel, 0, len(models))
+	// 下发标识默认就是 model_id，只有同名模型（同 kind）才追加 @uuid 消歧，
+	// 避免客户端模型下拉里出现一长串看不出用途的字符。
+	duplicateIDs := make(map[string]bool, len(models))
+	if len(models) > 1 {
+		seen := make(map[string]int, len(models))
+		for _, item := range models {
+			seen[string(item.Kind)+"|"+item.ModelID]++
+		}
+		for _, item := range models {
+			if seen[string(item.Kind)+"|"+item.ModelID] > 1 {
+				duplicateIDs[item.ModelID] = true
+			}
+		}
+	}
 	for _, item := range models {
 		var imageConfig *AgentImageConfig
 		if item.Kind == KindImage && item.ImageConfig != nil {
@@ -415,7 +441,7 @@ func (s *Service) AgentModels(ctx context.Context, userID string) ([]AgentModel,
 			OwnershipType:       item.OwnershipType,
 			User:                item.User,
 			ID:                  item.ID,
-			Model:               item.ModelID + "@" + item.ID,
+			Model:               agentModelName(item, duplicateIDs),
 			DisplayName:         item.DisplayName,
 			Protocol:            item.Protocol,
 			Kind:                item.Kind,

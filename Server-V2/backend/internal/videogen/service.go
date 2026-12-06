@@ -156,7 +156,8 @@ func (s *Service) Submit(ctx context.Context, target proxy.Target, input Generat
 		reserve = 0
 	}
 	price := pricingSnapshot{Resolution: resolution, CreditsPerSecond: rate.String(), ReservedCredits: reserve.String(), MaxDurationMs: maxMs}
-	input.Model = item.ModelID + "@" + item.ID
+	// 任务里回填可读的模型标识；model_id 已能唯一定位视频模型，不再拼 @uuid。
+	input.Model = item.ModelID
 	canonical, err := json.Marshal(struct {
 		GenerateInput
 		SessionID string `json:"session_id"`
