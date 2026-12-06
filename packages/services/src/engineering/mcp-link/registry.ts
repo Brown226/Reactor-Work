@@ -244,69 +244,52 @@ function listBuiltinDesktopSpecs(): Array<{ serverName: string } & DesktopServer
 }
 
 /**
- * 合并服务端下发的连接器目录。
+ * 解析最终连接器目录：服务端目录存在时**严格替换**内置清单，否则回退内置。
  *
- * 规则：
- *   - 按 server name 覆盖：服务端条目优先，未下发的沿用内置默认。
- *   - 服务端可以引入内置没有的新软件。
- *   - 内置条目不会因为服务端没下发就消失——服务端不可达时工程能力必须照常可用。
+ * 2026-12-04 改为服务端权威。此前是「内置打底 + 服务端按 server name 叠加」，
+ * 服务端不下发的条目仍保留内置默认，导致管理台下架某个连接器后桌面端依旧显示、
+ * 依旧能连——产品要的是真正的管控。契约见
+ * docs/specs/engineering-connector-server-authoritative.md。
  *
- * 为什么按 server name 而不是整体替换：catalogId 与技能目录名绑定
- * （`<catalogId>` 或 `<标识>-Link`），整体替换会让漏下发的条目失去 API 目录，
- * function_search 查不到任何函数。
+ * 为什么保留「缓存不存在才用内置」这一档：缓存缺失 = 这台机器从未与服务端建立过
+ * 目录（未登录 / 本地应急模式 / 缓存损坏），此时没有任何服务端意见可遵循，按出厂
+ * 能力可用。缓存一旦存在（含空数组），服务端就是唯一真相——空数组表示「一个都不给」。
+ *
+ * 断线与下架因此可区分：同步失败保留上一份缓存（见 engineeringConnectorSync.ts），
+ * 下架则在下一次成功同步后生效。
  */
-function mergeSpecs(
+function resolveSpecs(
   builtin: Array<{ serverName: string } & DesktopServerSpec>,
   downloaded: readonly EngineeringConnectorSpec[] | null,
 ): Array<{ serverName: string } & DesktopServerSpec> {
-  if (!downloaded || downloaded.length === 0) return builtin;
-  const merged = new Map<string, { serverName: string } & DesktopServerSpec>();
-  for (const spec of builtin) merged.set(spec.serverName, spec);
-  for (const entry of downloaded) {
-    const previous = merged.get(entry.server);
-    merged.set(entry.server, {
-      serverName: entry.server,
-      productName: entry.productName || previous?.productName || entry.server,
-      exeName: entry.exeName,
-      // catalogId 缺失时沿用内置值：它是 API 目录的定位键，清空会让 function_search 失效。
-      catalogId: entry.catalogId || previous?.catalogId || "",
-      ...(entry.progId
-        ? { progId: entry.progId }
-        : previous?.progId
-          ? { progId: previous.progId }
-          : {}),
-      ...(entry.featurePaths?.length
-        ? { featurePaths: entry.featurePaths }
-        : previous?.featurePaths
-          ? { featurePaths: previous.featurePaths }
-          : {}),
-      ...(entry.exeEnvVars?.length
-        ? { exeEnvVars: entry.exeEnvVars }
-        : previous?.exeEnvVars
-          ? { exeEnvVars: previous.exeEnvVars }
-          : {}),
-      ...(entry.rootEnvVars?.length
-        ? { rootEnvVars: entry.rootEnvVars }
-        : previous?.rootEnvVars
-          ? { rootEnvVars: previous.rootEnvVars }
-          : {}),
-      // bridge 决定连接提示与诊断文案，必须如实反映服务端配置。
-      bridge: (entry.bridge as DesktopServerSpec["bridge"]) ?? previous?.bridge ?? "com",
-      ...(entry.note ? { note: entry.note } : previous?.note ? { note: previous.note } : {}),
-      ...(entry.hint ? { hint: entry.hint } : previous?.hint ? { hint: previous.hint } : {}),
-    });
-  }
-  return [...merged.values()];
+  if (!downloaded) return builtin;
+  return downloaded.map((entry) => ({
+    serverName: entry.server,
+    productName: entry.productName || entry.server,
+    exeName: entry.exeName,
+    // catalogId 是 API 目录的定位键，缺失会让 function_search 查不到任何函数。
+    // 服务端权威后不再有内置值可沿用，原样透传，由服务端保证完整。
+    catalogId: entry.catalogId ?? "",
+    ...(entry.progId ? { progId: entry.progId } : {}),
+    ...(entry.featurePaths?.length ? { featurePaths: entry.featurePaths } : {}),
+    ...(entry.exeEnvVars?.length ? { exeEnvVars: entry.exeEnvVars } : {}),
+    ...(entry.rootEnvVars?.length ? { rootEnvVars: entry.rootEnvVars } : {}),
+    // bridge 决定连接提示与诊断文案，必须如实反映服务端配置。
+    bridge: (entry.bridge as DesktopServerSpec["bridge"]) ?? "com",
+    ...(entry.note ? { note: entry.note } : {}),
+    ...(entry.hint ? { hint: entry.hint } : {}),
+  }));
 }
 
 /**
  * 列出全部桌面软件配置（COM + 本地 API 两类），供诊断与工厂共用。
  *
- * 已合并服务端下发的目录：三个消费方（诊断、能力总览、MCP 工厂）都走这里，
- * 保证「设置页看到的」「市场页看到的」「Agent 能连的」是同一份清单。
+ * 三个消费方（诊断、能力总览、MCP 工厂）都走这里，保证「设置页看到的」
+ * 「市场页看到的」「Agent 能连的」是同一份清单——因此这里收紧后，
+ * 下架的连接器在 MCP 侧也会直接变成「不支持的服务」，无法绕过 UI 连接。
  */
 export function listDesktopServerSpecs(): Array<{ serverName: string } & DesktopServerSpec> {
-  return mergeSpecs(
+  return resolveSpecs(
     listBuiltinDesktopSpecs(),
     readEngineeringConnectorCatalogSync()?.connectors ?? null,
   );
