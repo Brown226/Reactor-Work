@@ -65,6 +65,16 @@ func newSkillMarketTestPool(t *testing.T) *pgxpool.Pool {
 		"../../migrations/000071_reactor_skill_market.up.sql",
 		"../../migrations/000082_reactor_expert_preset.up.sql",
 		"../../migrations/000083_reactor_skill_curation.up.sql",
+		// 安装分析要用 user_expert_state.enabled 与 user_skill_state.installed_at。
+		"../../migrations/000091_reactor_expert_enabled.up.sql",
+		"../../migrations/000092_reactor_skill_dismissal.up.sql",
+		"../../migrations/000096_reactor_skill_installed_at.up.sql",
+		// 连接器分析读 connectors.transport（本机 vs 远端）。
+		// 不引 000018（resource_origin）：它依赖 resource_import_bindings 等本测试未建的
+		// 表，只补它给 connectors 加的那一列即可。
+		"../../migrations/000101_reactor_engineering_connector.up.sql",
+		// 使用侧聚合读 resource_usage（审计回流的事实表）。
+		"../../migrations/000104_reactor_resource_usage.up.sql",
 	} {
 		applySQLFile(t, pool, file)
 	}

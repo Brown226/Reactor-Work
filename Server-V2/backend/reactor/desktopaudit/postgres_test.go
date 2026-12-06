@@ -88,6 +88,20 @@ func newAuditTestPool(t *testing.T) *pgxpool.Pool {
 	if _, err := pool.Exec(ctx, string(direct)); err != nil {
 		t.Fatal(err)
 	}
+	// 000104 建 resource_usage（技能/专家使用事实），它外键引用 users。
+	if _, err := pool.Exec(ctx, `
+		CREATE TABLE users (
+			id uuid PRIMARY KEY DEFAULT gen_random_uuid()
+		);`); err != nil {
+		t.Fatal(err)
+	}
+	resourceUsage, err := os.ReadFile("../../migrations/000104_reactor_resource_usage.up.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, string(resourceUsage)); err != nil {
+		t.Fatal(err)
+	}
 	return pool
 }
 
@@ -247,5 +261,81 @@ func TestDirectUsageBackfill(t *testing.T) {
 	}
 	if count != 0 {
 		t.Fatalf("非直连事件不应回流，实际 %d 条", count)
+	}
+}
+
+// 资源使用回流：skill_use / expert_use 审计事件回流成 resource_usage 行。
+// 契约见 docs/specs/resource-analysis-tab.md §4.2。
+func TestResourceUsageBackfill(t *testing.T) {
+	pool := newAuditTestPool(t)
+	service := NewWithPool(pool)
+	ctx := t.Context()
+	userID := uuid.NewString()
+	if _, err := pool.Exec(ctx, `INSERT INTO users(id) VALUES($1)`, userID); err != nil {
+		t.Fatal(err)
+	}
+	ts := time.Now().UTC().Truncate(time.Microsecond)
+	skillEvent := auditEvent{
+		EventID: "skill-evt-1",
+		TS:      ts,
+		Action:  "skill_use",
+		Target:  stringPointer("docx"),
+		Details: json.RawMessage(`{"skillSource":"remote"}`),
+	}
+	expertEvent := auditEvent{
+		EventID: "expert-evt-1",
+		TS:      ts,
+		Action:  "expert_use",
+		Target:  stringPointer("code-reviewer"),
+	}
+	// 非资源使用事件不得回流。
+	plain := auditEvent{EventID: "plain-evt-1", TS: ts, Action: "tool_call", Target: stringPointer("docx")}
+
+	for i := 0; i < 2; i++ {
+		if _, err := service.insertBatch(ctx, userID, []auditEvent{skillEvent, expertEvent, plain}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	var kind, name, source string
+	var resourceSource *string
+	if err := pool.QueryRow(ctx, `
+		SELECT kind, resource_name, source, resource_source
+		FROM resource_usage WHERE event_id = $1`, skillEvent.EventID).Scan(
+		&kind, &name, &source, &resourceSource); err != nil {
+		t.Fatal(err)
+	}
+	if kind != "skill" || name != "docx" || source != "desktop_audit" {
+		t.Fatalf("技能回流口径错误: kind=%s name=%s source=%s", kind, name, source)
+	}
+	if resourceSource == nil || *resourceSource != "remote" {
+		t.Fatalf("技能来源应保留 remote，实得 %v", resourceSource)
+	}
+
+	if err := pool.QueryRow(ctx, `
+		SELECT kind, resource_name FROM resource_usage WHERE event_id = $1`,
+		expertEvent.EventID).Scan(&kind, &name); err != nil {
+		t.Fatal(err)
+	}
+	if kind != "expert" || name != "code-reviewer" {
+		t.Fatalf("专家回流口径错误: kind=%s name=%s", kind, name)
+	}
+
+	// 幂等：重复上报两次仍只有 2 行。
+	var count int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM resource_usage`).Scan(&count); err != nil {
+		t.Fatal(err)
+	}
+	if count != 2 {
+		t.Fatalf("重复上报应只回流一次，实际 %d 行", count)
+	}
+
+	// 非资源使用事件不回流。
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM resource_usage WHERE event_id = $1`,
+		plain.EventID).Scan(&count); err != nil {
+		t.Fatal(err)
+	}
+	if count != 0 {
+		t.Fatalf("tool_call 不应回流成资源使用，实际 %d 行", count)
 	}
 }

@@ -86,7 +86,90 @@ func (s *Service) insertBatch(ctx context.Context, userID string, events []audit
 		logging.Event(ctx, slog.Default(), slog.LevelWarn, "desktop_audit.direct_usage.failed",
 			"直连用量回流失败", "module", "desktop_audit", "operation", "recordDirectUsage", "error", err)
 	}
+	if err := s.recordResourceUsage(ctx, userID, events); err != nil {
+		logging.Event(ctx, slog.Default(), slog.LevelWarn, "desktop_audit.resource_usage.failed",
+			"资源使用回流失败", "module", "desktop_audit", "operation", "recordResourceUsage", "error", err)
+	}
 	return inserted, nil
+}
+
+// recordResourceUsage 把技能加载 / 专家拉起的审计事件回流成 resource_usage 记录。
+//
+// 为什么单独回流而不是查审计表：desktop_audit_event 是行为流水，会按保留策略清理，
+// 且按 action 过滤后仍要解析 target。回流成事实表后统计只查一张小表，也便于
+// 将来把「网关实测的连接器调用」并进来（source 区分）。
+//
+// 幂等键用审计 event_id（表上 UNIQUE）：离线重传不会重复计数。
+func (s *Service) recordResourceUsage(ctx context.Context, userID string, events []auditEvent) error {
+	type usageFact struct {
+		eventID        string
+		kind           string
+		resourceName   string
+		resourceSource *string
+		usedAt         time.Time
+	}
+	pending := make([]usageFact, 0, len(events))
+	for _, event := range events {
+		var kind string
+		switch event.Action {
+		case "skill_use":
+			kind = "skill"
+		case "expert_use":
+			kind = "expert"
+		default:
+			continue
+		}
+		// target 承载资源名（映射层写入，见 auditEventMapping.buildBehaviorAuditEvent）。
+		if event.Target == nil || strings.TrimSpace(*event.Target) == "" {
+			continue
+		}
+		fact := usageFact{
+			eventID:      event.EventID,
+			kind:         kind,
+			resourceName: strings.TrimSpace(*event.Target),
+			usedAt:       event.TS,
+		}
+		if kind == "skill" {
+			if source := skillSourceOf(event.Details); source != nil {
+				fact.resourceSource = source
+			}
+		}
+		pending = append(pending, fact)
+	}
+	if len(pending) == 0 {
+		return nil
+	}
+	for _, item := range pending {
+		// ON CONFLICT 幂等：event_id 上有唯一约束，重复上报直接忽略。
+		if _, err := s.pool.Exec(ctx, `
+			INSERT INTO resource_usage (event_id, user_id, kind, resource_name, source, resource_source, used_at)
+			VALUES ($1, $2::uuid, $3, $4, 'desktop_audit', $5, $6)
+			ON CONFLICT (event_id) DO NOTHING`,
+			item.eventID, userID, item.kind, item.resourceName, item.resourceSource, item.usedAt,
+		); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// skillSourceOf 从审计事件的 details 取技能来源（remote = 服务端下发）。
+// 形状不符或缺失一律返回 nil，不影响主流程。
+func skillSourceOf(details json.RawMessage) *string {
+	if len(details) == 0 {
+		return nil
+	}
+	var parsed struct {
+		SkillSource *string `json:"skillSource"`
+	}
+	if err := json.Unmarshal(details, &parsed); err != nil {
+		return nil
+	}
+	if parsed.SkillSource == nil || strings.TrimSpace(*parsed.SkillSource) == "" {
+		return nil
+	}
+	source := strings.TrimSpace(*parsed.SkillSource)
+	return &source
 }
 
 // recordDirectUsage 把直连调用的审计事件回流成 model_calls 记录。
