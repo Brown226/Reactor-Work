@@ -1,0 +1,151 @@
+# 管理台静态资源 + 同源 API 反代。
+# 由 nginx 官方 entrypoint 做 envsubst 后落到 /etc/nginx/conf.d/standalone.conf。
+# 只替换 CONTROL_UPSTREAM / PROXY_UPSTREAM，运行时变量（$http_host 等）保持不变。
+
+map $http_upgrade $connection_upgrade {
+    default upgrade;
+    ""      close;
+}
+
+# 用运行时解析，避免容器一起重启时 nginx 因上游 DNS 未就绪直接启动失败。
+resolver 127.0.0.11 valid=10s ipv6=off;
+
+server {
+    listen 8080 default_server;
+    server_name _;
+    root /usr/share/nginx/html;
+    index index.html;
+
+    set $control_url "http://${CONTROL_UPSTREAM}";
+    set $proxy_url "http://${PROXY_UPSTREAM}";
+
+    # 对齐官方 ingress：系统镜像上传 10GiB、资源导入 ~2GiB 等大文件场景。
+    client_max_body_size 10241m;
+    proxy_read_timeout 90s;
+    proxy_send_timeout 90s;
+
+    gzip on;
+    gzip_vary on;
+    gzip_min_length 1024;
+    gzip_types text/plain text/css application/json application/javascript application/xml image/svg+xml;
+
+    location = /healthz {
+        return 200 "ok\n";
+        add_header Content-Type text/plain;
+    }
+
+    # 管理台 API / OAuth / 旧 v2 前缀走 control。
+    location /api/ {
+        proxy_pass $control_url;
+        proxy_http_version 1.1;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Host $http_host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $connection_upgrade;
+        proxy_buffering off;
+        proxy_request_buffering off;
+        proxy_read_timeout 30m;
+        proxy_send_timeout 30m;
+    }
+
+    # endpoint bridge / endpoint proxy 由 proxy 承担（对齐官方 ingress 的 map 规则）。
+    location = /api/v1/endpoint-bridge {
+        proxy_pass $proxy_url;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $connection_upgrade;
+        proxy_set_header Host $http_host;
+        proxy_buffering off;
+        client_max_body_size 64k;
+    }
+
+    location ~ ^/api/v1/endpoints/[0-9a-f-]+/proxy/ {
+        proxy_pass $proxy_url;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $connection_upgrade;
+        proxy_set_header Host $http_host;
+        proxy_buffering off;
+        proxy_read_timeout 30m;
+        proxy_send_timeout 30m;
+    }
+
+    location /oauth/ {
+        proxy_pass $control_url;
+        proxy_http_version 1.1;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+
+    location = /.well-known/oauth-authorization-server {
+        proxy_pass $control_url;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+
+    location /v2/ {
+        proxy_pass $control_url;
+        proxy_http_version 1.1;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_buffering off;
+    }
+
+    # 模型执行 / MCP / 预览 / 端点文件走 proxy。
+    location /v1/ {
+        proxy_pass $proxy_url;
+        proxy_http_version 1.1;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Host $http_host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_buffering off;
+        proxy_read_timeout 30m;
+        proxy_send_timeout 30m;
+    }
+
+    location /mcp/ {
+        proxy_pass $proxy_url;
+        proxy_http_version 1.1;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_buffering off;
+        proxy_read_timeout 30m;
+    }
+
+    location /preview/ {
+        proxy_pass $proxy_url;
+        proxy_http_version 1.1;
+        proxy_set_header Host $http_host;
+        proxy_set_header Cookie "";
+        proxy_set_header Authorization "";
+        proxy_buffering off;
+        proxy_read_timeout 30m;
+    }
+
+    location /endpoints/ {
+        proxy_pass $proxy_url;
+        proxy_http_version 1.1;
+        proxy_set_header Host $http_host;
+        proxy_buffering off;
+        proxy_read_timeout 30m;
+    }
+
+    location ~* \.(?:css|js|mjs|png|jpe?g|gif|svg|ico|webp|woff2?|ttf|map)$ {
+        expires 1y;
+        add_header Cache-Control "public, immutable";
+        try_files $uri =404;
+    }
+
+    location / {
+        try_files $uri $uri/ /index.html;
+    }
+}

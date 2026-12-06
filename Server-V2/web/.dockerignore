@@ -1,6 +1,8 @@
 node_modules
 .pnpm-store
 dist
+# standalone/Dockerfile 直接 COPY 预构建的 dist，构建上下文必须带上它。
+!dist
 .git
 .gitignore
 .env
