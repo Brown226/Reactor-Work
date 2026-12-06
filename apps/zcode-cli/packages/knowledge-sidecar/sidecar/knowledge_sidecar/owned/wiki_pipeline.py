@@ -14,12 +14,83 @@ from knowledge_sidecar.owned.kb_conn import db_for_kb
 logger = logging.getLogger(__name__)
 
 _HEADING_RE = re.compile(r"^#{1,3}\s+(.+)$", re.MULTILINE)
+_HEADING_PREFIX_RE = re.compile(r"^[一二三四五六七八九十百0-9]+[、.．)）]\s*")
+_CONCEPT_STOPWORDS = (
+    "是什么",
+    "何时用",
+    "怎么用",
+    "如何用",
+    "步骤",
+    "上手",
+    "目录",
+    "前言",
+    "背景",
+    "概述",
+    "总结",
+    "相关",
+    "参考",
+    "附录",
+    "说明",
+)
+
+
+def _is_meaningful_concept(title: str) -> bool:
+    """过滤序号标题和「一、是什么」这类没有信息量的 heading。"""
+    cleaned = _HEADING_PREFIX_RE.sub("", (title or "").strip())
+    if len(cleaned) < 4:
+        return False
+    if not re.search(r"[\w\u4e00-\u9fff]", cleaned):
+        return False
+    return not any(word in cleaned for word in _CONCEPT_STOPWORDS)
 
 
 def _slugify_concept(title: str) -> str:
     raw = re.sub(r"\s+", "-", (title or "").strip().lower())
     raw = re.sub(r"[^\w\u4e00-\u9fff\-]+", "", raw, flags=re.UNICODE)
     return (raw or "untitled")[:80]
+
+
+def _doc_body(doc_id: str, *, limit: int = 6000) -> str:
+    from knowledge_sidecar.owned.service import _kb_id_for_doc
+
+    kid = _kb_id_for_doc(doc_id)
+    if not kid:
+        return ""
+    with db_for_kb(kid) as conn:
+        rows = conn.execute(
+            "SELECT content FROM kb_chunks WHERE doc_id=? AND enabled=1 ORDER BY ordinal",
+            (doc_id,),
+        ).fetchall()
+    return "\n\n".join(str(r["content"] or "") for r in rows).strip()[:limit]
+
+
+async def _generate_doc_summary(title: str, body: str) -> str:
+    """调用默认摘要/问答模型生成 3～8 句摘要；不可用时返回空串走摘录兜底。"""
+    if not body.strip():
+        return ""
+    prompt = (
+        "请为以下知识库文档写 3～8 句中文摘要。点出主题、关键实体与表格/结论要点；"
+        "禁止臆造未出现的信息。只输出摘要正文。\n\n"
+        f"标题：{title}\n\n正文：\n{body[:6000]}"
+    )
+    try:
+        from knowledge_sidecar.evoflow.context.internal_model_invoke import (
+            ainvoke_internal_chat_model,
+        )
+        from knowledge_sidecar.evoflow.models import create_chat_model
+        from knowledge_sidecar.owned import settings as owned_settings
+
+        model = create_chat_model(
+            name=owned_settings.resolve_chat_model_name() or None,
+            thinking_enabled=False,
+            invocation_kind="kb_wiki_summary",
+        )
+        resp = await ainvoke_internal_chat_model(model, [{"role": "user", "content": prompt}])
+        text = str(getattr(resp, "content", "") or resp).strip()
+        return text[:2000]
+    except Exception as exc:
+        logger.info("wiki summary fallback to excerpt: %s", exc)
+        return ""
 
 
 def _doc_excerpt(doc_id: str, *, limit: int = 1200) -> str:
@@ -83,8 +154,19 @@ async def run_wiki_ingest(job: dict[str, Any]) -> None:
         did = d["id"]
         title = d.get("title") or d.get("file_name") or did
         slug = f"summary/{did}"
+        body = _doc_body(did)
         summary = (d.get("summary_text") or "").strip()
-        excerpt = _doc_excerpt(did)
+        if not summary:
+            jobs.update_progress(
+                job_id,
+                {
+                    "phase": "wiki_summary",
+                    "percent": 10 + int(20 * i / total),
+                    "message": f"生成摘要 {i + 1}/{total}",
+                },
+            )
+            summary = await _generate_doc_summary(title, body)
+        excerpt = body[:1200] if body else _doc_excerpt(did)
         body_parts = [
             f"# {title}",
             "",
@@ -103,19 +185,31 @@ async def run_wiki_ingest(job: dict[str, Any]) -> None:
                 "",
             ]
         )
-        # Concept stubs from first headings in excerpt/summary
-        headings = _HEADING_RE.findall(excerpt)[:5]
+        # Concept stubs from first meaningful headings in excerpt.
+        # 过滤序号/「是什么/何时用」这类无信息标题，避免生成一堆空概念页。
+        headings = [
+            h.strip()
+            for h in _HEADING_RE.findall(excerpt)
+            if _is_meaningful_concept(h)
+        ][:5]
         concept_links: list[str] = []
         for h in headings:
             cslug = f"concept/{_slugify_concept(h)}"
-            concept_links.append(f"- [[{cslug}|{h.strip()}]]")
+            concept_links.append(f"- [[{cslug}|{h}]]")
+            # 概念页至少给一段来源文字，不能只有链接。
+            concept_body = summary[:300] if summary else excerpt[:300]
             wiki.upsert_page(
                 kb_id=kb_id,
                 slug=cslug,
-                title=h.strip(),
+                title=h,
                 page_type="concept",
-                body_md=(f"# {h.strip()}\n\n相关文档：[[{slug}|{title}]]\n\n- 返回 [[index|知识库索引]]\n"),
-                summary=f"概念页（自文档「{title}」标题抽取）",
+                body_md=(
+                    f"# {h}\n\n"
+                    f"{concept_body}\n\n"
+                    f"## 来源\n\n- [[{slug}|{title}]]\n\n"
+                    f"- 返回 [[index|知识库索引]]\n"
+                ),
+                summary=concept_body[:200],
                 source_refs=[f"{did}|{title}"],
                 edit_source="pipeline",
             )

@@ -375,12 +375,10 @@ export const api = {
       `/bases/${encodeURIComponent(kbId)}/wiki/${encodeURIComponent(slug)}`,
       body,
     ).then((res) => (res.page ?? res) as Record<string, unknown>),
-  // 重建 Wiki 走整库 reindex：sidecar 的 wiki 生成是 pipeline 的一部分，
-  // 没有单独的「只重建 wiki」入口，用 reindex 语义等价。
+  // 修复（2026-12-06）：reindex 只重排向量，不会触发首次 wiki 生成；
+  // 走独立端点直接入队 wiki_ingest。
   rebuildOwnedWiki: (kbId: string) =>
-    request<Record<string, unknown>>("POST", `/bases/${encodeURIComponent(kbId)}/reindex`, {
-      force: false,
-    }),
+    request<Record<string, unknown>>("POST", `/bases/${encodeURIComponent(kbId)}/wiki/rebuild`, {}),
   getOwnedWikiGraph: (kbId: string, _options?: { depth?: number }) =>
     request<Record<string, unknown>>("GET", `/bases/${encodeURIComponent(kbId)}/wiki/graph`),
 
@@ -477,21 +475,13 @@ export const api = {
   },
 
   /**
-   * 注入本地手工配置的知识库模型（向量 / 重排序）。
-   *
-   * 与聊天模型分开：这两类要求显式给出端点、密钥和（向量的）维度——
-   * 维度决定索引空间，填错会让检索失效，不能靠推断。
-   * 与 `listModels` 合并展示；有本地配置时优先级高于服务端下发目录。
-   * 空数组表示清除本地模型。
-   */
-  setLocalKbModels: async (models: unknown[]): Promise<void> => {
-    await request("PUT", "/kb-models", { models });
-  },
-  /**
    * 注入本地供应商的聊天模型。
    *
    * 与 `listModels` 的 chatModels 是同一个池子：sidecar 把它们与 Host 下发的
    * 企业服务端目录合并，库设置里可以一起选。空数组表示清除本地模型。
+   *
+   * 向量/重排序模型不走这里：它们含 API Key，存在主进程加密凭据库，
+   * 由 Host 投影模型时下发（见设置页的 KnowledgeLocalModelsSection）。
    */
   setLocalChatModels: async (models: unknown[]): Promise<void> => {
     await request("PUT", "/chat-models", { models });

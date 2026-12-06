@@ -524,7 +524,18 @@ def list_models(_params: dict[str, Any]) -> dict[str, Any]:
     seen_chat: set[str] = set()
     rows = _list()
     rerank_count = 0
-    source = "server" if any(str(row.get("source") or "") == "server" for row in rows) else "env"
+    # 来源判定（2026-12-04）：本地配置优先展示为 local，其次才是 server。
+    # 早先只区分 server/env，用户自己配的模型被误报成「环境变量」，
+    # 设置页据此回填「本地模型」表单时找不到条目，看起来像「保存没生效」。
+    local_rows = [row for row in rows if str(row.get("source") or "") == "local"]
+    source = (
+        "local"
+        if local_rows
+        else ("server" if any(str(row.get("source") or "") == "server" for row in rows) else "env")
+    )
+    # 本地条目排在前面：默认模型的选择逻辑取「第一个可用项」，
+    # 顺序即优先级，本地配置因此天然优先于服务端下发。
+    rows = local_rows + [row for row in rows if str(row.get("source") or "") != "local"]
     for row in rows:
         name = str(row.get("name") or "").strip()
         model_id = str(row.get("model") or name).strip()
@@ -544,6 +555,7 @@ def list_models(_params: dict[str, Any]) -> dict[str, Any]:
                     "display_name": str(row.get("display_name") or name),
                     "model": model_id,
                     "supportsChat": True,
+                    "source": str(row.get("source") or source),
                 }
             )
             continue
@@ -564,6 +576,12 @@ def list_models(_params: dict[str, Any]) -> dict[str, Any]:
                     # 来源标记（server/env/local）：设置页据此回填「本地模型」表单，
                     # 也便于用户分辨当前用的是服务端下发还是自己配的。
                     "source": str(row.get("source") or source),
+                    # 本地条目自带端点：设置页回填表单需要它，缺了就只能显示空。
+                    **(
+                        {"baseUrl": str(row.get("base_url") or "")}
+                        if str(row.get("source") or "") == "local"
+                        else {}
+                    ),
                 }
             )
             continue
@@ -581,6 +599,11 @@ def list_models(_params: dict[str, Any]) -> dict[str, Any]:
                 "model": model_id,
                 "supportsChat": False,
                 "source": str(row.get("source") or source),
+                **(
+                    {"baseUrl": str(row.get("base_url") or "")}
+                    if str(row.get("source") or "") == "local"
+                    else {}
+                ),
                 **({"dimension": int(row["embedding_dim"])} if row.get("embedding_dim") else {}),
             }
         )
@@ -621,13 +644,16 @@ def set_models(params: dict[str, Any]) -> dict[str, Any]:
             model = str(item.get("model") or name).strip()
             if not name or not model:
                 raise StorageError("INVALID_PARAMS", f"{key} 缺少 name/model")
+            # 条目可自带端点与密钥（本地模型）；缺省回落到整份配置的全局值。
             entry: dict[str, Any] = {
                 "name": name,
                 "model": model,
                 "display_name": str(item.get("displayName") or item.get("display_name") or name),
                 "kind": kind,
-                "base_url": base_url,
-                "api_key": api_key,
+                "base_url": str(item.get("baseUrl") or item.get("base_url") or "").strip()
+                or base_url,
+                "api_key": str(item.get("apiKey") or item.get("api_key") or "").strip() or api_key,
+                "source": str(item.get("source") or "").strip() or "server",
             }
             if kind == "embedding" and item.get("dimension") is not None:
                 try:
@@ -643,25 +669,32 @@ def set_models(params: dict[str, Any]) -> dict[str, Any]:
     # 的 ModelServiceClient 构造。
     chat_models = parse_entries("chatModels", "chat")
     if (embedding_models or rerank_models or chat_models) and not base_url:
-        raise StorageError("INVALID_PARAMS", "baseUrl 不能为空")
+        # 条目自带端点的本地模型不需要全局 baseUrl。
+        has_own_endpoint = all(e["base_url"] for e in embedding_models + rerank_models)
+        if not has_own_endpoint:
+            raise StorageError("INVALID_PARAMS", "baseUrl 不能为空")
 
+    # 顺序即优先级：调用方按「本地在前、服务端在后」下发，registry 保持原序。
     set_runtime_models([*embedding_models, *rerank_models, *chat_models])
-    # 本地手工配置优先（2026-12-04）：用户在知识库设置里显式填了本地向量/重排序
-    # 模型时，服务端目录同步不能把运行时 client 覆盖掉——否则本地配置看起来
-    # 「存下来了但不生效」。目录本身照常写入 registry（供下拉选择），
-    # 只是不重建 client。
-    from knowledge_sidecar.evoflow.config.app_config import has_local_kb_models
 
-    if has_local_kb_models():
-        return list_models({})
-    if embedding_models or rerank_models:
+    # 运行时 client 按能力分别取端点与密钥（2026-12-04）：向量和重排序可能是
+    # 两家不同的服务商。早先两者共用一组 base_url/api_key，同时配本地模型时
+    # 后写的一方会覆盖另一方，表现为「配了两个，只有一个生效」。
+    primary_embedding = embedding_models[0] if embedding_models else None
+    primary_rerank = rerank_models[0] if rerank_models else None
+    if primary_embedding or primary_rerank:
+        primary = primary_embedding or primary_rerank or {}
         set_runtime_model_client(
             ModelServiceClient(
                 ModelServiceConfig(
-                    base_url=base_url,
-                    api_key=api_key,
-                    embedding_model=embedding_models[0]["model"] if embedding_models else "",
-                    rerank_model=rerank_models[0]["model"] if rerank_models else "",
+                    base_url=str(primary.get("base_url") or base_url),
+                    api_key=str(primary.get("api_key") or api_key),
+                    embedding_model=primary_embedding["model"] if primary_embedding else "",
+                    rerank_model=primary_rerank["model"] if primary_rerank else "",
+                    embedding_base_url=str((primary_embedding or {}).get("base_url") or ""),
+                    embedding_api_key=str((primary_embedding or {}).get("api_key") or ""),
+                    rerank_base_url=str((primary_rerank or {}).get("base_url") or ""),
+                    rerank_api_key=str((primary_rerank or {}).get("api_key") or ""),
                     # 修复原因（2026-12-04）：原先写死 auto，环境变量
                     # ZCODE_KNOWLEDGE_RERANK_FORMAT 在 Host 下发模型的路径上被忽略。
                     # 某些服务商的 rerank 响应既不是 {results:[]} 也不是顶层数组，
@@ -714,100 +747,83 @@ def set_local_chat_models(params: dict[str, Any]) -> dict[str, Any]:
     return list_models({})
 
 
-def set_local_kb_models(params: dict[str, Any]) -> dict[str, Any]:
-    """登记本地手工配置的知识库模型（向量 / 重排序）。
+def probe_model(params: dict[str, Any]) -> dict[str, Any]:
+    """测试一个向量/重排序模型端点是否可用（设置页「测试连接」按钮）。
 
-    与企业服务端下发的目录、以及从 provider 体系自动读的聊天模型都分开存放。
-    这两类模型直接影响索引维度与检索质量，要求用户显式给出端点、密钥
-    和（向量的）维度——维度填错会让检索失效，不能靠推断。
+    接受**表单里的当前值**而不是读注册表：用户需要在保存之前就知道端点、
+    密钥和维度对不对，否则只能先存一遍再看检索是否正常，反馈太晚。
+
+    只发最小的真实请求：向量模型用单条短文本，重排序模型用一条查询 + 两条文档。
+    不做重试也不做降级——这里是诊断入口，失败必须把原因原样告诉用户。
+
+    返回 `{ok, latencyMs, detail?, dimension?, model?}`，失败时 `detail` 带可读原因。
     """
-    from knowledge_sidecar.evoflow.config.app_config import set_local_kb_models as _set
+    import time
 
-    raw = params.get("models")
-    if raw is None:
-        raw = []
-    if not isinstance(raw, list):
-        raise StorageError("INVALID_PARAMS", "models 必须是数组")
-    entries: list[dict[str, Any]] = []
-    for item in raw:
-        if not isinstance(item, dict):
-            raise StorageError("INVALID_PARAMS", "models 元素必须是对象")
-        name = str(item.get("name") or item.get("model") or "").strip()
-        model = str(item.get("model") or name).strip()
-        kind = str(item.get("kind") or "").strip().lower()
-        if not name or not model:
-            raise StorageError("INVALID_PARAMS", "models 缺少 name/model")
-        if kind not in {"embedding", "rerank"}:
-            raise StorageError("INVALID_PARAMS", "kind 必须是 embedding 或 rerank")
-        entry: dict[str, Any] = {
-            "name": name,
-            "model": model,
-            "kind": kind,
-            "display_name": str(item.get("displayName") or item.get("display_name") or name),
-            "base_url": str(item.get("baseUrl") or item.get("base_url") or "").strip(),
-            "api_key": str(item.get("apiKey") or item.get("api_key") or "").strip(),
-        }
-        if kind == "embedding":
-            dimension = item.get("dimension")
-            if dimension is not None:
-                try:
-                    entry["dimension"] = int(dimension)
-                except (TypeError, ValueError) as exc:
-                    raise StorageError("INVALID_PARAMS", "dimension 必须是整数") from exc
-        entries.append(entry)
-    try:
-        _set(entries)
-    except ValueError as exc:
-        raise StorageError("INVALID_PARAMS", str(exc)) from exc
-    # 本地向量/重排序模型要能真正参与索引与检索：ModelServiceClient 的
-    # rerank 只认自己 _config 里的 base_url/api_key，所以这里按「本地条目优先、
-    # 服务端条目兜底」重建一次运行时 client。没有本地条目时保持原状不动。
-    _rebuild_runtime_client_with_local(entries)
-    return list_models({})
-
-
-def _rebuild_runtime_client_with_local(entries: list[dict[str, Any]]) -> None:
-    """用本地向量/重排序条目重建 ModelServiceClient。
-
-    企业服务端目录（`kb.models.set`）与本地手工配置是两份独立来源：
-    - 有本地条目 → 用本地端点与密钥构造 client（本地是用户显式选择，优先级更高）；
-    - 没有本地条目 → 不动，保留服务端下发的那份。
-    """
     from knowledge_sidecar.models import (
         ModelServiceClient,
         ModelServiceConfig,
-        get_active_model_client,
-        set_runtime_model_client,
+        ModelServiceError,
     )
 
-    if not entries:
-        return
-    embedding = next((e for e in entries if e.get("kind") == "embedding"), None)
-    rerank = next((e for e in entries if e.get("kind") == "rerank"), None)
-    primary = embedding or rerank
-    if not primary:
-        return
-    base_url = str(primary.get("base_url") or "").strip()
-    api_key = str(primary.get("api_key") or "").strip()
-    if not base_url or not api_key:
-        return
-    current = get_active_model_client()
-    set_runtime_model_client(
-        ModelServiceClient(
-            ModelServiceConfig(
-                base_url=base_url,
-                api_key=api_key,
-                embedding_model=str((embedding or {}).get("model") or ""),
-                rerank_model=str((rerank or {}).get("model") or ""),
-                rerank_format=os.environ.get("ZCODE_KNOWLEDGE_RERANK_FORMAT", "").strip()
-                or "auto",
-                # 沿用当前 client 的超时设置，避免本地路径引入不同的默认值。
-                timeout=getattr(getattr(current, "_config", None), "timeout", 30.0)
-                if current is not None
-                else 30.0,
-            )
-        )
+    kind = str(params.get("kind") or "").strip().lower()
+    model = str(params.get("model") or "").strip()
+    base_url = str(params.get("baseUrl") or params.get("base_url") or "").strip()
+    api_key = str(params.get("apiKey") or params.get("api_key") or "").strip()
+    if kind not in {"embedding", "rerank"}:
+        raise StorageError("INVALID_PARAMS", "kind 必须是 embedding 或 rerank")
+    if not model:
+        raise StorageError("INVALID_PARAMS", "缺少模型 ID")
+    if not base_url:
+        raise StorageError("INVALID_PARAMS", "缺少 Base URL")
+
+    config = ModelServiceConfig(
+        base_url=base_url,
+        api_key=api_key,
+        embedding_model=model if kind == "embedding" else "",
+        rerank_model=model if kind == "rerank" else "",
+        rerank_format=os.environ.get("ZCODE_KNOWLEDGE_RERANK_FORMAT", "").strip() or "auto",
+        # 探测要快：卡住的端点不能把设置页拖住一分钟。
+        timeout=20.0,
     )
+    client = ModelServiceClient(config)
+    started = time.monotonic()
+    try:
+        if kind == "embedding":
+            vectors = client.embed(["连接测试"])
+            latency = int((time.monotonic() - started) * 1000)
+            dimension = len(vectors[0]) if vectors and vectors[0] else 0
+            # 维度对不上是检索失效的最常见原因，这里主动比对用户填的值。
+            expected = params.get("dimension")
+            warning = ""
+            if expected is not None:
+                try:
+                    expected_int = int(expected)
+                except (TypeError, ValueError):
+                    expected_int = 0
+                if expected_int > 0 and dimension and dimension != expected_int:
+                    warning = f"实际维度 {dimension}，与填写的 {expected_int} 不一致"
+            return {
+                "ok": True,
+                "latencyMs": latency,
+                "dimension": dimension,
+                "warning": warning,
+            }
+        pairs = client.rerank("测试查询", ["第一段文本", "第二段文本"], top_n=2)
+        latency = int((time.monotonic() - started) * 1000)
+        return {"ok": True, "latencyMs": latency, "resultCount": len(pairs)}
+    except ModelServiceError as exc:
+        return {
+            "ok": False,
+            "latencyMs": int((time.monotonic() - started) * 1000),
+            "detail": f"{exc.code}: {exc.message}",
+        }
+    except Exception as exc:  # noqa: BLE001 — 诊断入口要把任何异常都报给用户
+        return {
+            "ok": False,
+            "latencyMs": int((time.monotonic() - started) * 1000),
+            "detail": str(exc) or exc.__class__.__name__,
+        }
 
 
 def get_settings(_params: dict[str, Any]) -> dict[str, Any]:
@@ -883,6 +899,20 @@ def get_wiki_graph(params: dict[str, Any]) -> dict[str, Any]:
 
 def list_wiki_folders(params: dict[str, Any]) -> dict[str, Any]:
     return {"folders": wiki_store.list_folders(_require(params, "kbId"))}
+
+
+def rebuild_wiki(params: dict[str, Any]) -> dict[str, Any]:
+    """生成/重建 Wiki。
+
+    修复（2026-12-06）：此前 UI 走 `/reindex`，而 reindex 只重排向量；
+    wiki_ingest 只有在 `wiki_enabled=1` 时才会被索引流程顺带排队，首次生成
+    永远不触发，表现为「点生成 Wiki 从无反应」。这里直接入队 wiki_ingest。
+    """
+    kb_id = _require(params, "kbId")
+    svc.ensure_owned_kb_worker_started()
+    from .wiki_pipeline import enqueue_wiki_rebuild
+
+    return {"job": enqueue_wiki_rebuild(kb_id)}
 
 
 # ── 知识图谱（KG）────────────────────────────────────────────────────────
@@ -968,8 +998,8 @@ REGISTRY: dict[str, Any] = {
     # 模型与设置
     "kb.models": list_models,
     "kb.models.set": set_models,
+    "kb.models.probe": probe_model,
     "kb.chatModels.set": set_local_chat_models,
-    "kb.kbModels.set": set_local_kb_models,
     "kb.settings.get": get_settings,
     "kb.settings.set": _set_settings,
     # 检索
@@ -993,6 +1023,7 @@ REGISTRY: dict[str, Any] = {
     "kb.wiki.update": update_wiki_page,
     "kb.wiki.graph": get_wiki_graph,
     "kb.wiki.folders": list_wiki_folders,
+    "kb.wiki.rebuild": rebuild_wiki,
     # 图谱
     "kb.kg.nodes": list_kg_nodes,
     "kb.kg.graph": get_kg_graph,

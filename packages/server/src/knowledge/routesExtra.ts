@@ -203,6 +203,10 @@ export function registerKnowledgeExtraRoutes(app: Hono, client: KnowledgeClient)
     handle(c, client, "kb.wiki.graph", () => ({ kbId: c.req.param("kbId") })),
   );
 
+  app.post("/api/knowledge/owned/bases/:kbId/wiki/rebuild", async (c) =>
+    handle(c, client, "kb.wiki.rebuild", () => ({ kbId: c.req.param("kbId") })),
+  );
+
   app.get("/api/knowledge/owned/bases/:kbId/wiki/:slug", async (c) =>
     handle(c, client, "kb.wiki.get", () => ({
       kbId: c.req.param("kbId"),
@@ -240,7 +244,11 @@ export function registerKnowledgeExtraRoutes(app: Hono, client: KnowledgeClient)
   // 那只是重建向量索引，实体图永远是空的。
   app.post("/api/knowledge/owned/bases/:kbId/kg/extract", async (c) =>
     handle(c, client, "kb.kg.extract", async () => {
-      const body = await c.req.json<Record<string, unknown>>().catch(() => ({}));
+      // catch 的返回值必须显式标注类型：否则推断成 `{}`，与 json<T> 的 T 组成联合，
+      // 后续 body.docId 在空对象那一支上不可访问（TS2339）。
+      const body = await c.req
+        .json<Record<string, unknown>>()
+        .catch((): Record<string, unknown> => ({}));
       return {
         kbId: c.req.param("kbId"),
         ...(typeof body.docId === "string" ? { docId: body.docId } : {}),
@@ -305,6 +313,15 @@ export function registerKnowledgeExtraRoutes(app: Hono, client: KnowledgeClient)
     handle(c, client, "kb.models", () => ({})),
   );
 
+  // 测试一个模型端点是否可用（设置页「测试连接」）。
+  // 接受表单当前值而非读注册表：用户要在保存前就知道端点/密钥/维度对不对。
+  app.post("/api/knowledge/owned/models/probe", async (c) =>
+    handle(c, client, "kb.models.probe", async () => {
+      const body = await c.req.json<Record<string, unknown>>();
+      return body;
+    }),
+  );
+
   // 本地供应商的聊天模型注入。渲染层读自己的 provider 配置后送来，
   // sidecar 与 Host 目录分开存放，`kb.models` 合并返回。
   app.put("/api/knowledge/owned/chat-models", async (c) =>
@@ -314,15 +331,9 @@ export function registerKnowledgeExtraRoutes(app: Hono, client: KnowledgeClient)
     }),
   );
 
-  // 本地手工配置的知识库模型（向量 / 重排序）。
-  // 与 chat-models 分开：这两类要求显式给出端点、密钥和（向量的）维度，
-  // 因为维度决定索引空间，填错会让检索失效，不能靠推断。
-  app.put("/api/knowledge/owned/kb-models", async (c) =>
-    handle(c, client, "kb.kbModels.set", async () => {
-      const body = await c.req.json<Record<string, unknown>>();
-      return { models: body.models };
-    }),
-  );
+  // 本地手工配置的向量/重排序模型不走 HTTP：条目含 API Key，存在主进程的
+  // 加密凭据库（LOCAL_KNOWLEDGE_MODELS_CREDENTIAL_KEY），由 Host 在投影模型时
+  // 随 kb.models.set 一起下发，避免密钥经过本地网关与 sidecar 的明文存储。
 
   // ── 设置 ──────────────────────────────────────────────────────────────
   // 知识库设置是全局的（不挂在某个 kbId 下）：默认向量模型、对话模型、
