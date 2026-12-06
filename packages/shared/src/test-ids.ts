@@ -404,6 +404,10 @@ export const TID_SETTINGS_PAGE = "settings-page";
 export const TID_SETTINGS_BACK_BUTTON = "settings-back-button";
 /** 设置页左侧分区入口（动态后缀为 section id） */
 export const TID_SETTINGS_SECTION_NAV = "settings-section-nav";
+/** 知识库设置页「本地模型」折叠开关 */
+export const TID_SETTINGS_KNOWLEDGE_LOCAL_MODELS_TOGGLE = "settings-knowledge-local-models-toggle";
+/** 知识库设置页「测试连接」按钮（向量/重排序各一个） */
+export const TID_SETTINGS_KNOWLEDGE_MODEL_PROBE = "settings-knowledge-model-probe";
 /** 个性化（用户自定义指令）编辑器 */
 export const TID_SETTINGS_PERSONALIZATION_EDITOR = "settings-personalization-editor";
 /** 个性化保存按钮 */

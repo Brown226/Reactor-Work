@@ -33,11 +33,13 @@ export interface SessionDataLayerOptions {
   keepWarmMs?: number;
 }
 
-export const SESSION_DATA_LAYER_KEEP_WARM_MS = 30_000;
+/** 点左侧列表来回切换时，30s 太短，经常重新冷订阅；拉长到 2 分钟让重复点击直接命中 warm store。 */
+export const SESSION_DATA_LAYER_KEEP_WARM_MS = 120_000;
 export const E2E_SESSION_DATA_LAYER_KEEP_WARM_MS = 1_000;
-// 只保留最近 4 个未扩大过的首屏尾窗，避免重开历史时再次出现长时间空白；
+// 只保留未扩大过的首屏尾窗，避免重开历史时再次出现长时间空白；
 // 已 loadOlder 的窗口可能远大于 60 行，不进入缓存，以免内存随阅读历史无限增长。
-export const SESSION_SNAPSHOT_CACHE_MAX_ENTRIES = 4;
+// 从 4 提到 12：覆盖一次任务列表里常见的来回切换，让首帧直接走缓存。
+export const SESSION_SNAPSHOT_CACHE_MAX_ENTRIES = 12;
 
 export function resolveSessionDataLayerKeepWarmMs(
   e2eStoreBridgeEnabled = shouldExposeE2EStoreBridge(),

@@ -177,18 +177,33 @@ html.dark .knowledge-owned-page {
 
 .knowledge-owned-outlet,
 #knowledge-owned-root {
+  /* 修复原因（2026-12-05）：这里原本是 height:100%，会把 react-resizable-panels
+     的 Panel 算出的高度原样继承下来。那个 Panel 在挂载时按「视口 - 12px」定高，
+     之后顶部标题栏出现、可用高度变小，Panel 没有重算，于是整块内容比可视区高出
+     50px 并向上溢出 18px——表现就是页面顶部被裁、右侧栏与主列错位。
+     改成 height:auto + flex:1：由父级 column flex 按**当前可用高度**分配，
+     不再继承那个过期值。 */
   min-height: 0;
   width: 100%;
-  height: 100%;
-  flex: 1;
+  /* height:0 + flex:1 是 flex 布局里「完全由容器分配高度、不继承父级 height」的标准写法。
+     宿主那层 Panel 的 h-full 拿到了过期高度（812，实际可用 762），若这里写
+     height:auto 仍会被内容撑破并触发祖先滚动（实测祖先被滚了 24px，标题因此上移被裁）。 */
+  height: 0;
+  flex: 1 1 0%;
   display: flex;
   flex-direction: column;
   background: transparent;
 }
 
 .knowledge-owned-page.is-hub {
-  height: auto;
-  min-height: 100%;
+  /* 修复原因（2026-12-05）：原来写 height:auto + min-height:100%，而它挂在
+     react-resizable-panels 的 Panel 里——那一层是 overflow-y:auto + min-height:auto，
+     百分比高度参照不到确定的父高，元素被内容撑到 812px，比可视区还高，
+     于是顶部标题被裁、右侧栏与主列错位。
+     改成 flex 子项：父级是 column flex，flex:1 会按可用高度分配，
+     内容超出时由本元素的 overflow:auto 自己滚。 */
+  flex: 1;
+  min-height: 0;
   overflow: auto;
   display: block;
   /* 列表页是普通内容页：给标题与卡片留出与其它 Reactor 页面一致的呼吸感。
@@ -197,9 +212,10 @@ html.dark .knowledge-owned-page {
 }
 
 .knowledge-owned-page.is-detail {
-  flex: 1;
+  /* 同 .is-hub：不继承 Panel 的过期高度，交给 flex 按可用空间分配。 */
+  flex: 1 1 0%;
   min-height: 0;
-  height: 100%;
+  height: auto;
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -3416,6 +3432,16 @@ button.ko-tag.is-active {
   font-family: var(--ko-font-display);
   font-size: 18px;
   font-weight: 650;
+}
+
+/* 正文交给 KnowledgeV4Markdown 渲染，这里只约束容器宽度。 */
+.ko-wiki-preview {
+  min-width: 0;
+}
+
+/* MessageResponse 把内部链接渲染成带 title 的 span；补一个可点击光标。 */
+.ko-wiki-preview [title^="#wiki-"] {
+  cursor: pointer;
 }
 
 .ko-graph-canvas {

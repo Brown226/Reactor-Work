@@ -126,6 +126,33 @@ export interface SpawnHostProcessOptions {
 const exitedHostProcesses = new WeakSet<ElectronUtilityProcess>();
 const disposingHostProcesses = new Set<ElectronUtilityProcess>();
 
+/**
+ * 自动恢复节流窗口：同一窗口在窗口期内最多自动 reload 一次。
+ *
+ * 崩溃若由配置损坏等稳定条件引起，reload 只会无限重来；到上限后停下等用户，
+ * 比让窗口反复闪白更可诊断。
+ */
+export const HOST_AUTO_RECOVERY_WINDOW_MS = 60_000;
+const hostAutoRecoveryTimestamps = new Map<number, number>();
+
+/**
+ * 判定这次 host exit 是否应触发自动恢复。
+ *
+ * 主动释放（应用退出、关窗、renderer reload 换 host）会先写入 disposingHostProcesses，
+ * 那是有意为之的生命周期，不能当崩溃处理。窗口已销毁时也没有恢复的意义。
+ */
+export function shouldAutoRecoverHost(params: {
+  disposing: boolean;
+  windowDestroyed: boolean;
+  now: number;
+  lastRecoveryAt: number | undefined;
+  windowMs?: number;
+}): boolean {
+  if (params.disposing || params.windowDestroyed) return false;
+  const windowMs = params.windowMs ?? HOST_AUTO_RECOVERY_WINDOW_MS;
+  return params.lastRecoveryAt === undefined || params.now - params.lastRecoveryAt >= windowMs;
+}
+
 export function listDisposingHostProcesses(): ElectronUtilityProcess[] {
   return Array.from(disposingHostProcesses);
 }
@@ -807,6 +834,34 @@ export function spawnHostProcess(
         break;
       }
     }
+
+    // Host 承载全部本地业务服务，它非主动退出后 renderer 的挂起 RPC 永无结算点，
+    // 界面会永久停在 loading。reload 让启动流程重走：dom-ready 发现 map 里已无 host
+    // 就会走既有 respawn 分支，不需要在这里另写重建逻辑。
+    // 主动 dispose（退出/关窗/reload 换 host）不算异常，不触发。
+    const now = Date.now();
+    const recoverable = shouldAutoRecoverHost({
+      disposing: disposingHostProcesses.has(child),
+      windowDestroyed: win.isDestroyed(),
+      now,
+      lastRecoveryAt: hostAutoRecoveryTimestamps.get(windowId),
+    });
+    if (!recoverable) {
+      if (!disposingHostProcesses.has(child) && !win.isDestroyed()) {
+        dependencies.logger.warn(
+          `[spawnHostProcess] host process (${label}) exited unexpectedly but auto-recovery ` +
+            `is throttled (window ${windowId}); manual restart required`,
+        );
+      }
+      return;
+    }
+
+    hostAutoRecoveryTimestamps.set(windowId, now);
+    dependencies.logger.warn(
+      `[spawnHostProcess] host process (${label}) exited unexpectedly (code ${code}), ` +
+        `reloading window ${windowId} to respawn host`,
+    );
+    win.webContents.reload();
   });
 
   return child;

@@ -2,25 +2,20 @@
  * 知识库设置面板（设置 → 知识库）。
  *
  * 本地知识库的解析/索引/检索都在随桌面端启动的 Python sidecar 里。模型优先
- * 由企业服务端自动下发；未登录或未下发时回退环境变量。本页只展示引擎状态、
- * 模型来源和 Agent 检索范围，不收集 API Key 或连通性配置。
+ * 由企业服务端自动下发；未登录或未下发时回退环境变量。本页只展示引擎状态和
+ * 默认模型选择；Agent 检索哪些库由输入框下方的「知识库」勾选决定
+ * （每次发送随消息下发），设置页不再提供全局范围。
  *
  * 公共知识库（WeKnora）不在这里配置：它是一个 MCP 端点，到「设置 → MCP」
  * 添加 Streamable HTTP 服务器即可。
  */
 import { useCallback, useEffect, useState } from "react";
-import { ArrowUpRight, ChevronDown, LoaderCircle, RefreshCw } from "lucide-react";
+import { ArrowUpRight, RefreshCw } from "lucide-react";
 
 import { LOCAL_KNOWLEDGE_GATEWAY_TOKEN_HEADER } from "@zcode/shared";
 
 import { Button } from "@/components/ui/button.js";
-import { Checkbox } from "@/components/ui/checkbox.js";
 import { cn } from "@/components/lib/utils.js";
-import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from "@/components/ui/collapsible.js";
 import { useOptionalPlatform } from "@/hooks/usePlatform.js";
 import { useOptionalServices } from "@/hooks/useServices.js";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
@@ -28,18 +23,13 @@ import { setPendingSettingsSection } from "@/lib/settingsNavigation.js";
 import { logger } from "@/logger.js";
 import { SettingsGroupCard, SettingsRow } from "@/settings/SettingsPageParts.js";
 import { KnowledgeLocalModelsSection } from "@/settings/KnowledgeLocalModelsSection.js";
+import { syncLocalChatModels } from "@/knowledge/localChatModels.js";
 
 type EngineStatus = "loading" | "running" | "stopped" | "unsupported";
-
-interface KnowledgeBaseSummary {
-  id: string;
-  name: string;
-}
 
 interface KnowledgeModelSummary {
   embeddingCount: number;
   rerankCount: number;
-  source: "server" | "env";
 }
 
 /** 可选的单个模型条目（`name` 是 registry 主键，写回时用它）。 */
@@ -89,11 +79,6 @@ export function KnowledgeSettingsSection({ isDesktop = false }: KnowledgeSetting
   const platform = useOptionalPlatform();
   const services = useOptionalServices();
   const [status, setStatus] = useState<EngineStatus>("loading");
-  const [bases, setBases] = useState<KnowledgeBaseSummary[]>([]);
-  const [agentKbIds, setAgentKbIds] = useState<string[]>([]);
-  const [scopeLoaded, setScopeLoaded] = useState(false);
-  const [scopeBusy, setScopeBusy] = useState(false);
-  const [scopeError, setScopeError] = useState("");
   const [modelSummary, setModelSummary] = useState<KnowledgeModelSummary | null>(null);
   const [modelSyncFailed, setModelSyncFailed] = useState(false);
   const [embeddingOptions, setEmbeddingOptions] = useState<KnowledgeModelOption[]>([]);
@@ -123,20 +108,23 @@ export function KnowledgeSettingsSection({ isDesktop = false }: KnowledgeSetting
     }
   }, [platform]);
 
-  const loadAgentScope = useCallback(async () => {
+  const loadModels = useCallback(async () => {
     const auth = await gatewayAuth();
     if (!auth?.url) {
       setModelSummary(null);
-      setScopeLoaded(true);
       return;
+    }
+    // 先同步本地供应商的聊天模型，再读列表（2026-12-04）。
+    // sidecar 空闲 5 分钟会退出、下次请求重新拉起，进程内的聊天模型随之丢失；
+    // 只在 KnowledgeView 挂载时同步一次，用户再进设置页就看到「没有可用聊天模型」。
+    // 放在读取前同步，等于每次进页面都自愈。
+    const providerSettingsService = services?.providerSettingsService;
+    if (providerSettingsService) {
+      await syncLocalChatModels(providerSettingsService);
     }
     const headers = { [LOCAL_KNOWLEDGE_GATEWAY_TOKEN_HEADER]: auth.token };
     try {
-      const [basesResponse, settingsResponse, modelsResponse] = await Promise.all([
-        fetch(`${auth.url}/api/knowledge/owned/bases`, {
-          headers,
-          signal: AbortSignal.timeout(5000),
-        }),
+      const [settingsResponse, modelsResponse] = await Promise.all([
         fetch(`${auth.url}/api/knowledge/owned/settings`, {
           headers,
           signal: AbortSignal.timeout(5000),
@@ -146,14 +134,10 @@ export function KnowledgeSettingsSection({ isDesktop = false }: KnowledgeSetting
           signal: AbortSignal.timeout(5000),
         }),
       ]);
-      if (!basesResponse.ok || !settingsResponse.ok || !modelsResponse.ok) {
-        throw new Error(
-          `HTTP ${basesResponse.status}/${settingsResponse.status}/${modelsResponse.status}`,
-        );
+      if (!settingsResponse.ok || !modelsResponse.ok) {
+        throw new Error(`HTTP ${settingsResponse.status}/${modelsResponse.status}`);
       }
-      const basesPayload = (await basesResponse.json()) as { bases?: KnowledgeBaseSummary[] };
       const settingsPayload = (await settingsResponse.json()) as {
-        agentKbIds?: unknown;
         defaultEmbeddingModel?: unknown;
         defaultRerankModel?: unknown;
         effectiveEmbeddingModel?: unknown;
@@ -167,7 +151,6 @@ export function KnowledgeSettingsSection({ isDesktop = false }: KnowledgeSetting
       setModelSummary({
         embeddingCount: Number(modelsPayload.embeddingCount) || 0,
         rerankCount: Number(modelsPayload.rerankCount) || 0,
-        source: modelsPayload.source === "server" ? "server" : "env",
       });
       setEmbeddingOptions(toModelOptions(modelsPayload.models));
       setRerankOptions(toModelOptions(modelsPayload.rerankModels));
@@ -190,20 +173,10 @@ export function KnowledgeSettingsSection({ isDesktop = false }: KnowledgeSetting
           ? settingsPayload.effectiveEmbeddingModel
           : "",
       );
-      setBases(basesPayload.bases ?? []);
-      setAgentKbIds(
-        Array.isArray(settingsPayload.agentKbIds)
-          ? settingsPayload.agentKbIds.map((id) => String(id))
-          : [],
-      );
-      setScopeError("");
     } catch (error) {
-      logger.warn("[knowledge-settings] 读取 Agent 检索范围失败", error);
-      setScopeError(label("settings.knowledge.agentScopeLoadFailed"));
-    } finally {
-      setScopeLoaded(true);
+      logger.warn("[knowledge-settings] 读取知识库模型设置失败", error);
     }
-  }, [gatewayAuth, label]);
+  }, [gatewayAuth, services?.providerSettingsService]);
 
   /**
    * 进入本页时先拉一次服务端模型目录，再读 sidecar 的实际模型。
@@ -224,8 +197,8 @@ export function KnowledgeSettingsSection({ isDesktop = false }: KnowledgeSetting
       }
     }
     setModelSyncFailed(failed);
-    await loadAgentScope();
-  }, [loadAgentScope, services]);
+    await loadModels();
+  }, [loadModels, services]);
 
   useEffect(() => {
     void syncAndLoad();
@@ -301,52 +274,6 @@ export function KnowledgeSettingsSection({ isDesktop = false }: KnowledgeSetting
     [gatewayAuth, label],
   );
 
-  const toggleAgentBase = useCallback(
-    async (id: string) => {
-      const allIds = bases.map((base) => base.id);
-      const selected = new Set(agentKbIds.length ? agentKbIds : allIds);
-      if (selected.has(id)) selected.delete(id);
-      else selected.add(id);
-      const nextSelected = allIds.filter((kid) => selected.has(kid));
-      if (nextSelected.length === 0) {
-        setScopeError(label("settings.knowledge.agentScopeAtLeastOne"));
-        return;
-      }
-      // 全选等价于「不限制」，存空数组，后续新增的库也会自动包含。
-      const payload = nextSelected.length === allIds.length ? [] : nextSelected;
-      const auth = await gatewayAuth();
-      if (!auth?.url) {
-        setScopeError(label("settings.knowledge.agentScopeLoadFailed"));
-        return;
-      }
-      setScopeBusy(true);
-      setScopeError("");
-      try {
-        const response = await fetch(`${auth.url}/api/knowledge/owned/settings`, {
-          method: "PUT",
-          headers: {
-            [LOCAL_KNOWLEDGE_GATEWAY_TOKEN_HEADER]: auth.token,
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({ agentKbIds: payload }),
-          signal: AbortSignal.timeout(5000),
-        });
-        if (!response.ok) throw new Error(`HTTP ${response.status}`);
-        const result = (await response.json()) as { agentKbIds?: unknown };
-        setAgentKbIds(
-          Array.isArray(result.agentKbIds) ? result.agentKbIds.map((kid) => String(kid)) : payload,
-        );
-      } catch (error) {
-        logger.warn("[knowledge-settings] 保存 Agent 检索范围失败", error);
-        setScopeError(label("settings.knowledge.agentScopeSaveFailed"));
-      } finally {
-        setScopeBusy(false);
-      }
-    },
-    [agentKbIds, bases, gatewayAuth, label],
-  );
-
-  const selectedScopeIds = new Set(agentKbIds.length ? agentKbIds : bases.map((base) => base.id));
   const hasVectorModel = Boolean(modelSummary && modelSummary.embeddingCount > 0);
 
   const probe = useCallback(async () => {
@@ -386,42 +313,6 @@ export function KnowledgeSettingsSection({ isDesktop = false }: KnowledgeSetting
 
   return (
     <div className="space-y-6">
-      {/*
-        引擎状态（2026-12-03 收敛）：原来「状态 + 描述 + 详情 + 重试」四段堆在一行，
-        信息密度低且和下面「运行详情」重复。现在压成一行状态条：圆点 + 名称 + 状态词，
-        右侧只留刷新图标；技术细节统一收进下方「运行详情」折叠。
-      */}
-      <div className="flex items-center gap-3 rounded-xl border border-border bg-surface px-4 py-3">
-        <span
-          className={cn(
-            "size-2 shrink-0 rounded-full",
-            status === "running"
-              ? "bg-success"
-              : status === "stopped"
-                ? "bg-warning"
-                : "bg-foreground-subtlest",
-          )}
-          aria-hidden
-        />
-        <span className="min-w-0 flex-1 truncate text-ui-base text-foreground">
-          {label("settings.knowledge.engineStatus")}
-        </span>
-        <span className="shrink-0 text-ui-sm text-foreground-subtle">{statusText}</span>
-        <button
-          aria-label={label("knowledge.local.retry")}
-          className="shrink-0 rounded-md p-1.5 text-foreground-subtle transition-colors hover:bg-surface-hover hover:text-foreground disabled:opacity-40"
-          disabled={status === "loading"}
-          onClick={() => {
-            void probe();
-            void syncAndLoad();
-          }}
-          title={label("knowledge.local.retry")}
-          type="button"
-        >
-          <RefreshCw className={cn("size-3.5", status === "loading" && "animate-spin")} aria-hidden />
-        </button>
-      </div>
-
       {modelSyncFailed ? (
         <p className="px-1 text-ui-sm text-destructive">
           {label("settings.knowledge.modelSyncFailed")}
@@ -429,230 +320,176 @@ export function KnowledgeSettingsSection({ isDesktop = false }: KnowledgeSetting
       ) : null}
 
       <SettingsGroupCard>
-        <SettingsRow
-          label={label("settings.knowledge.agentScope")}
-          description={label("settings.knowledge.agentScopeHint")}
-          control={
-            <span className="text-ui-sm text-foreground-subtlest">
-              {agentKbIds.length
-                ? `${agentKbIds.length}/${bases.length}`
-                : label("settings.knowledge.agentScopeAll")}
-            </span>
-          }
-        />
-        <div className="space-y-2 border-t border-border px-4 py-3">
-          {scopeError ? <p className="text-ui-xs text-destructive">{scopeError}</p> : null}
-          {!scopeLoaded ? (
-            <p className="text-ui-xs text-foreground-subtlest">
-              {label("settings.knowledge.agentScopeLoading")}
-            </p>
-          ) : bases.length === 0 ? (
-            <div className="space-y-3 py-2">
-              <p className="text-ui-base text-foreground">
-                {label("settings.knowledge.agentScopeEmpty")}
-              </p>
-              <p className="text-ui-sm leading-6 text-foreground-subtle">
-                {label("settings.knowledge.agentScopeEmptyHint")}
-              </p>
-            </div>
-          ) : (
-            <>
-              <div className="space-y-1">
-                {bases.map((base) => (
-                  <label
-                    key={base.id}
-                    className="flex cursor-pointer items-center gap-3 rounded-lg px-2 py-2.5 text-ui-base text-foreground transition-colors hover:bg-surface-hover"
-                  >
-                    <Checkbox
-                      checked={selectedScopeIds.has(base.id)}
-                      disabled={scopeBusy || !scopeLoaded}
-                      onCheckedChange={() => void toggleAgentBase(base.id)}
-                    />
-                    {/* 勾选框本身已表达选中，右侧再放一个对勾是冗余（2026-12-03）。 */}
-                    <span className="min-w-0 flex-1 truncate">{base.name}</span>
-                  </label>
-                ))}
-              </div>
-              {scopeBusy ? (
-                <p className="flex items-center gap-2 px-2 pt-1 text-ui-xs text-foreground-subtle">
-                  <LoaderCircle className="size-3 animate-spin" aria-hidden />
-                  {label("settings.knowledge.agentScopeSaving")}
-                </p>
-              ) : null}
-            </>
-          )}
+        {/*
+          引擎状态降级为卡片内一行（2026-12-06）：健康态用细字，异常态用语义色高亮；
+          刷新入口仍在本行右端，不占顶部横幅。
+        */}
+        <div className="flex items-center gap-3 border-b border-border px-4 py-2.5">
+          <span
+            className={cn(
+              "size-2 shrink-0 rounded-full",
+              status === "running"
+                ? "bg-success"
+                : status === "stopped"
+                  ? "bg-warning"
+                  : "bg-foreground-subtlest",
+            )}
+            aria-hidden
+          />
+          <span className="min-w-0 flex-1 truncate text-ui-base text-foreground">
+            {label("settings.knowledge.engineStatus")}
+          </span>
+          <span className="shrink-0 text-ui-sm text-foreground-subtle">
+            {status === "running"
+              ? `${statusText} · ${label(
+                  hasVectorModel
+                    ? "settings.knowledge.vectorMode"
+                    : "settings.knowledge.keywordMode",
+                )}`
+              : statusText}
+          </span>
+          <button
+            aria-label={label("knowledge.local.retry")}
+            className="shrink-0 rounded-md p-1.5 text-foreground-subtle transition-colors hover:bg-surface-hover hover:text-foreground disabled:opacity-40"
+            disabled={status === "loading"}
+            onClick={() => {
+              void probe();
+              void syncAndLoad();
+            }}
+            title={label("knowledge.local.retry")}
+            type="button"
+          >
+            <RefreshCw
+              className={cn("size-3.5", status === "loading" && "animate-spin")}
+              aria-hidden
+            />
+          </button>
         </div>
-      </SettingsGroupCard>
 
-      {/* 本地向量/重排序模型：与 provider 分开配，凭据只存这一份。 */}
-      <KnowledgeLocalModelsSection />
+        {/*
+          本地向量/重排序模型：与 provider 分开配，凭据只存这一份。
+          保存后走 syncAndLoad：下面的列表请求本身会触发 Host 重新投影模型并下发，
+          于是本地条目立刻出现在「默认模型」下拉里。
+        */}
+        <KnowledgeLocalModelsSection onSaved={() => void syncAndLoad()} />
 
-      <SettingsGroupCard>
-        <Collapsible>
-          <CollapsibleTrigger asChild>
-            <button
-              type="button"
-              className="group flex w-full items-center justify-between gap-4 px-4 py-3 text-left text-ui-base font-medium text-foreground transition-colors hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-input-border-focused"
-            >
-              {label("settings.knowledge.details")}
-              <ChevronDown
-                className="size-4 shrink-0 text-foreground-subtle transition-transform group-data-[state=open]:rotate-180"
-                aria-hidden
-              />
-            </button>
-          </CollapsibleTrigger>
-          <CollapsibleContent>
-            <div className="border-t border-border">
-              <SettingsRow
-                label={label("settings.knowledge.modelMode")}
-                description={label("settings.knowledge.modelModeDescription")}
-                control={
-                  <span className="text-ui-sm text-foreground-subtlest">
-                    {label(
-                      hasVectorModel
-                        ? "settings.knowledge.vectorMode"
-                        : "settings.knowledge.keywordMode",
-                    )}
-                  </span>
-                }
-              />
-              <SettingsRow
-                label={label("settings.knowledge.modelSource")}
-                description={label("settings.knowledge.modelSourceDescription")}
-                control={
-                  <span className="text-ui-sm text-foreground-subtlest">
-                    {modelSummary
-                      ? hasVectorModel
-                        ? modelSummary.source === "server"
-                          ? label("settings.knowledge.serverSource")
-                          : label("settings.knowledge.envSource")
-                        : label("settings.knowledge.notConfigured")
-                      : label("settings.knowledge.notConfigured")}
-                  </span>
-                }
-              />
-              <SettingsRow
-                label={label("settings.knowledge.modelCounts")}
-                control={
-                  <span className="text-ui-sm text-foreground-subtlest">
-                    {modelSummary
-                      ? `${modelSummary.embeddingCount} ${label("settings.knowledge.embeddingUnit")} / ${modelSummary.rerankCount} ${label("settings.knowledge.rerankUnit")}`
-                      : label("settings.knowledge.notConfigured")}
-                  </span>
-                }
-              />
-              <SettingsRow
-                label={label("settings.knowledge.defaultEmbedding")}
-                description={
-                  modelChangedHint
-                    ? label("settings.knowledge.modelRebuildHint")
-                    : label("settings.knowledge.defaultEmbeddingHint")
-                }
-                control={
-                  <select
-                    aria-label={label("settings.knowledge.defaultEmbedding")}
-                    className="h-8 w-52 rounded-md border border-input bg-input/20 px-2 text-ui-sm text-foreground outline-none disabled:opacity-50"
-                    disabled={modelSaving || embeddingOptions.length === 0}
-                    onChange={(event) => {
-                      void saveDefaultModels({ embedding: event.target.value });
-                    }}
-                    value={defaultEmbeddingModel || effectiveEmbeddingModel}
-                  >
-                    {embeddingOptions.length === 0 ? (
-                      <option value="">{label("settings.knowledge.notConfigured")}</option>
-                    ) : null}
-                    {embeddingOptions.map((option) => (
-                      <option key={option.name} value={option.name}>
-                        {option.displayName}
-                        {option.dimension ? `（${option.dimension} 维）` : ""}
-                      </option>
-                    ))}
-                  </select>
-                }
-              />
-              <SettingsRow
-                label={label("settings.knowledge.defaultRerank")}
-                description={
-                  rerankOptions.length === 0
-                    ? label("settings.knowledge.rerankMissingHint")
-                    : label("settings.knowledge.defaultRerankHint")
-                }
-                control={
-                  <select
-                    aria-label={label("settings.knowledge.defaultRerank")}
-                    className="h-8 w-52 rounded-md border border-input bg-input/20 px-2 text-ui-sm text-foreground outline-none disabled:opacity-50"
-                    disabled={modelSaving || rerankOptions.length === 0}
-                    onChange={(event) => {
-                      void saveDefaultModels({ rerank: event.target.value });
-                    }}
-                    value={defaultRerankModel}
-                  >
-                    <option value="">
-                      {rerankOptions.length === 0
-                        ? label("settings.knowledge.notConfigured")
-                        : label("settings.knowledge.rerankAuto")}
-                    </option>
-                    {rerankOptions.map((option) => (
-                      <option key={option.name} value={option.name}>
-                        {option.displayName}
-                      </option>
-                    ))}
-                  </select>
-                }
-              />
-              <SettingsRow
-                label={label("settings.knowledge.defaultChat")}
-                description={
-                  chatOptions.length === 0
-                    ? label("settings.knowledge.chatMissingHint")
-                    : label("settings.knowledge.defaultChatHint")
-                }
-                control={
-                  <select
-                    aria-label={label("settings.knowledge.defaultChat")}
-                    className="h-8 w-52 rounded-md border border-input bg-input/20 px-2 text-ui-sm text-foreground outline-none disabled:opacity-50"
-                    disabled={modelSaving || chatOptions.length === 0}
-                    onChange={(event) => {
-                      void saveDefaultModels({ chat: event.target.value });
-                    }}
-                    value={defaultChatModel}
-                  >
-                    <option value="">
-                      {chatOptions.length === 0
-                        ? label("settings.knowledge.notConfigured")
-                        : label("settings.knowledge.chatAuto")}
-                    </option>
-                    {chatOptions.map((option) => (
-                      <option key={option.name} value={option.name}>
-                        {option.displayName}
-                      </option>
-                    ))}
-                  </select>
-                }
-              />
-              {modelError ? (
-                <p className="border-t border-border px-4 py-2 text-ui-xs text-destructive">
-                  {modelError}
-                </p>
-              ) : null}
-              <SettingsRow
-                label={label("settings.knowledge.publicHint")}
-                description={label("settings.knowledge.desktopDataHint")}
-                control={
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    className="-mr-2 gap-1"
-                    onClick={() => setPendingSettingsSection("mcp")}
-                  >
-                    {label("settings.knowledge.mcpTag")}
-                    <ArrowUpRight className="size-3.5" aria-hidden />
-                  </Button>
-                }
-              />
-            </div>
-          </CollapsibleContent>
-        </Collapsible>
+        {/* 默认模型常展开（2026-12-06）：折叠后用户找不到在哪改。 */}
+        <div className="border-t border-border px-4 py-3 text-ui-base font-medium text-foreground">
+          {label("settings.knowledge.defaultModels")}
+        </div>
+        <div className="border-t border-border">
+          <SettingsRow
+            label={label("settings.knowledge.defaultEmbedding")}
+            description={
+              embeddingOptions.length === 0
+                ? label("settings.knowledge.embeddingMissingHint")
+                : modelChangedHint
+                  ? label("settings.knowledge.modelRebuildHint")
+                  : label("settings.knowledge.defaultEmbeddingHint")
+            }
+            control={
+              <select
+                aria-label={label("settings.knowledge.defaultEmbedding")}
+                className="h-8 w-52 rounded-md border border-input bg-input/20 px-2 text-ui-sm text-foreground outline-none disabled:opacity-50"
+                disabled={modelSaving || embeddingOptions.length === 0}
+                onChange={(event) => {
+                  void saveDefaultModels({ embedding: event.target.value });
+                }}
+                value={defaultEmbeddingModel || effectiveEmbeddingModel}
+              >
+                {embeddingOptions.length === 0 ? (
+                  <option value="">{label("settings.knowledge.notConfigured")}</option>
+                ) : null}
+                {embeddingOptions.map((option) => (
+                  <option key={option.name} value={option.name}>
+                    {option.displayName}
+                    {option.dimension ? `（${option.dimension} 维）` : ""}
+                  </option>
+                ))}
+              </select>
+            }
+          />
+          <SettingsRow
+            label={label("settings.knowledge.defaultRerank")}
+            description={
+              rerankOptions.length === 0
+                ? label("settings.knowledge.rerankMissingHint")
+                : label("settings.knowledge.defaultRerankHint")
+            }
+            control={
+              <select
+                aria-label={label("settings.knowledge.defaultRerank")}
+                className="h-8 w-52 rounded-md border border-input bg-input/20 px-2 text-ui-sm text-foreground outline-none disabled:opacity-50"
+                disabled={modelSaving || rerankOptions.length === 0}
+                onChange={(event) => {
+                  void saveDefaultModels({ rerank: event.target.value });
+                }}
+                value={defaultRerankModel}
+              >
+                <option value="">
+                  {rerankOptions.length === 0
+                    ? label("settings.knowledge.notConfigured")
+                    : label("settings.knowledge.rerankAuto")}
+                </option>
+                {rerankOptions.map((option) => (
+                  <option key={option.name} value={option.name}>
+                    {option.displayName}
+                  </option>
+                ))}
+              </select>
+            }
+          />
+          <SettingsRow
+            label={label("settings.knowledge.defaultChat")}
+            description={
+              chatOptions.length === 0
+                ? label("settings.knowledge.chatMissingHint")
+                : label("settings.knowledge.defaultChatHint")
+            }
+            control={
+              <select
+                aria-label={label("settings.knowledge.defaultChat")}
+                className="h-8 w-52 rounded-md border border-input bg-input/20 px-2 text-ui-sm text-foreground outline-none disabled:opacity-50"
+                disabled={modelSaving || chatOptions.length === 0}
+                onChange={(event) => {
+                  void saveDefaultModels({ chat: event.target.value });
+                }}
+                value={defaultChatModel}
+              >
+                <option value="">
+                  {chatOptions.length === 0
+                    ? label("settings.knowledge.notConfigured")
+                    : label("settings.knowledge.chatAuto")}
+                </option>
+                {chatOptions.map((option) => (
+                  <option key={option.name} value={option.name}>
+                    {option.displayName}
+                  </option>
+                ))}
+              </select>
+            }
+          />
+          {modelError ? (
+            <p className="border-t border-border px-4 py-2 text-ui-xs text-destructive">
+              {modelError}
+            </p>
+          ) : null}
+          <SettingsRow
+            label={label("settings.knowledge.publicHint")}
+            description={label("settings.knowledge.desktopDataHint")}
+            control={
+              <Button
+                size="sm"
+                variant="ghost"
+                className="-mr-2 gap-1"
+                onClick={() => setPendingSettingsSection("mcp")}
+              >
+                {label("settings.knowledge.mcpTag")}
+                <ArrowUpRight className="size-3.5" aria-hidden />
+              </Button>
+            }
+          />
+        </div>
       </SettingsGroupCard>
 
       {isDesktop ? (

@@ -87,6 +87,7 @@
   "packages/desktop/test/ensureElectronRuntime.test.ts",
   "packages/desktop/test/genUiPresentationClipboard.test.ts",
   "packages/desktop/test/highspeedE2EMockEnv.test.ts",
+  "packages/desktop/test/hostAutoRecovery.test.ts",
   "packages/desktop/test/localKnowledgeGateway.test.ts",
   "packages/desktop/test/macElectronLocales.test.ts",
   "packages/desktop/test/macosReleaseAppDoctor.test.ts",

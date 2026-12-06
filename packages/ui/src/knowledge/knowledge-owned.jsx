@@ -35,6 +35,42 @@ import "./knowledge-theme-bridge.css";
 import "./knowledge-owned.css";
 import "./knowledge-source-tabs.css";
 
+/** 把 [[slug|label]] 转成 hash 链接，交给完整 Markdown 渲染器处理。 */
+function wikiLinksToMarkdown(bodyMd) {
+  return String(bodyMd || "").replace(
+    /\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g,
+    (_match, rawSlug, rawLabel) => {
+      const slug = String(rawSlug || "").trim();
+      const label = String(rawLabel || slug).trim();
+      return `[${label}](#wiki-${encodeURIComponent(slug)})`;
+    },
+  );
+}
+
+/**
+ * Wiki 正文预览：复用 KnowledgeV4Markdown，保留表格/粗体/代码块等完整格式；
+ * 只拦截 #wiki- 链接，转成内部页面跳转。
+ */
+function WikiBodyPreview({ bodyMd, onOpen }) {
+  const content = useMemo(() => wikiLinksToMarkdown(bodyMd), [bodyMd]);
+  const handleClick = useCallback(
+    (event) => {
+      // MessageResponse 把内部链接渲染成带 title 的 span，而不是 a[href]；两种都兼容。
+      const target = event.target?.closest?.('[title^="#wiki-"], a[href^="#wiki-"]');
+      if (!target) return;
+      event.preventDefault();
+      const raw = target.getAttribute("title") || target.getAttribute("href") || "";
+      onOpen(decodeURIComponent(raw.slice("#wiki-".length)));
+    },
+    [onOpen],
+  );
+  return (
+    <div className="ko-wiki-preview" onClick={handleClick}>
+      <KnowledgeV4Markdown content={content} />
+    </div>
+  );
+}
+
 /**
  * 知识图谱（G1/G2）UI 总开关。
  *
@@ -233,11 +269,26 @@ function SyncPreviewModal({
         ) : plan ? (
           <>
             <div className="ko-sync-preview__stats" aria-label="同步差异摘要">
-              <div><strong>{createTotal}</strong><span>新增</span></div>
-              <div><strong>{updateTotal}</strong><span>更新</span></div>
-              <div><strong>{unchanged}</strong><span>未变</span></div>
-              <div><strong>{pruneTotal}</strong><span>将清理</span></div>
-              <div><strong>{skipped}</strong><span>已跳过</span></div>
+              <div>
+                <strong>{createTotal}</strong>
+                <span>新增</span>
+              </div>
+              <div>
+                <strong>{updateTotal}</strong>
+                <span>更新</span>
+              </div>
+              <div>
+                <strong>{unchanged}</strong>
+                <span>未变</span>
+              </div>
+              <div>
+                <strong>{pruneTotal}</strong>
+                <span>将清理</span>
+              </div>
+              <div>
+                <strong>{skipped}</strong>
+                <span>已跳过</span>
+              </div>
             </div>
             {!hasChanges ? (
               <p className="ko-modal__hint">没有需要同步的变更。仍可确认以刷新记住的源路径。</p>
@@ -245,7 +296,12 @@ function SyncPreviewModal({
             <div className="ko-sync-preview__lists">
               <Section kind="create" label="将新增" total={createTotal} items={plan.create} />
               <Section kind="update" label="将更新" total={updateTotal} items={plan.update} />
-              <Section kind="prune" label="源中已删除（可选清理）" total={pruneTotal} items={plan.prune} />
+              <Section
+                kind="prune"
+                label="源中已删除（可选清理）"
+                total={pruneTotal}
+                items={plan.prune}
+              />
             </div>
             <label className="ko-modal__toggle">
               <input
@@ -254,7 +310,9 @@ function SyncPreviewModal({
                 onChange={(e) => onPruneChange?.(e.target.checked)}
                 type="checkbox"
               />
-              <span>同步后清理知识库中源目录已不存在的文档{pruneTotal ? `（${pruneTotal}）` : ""}</span>
+              <span>
+                同步后清理知识库中源目录已不存在的文档{pruneTotal ? `（${pruneTotal}）` : ""}
+              </span>
             </label>
           </>
         ) : (
@@ -369,7 +427,7 @@ function HitAssets({ assets }) {
           <span className="ko-badge" key={a.id}>
             {a.alt || "图片"}
           </span>
-        )
+        ),
       )}
     </div>
   );
@@ -490,7 +548,7 @@ function buildDocTree(docs, folders) {
       if (so !== 0) return so;
       return String(a.title || a.fileName || "").localeCompare(
         String(b.title || b.fileName || ""),
-        "zh"
+        "zh",
       );
     });
     n.children.forEach(sortNode);
@@ -583,8 +641,7 @@ function CatalogTreeNodes({
                 e.preventDefault();
                 e.stopPropagation();
                 e.currentTarget.classList.remove("is-drop");
-                const folderFrom =
-                  e.dataTransfer.getData("text/ko-folder-path") || dragFolderPath;
+                const folderFrom = e.dataTransfer.getData("text/ko-folder-path") || dragFolderPath;
                 const docId = e.dataTransfer.getData("text/ko-doc-id") || dragDocId;
                 if (folderFrom) {
                   if (folderFrom !== folder.path) {
@@ -602,7 +659,11 @@ function CatalogTreeNodes({
                 type="button"
                 title={open ? "收起" : "展开"}
               >
-                {hasKids ? <IconChevron open={open} /> : <span className="ko-tree-chevron-spacer" />}
+                {hasKids ? (
+                  <IconChevron open={open} />
+                ) : (
+                  <span className="ko-tree-chevron-spacer" />
+                )}
               </button>
               <button
                 className="ko-tree-label"
@@ -694,8 +755,7 @@ function CatalogTreeNodes({
               e.preventDefault();
               e.stopPropagation();
               e.currentTarget.classList.remove("is-drop");
-              const folderFrom =
-                e.dataTransfer.getData("text/ko-folder-path") || dragFolderPath;
+              const folderFrom = e.dataTransfer.getData("text/ko-folder-path") || dragFolderPath;
               if (folderFrom) {
                 // Drop folder onto a doc → move folder to that doc's parent folder
                 const parent = String(doc.folderPath || "");
@@ -868,7 +928,12 @@ function SearchPanel({
             type="search"
             value={query}
           />
-          <button className="ko-btn primary" disabled={busy || !String(query || "").trim()} onClick={onSearch} type="button">
+          <button
+            className="ko-btn primary"
+            disabled={busy || !String(query || "").trim()}
+            onClick={onSearch}
+            type="button"
+          >
             {busy ? "检索中…" : "检索"}
           </button>
         </div>
@@ -952,7 +1017,16 @@ function SearchPanel({
   );
 }
 
-function KnowledgeHome({ base, docs, recentDocs, onOpenDoc, onSearch, onSyncFolder, onWrite, globalSettings }) {
+function KnowledgeHome({
+  base,
+  docs,
+  recentDocs,
+  onOpenDoc,
+  onSearch,
+  onSyncFolder,
+  onWrite,
+  globalSettings,
+}) {
   const baseName = String(base?.name || "知识库");
   const description = String(base?.description || "集中阅读、检索和维护团队知识");
   return (
@@ -961,16 +1035,31 @@ function KnowledgeHome({ base, docs, recentDocs, onOpenDoc, onSearch, onSyncFold
         <span className="ko-reader-home__eyebrow">KNOWLEDGE BASE</span>
         <h1>{baseName}</h1>
         <p>{description}</p>
-        <div className="ko-reader-home__search" role="button" tabIndex={0} onClick={onSearch} onKeyDown={(e) => e.key === "Enter" && onSearch()}>
+        <div
+          className="ko-reader-home__search"
+          role="button"
+          tabIndex={0}
+          onClick={onSearch}
+          onKeyDown={(e) => e.key === "Enter" && onSearch()}
+        >
           <span aria-hidden="true">⌕</span>
           <span>搜索文档、主题和关键词</span>
           <kbd>⌘ K</kbd>
         </div>
       </div>
       <div className="ko-reader-home__stats" aria-label="知识库统计">
-        <div><strong>{docs.length}</strong><span>篇文档</span></div>
-        <div><strong>{base?.vectorized ? "已就绪" : "待索引"}</strong><span>检索状态</span></div>
-        <div><strong>{recentDocs.length}</strong><span>近期更新</span></div>
+        <div>
+          <strong>{docs.length}</strong>
+          <span>篇文档</span>
+        </div>
+        <div>
+          <strong>{base?.vectorized ? "已就绪" : "待索引"}</strong>
+          <span>检索状态</span>
+        </div>
+        <div>
+          <strong>{recentDocs.length}</strong>
+          <span>近期更新</span>
+        </div>
       </div>
       <p className="ko-reader-home__runtime" data-testid="ko-runtime-models">
         摘要模型：
@@ -980,20 +1069,44 @@ function KnowledgeHome({ base, docs, recentDocs, onOpenDoc, onSearch, onSyncFold
         自动摘要：<strong>{base?.summaryEnabled ? "已开启" : "已关闭"}</strong>
       </p>
       <section className="ko-reader-home__section">
-        <div className="ko-reader-home__section-head"><h2>开始使用</h2><span>选择一个入口</span></div>
+        <div className="ko-reader-home__section-head">
+          <h2>开始使用</h2>
+          <span>选择一个入口</span>
+        </div>
         <div className="ko-reader-home__actions">
-          <button type="button" onClick={onSyncFolder}><span>↻</span><strong>同步本地文件夹</strong><small>改文件后核对清单再同步</small></button>
-          <button type="button" onClick={onWrite}><span>＋</span><strong>写一篇笔记</strong><small>记录可复用的知识</small></button>
+          <button type="button" onClick={onSyncFolder}>
+            <span>↻</span>
+            <strong>同步本地文件夹</strong>
+            <small>改文件后核对清单再同步</small>
+          </button>
+          <button type="button" onClick={onWrite}>
+            <span>＋</span>
+            <strong>写一篇笔记</strong>
+            <small>记录可复用的知识</small>
+          </button>
         </div>
       </section>
       {recentDocs.length ? (
         <section className="ko-reader-home__section">
-          <div className="ko-reader-home__section-head"><h2>最近更新</h2><button type="button" onClick={onSearch}>查看全部</button></div>
+          <div className="ko-reader-home__section-head">
+            <h2>最近更新</h2>
+            <button type="button" onClick={onSearch}>
+              查看全部
+            </button>
+          </div>
           <div className="ko-reader-home__recent">
             {recentDocs.map((doc) => (
               <button key={doc.id} type="button" onClick={() => onOpenDoc(doc.id)}>
-                <span className="ko-reader-home__file">{String(doc.fileName || doc.title || "文档").split(".").pop().toUpperCase()}</span>
-                <span><strong>{doc.title || doc.fileName || "未命名文档"}</strong><small>{doc.folderPath || "根目录"}</small></span>
+                <span className="ko-reader-home__file">
+                  {String(doc.fileName || doc.title || "文档")
+                    .split(".")
+                    .pop()
+                    .toUpperCase()}
+                </span>
+                <span>
+                  <strong>{doc.title || doc.fileName || "未命名文档"}</strong>
+                  <small>{doc.folderPath || "根目录"}</small>
+                </span>
                 <span aria-hidden="true">›</span>
               </button>
             ))}
@@ -1027,6 +1140,7 @@ export default function KnowledgeOwnedPage() {
   const [wikiSlug, setWikiSlug] = useState("");
   const [wikiPage, setWikiPage] = useState(null);
   const [wikiDraft, setWikiDraft] = useState("");
+  const [wikiPreview, setWikiPreview] = useState(true);
   const [graphData, setGraphData] = useState({ nodes: [], edges: [] });
   const [graphKind, setGraphKind] = useState("documents"); // wiki | entity | documents
   const [docLinks, setDocLinks] = useState(null);
@@ -1183,80 +1297,86 @@ export default function KnowledgeOwnedPage() {
     }
   }, []);
 
-  const loadBases = useCallback(async (opts = {}) => {
-    setLoading(true);
-    try {
-      const includeHidden = !!opts?.includeHidden;
-      const { takeNavWarm } = await import("./nav-panel-prefetch.js");
-      // Hover-warm cache holds the default (non-hidden) list, so only use it for
-      // the default view; the "显示已停用" view always refetches.
-      let res = includeHidden ? null : takeNavWarm("knowledge:bases");
-      if (!res) {
-        res = await api.listOwnedKnowledgeBases({ includeHidden });
-      }
-      const items = res.items || [];
-      setBases(items);
-      // Prefer server-side documentCount (single query); fall back only if missing.
-      const counts = {};
-      const needFetch = [];
-      for (const b of items.slice(0, 24)) {
-        const n = b.documentCount ?? b.document_count;
-        if (typeof n === "number" && Number.isFinite(n)) {
-          counts[b.id] = n;
-        } else {
-          needFetch.push(b);
+  const loadBases = useCallback(
+    async (opts = {}) => {
+      setLoading(true);
+      try {
+        const includeHidden = !!opts?.includeHidden;
+        const { takeNavWarm } = await import("./nav-panel-prefetch.js");
+        // Hover-warm cache holds the default (non-hidden) list, so only use it for
+        // the default view; the "显示已停用" view always refetches.
+        let res = includeHidden ? null : takeNavWarm("knowledge:bases");
+        if (!res) {
+          res = await api.listOwnedKnowledgeBases({ includeHidden });
         }
+        const items = res.items || [];
+        setBases(items);
+        // Prefer server-side documentCount (single query); fall back only if missing.
+        const counts = {};
+        const needFetch = [];
+        for (const b of items.slice(0, 24)) {
+          const n = b.documentCount ?? b.document_count;
+          if (typeof n === "number" && Number.isFinite(n)) {
+            counts[b.id] = n;
+          } else {
+            needFetch.push(b);
+          }
+        }
+        if (needFetch.length) {
+          await Promise.all(
+            needFetch.map(async (b) => {
+              try {
+                const d = await api.listOwnedKnowledgeDocuments(b.id);
+                counts[b.id] = (d.items || []).length;
+              } catch {
+                counts[b.id] = 0;
+              }
+            }),
+          );
+        }
+        setDocCounts(counts);
+      } catch (e) {
+        notify(e?.message || "加载知识库失败");
+      } finally {
+        setLoading(false);
       }
-      if (needFetch.length) {
-        await Promise.all(
-          needFetch.map(async (b) => {
-            try {
-              const d = await api.listOwnedKnowledgeDocuments(b.id);
-              counts[b.id] = (d.items || []).length;
-            } catch {
-              counts[b.id] = 0;
-            }
-          })
-        );
-      }
-      setDocCounts(counts);
-    } catch (e) {
-      notify(e?.message || "加载知识库失败");
-    } finally {
-      setLoading(false);
-    }
-  }, [notify]);
+    },
+    [notify],
+  );
 
-  const loadDocs = useCallback(async (kbId) => {
-    if (!kbId) {
-      setDocs([]);
-      setFolders([]);
-      setKbTags([]);
-      setJobStats(null);
-      setJobItems([]);
-      return;
-    }
-    try {
-      const [res, tagsRes, jobsRes] = await Promise.all([
-        api.listOwnedKnowledgeDocuments(kbId),
-        api.listOwnedKnowledgeTags(kbId).catch(() => ({ items: [] })),
-        // activeOnly: ledger of queued/running; stats still includes error counts + error rows
-        api.listOwnedKnowledgeJobs(kbId, { limit: 80, activeOnly: true }).catch(() => ({
-          stats: null,
-          items: [],
-        })),
-      ]);
-      setDocs(dedupeDocsByRelPath(res.items || []));
-      setFolders(res.folders || []);
-      setKbTags(tagsRes.items || []);
-      setJobStats(jobsRes.stats || null);
-      setJobItems(Array.isArray(jobsRes.items) ? jobsRes.items : []);
-      // list_documents soft-deletes path duplicates; refresh hub counts.
-      void loadBases({ includeHidden: showHidden });
-    } catch (e) {
-      notify(e?.message || "加载文档失败");
-    }
-  }, [notify, loadBases, showHidden]);
+  const loadDocs = useCallback(
+    async (kbId) => {
+      if (!kbId) {
+        setDocs([]);
+        setFolders([]);
+        setKbTags([]);
+        setJobStats(null);
+        setJobItems([]);
+        return;
+      }
+      try {
+        const [res, tagsRes, jobsRes] = await Promise.all([
+          api.listOwnedKnowledgeDocuments(kbId),
+          api.listOwnedKnowledgeTags(kbId).catch(() => ({ items: [] })),
+          // activeOnly: ledger of queued/running; stats still includes error counts + error rows
+          api.listOwnedKnowledgeJobs(kbId, { limit: 80, activeOnly: true }).catch(() => ({
+            stats: null,
+            items: [],
+          })),
+        ]);
+        setDocs(dedupeDocsByRelPath(res.items || []));
+        setFolders(res.folders || []);
+        setKbTags(tagsRes.items || []);
+        setJobStats(jobsRes.stats || null);
+        setJobItems(Array.isArray(jobsRes.items) ? jobsRes.items : []);
+        // list_documents soft-deletes path duplicates; refresh hub counts.
+        void loadBases({ includeHidden: showHidden });
+      } catch (e) {
+        notify(e?.message || "加载文档失败");
+      }
+    },
+    [notify, loadBases, showHidden],
+  );
 
   useEffect(() => {
     loadBases({ includeHidden: showHidden });
@@ -1273,7 +1393,9 @@ export default function KnowledgeOwnedPage() {
     const name = typeof base === "string" ? "" : base?.name || "";
     if (
       nextHidden &&
-      !(await showConfirm(`停用「${name || kbId}」？停用后不在列表中显示，可随时在「显示已停用」中恢复。`))
+      !(await showConfirm(
+        `停用「${name || kbId}」？停用后不在列表中显示，可随时在「显示已停用」中恢复。`,
+      ))
     ) {
       return;
     }
@@ -1319,7 +1441,6 @@ export default function KnowledgeOwnedPage() {
       .catch(() => {});
   }, [selectedId, loadDocs]);
 
-
   // 从 Agent 回答的引用浮层跳进来时，URL 带 ?doc=<docId>；等文档列表加载完成后
   // 直接打开阅读器。这里不修改 hash，避免打开后 effect 再次触发形成循环。
   useEffect(() => {
@@ -1329,47 +1450,56 @@ export default function KnowledgeOwnedPage() {
     setTab("docs");
   }, [route.view, route.docId, docs]);
 
-  const loadWiki = useCallback(async (kbId) => {
-    if (!kbId) return;
-    try {
-      const res = await api.listOwnedWikiPages(kbId);
-      setWikiPages(res.items || []);
-    } catch (e) {
-      notify(e?.message || "加载 Wiki 失败");
-    }
-  }, [notify]);
-
-  const openWikiPage = useCallback(async (kbId, slug) => {
-    if (!kbId || !slug) return;
-    try {
-      const page = await api.getOwnedWikiPage(kbId, slug);
-      setWikiSlug(slug);
-      setWikiPage(page);
-      setWikiDraft(page.bodyMd || "");
-    } catch (e) {
-      notify(e?.message || "打开 Wiki 页失败");
-    }
-  }, [notify]);
-
-  const loadGraph = useCallback(async (kbId, kind = graphKind) => {
-    if (!kbId) return;
-    try {
-      let g;
-      if (kind === "entity") {
-        g = await api.getOwnedKgGraph(kbId);
-      } else if (kind === "documents") {
-        g = await api.getOwnedKnowledgeDocGraph(kbId, {
-          center: selectedDocId || undefined,
-          depth: 2,
-        });
-      } else {
-        g = await api.getOwnedWikiGraph(kbId, { depth: 2 });
+  const loadWiki = useCallback(
+    async (kbId) => {
+      if (!kbId) return;
+      try {
+        const res = await api.listOwnedWikiPages(kbId);
+        setWikiPages(res.items || []);
+      } catch (e) {
+        notify(e?.message || "加载 Wiki 失败");
       }
-      setGraphData({ nodes: g.nodes || [], edges: g.edges || [], kind: g.kind || kind });
-    } catch (e) {
-      notify(e?.message || "加载图谱失败");
-    }
-  }, [notify, graphKind, selectedDocId]);
+    },
+    [notify],
+  );
+
+  const openWikiPage = useCallback(
+    async (kbId, slug) => {
+      if (!kbId || !slug) return;
+      try {
+        const page = await api.getOwnedWikiPage(kbId, slug);
+        setWikiSlug(slug);
+        setWikiPage(page);
+        setWikiDraft(page.bodyMd || "");
+      } catch (e) {
+        notify(e?.message || "打开 Wiki 页失败");
+      }
+    },
+    [notify],
+  );
+
+  const loadGraph = useCallback(
+    async (kbId, kind = graphKind) => {
+      if (!kbId) return;
+      try {
+        let g;
+        if (kind === "entity") {
+          g = await api.getOwnedKgGraph(kbId);
+        } else if (kind === "documents") {
+          g = await api.getOwnedKnowledgeDocGraph(kbId, {
+            center: selectedDocId || undefined,
+            depth: 2,
+          });
+        } else {
+          g = await api.getOwnedWikiGraph(kbId, { depth: 2 });
+        }
+        setGraphData({ nodes: g.nodes || [], edges: g.edges || [], kind: g.kind || kind });
+      } catch (e) {
+        notify(e?.message || "加载图谱失败");
+      }
+    },
+    [notify, graphKind, selectedDocId],
+  );
 
   useEffect(() => {
     if (!selectedId) return undefined;
@@ -1416,7 +1546,7 @@ export default function KnowledgeOwnedPage() {
         notify(
           target === sourcePath
             ? `已在文件管理器中打开源目录：${sourcePath}`
-            : `已在文件管理器中打开库目录：${storageDir}`
+            : `已在文件管理器中打开库目录：${storageDir}`,
         );
         return;
       } catch (e) {
@@ -1525,7 +1655,7 @@ export default function KnowledgeOwnedPage() {
   }
   const selected = useMemo(
     () => bases.find((b) => b.id === selectedId) || null,
-    [bases, selectedId]
+    [bases, selectedId],
   );
 
   /**
@@ -1595,7 +1725,7 @@ export default function KnowledgeOwnedPage() {
 
   const settingsBase = useMemo(
     () => bases.find((b) => b.id === settingsKbId) || selected,
-    [bases, settingsKbId, selected]
+    [bases, settingsKbId, selected],
   );
 
   const docsById = useMemo(() => {
@@ -1615,9 +1745,7 @@ export default function KnowledgeOwnedPage() {
       else if (st === "queued") queued.push(job);
     }
     const activeDocIds = new Set(
-      [...running, ...queued]
-        .map((j) => String(j.docId || j.doc_id || "").trim())
-        .filter(Boolean),
+      [...running, ...queued].map((j) => String(j.docId || j.doc_id || "").trim()).filter(Boolean),
     );
     // Docs waiting on parse without an active job yet (orphan pending).
     const pendingDocs = (docs || [])
@@ -1630,8 +1758,7 @@ export default function KnowledgeOwnedPage() {
   }, [jobItems, docs]);
 
   const showJobLedger =
-    !!jobStats &&
-    (jobStats.active > 0 || jobStats.pendingDocs > 0 || jobStats.error > 0);
+    !!jobStats && (jobStats.active > 0 || jobStats.pendingDocs > 0 || jobStats.error > 0);
 
   const jobChipBusy = !!(jobStats && (jobStats.active > 0 || jobStats.pendingDocs > 0));
   const jobChipLabel = useMemo(() => {
@@ -1650,7 +1777,7 @@ export default function KnowledgeOwnedPage() {
 
   // Current embedding binding of the base being edited (ref prefers model name).
   const settingsCurrentRef = String(
-    settingsBase?.embeddingModelRef || settingsBase?.embeddingModel || ""
+    settingsBase?.embeddingModelRef || settingsBase?.embeddingModel || "",
   ).trim();
 
   // Dropdown options；全局默认作为真实选项列出。
@@ -1712,20 +1839,27 @@ export default function KnowledgeOwnedPage() {
           .includes(q) ||
         String(b.description || "")
           .toLowerCase()
-          .includes(q)
+          .includes(q),
     );
   }, [bases, listFilter]);
 
   const docTree = useMemo(() => buildDocTree(docs, folders), [docs, folders]);
 
   const recentDocs = useMemo(
-    () => [...docs].sort((a, b) => String(b.updatedAt || b.createdAt || '').localeCompare(String(a.updatedAt || a.createdAt || ''))).slice(0, 4),
+    () =>
+      [...docs]
+        .sort((a, b) =>
+          String(b.updatedAt || b.createdAt || "").localeCompare(
+            String(a.updatedAt || a.createdAt || ""),
+          ),
+        )
+        .slice(0, 4),
     [docs],
   );
 
   const selectedDoc = useMemo(
     () => docs.find((d) => d.id === selectedDocId) || null,
-    [docs, selectedDocId]
+    [docs, selectedDocId],
   );
 
   /**
@@ -1891,8 +2025,7 @@ export default function KnowledgeOwnedPage() {
   }, [selectedDocId, selectedDoc?.parseStatus]);
 
   // 以列表元数据为准（切文档瞬间 docContent 仍可能是上一份）
-  const activeFileName =
-    selectedDoc?.fileName || docContent?.fileName || "";
+  const activeFileName = selectedDoc?.fileName || docContent?.fileName || "";
   const activeIsBinaryOriginal = isKnowledgeBinaryOriginal(activeFileName);
   const activeIsTextDoc = !activeIsBinaryOriginal;
   const canEditBody = useMemo(() => {
@@ -1910,10 +2043,7 @@ export default function KnowledgeOwnedPage() {
   const showParsedMdPane = activeIsBinaryOriginal && readerFormat === "md";
 
   const readerMarkdown = bodyEditing ? editDraft : docContent?.content || "";
-  const docHeadings = useMemo(
-    () => parseMarkdownHeadings(readerMarkdown),
-    [readerMarkdown]
-  );
+  const docHeadings = useMemo(() => parseMarkdownHeadings(readerMarkdown), [readerMarkdown]);
   useReaderMarkdownEnhance(
     readerBodyRef,
     `${selectedDocId}:${readerMarkdown.length}:${bodyEditing}:${readerFormat}`,
@@ -1968,7 +2098,7 @@ export default function KnowledgeOwnedPage() {
       return undefined;
     }
     const title = String(
-      (docContent || selectedDoc)?.title || (docContent || selectedDoc)?.fileName || ""
+      (docContent || selectedDoc)?.title || (docContent || selectedDoc)?.fileName || "",
     ).trim();
     if (!title) {
       setRelatedDocs([]);
@@ -2015,7 +2145,12 @@ export default function KnowledgeOwnedPage() {
     return () => {
       cancelled = true;
     };
-  }, [selectedId, selectedDocId, (docContent || selectedDoc)?.title, (docContent || selectedDoc)?.fileName]);
+  }, [
+    selectedId,
+    selectedDocId,
+    (docContent || selectedDoc)?.title,
+    (docContent || selectedDoc)?.fileName,
+  ]);
 
   function toggleFolder(path) {
     setExpandedFolders((prev) => {
@@ -2143,9 +2278,7 @@ export default function KnowledgeOwnedPage() {
       if (!ok) return;
     }
     if (vectorChanged && settingsVectorEnabled) {
-      const ok = await showConfirm(
-        "开启语义向量后将按当前模型整库重建索引，是否继续？",
-      );
+      const ok = await showConfirm("开启语义向量后将按当前模型整库重建索引，是否继续？");
       if (!ok) return;
     }
 
@@ -2204,7 +2337,10 @@ export default function KnowledgeOwnedPage() {
 
   async function rebuildVectors(kbIdOverride) {
     const kbId =
-      (typeof kbIdOverride === "string" ? kbIdOverride : "") || settingsKbId || selectedId || selected?.id;
+      (typeof kbIdOverride === "string" ? kbIdOverride : "") ||
+      settingsKbId ||
+      selectedId ||
+      selected?.id;
     const base = bases.find((b) => b.id === kbId) || settingsBase;
     if (!kbId) return;
     // In-place rebuild: keep the current binding, do NOT pass embeddingModelRef.
@@ -2225,11 +2361,7 @@ export default function KnowledgeOwnedPage() {
       setSettingsOpen(false);
       setSettingsKbId("");
       await loadBases();
-      notify(
-        res?.reindexQueued
-          ? `已排队向量化 ${res.reindexQueued} 篇文档`
-          : "已提交向量化任务",
-      );
+      notify(res?.reindexQueued ? `已排队向量化 ${res.reindexQueued} 篇文档` : "已提交向量化任务");
     } catch (e) {
       notify(e?.message || "向量化失败");
     } finally {
@@ -2379,7 +2511,7 @@ export default function KnowledgeOwnedPage() {
         setDocContent((prev) =>
           prev
             ? { ...prev, summaryText: res.summaryText, summaryStatus: res.status || "completed" }
-            : prev
+            : prev,
         );
         setSummaryBusy(false);
         notify("已有知识概览");
@@ -2449,10 +2581,7 @@ export default function KnowledgeOwnedPage() {
     const target = doc || docContent || selectedDoc;
     if (!selectedDocId || !target) return;
     const current = Array.isArray(target.tags) ? target.tags : [];
-    const next = await showPrompt(
-      "编辑标签（逗号或空格分隔，留空清除）",
-      current.join(", "),
-    );
+    const next = await showPrompt("编辑标签（逗号或空格分隔，留空清除）", current.join(", "));
     if (next === null) return;
     const tags = next
       .split(/[,，\s]+/)
@@ -2461,9 +2590,7 @@ export default function KnowledgeOwnedPage() {
     try {
       const updated = await api.updateOwnedKnowledgeDocumentTags(selectedDocId, tags);
       setDocContent((prev) => (prev ? { ...prev, ...updated, tags } : prev));
-      setDocs((prev) =>
-        prev.map((d) => (d.id === selectedDocId ? { ...d, ...updated, tags } : d)),
-      );
+      setDocs((prev) => prev.map((d) => (d.id === selectedDocId ? { ...d, ...updated, tags } : d)));
       await loadDocs(selectedId);
       notify(tags.length ? "标签已更新" : "标签已清除");
     } catch (e) {
@@ -2473,7 +2600,10 @@ export default function KnowledgeOwnedPage() {
 
   async function createFolderAt(parentPath = "") {
     if (!selectedId) return;
-    const name = await showPrompt(parentPath ? `在「${parentPath}」下新建文件夹` : "新建文件夹名称", "新文件夹");
+    const name = await showPrompt(
+      parentPath ? `在「${parentPath}」下新建文件夹` : "新建文件夹名称",
+      "新文件夹",
+    );
     if (!name?.trim()) return;
     try {
       const res = await api.createOwnedKnowledgeFolder(selectedId, {
@@ -2509,7 +2639,7 @@ export default function KnowledgeOwnedPage() {
   async function deleteFolderAt(path) {
     if (!selectedId || !path) return;
     const moveUp = await showConfirm(
-      `删除文件夹「${path}」？\n\n确定：文档上移到父级\n取消：再问是否连文档一起删`
+      `删除文件夹「${path}」？\n\n确定：文档上移到父级\n取消：再问是否连文档一起删`,
     );
     if (!moveUp) {
       const wipe = await showConfirm(`是否连同「${path}」内文档一并删除？不可恢复。`);
@@ -2538,7 +2668,10 @@ export default function KnowledgeOwnedPage() {
     const hint = folderList.length
       ? `可选：\n(空=根目录)\n${folderList.slice(0, 30).join("\n")}`
       : "输入目标文件夹路径（空=根目录）";
-    const target = await showPrompt(`移动「${doc.title || doc.fileName}」到文件夹\n${hint}`, doc.folderPath || "");
+    const target = await showPrompt(
+      `移动「${doc.title || doc.fileName}」到文件夹\n${hint}`,
+      doc.folderPath || "",
+    );
     if (target === null) return;
     try {
       await api.moveOwnedKnowledgeDocument(doc.id, String(target).trim());
@@ -2630,1226 +2763,1303 @@ export default function KnowledgeOwnedPage() {
       ) : (
         <div className="ko-shell ko-shell--full">
           <div className="ko-workspace">
-          <input
-            hidden
-            multiple
-            onChange={(e) => onPickFolderFiles(e.target.files)}
-            ref={folderRef}
-            type="file"
-            webkitdirectory=""
-          />
+            <input
+              hidden
+              multiple
+              onChange={(e) => onPickFolderFiles(e.target.files)}
+              ref={folderRef}
+              type="file"
+              webkitdirectory=""
+            />
 
-          {selected && selected.documentCount > 0 && !selected.vectorized ? (
-            <div className="ko-sync-popup is-idle" data-testid="ko-embedding-pending">
-              <div className="ko-sync-popup__body">
-                <strong>
-                  {selected.embeddedChunks > 0 ? "向量索引未完成" : "尚未向量化"}
-                </strong>
-                <span>
-                  {selected.embeddedChunks > 0
-                    ? `已完成 ${selected.embeddedChunks}/${selected.totalChunks || 0} 个分块，仍缺 ${selected.missingEmbeddingChunks || 0} 个。点「继续建立索引」补齐。`
-                    : "库内文档还未按向量模型建索引。可在「库设置」选择模型，再点「按当前模型建立索引」。"}
-                </span>
-              </div>
-              <button
-                className="ko-btn primary"
-                disabled={busy || !(selected.embeddingModelRef || selected.embeddingModel)}
-                onClick={() => rebuildVectors(selected.id)}
-                title="按当前绑定的向量模型补齐/重建索引"
-                type="button"
-              >
-                {selected.embeddedChunks > 0 ? "继续建立索引" : "建立索引"}
-              </button>
-            </div>
-          ) : null}
-
-          {showJobLedger && syncPopupDismissed ? (
-            <button
-              type="button"
-              className={`ko-sync-chip${jobChipBusy ? " is-active" : " is-idle"}`}
-              data-testid="ko-sync-chip"
-              onClick={() => setSyncPopupDismissed(false)}
-              title="打开处理进度"
-            >
-              <span className="ko-sync-chip__dot" aria-hidden="true" />
-              <span className="ko-sync-chip__label">处理进度</span>
-              <span className="ko-sync-chip__text">{jobChipLabel}</span>
-            </button>
-          ) : null}
-
-          {showJobLedger && !syncPopupDismissed ? (
-            <div
-              className={`ko-sync-popup ko-sync-popup--modal${
-                jobStats.active > 0 || jobStats.pendingDocs > 0 ? " is-active" : " is-idle"
-              }`}
-              data-testid="ko-sync-banner"
-              role="dialog"
-              aria-modal="true"
-              aria-labelledby="ko-sync-banner-title"
-              style={{
-                position: "fixed",
-                top: "50%",
-                left: "50%",
-                right: "auto",
-                bottom: "auto",
-                transform: "translate(-50%, -50%)",
-                width: "min(900px, calc(100vw - 80px))",
-                maxWidth: "none",
-                maxHeight: "min(78vh, 640px)",
-                alignItems: "stretch",
-              }}
-            >
-              <div className="ko-sync-popup__head">
-                <h3 id="ko-sync-banner-title">
-                  {jobStats.active > 0 || jobStats.pendingDocs > 0 ? "处理进度" : "处理状态"}
-                </h3>
+            {selected && selected.documentCount > 0 && !selected.vectorized ? (
+              <div className="ko-sync-popup is-idle" data-testid="ko-embedding-pending">
+                <div className="ko-sync-popup__body">
+                  <strong>{selected.embeddedChunks > 0 ? "向量索引未完成" : "尚未向量化"}</strong>
+                  <span>
+                    {selected.embeddedChunks > 0
+                      ? `已完成 ${selected.embeddedChunks}/${selected.totalChunks || 0} 个分块，仍缺 ${selected.missingEmbeddingChunks || 0} 个。点「继续建立索引」补齐。`
+                      : "库内文档还未按向量模型建索引。可在「库设置」选择模型，再点「按当前模型建立索引」。"}
+                  </span>
+                </div>
                 <button
-                  aria-label="关闭"
-                  className="ko-sync-popup__close"
-                  onClick={() => setSyncPopupDismissed(true)}
+                  className="ko-btn primary"
+                  disabled={busy || !(selected.embeddingModelRef || selected.embeddingModel)}
+                  onClick={() => rebuildVectors(selected.id)}
+                  title="按当前绑定的向量模型补齐/重建索引"
                   type="button"
                 >
-                  ×
+                  {selected.embeddedChunks > 0 ? "继续建立索引" : "建立索引"}
                 </button>
               </div>
-              <div className="ko-sync-popup__body">
-                <strong>作业台账</strong>
-                <span>
-                  {jobStats.active > 0 || jobStats.pendingDocs > 0
-                    ? `排队 ${jobStats.queued || 0} · 进行 ${jobStats.running || 0} · 待解析 ${jobStats.pendingDocs || 0}`
-                    : `共 ${jobStats.error} 项失败`}
-                  {jobStats.error
-                    ? `${jobStats.active > 0 || jobStats.pendingDocs > 0 ? " · " : ""}失败 ${jobStats.error}`
-                    : null}
-                </span>
-                {jobStats.error ? (
-                  <div className="ko-sync-popup__actions">
-                    <button
-                      className="ko-btn"
-                      disabled={reindexingAll}
-                      onClick={async () => {
-                        if (!(await showConfirm(
-                          "将对当前知识库全部文档重新触发索引，可能耗时较长，确定继续？",
-                        ))) return;
-                        setReindexingAll(true);
-                        try {
-                          const res = await api.reindexOwnedKnowledgeBase(selectedId, { force: true });
-                          notify(
-                            res?.reindexQueued
-                              ? `已重新解析整个知识库（${res.reindexQueued} 篇入队）`
-                              : "已触发整库重新解析",
-                          );
-                          await loadDocs(selectedId);
-                        } catch (e) {
-                          notify(e?.message || "整库重新解析失败");
-                        } finally {
-                          setReindexingAll(false);
-                        }
-                      }}
-                      type="button"
-                      title="对当前知识库全部文档重新触发索引"
-                    >
-                      {reindexingAll ? "整库重试中…" : "重新解析整个 KB"}
-                    </button>
-                    <button
-                      className="ko-btn"
-                      title="清除本库失败台账；向量额度/模型失败的文档会降级为可关键词检索"
-                      onClick={async () => {
-                        if (!selectedId) {
-                          notify("未选中知识库");
-                          return;
-                        }
-                        try {
-                          const res = await api.purgeOrphanOwnedJobs(selectedId);
-                          const purged = Number(res?.purged ?? 0);
-                          const healed = Number(res?.healed ?? 0);
-                          const dismissed = Number(res?.dismissed ?? 0);
-                          await loadDocs(selectedId);
-                          if (purged > 0 || healed > 0) {
-                            const parts = [];
-                            if (dismissed > 0 || purged > 0) {
-                              parts.push(`已清理 ${purged || dismissed} 条失败记录`);
-                            }
-                            if (healed > 0) {
-                              parts.push(`${healed} 篇改为关键词可检索`);
-                            }
-                            notify(parts.join(" · ") || "已清理");
-                          } else {
-                            notify("没有可清理的失败任务");
-                          }
-                        } catch (e) {
-                          notify(e?.message || "清理失效任务失败");
-                        }
-                      }}
-                      type="button"
-                    >
-                      一键清理失效任务
-                    </button>
-                  </div>
-                ) : null}
-              </div>
+            ) : null}
 
-              <div className="ko-sync-ledger">
-                {jobLedger.running.length ? (
-                  <section className="ko-sync-ledger__section">
-                    <h4>进行中 · {jobLedger.running.length}</h4>
-                    <ul className="ko-sync-ledger__list">
-                      {jobLedger.running.map((job) => {
-                        const pct = Number(job?.progress?.percent);
-                        return (
-                          <li className="ko-sync-job is-running" key={job.id}>
+            {showJobLedger && syncPopupDismissed ? (
+              <button
+                type="button"
+                className={`ko-sync-chip${jobChipBusy ? " is-active" : " is-idle"}`}
+                data-testid="ko-sync-chip"
+                onClick={() => setSyncPopupDismissed(false)}
+                title="打开处理进度"
+              >
+                <span className="ko-sync-chip__dot" aria-hidden="true" />
+                <span className="ko-sync-chip__label">处理进度</span>
+                <span className="ko-sync-chip__text">{jobChipLabel}</span>
+              </button>
+            ) : null}
+
+            {showJobLedger && !syncPopupDismissed ? (
+              <div
+                className={`ko-sync-popup ko-sync-popup--modal${
+                  jobStats.active > 0 || jobStats.pendingDocs > 0 ? " is-active" : " is-idle"
+                }`}
+                data-testid="ko-sync-banner"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="ko-sync-banner-title"
+                style={{
+                  position: "fixed",
+                  top: "50%",
+                  left: "50%",
+                  right: "auto",
+                  bottom: "auto",
+                  transform: "translate(-50%, -50%)",
+                  width: "min(900px, calc(100vw - 80px))",
+                  maxWidth: "none",
+                  maxHeight: "min(78vh, 640px)",
+                  alignItems: "stretch",
+                }}
+              >
+                <div className="ko-sync-popup__head">
+                  <h3 id="ko-sync-banner-title">
+                    {jobStats.active > 0 || jobStats.pendingDocs > 0 ? "处理进度" : "处理状态"}
+                  </h3>
+                  <button
+                    aria-label="关闭"
+                    className="ko-sync-popup__close"
+                    onClick={() => setSyncPopupDismissed(true)}
+                    type="button"
+                  >
+                    ×
+                  </button>
+                </div>
+                <div className="ko-sync-popup__body">
+                  <strong>作业台账</strong>
+                  <span>
+                    {jobStats.active > 0 || jobStats.pendingDocs > 0
+                      ? `排队 ${jobStats.queued || 0} · 进行 ${jobStats.running || 0} · 待解析 ${jobStats.pendingDocs || 0}`
+                      : `共 ${jobStats.error} 项失败`}
+                    {jobStats.error
+                      ? `${jobStats.active > 0 || jobStats.pendingDocs > 0 ? " · " : ""}失败 ${jobStats.error}`
+                      : null}
+                  </span>
+                  {jobStats.error ? (
+                    <div className="ko-sync-popup__actions">
+                      <button
+                        className="ko-btn"
+                        disabled={reindexingAll}
+                        onClick={async () => {
+                          if (
+                            !(await showConfirm(
+                              "将对当前知识库全部文档重新触发索引，可能耗时较长，确定继续？",
+                            ))
+                          )
+                            return;
+                          setReindexingAll(true);
+                          try {
+                            const res = await api.reindexOwnedKnowledgeBase(selectedId, {
+                              force: true,
+                            });
+                            notify(
+                              res?.reindexQueued
+                                ? `已重新解析整个知识库（${res.reindexQueued} 篇入队）`
+                                : "已触发整库重新解析",
+                            );
+                            await loadDocs(selectedId);
+                          } catch (e) {
+                            notify(e?.message || "整库重新解析失败");
+                          } finally {
+                            setReindexingAll(false);
+                          }
+                        }}
+                        type="button"
+                        title="对当前知识库全部文档重新触发索引"
+                      >
+                        {reindexingAll ? "整库重试中…" : "重新解析整个 KB"}
+                      </button>
+                      <button
+                        className="ko-btn"
+                        title="清除本库失败台账；向量额度/模型失败的文档会降级为可关键词检索"
+                        onClick={async () => {
+                          if (!selectedId) {
+                            notify("未选中知识库");
+                            return;
+                          }
+                          try {
+                            const res = await api.purgeOrphanOwnedJobs(selectedId);
+                            const purged = Number(res?.purged ?? 0);
+                            const healed = Number(res?.healed ?? 0);
+                            const dismissed = Number(res?.dismissed ?? 0);
+                            await loadDocs(selectedId);
+                            if (purged > 0 || healed > 0) {
+                              const parts = [];
+                              if (dismissed > 0 || purged > 0) {
+                                parts.push(`已清理 ${purged || dismissed} 条失败记录`);
+                              }
+                              if (healed > 0) {
+                                parts.push(`${healed} 篇改为关键词可检索`);
+                              }
+                              notify(parts.join(" · ") || "已清理");
+                            } else {
+                              notify("没有可清理的失败任务");
+                            }
+                          } catch (e) {
+                            notify(e?.message || "清理失效任务失败");
+                          }
+                        }}
+                        type="button"
+                      >
+                        一键清理失效任务
+                      </button>
+                    </div>
+                  ) : null}
+                </div>
+
+                <div className="ko-sync-ledger">
+                  {jobLedger.running.length ? (
+                    <section className="ko-sync-ledger__section">
+                      <h4>进行中 · {jobLedger.running.length}</h4>
+                      <ul className="ko-sync-ledger__list">
+                        {jobLedger.running.map((job) => {
+                          const pct = Number(job?.progress?.percent);
+                          return (
+                            <li className="ko-sync-job is-running" key={job.id}>
+                              <span className={`ko-sync-job__type is-${jobTypeClass(job.type)}`}>
+                                {jobTypeLabel(job.type)}
+                              </span>
+                              <div className="ko-sync-job__main">
+                                <strong>{jobDocLabel(job, docsById)}</strong>
+                                <span>{jobProgressText(job)}</span>
+                                {Number.isFinite(pct) && pct > 0 ? (
+                                  <div className="ko-sync-job__bar" aria-hidden="true">
+                                    <i style={{ width: `${Math.min(100, Math.max(0, pct))}%` }} />
+                                  </div>
+                                ) : null}
+                              </div>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    </section>
+                  ) : null}
+
+                  {jobLedger.queued.length ? (
+                    <section className="ko-sync-ledger__section">
+                      <h4>
+                        排队中 · {jobLedger.queued.length}
+                        {(jobStats.queued || 0) > jobLedger.queued.length
+                          ? `（显示前 ${jobLedger.queued.length} / 共 ${jobStats.queued}）`
+                          : ""}
+                      </h4>
+                      <ul className="ko-sync-ledger__list">
+                        {jobLedger.queued.slice(0, 40).map((job) => (
+                          <li className="ko-sync-job is-queued" key={job.id}>
                             <span className={`ko-sync-job__type is-${jobTypeClass(job.type)}`}>
                               {jobTypeLabel(job.type)}
                             </span>
                             <div className="ko-sync-job__main">
                               <strong>{jobDocLabel(job, docsById)}</strong>
-                              <span>{jobProgressText(job)}</span>
-                              {Number.isFinite(pct) && pct > 0 ? (
-                                <div className="ko-sync-job__bar" aria-hidden="true">
-                                  <i style={{ width: `${Math.min(100, Math.max(0, pct))}%` }} />
-                                </div>
-                              ) : null}
+                              <span>等待执行</span>
                             </div>
                           </li>
-                        );
-                      })}
-                    </ul>
-                  </section>
-                ) : null}
+                        ))}
+                      </ul>
+                    </section>
+                  ) : null}
 
-                {jobLedger.queued.length ? (
-                  <section className="ko-sync-ledger__section">
-                    <h4>
-                      排队中 · {jobLedger.queued.length}
-                      {(jobStats.queued || 0) > jobLedger.queued.length
-                        ? `（显示前 ${jobLedger.queued.length} / 共 ${jobStats.queued}）`
-                        : ""}
-                    </h4>
-                    <ul className="ko-sync-ledger__list">
-                      {jobLedger.queued.slice(0, 40).map((job) => (
-                        <li className="ko-sync-job is-queued" key={job.id}>
-                          <span className={`ko-sync-job__type is-${jobTypeClass(job.type)}`}>
-                            {jobTypeLabel(job.type)}
-                          </span>
-                          <div className="ko-sync-job__main">
-                            <strong>{jobDocLabel(job, docsById)}</strong>
-                            <span>等待执行</span>
+                  {jobLedger.pendingDocs.length ? (
+                    <section className="ko-sync-ledger__section">
+                      <h4>待解析文档 · {jobLedger.pendingDocs.length}</h4>
+                      <ul className="ko-sync-ledger__list">
+                        {jobLedger.pendingDocs.map((doc) => (
+                          <li className="ko-sync-job is-pending" key={doc.id}>
+                            <span className="ko-sync-job__type is-index">索引</span>
+                            <div className="ko-sync-job__main">
+                              <strong>{doc.title || doc.fileName || doc.id}</strong>
+                              <span>
+                                {String(doc.parseStatus) === "processing"
+                                  ? "解析中（无活跃任务）"
+                                  : "等待入队"}
+                              </span>
+                            </div>
+                          </li>
+                        ))}
+                      </ul>
+                    </section>
+                  ) : null}
+
+                  {!jobLedger.running.length &&
+                  !jobLedger.queued.length &&
+                  !jobLedger.pendingDocs.length &&
+                  !(jobStats.error && jobStats.errors?.length) ? (
+                    <p className="ko-sync-ledger__empty">暂无进行中的作业。</p>
+                  ) : null}
+                </div>
+
+                {jobStats.error && jobStats.errors?.length ? (
+                  <div className="ko-sync-popup__errors">
+                    <h4 className="ko-sync-ledger__fail-title">失败 · {jobStats.errors.length}</h4>
+                    {jobStats.errors.map((item) => {
+                      const raw = String(item.error_message || "");
+                      const headline = jobErrorHeadline(raw);
+                      const tail = raw.includes("\n[traceback] ")
+                        ? raw.split("\n[traceback] ").slice(1).join("\n[traceback] ")
+                        : "";
+                      const docId = String(item.docId || "").trim();
+                      const rowRetrying = docId && retryingDocs.has(docId);
+                      return (
+                        <div className="ko-sync-error" key={item.id}>
+                          <div className="ko-sync-error__head">
+                            <strong>{jobTypeLabel(item.type)}</strong>
+                            <span>{jobDocLabel(item, docsById)}</span>
                           </div>
-                        </li>
-                      ))}
-                    </ul>
-                  </section>
-                ) : null}
-
-                {jobLedger.pendingDocs.length ? (
-                  <section className="ko-sync-ledger__section">
-                    <h4>待解析文档 · {jobLedger.pendingDocs.length}</h4>
-                    <ul className="ko-sync-ledger__list">
-                      {jobLedger.pendingDocs.map((doc) => (
-                        <li className="ko-sync-job is-pending" key={doc.id}>
-                          <span className="ko-sync-job__type is-index">索引</span>
-                          <div className="ko-sync-job__main">
-                            <strong>{doc.title || doc.fileName || doc.id}</strong>
-                            <span>
-                              {String(doc.parseStatus) === "processing" ? "解析中（无活跃任务）" : "等待入队"}
-                            </span>
-                          </div>
-                        </li>
-                      ))}
-                    </ul>
-                  </section>
-                ) : null}
-
-                {!jobLedger.running.length &&
-                !jobLedger.queued.length &&
-                !jobLedger.pendingDocs.length &&
-                !(jobStats.error && jobStats.errors?.length) ? (
-                  <p className="ko-sync-ledger__empty">暂无进行中的作业。</p>
-                ) : null}
-              </div>
-
-              {jobStats.error && jobStats.errors?.length ? (
-                <div className="ko-sync-popup__errors">
-                  <h4 className="ko-sync-ledger__fail-title">失败 · {jobStats.errors.length}</h4>
-                  {jobStats.errors.map((item) => {
-                    const raw = String(item.error_message || "");
-                    const headline = jobErrorHeadline(raw);
-                    const tail = raw.includes("\n[traceback] ")
-                      ? raw.split("\n[traceback] ").slice(1).join("\n[traceback] ")
-                      : "";
-                    const docId = String(item.docId || "").trim();
-                    const rowRetrying = docId && retryingDocs.has(docId);
-                    return (
-                      <div className="ko-sync-error" key={item.id}>
-                        <div className="ko-sync-error__head">
-                          <strong>{jobTypeLabel(item.type)}</strong>
-                          <span>{jobDocLabel(item, docsById)}</span>
-                        </div>
-                        <p>{headline}</p>
-                        {tail ? (
-                          <details>
-                            <summary>查看 traceback</summary>
-                            <pre className="ko-sync-error__trace">{tail}</pre>
-                          </details>
-                        ) : null}
-                        <small>
-                          重试 {item.attempts || 0}/{item.max_attempts || 0} ·{" "}
-                          {item.finished_at || item.updated_at || ""}
-                        </small>
-                        {docId ? (
-                          <button
-                            className="ko-btn ghost ko-sync-error__retry"
-                            disabled={rowRetrying}
-                            onClick={async () => {
-                              setRetryingDocs((prev) => {
-                                const next = new Set(prev);
-                                next.add(docId);
-                                return next;
-                              });
-                              try {
-                                await api.retryOwnedDocument(selectedId, docId);
-                                notify(`已重新加入队列: ${jobDocLabel(item, docsById)}`);
-                                await loadDocs(selectedId);
-                              } catch (e) {
-                                notify(e?.message || "重试失败");
-                              } finally {
+                          <p>{headline}</p>
+                          {tail ? (
+                            <details>
+                              <summary>查看 traceback</summary>
+                              <pre className="ko-sync-error__trace">{tail}</pre>
+                            </details>
+                          ) : null}
+                          <small>
+                            重试 {item.attempts || 0}/{item.max_attempts || 0} ·{" "}
+                            {item.finished_at || item.updated_at || ""}
+                          </small>
+                          {docId ? (
+                            <button
+                              className="ko-btn ghost ko-sync-error__retry"
+                              disabled={rowRetrying}
+                              onClick={async () => {
                                 setRetryingDocs((prev) => {
                                   const next = new Set(prev);
-                                  next.delete(docId);
+                                  next.add(docId);
                                   return next;
                                 });
-                              }
-                            }}
-                            type="button"
-                            title="对该文档重新触发索引任务"
-                          >
-                            {rowRetrying ? "重试中…" : "重试"}
-                          </button>
-                        ) : null}
-                      </div>
-                    );
-                  })}
-                </div>
-              ) : null}
-            </div>
-          ) : null}
-          {showJobLedger && !syncPopupDismissed ? (
-            <div
-              className="ko-sync-overlay"
-              onClick={() => setSyncPopupDismissed(true)}
-              aria-hidden="true"
-            />
-          ) : null}
+                                try {
+                                  await api.retryOwnedDocument(selectedId, docId);
+                                  notify(`已重新加入队列: ${jobDocLabel(item, docsById)}`);
+                                  await loadDocs(selectedId);
+                                } catch (e) {
+                                  notify(e?.message || "重试失败");
+                                } finally {
+                                  setRetryingDocs((prev) => {
+                                    const next = new Set(prev);
+                                    next.delete(docId);
+                                    return next;
+                                  });
+                                }
+                              }}
+                              type="button"
+                              title="对该文档重新触发索引任务"
+                            >
+                              {rowRetrying ? "重试中…" : "重试"}
+                            </button>
+                          ) : null}
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
+            {showJobLedger && !syncPopupDismissed ? (
+              <div
+                className="ko-sync-overlay"
+                onClick={() => setSyncPopupDismissed(true)}
+                aria-hidden="true"
+              />
+            ) : null}
 
-          {!selected && !loading ? (
-            <div className="ko-empty">
-              未找到该知识库。
-              <button className="ko-btn" onClick={goOwnedList} style={{ marginLeft: 8 }} type="button">
-                返回列表
-              </button>
-            </div>
-          ) : loading && !selected ? (
-            <div className="ko-empty">加载中…</div>
-          ) : (
-            <div
-              className={`ko-detail${catalogOpen ? " is-catalog-open" : ""}${railOpen ? " is-rail-open" : ""}`}
-            >
-              {/*
+            {!selected && !loading ? (
+              <div className="ko-empty">
+                未找到该知识库。
+                <button
+                  className="ko-btn"
+                  onClick={goOwnedList}
+                  style={{ marginLeft: 8 }}
+                  type="button"
+                >
+                  返回列表
+                </button>
+              </div>
+            ) : loading && !selected ? (
+              <div className="ko-empty">加载中…</div>
+            ) : (
+              <div
+                className={`ko-detail${catalogOpen ? " is-catalog-open" : ""}${railOpen ? " is-rail-open" : ""}`}
+              >
+                {/*
                 页签栏（2026-12-03）：原先「文档 / 检索 / Wiki / 图谱」全藏在「⋯」菜单里，
                 主界面只露出文件树，用户根本不知道还有这些视图。提到顶部做成显式页签。
               */}
-              <nav className="ko-detail-tabs" role="tablist" aria-label="知识库视图">
-                {[
-                  { id: "docs", label: "文档" },
-                  { id: "search", label: "检索" },
-                  { id: "wiki", label: "Wiki" },
-                  ...(KB_GRAPH_UI_ENABLED ? [{ id: "graph", label: "图谱" }] : []),
-                ].map((item) => (
-                  <button
-                    aria-selected={tab === item.id}
-                    className={`ko-detail-tab${tab === item.id ? " is-active" : ""}`}
-                    data-testid={`ko-tab-${item.id}`}
-                    key={item.id}
-                    onClick={() => setTab(item.id)}
-                    role="tab"
-                    type="button"
-                  >
-                    {item.label}
-                  </button>
-                ))}
-              </nav>
-              <div className="ko-detail-body">
-              {(catalogOpen || railOpen) ? (
-                <button
-                  aria-label="关闭侧栏"
-                  className="ko-detail-backdrop"
-                  onClick={() => {
-                    setCatalogOpen(false);
-                    setRailOpen(false);
-                  }}
-                  type="button"
-                />
-              ) : null}
-              <aside
-                className={`ko-catalog${detailMoreOpen ? " is-more-open" : ""}`}
-                data-testid="ko-tabs"
-              >
-                <div className="ko-catalog__head">
-                  <span className="ko-catalog__head-icon" aria-hidden="true">
-                    <IconFolder />
-                  </span>
-                  <span className="ko-catalog__head-title">文件</span>
-                  <div className="ko-catalog__head-actions">
+                <nav className="ko-detail-tabs" role="tablist" aria-label="知识库视图">
+                  {[
+                    { id: "docs", label: "文档" },
+                    { id: "search", label: "检索" },
+                    { id: "wiki", label: "Wiki" },
+                    ...(KB_GRAPH_UI_ENABLED ? [{ id: "graph", label: "图谱" }] : []),
+                  ].map((item) => (
                     <button
-                      className="ko-icon-btn"
-                      disabled={busy}
-                      onClick={() => createFolderAt("")}
-                      title="新建文件夹"
+                      aria-selected={tab === item.id}
+                      className={`ko-detail-tab${tab === item.id ? " is-active" : ""}`}
+                      data-testid={`ko-tab-${item.id}`}
+                      key={item.id}
+                      onClick={() => setTab(item.id)}
+                      role="tab"
                       type="button"
                     >
-                      <svg fill="none" height="16" viewBox="0 0 16 16" width="16" aria-hidden="true">
-                        <path
-                          d="M2 4.5A1.5 1.5 0 0 1 3.5 3h3.1c.3 0 .58.12.79.33L8.5 4.5H12.5A1.5 1.5 0 0 1 14 6v6a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 12z"
-                          stroke="currentColor"
-                          strokeWidth="1.2"
-                        />
-                        <path d="M8 7.2v4M6 9.2h4" stroke="currentColor" strokeLinecap="round" strokeWidth="1.2" />
-                      </svg>
+                      {item.label}
                     </button>
-                    <div className="ko-catalog__more" data-tauri-no-drag="" ref={detailMoreRef}>
-                      <button
-                        ref={detailMoreBtnRef}
-                        aria-expanded={detailMoreOpen}
-                        aria-haspopup="menu"
-                        aria-label="更多操作"
-                        className={`ko-more-btn${detailMoreOpen ? " is-open" : ""}`}
-                        onClick={() => setDetailMoreOpen((v) => !v)}
-                        title="更多"
-                        type="button"
-                      >
-                        <span aria-hidden="true">⋯</span>
-                      </button>
-                      {detailMoreOpen ? (
-                        <div
-                          className="ko-more-menu"
-                          role="menu"
-                          style={{ top: detailMorePos.top, left: detailMorePos.left }}
+                  ))}
+                </nav>
+                <div className="ko-detail-body">
+                  {catalogOpen || railOpen ? (
+                    <button
+                      aria-label="关闭侧栏"
+                      className="ko-detail-backdrop"
+                      onClick={() => {
+                        setCatalogOpen(false);
+                        setRailOpen(false);
+                      }}
+                      type="button"
+                    />
+                  ) : null}
+                  <aside
+                    className={`ko-catalog${detailMoreOpen ? " is-more-open" : ""}`}
+                    data-testid="ko-tabs"
+                  >
+                    <div className="ko-catalog__head">
+                      <span className="ko-catalog__head-icon" aria-hidden="true">
+                        <IconFolder />
+                      </span>
+                      <span className="ko-catalog__head-title">文件</span>
+                      <div className="ko-catalog__head-actions">
+                        <button
+                          className="ko-icon-btn"
+                          disabled={busy}
+                          onClick={() => createFolderAt("")}
+                          title="新建文件夹"
+                          type="button"
                         >
+                          <svg
+                            fill="none"
+                            height="16"
+                            viewBox="0 0 16 16"
+                            width="16"
+                            aria-hidden="true"
+                          >
+                            <path
+                              d="M2 4.5A1.5 1.5 0 0 1 3.5 3h3.1c.3 0 .58.12.79.33L8.5 4.5H12.5A1.5 1.5 0 0 1 14 6v6a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 12z"
+                              stroke="currentColor"
+                              strokeWidth="1.2"
+                            />
+                            <path
+                              d="M8 7.2v4M6 9.2h4"
+                              stroke="currentColor"
+                              strokeLinecap="round"
+                              strokeWidth="1.2"
+                            />
+                          </svg>
+                        </button>
+                        <div className="ko-catalog__more" data-tauri-no-drag="" ref={detailMoreRef}>
                           <button
-                            data-testid="ko-back-list"
-                            onClick={() => {
-                              setDetailMoreOpen(false);
-                              goOwnedList();
-                            }}
-                            role="menuitem"
+                            ref={detailMoreBtnRef}
+                            aria-expanded={detailMoreOpen}
+                            aria-haspopup="menu"
+                            aria-label="更多操作"
+                            className={`ko-more-btn${detailMoreOpen ? " is-open" : ""}`}
+                            onClick={() => setDetailMoreOpen((v) => !v)}
+                            title="更多"
                             type="button"
                           >
-                            返回列表
+                            <span aria-hidden="true">⋯</span>
                           </button>
-                          <div className="ko-more-menu__sep" role="separator" />
-                          {/*
+                          {detailMoreOpen ? (
+                            <div
+                              className="ko-more-menu"
+                              role="menu"
+                              style={{ top: detailMorePos.top, left: detailMorePos.left }}
+                            >
+                              <button
+                                data-testid="ko-back-list"
+                                onClick={() => {
+                                  setDetailMoreOpen(false);
+                                  goOwnedList();
+                                }}
+                                role="menuitem"
+                                type="button"
+                              >
+                                返回列表
+                              </button>
+                              <div className="ko-more-menu__sep" role="separator" />
+                              {/*
                             视图切换已提到顶部 ko-detail-tabs（2026-12-03）；「问 AI」整块删除——
                             库内问答与原生 Agent 会话重复，保留两套只会让人不知道在哪提问。
                           */}
-                          <button
-                            onClick={() => {
-                              setDetailMoreOpen(false);
-                              void copyAgentBinding();
-                            }}
-                            role="menuitem"
-                            title="复制后可粘贴到 Agent Profile frontmatter，限定该 Agent 只能检索本库"
-                            type="button"
-                          >
-                            复制 Agent 绑定配置
-                          </button>
-                          <div className="ko-more-menu__sep" role="separator" />
-                          <button
-                            className="ko-more-menu__mobile-only"
-                            onClick={() => {
-                              setDetailMoreOpen(false);
-                              setCatalogOpen((v) => !v);
-                            }}
-                            role="menuitem"
-                            type="button"
-                          >
-                            目录
-                          </button>
-                          <button
-                            className="ko-more-menu__mobile-only"
-                            onClick={() => {
-                              setDetailMoreOpen(false);
-                              setRailOpen((v) => !v);
-                            }}
-                            role="menuitem"
-                            type="button"
-                          >
-                            概览
-                          </button>
-                          <div className="ko-more-menu__sep ko-more-menu__mobile-only" role="separator" />
-                          <button
-                            disabled={busy}
-                            onClick={() => {
-                              setDetailMoreOpen(false);
-                              openBaseSettings();
-                            }}
-                            role="menuitem"
-                            type="button"
-                          >
-                            库设置
-                          </button>
-                          <button
-                            disabled={busy}
-                            onClick={() => {
-                              setDetailMoreOpen(false);
-                              void pickAndImportLocalFolder();
-                            }}
-                            role="menuitem"
-                            title="选择本机文件夹；导入前会核对同步清单"
-                            type="button"
-                          >
-                            选择本地文件夹
-                          </button>
-                          <button
-                            disabled={
-                              busy ||
-                              !(
-                                selected?.syncSourcePath ||
-                                selected?.resolvedStorageDir ||
-                                selected?.storageDir
-                              )
-                            }
-                            onClick={() => {
-                              setDetailMoreOpen(false);
-                              openKbLocation();
-                            }}
-                            role="menuitem"
-                            type="button"
-                          >
-                            打开位置
-                          </button>
-                          <button
-                            disabled={busy || (!selected?.syncSourceType && !selected?.syncSourcePath)}
-                            onClick={() => {
-                              setDetailMoreOpen(false);
-                              resyncRemembered();
-                            }}
-                            role="menuitem"
-                            type="button"
-                          >
-                            再同步
-                          </button>
-                          <button
-                            disabled={busy}
-                            onClick={() => {
-                              setDetailMoreOpen(false);
-                              setTab("docs");
-                              setManualOpen(true);
-                            }}
-                            role="menuitem"
-                            type="button"
-                          >
-                            手写笔记
-                          </button>
-                        </div>
-                      ) : null}
-                    </div>
-                  </div>
-                </div>
-                {localTreeRoot ? (
-                  <>
-                    {syncDiff ? (
-                      <div className="ko-tree-unindexed" role="status">
-                        <span className="ko-tree-unindexed__text">
-                          {[
-                            syncDiff.create ? `${syncDiff.create} 份未入库` : "",
-                            syncDiff.update ? `${syncDiff.update} 份有改动` : "",
-                            syncDiff.prune ? `${syncDiff.prune} 份已删除` : "",
-                          ]
-                            .filter(Boolean)
-                            .join(" · ")}
-                        </span>
-                        <button
-                          className="ko-tree-unindexed__action"
-                          disabled={busy}
-                          onClick={() => void openSyncPreview({ mode: "resync", path: selected?.syncSourcePath || "" })}
-                          title="查看差异清单后再决定是否同步"
-                          type="button"
-                        >
-                          查看差异
-                        </button>
-                        <button
-                          aria-label="忽略"
-                          className="ko-tree-unindexed__dismiss"
-                          onClick={() => setSyncDiff(null)}
-                          title="忽略"
-                          type="button"
-                        >
-                          ×
-                        </button>
-                      </div>
-                    ) : null}
-                    <KnowledgeV4FileTree
-                      activePreviewPath={treeRevealPath}
-                      onOpenFile={openDocFromTreePath}
-                      workspacePath={localTreeRoot}
-                    />
-                  </>
-                ) : (
-                  <div className="ko-catalog-tree" data-testid="ko-doc-list">
-                    {docs.length || folders.length ? (
-                      <CatalogTreeNodes
-                        dragDocId={dragDocId}
-                        dragFolderPath={dragFolderPath}
-                        expanded={expandedFolders}
-                        level={0}
-                        node={docTree}
-                        onCreateSubfolder={createFolderAt}
-                        onDeleteFolder={deleteFolderAt}
-                        onDropDoc={handleDropDoc}
-                        onDropFolder={handleDropFolder}
-                        onMoveDoc={moveDocToFolder}
-                        onRenameFolder={renameFolderAt}
-                        onSelectDoc={(id) => {
-                          setSelectedDocId(id);
-                          setTab("docs");
-                        }}
-                        onToggle={toggleFolder}
-                        selectedDocId={selectedDocId}
-                        setDragDocId={setDragDocId}
-                        setDragFolderPath={setDragFolderPath}
-                      />
-                    ) : (
-                      <div className="ko-catalog-bind" style={{ padding: 10 }}>
-                        <div className="ko-catalog-bind__card">
-                          <strong>暂无文档</strong>
-                          <p>
-                            本库还没有入库文件。可绑定本机文件夹导入，或用上方「新建文件夹 / 手写笔记」先搭目录。
-                          </p>
-                          <button
-                            className="ko-btn primary"
-                            disabled={busy}
-                            onClick={() => void pickAndImportLocalFolder()}
-                            type="button"
-                          >
-                            选择本地文件夹
-                          </button>
-                        </div>
-                      </div>
-                    )}
-                    {docs.length || folders.length ? (
-                      <div
-                        className="ko-tree-root-drop"
-                        onDragOver={(e) => {
-                          e.preventDefault();
-                          e.dataTransfer.dropEffect = "move";
-                          e.currentTarget.classList.add("is-drop");
-                        }}
-                        onDragLeave={(e) => e.currentTarget.classList.remove("is-drop")}
-                        onDrop={(e) => {
-                          e.preventDefault();
-                          e.currentTarget.classList.remove("is-drop");
-                          const folderFrom =
-                            e.dataTransfer.getData("text/ko-folder-path") || dragFolderPath;
-                          if (folderFrom) {
-                            handleDropFolder({ fromPath: folderFrom, parentPath: "" });
-                            return;
-                          }
-                          const id = e.dataTransfer.getData("text/ko-doc-id") || dragDocId;
-                          if (id) handleDropDoc({ docId: id, folderPath: "" });
-                        }}
-                      >
-                        拖到此处移到根目录
-                      </div>
-                    ) : null}
-                  </div>
-                )}
-              </aside>
-
-              <section className="ko-main">
-              {tab === "docs" ? (
-                <>
-                  {selectedDocId ? (
-                    <div className="ko-page-view" data-testid="ko-doc-reader">
-                      <div className="ko-page-view__bar">
-                        <div className="ko-page-view__titles">
-                          <h2 title={docDisplayName(docContent || selectedDoc)}>
-                            {docDisplayName(docContent || selectedDoc)}
-                          </h2>
-                          {docContent?.truncated ? (
-                            <span className="ko-page-view__hint">已截断</span>
-                          ) : null}
-                        </div>
-                        <div className="ko-page-view__actions">
-                          {selectedDoc
-                            ? (() => {
-                                // 状态灯改用三态归并（解析 + 索引 + 向量），title 里给全明细：
-                                // 原来只看 parseStatus，用户无法判断「能搜但语义不可用」这种中间态。
-                                const state = docIndexState(selectedDoc);
-                                const label =
-                                  state.kind === "ready"
-                                    ? "已就绪"
-                                    : state.kind === "partial"
-                                      ? "关键词可搜（向量未就绪）"
-                                      : state.kind === "busy"
-                                        ? "处理中"
-                                        : state.kind === "failed"
-                                          ? "失败"
-                                          : "待索引";
-                                return (
-                                  <span
-                                    className={`ko-status-lamp is-${state.kind === "partial" ? "attention" : state.kind}${
-                                      state.kind === "ready" ? " is-breathe" : ""
-                                    }${state.kind === "busy" ? " is-pulse" : ""}`}
-                                    title={`${label} · ${state.detail}`}
-                                    aria-label={`${label} · ${state.detail}`}
-                                  />
-                                );
-                              })()
-                            : null}
-                          <div
-                              className="ko-format-toggle"
-                              role="group"
-                              aria-label="文档显示格式"
-                              data-testid="ko-format-toggle"
-                            >
-                              {activeIsTextDoc ? (
-                                <>
-                                  <button
-                                    className={`ko-format-toggle__btn${
-                                      readerFormat === "preview" && !bodyEditing
-                                        ? " is-active"
-                                        : ""
-                                    }`}
-                                    data-testid="ko-format-preview"
-                                    disabled={docContentLoading && !hasMdContent}
-                                    onClick={() => {
-                                      setBodyEditing(false);
-                                      setReaderFormat("preview");
-                                    }}
-                                    title="渲染预览"
-                                    type="button"
-                                  >
-                                    预览
-                                  </button>
-                                  <button
-                                    className={`ko-format-toggle__btn${
-                                      readerFormat === "original" || bodyEditing
-                                        ? " is-active"
-                                        : ""
-                                    }`}
-                                    data-testid="ko-format-original"
-                                    disabled={docContentLoading && !hasMdContent}
-                                    onClick={() => setReaderFormat("original")}
-                                    title="查看原文件源码"
-                                    type="button"
-                                  >
-                                    原文件
-                                  </button>
-                                </>
-                              ) : (
-                                <>
-                                  <button
-                                    className={`ko-format-toggle__btn${
-                                      readerFormat === "original" ? " is-active" : ""
-                                    }`}
-                                    data-testid="ko-format-original"
-                                    disabled={docContentLoading}
-                                    onClick={() => setReaderFormat("original")}
-                                    title="查看原文件预览"
-                                    type="button"
-                                  >
-                                    原文件
-                                  </button>
-                                  <button
-                                    className={`ko-format-toggle__btn${
-                                      readerFormat === "md" ? " is-active" : ""
-                                    }`}
-                                    data-testid="ko-format-md"
-                                    disabled={docContentLoading && !hasMdContent}
-                                    onClick={() => setReaderFormat("md")}
-                                    title="查看转换后的 Markdown"
-                                    type="button"
-                                  >
-                                    MD
-                                  </button>
-                                </>
-                              )}
-                            </div>
-                          <button
-                            className="ko-icon-btn"
-                            onClick={() => setChunksPanelOpen(true)}
-                            title={`查看分块${selectedDoc?.chunkCount != null ? `（${selectedDoc.chunkCount}）` : ""}`}
-                            type="button"
-                          >
-                            <IconChunks />
-                          </button>
-                          {canEditBody ? (
-                            bodyEditing ? (
-                              <>
-                                <button
-                                  className="ko-icon-btn"
-                                  disabled={savingDoc}
-                                  onClick={() => {
-                                    setBodyEditing(false);
-                                    setEditDirty(false);
-                                    setEditDraft(docContent?.content || "");
-                                  }}
-                                  title="取消"
-                                  type="button"
-                                >
-                                  取消
-                                </button>
-                                <button
-                                  className="ko-icon-btn is-primary"
-                                  disabled={savingDoc || !editDirty}
-                                  onClick={saveDocContent}
-                                  title={savingDoc ? "保存中…" : "保存"}
-                                  type="button"
-                                >
-                                  {savingDoc ? "…" : "保存"}
-                                </button>
-                              </>
-                            ) : (
                               <button
-                                className="ko-icon-btn"
                                 onClick={() => {
-                                  setEditDraft(docContent?.content || "");
-                                  setEditDirty(false);
-                                  setBodyEditing(true);
-                                  setReaderFormat("original");
+                                  setDetailMoreOpen(false);
+                                  void copyAgentBinding();
                                 }}
-                                title="编辑原文件"
+                                role="menuitem"
+                                title="复制后可粘贴到 Agent Profile frontmatter，限定该 Agent 只能检索本库"
                                 type="button"
                               >
-                                <IconPencil />
+                                复制 Agent 绑定配置
                               </button>
-                            )
+                              <div className="ko-more-menu__sep" role="separator" />
+                              <button
+                                className="ko-more-menu__mobile-only"
+                                onClick={() => {
+                                  setDetailMoreOpen(false);
+                                  setCatalogOpen((v) => !v);
+                                }}
+                                role="menuitem"
+                                type="button"
+                              >
+                                目录
+                              </button>
+                              <button
+                                className="ko-more-menu__mobile-only"
+                                onClick={() => {
+                                  setDetailMoreOpen(false);
+                                  setRailOpen((v) => !v);
+                                }}
+                                role="menuitem"
+                                type="button"
+                              >
+                                概览
+                              </button>
+                              <div
+                                className="ko-more-menu__sep ko-more-menu__mobile-only"
+                                role="separator"
+                              />
+                              <button
+                                disabled={busy}
+                                onClick={() => {
+                                  setDetailMoreOpen(false);
+                                  openBaseSettings();
+                                }}
+                                role="menuitem"
+                                type="button"
+                              >
+                                库设置
+                              </button>
+                              <button
+                                disabled={busy}
+                                onClick={() => {
+                                  setDetailMoreOpen(false);
+                                  void pickAndImportLocalFolder();
+                                }}
+                                role="menuitem"
+                                title="选择本机文件夹；导入前会核对同步清单"
+                                type="button"
+                              >
+                                选择本地文件夹
+                              </button>
+                              <button
+                                disabled={
+                                  busy ||
+                                  !(
+                                    selected?.syncSourcePath ||
+                                    selected?.resolvedStorageDir ||
+                                    selected?.storageDir
+                                  )
+                                }
+                                onClick={() => {
+                                  setDetailMoreOpen(false);
+                                  openKbLocation();
+                                }}
+                                role="menuitem"
+                                type="button"
+                              >
+                                打开位置
+                              </button>
+                              <button
+                                disabled={
+                                  busy || (!selected?.syncSourceType && !selected?.syncSourcePath)
+                                }
+                                onClick={() => {
+                                  setDetailMoreOpen(false);
+                                  resyncRemembered();
+                                }}
+                                role="menuitem"
+                                type="button"
+                              >
+                                再同步
+                              </button>
+                              <button
+                                disabled={busy}
+                                onClick={() => {
+                                  setDetailMoreOpen(false);
+                                  setTab("docs");
+                                  setManualOpen(true);
+                                }}
+                                role="menuitem"
+                                type="button"
+                              >
+                                手写笔记
+                              </button>
+                            </div>
                           ) : null}
-                          <button
-                            className="ko-icon-btn is-danger"
-                            onClick={() => removeDoc(selectedDocId)}
-                            title="删除"
-                            type="button"
-                          >
-                            <IconTrash />
-                          </button>
                         </div>
                       </div>
-
+                    </div>
+                    {localTreeRoot ? (
                       <>
-                        {docContentLoading && !showBinaryOriginalPane ? (
-                            <div className="ko-empty">加载正文…</div>
-                          ) : showBinaryOriginalPane && selectedDocId ? (
-                            <KnowledgeOriginalFilePreview
-                              docId={selectedDocId}
-                              fileName={activeFileName}
-                              title={
-                                (docContent || selectedDoc)?.title ||
-                                (docContent || selectedDoc)?.fileName ||
-                                ""
+                        {syncDiff ? (
+                          <div className="ko-tree-unindexed" role="status">
+                            <span className="ko-tree-unindexed__text">
+                              {[
+                                syncDiff.create ? `${syncDiff.create} 份未入库` : "",
+                                syncDiff.update ? `${syncDiff.update} 份有改动` : "",
+                                syncDiff.prune ? `${syncDiff.prune} 份已删除` : "",
+                              ]
+                                .filter(Boolean)
+                                .join(" · ")}
+                            </span>
+                            <button
+                              className="ko-tree-unindexed__action"
+                              disabled={busy}
+                              onClick={() =>
+                                void openSyncPreview({
+                                  mode: "resync",
+                                  path: selected?.syncSourcePath || "",
+                                })
                               }
-                            />
-                          ) : showTextSourcePane && hasMdContent ? (
-                            <article
-                              className="ko-page-body ko-page-body--v4"
-                              data-testid="ko-md-source"
-                              ref={readerBodyRef}
+                              title="查看差异清单后再决定是否同步"
+                              type="button"
                             >
-                              {canEditBody && bodyEditing ? (
-                                <textarea
-                                  className="ko-md-edit"
-                                  data-testid="ko-md-edit"
-                                  disabled={savingDoc}
-                                  onChange={(e) => {
-                                    setEditDraft(e.target.value);
-                                    setEditDirty(true);
-                                  }}
-                                  spellCheck={false}
-                                  value={editDraft}
-                                />
-                              ) : (
-                                <pre className="ko-md-source" data-testid="ko-md-source-pre">
-                                  {docContent?.content || ""}
-                                </pre>
-                              )}
-                            </article>
-                          ) : (showTextPreviewPane || showParsedMdPane) && hasMdContent ? (
-                            <article
-                              className="ko-page-body ko-page-body--v4"
-                              data-testid="ko-md-reader"
-                              ref={readerBodyRef}
+                              查看差异
+                            </button>
+                            <button
+                              aria-label="忽略"
+                              className="ko-tree-unindexed__dismiss"
+                              onClick={() => setSyncDiff(null)}
+                              title="忽略"
+                              type="button"
                             >
-                              {docHeadings.length ? (
-                                <div className="ko-toc-float-sticky" aria-hidden={!tocFloatOpen}>
-                                  <div className={`ko-toc-float${tocFloatOpen ? " is-open" : ""}`}>
+                              ×
+                            </button>
+                          </div>
+                        ) : null}
+                        <KnowledgeV4FileTree
+                          activePreviewPath={treeRevealPath}
+                          onOpenFile={openDocFromTreePath}
+                          workspacePath={localTreeRoot}
+                        />
+                      </>
+                    ) : (
+                      <div className="ko-catalog-tree" data-testid="ko-doc-list">
+                        {docs.length || folders.length ? (
+                          <CatalogTreeNodes
+                            dragDocId={dragDocId}
+                            dragFolderPath={dragFolderPath}
+                            expanded={expandedFolders}
+                            level={0}
+                            node={docTree}
+                            onCreateSubfolder={createFolderAt}
+                            onDeleteFolder={deleteFolderAt}
+                            onDropDoc={handleDropDoc}
+                            onDropFolder={handleDropFolder}
+                            onMoveDoc={moveDocToFolder}
+                            onRenameFolder={renameFolderAt}
+                            onSelectDoc={(id) => {
+                              setSelectedDocId(id);
+                              setTab("docs");
+                            }}
+                            onToggle={toggleFolder}
+                            selectedDocId={selectedDocId}
+                            setDragDocId={setDragDocId}
+                            setDragFolderPath={setDragFolderPath}
+                          />
+                        ) : (
+                          <div className="ko-catalog-bind" style={{ padding: 10 }}>
+                            <div className="ko-catalog-bind__card">
+                              <strong>暂无文档</strong>
+                              <p>
+                                本库还没有入库文件。可绑定本机文件夹导入，或用上方「新建文件夹 /
+                                手写笔记」先搭目录。
+                              </p>
+                              <button
+                                className="ko-btn primary"
+                                disabled={busy}
+                                onClick={() => void pickAndImportLocalFolder()}
+                                type="button"
+                              >
+                                选择本地文件夹
+                              </button>
+                            </div>
+                          </div>
+                        )}
+                        {docs.length || folders.length ? (
+                          <div
+                            className="ko-tree-root-drop"
+                            onDragOver={(e) => {
+                              e.preventDefault();
+                              e.dataTransfer.dropEffect = "move";
+                              e.currentTarget.classList.add("is-drop");
+                            }}
+                            onDragLeave={(e) => e.currentTarget.classList.remove("is-drop")}
+                            onDrop={(e) => {
+                              e.preventDefault();
+                              e.currentTarget.classList.remove("is-drop");
+                              const folderFrom =
+                                e.dataTransfer.getData("text/ko-folder-path") || dragFolderPath;
+                              if (folderFrom) {
+                                handleDropFolder({ fromPath: folderFrom, parentPath: "" });
+                                return;
+                              }
+                              const id = e.dataTransfer.getData("text/ko-doc-id") || dragDocId;
+                              if (id) handleDropDoc({ docId: id, folderPath: "" });
+                            }}
+                          >
+                            拖到此处移到根目录
+                          </div>
+                        ) : null}
+                      </div>
+                    )}
+                  </aside>
+
+                  <section className="ko-main">
+                    {tab === "docs" ? (
+                      <>
+                        {selectedDocId ? (
+                          <div className="ko-page-view" data-testid="ko-doc-reader">
+                            <div className="ko-page-view__bar">
+                              <div className="ko-page-view__titles">
+                                <h2 title={docDisplayName(docContent || selectedDoc)}>
+                                  {docDisplayName(docContent || selectedDoc)}
+                                </h2>
+                                {docContent?.truncated ? (
+                                  <span className="ko-page-view__hint">已截断</span>
+                                ) : null}
+                              </div>
+                              <div className="ko-page-view__actions">
+                                {selectedDoc
+                                  ? (() => {
+                                      // 状态灯改用三态归并（解析 + 索引 + 向量），title 里给全明细：
+                                      // 原来只看 parseStatus，用户无法判断「能搜但语义不可用」这种中间态。
+                                      const state = docIndexState(selectedDoc);
+                                      const label =
+                                        state.kind === "ready"
+                                          ? "已就绪"
+                                          : state.kind === "partial"
+                                            ? "关键词可搜（向量未就绪）"
+                                            : state.kind === "busy"
+                                              ? "处理中"
+                                              : state.kind === "failed"
+                                                ? "失败"
+                                                : "待索引";
+                                      return (
+                                        <span
+                                          className={`ko-status-lamp is-${state.kind === "partial" ? "attention" : state.kind}${
+                                            state.kind === "ready" ? " is-breathe" : ""
+                                          }${state.kind === "busy" ? " is-pulse" : ""}`}
+                                          title={`${label} · ${state.detail}`}
+                                          aria-label={`${label} · ${state.detail}`}
+                                        />
+                                      );
+                                    })()
+                                  : null}
+                                <div
+                                  className="ko-format-toggle"
+                                  role="group"
+                                  aria-label="文档显示格式"
+                                  data-testid="ko-format-toggle"
+                                >
+                                  {activeIsTextDoc ? (
+                                    <>
+                                      <button
+                                        className={`ko-format-toggle__btn${
+                                          readerFormat === "preview" && !bodyEditing
+                                            ? " is-active"
+                                            : ""
+                                        }`}
+                                        data-testid="ko-format-preview"
+                                        disabled={docContentLoading && !hasMdContent}
+                                        onClick={() => {
+                                          setBodyEditing(false);
+                                          setReaderFormat("preview");
+                                        }}
+                                        title="渲染预览"
+                                        type="button"
+                                      >
+                                        预览
+                                      </button>
+                                      <button
+                                        className={`ko-format-toggle__btn${
+                                          readerFormat === "original" || bodyEditing
+                                            ? " is-active"
+                                            : ""
+                                        }`}
+                                        data-testid="ko-format-original"
+                                        disabled={docContentLoading && !hasMdContent}
+                                        onClick={() => setReaderFormat("original")}
+                                        title="查看原文件源码"
+                                        type="button"
+                                      >
+                                        原文件
+                                      </button>
+                                    </>
+                                  ) : (
+                                    <>
+                                      <button
+                                        className={`ko-format-toggle__btn${
+                                          readerFormat === "original" ? " is-active" : ""
+                                        }`}
+                                        data-testid="ko-format-original"
+                                        disabled={docContentLoading}
+                                        onClick={() => setReaderFormat("original")}
+                                        title="查看原文件预览"
+                                        type="button"
+                                      >
+                                        原文件
+                                      </button>
+                                      <button
+                                        className={`ko-format-toggle__btn${
+                                          readerFormat === "md" ? " is-active" : ""
+                                        }`}
+                                        data-testid="ko-format-md"
+                                        disabled={docContentLoading && !hasMdContent}
+                                        onClick={() => setReaderFormat("md")}
+                                        title="查看转换后的 Markdown"
+                                        type="button"
+                                      >
+                                        MD
+                                      </button>
+                                    </>
+                                  )}
+                                </div>
+                                <button
+                                  className="ko-icon-btn"
+                                  onClick={() => setChunksPanelOpen(true)}
+                                  title={`查看分块${selectedDoc?.chunkCount != null ? `（${selectedDoc.chunkCount}）` : ""}`}
+                                  type="button"
+                                >
+                                  <IconChunks />
+                                </button>
+                                {canEditBody ? (
+                                  bodyEditing ? (
+                                    <>
+                                      <button
+                                        className="ko-icon-btn"
+                                        disabled={savingDoc}
+                                        onClick={() => {
+                                          setBodyEditing(false);
+                                          setEditDirty(false);
+                                          setEditDraft(docContent?.content || "");
+                                        }}
+                                        title="取消"
+                                        type="button"
+                                      >
+                                        取消
+                                      </button>
+                                      <button
+                                        className="ko-icon-btn is-primary"
+                                        disabled={savingDoc || !editDirty}
+                                        onClick={saveDocContent}
+                                        title={savingDoc ? "保存中…" : "保存"}
+                                        type="button"
+                                      >
+                                        {savingDoc ? "…" : "保存"}
+                                      </button>
+                                    </>
+                                  ) : (
                                     <button
-                                      aria-expanded={tocFloatOpen}
-                                      className="ko-toc-float__toggle"
-                                      onClick={() => setTocFloatOpen((v) => !v)}
-                                      title={tocFloatOpen ? "收起大纲" : "展开大纲"}
+                                      className="ko-icon-btn"
+                                      onClick={() => {
+                                        setEditDraft(docContent?.content || "");
+                                        setEditDirty(false);
+                                        setBodyEditing(true);
+                                        setReaderFormat("original");
+                                      }}
+                                      title="编辑原文件"
                                       type="button"
                                     >
-                                      大纲
-                                      <span aria-hidden="true">{tocFloatOpen ? " ›" : " ‹"}</span>
+                                      <IconPencil />
                                     </button>
-                                    {tocFloatOpen ? (
-                                      <div className="ko-toc-float__panel" role="navigation" aria-label="文档大纲">
-                                        <DocumentToc
-                                          activeText={activeHeading}
-                                          headings={docHeadings}
-                                          onJump={(text) => {
-                                            setActiveHeading(text);
-                                            scrollToHeading(readerBodyRef.current, text);
-                                          }}
-                                        />
-                                      </div>
-                                    ) : null}
-                                  </div>
-                                </div>
-                              ) : null}
-                              <KnowledgeV4Markdown content={docContent?.content || ""} />
-                            </article>
-                          ) : (
-                            <div className="ko-empty">
-                              {selectedDoc?.parseStatus === "processing" ||
-                              selectedDoc?.parseStatus === "pending"
-                                ? activeIsBinaryOriginal
-                                  ? readerFormat === "md"
-                                    ? "文档仍在解析，完成后可查看 Markdown 正文。"
-                                    : "文档仍在解析；原文件可先预览，解析完成后可切到 MD。"
-                                  : "文档仍在加载…"
-                                : activeIsBinaryOriginal
-                                  ? readerFormat === "md"
-                                    ? "暂无 Markdown 正文。Office/PDF 需解析完成。"
-                                    : "暂无原文件预览，可切换到 MD 查看解析正文。"
-                                  : "暂无正文。"}
+                                  )
+                                ) : null}
+                                <button
+                                  className="ko-icon-btn is-danger"
+                                  onClick={() => removeDoc(selectedDocId)}
+                                  title="删除"
+                                  type="button"
+                                >
+                                  <IconTrash />
+                                </button>
+                              </div>
                             </div>
-                        )}
-                      </>
-                    </div>
-                  ) : treeMissPath ? (
-                    <div className="ko-empty" data-testid="ko-tree-miss">
-                      <p>该文件尚未入库索引</p>
-                      <p className="ko-meta" style={{ wordBreak: "break-all" }}>
-                        {treeMissPath}
-                      </p>
-                      <p className="ko-meta">
-                        左侧树是磁盘文件；未同步、改名或过大被跳过的文件点不开。请点上方「再同步」后重试。
-                      </p>
-                    </div>
-                  ) : (
-                    <KnowledgeHome
-                      base={selected}
-                      globalSettings={kbGlobalSettings}
-                      docs={docs}
-                      recentDocs={recentDocs}
-                      onOpenDoc={(id) => openDocFromCitation(id)}
-                      onSearch={() => setTab("search")}
-                      onSyncFolder={() => {
-                        if (selected?.syncSourceType || selected?.syncSourcePath) {
-                          resyncRemembered();
-                        } else {
-                          void pickAndImportLocalFolder();
-                        }
-                      }}
-                      onWrite={() => setManualOpen(true)}
-                    />
-                  )}
 
-                  {manualOpen ? (
-                    <ManualNoteModal
-                      busy={busy}
-                      body={manualBody}
-                      onBodyChange={setManualBody}
-                      onClose={() => setManualOpen(false)}
-                      onSubmit={submitManual}
-                      title={manualTitle}
-                      onTitleChange={setManualTitle}
-                    />
-                  ) : null}
-                </>
-              ) : tab === "search" ? (
-                <SearchPanel
-                  busy={busy}
-                  hits={hits}
-                  kbTags={kbTags}
-                  onOpenDoc={(docId) => openDocFromCitation(docId)}
-                  onQuery={setQuery}
-                  onSearch={runSearch}
-                  onSearchMode={setSearchMode}
-                  onTagFilter={setTagFilter}
-                  query={query}
-                  searchMode={searchMode}
-                  tagFilter={tagFilter}
-                  rerankStatus={rerankStatus}
-                />
-              ) : tab === "wiki" ? (
-                <div className="ko-wiki" data-testid="ko-wiki">
-                  {wikiPages.length || wikiPage ? (
-                  <div className="ko-toolbar">
-                    <button
-                      className="ko-btn primary"
-                      disabled={busy}
-                      onClick={async () => {
-                        setBusy(true);
-                        try {
-                          await api.rebuildOwnedWiki(selectedId);
-                          notify("已排队生成 Wiki…");
-                          window.setTimeout(() => loadWiki(selectedId), 1500);
-                        } catch (e) {
-                          notify(e?.message || "Wiki 生成失败");
-                        } finally {
-                          setBusy(false);
-                        }
-                      }}
-                      type="button"
-                    >
-                      生成 / 重建 Wiki
-                    </button>
-                    {wikiPage ? (
-                      <button
-                        className="ko-btn"
-                        disabled={busy}
-                        onClick={async () => {
-                          setBusy(true);
-                          try {
-                            const page = await api.updateOwnedWikiPage(selectedId, wikiSlug, {
-                              bodyMd: wikiDraft,
-                            });
-                            setWikiPage(page);
-                            notify("Wiki 页已保存");
-                            loadWiki(selectedId);
-                          } catch (e) {
-                            notify(e?.message || "保存失败");
-                          } finally {
-                            setBusy(false);
-                          }
-                        }}
-                        type="button"
-                      >
-                        保存当前页
-                      </button>
-                    ) : null}
-                  </div>
-                  ) : null}
-                  {/* 空态合并：两个面板都空时摆两个空框只会显得没做完，
+                            <>
+                              {docContentLoading && !showBinaryOriginalPane ? (
+                                <div className="ko-empty">加载正文…</div>
+                              ) : showBinaryOriginalPane && selectedDocId ? (
+                                <KnowledgeOriginalFilePreview
+                                  docId={selectedDocId}
+                                  fileName={activeFileName}
+                                  title={
+                                    (docContent || selectedDoc)?.title ||
+                                    (docContent || selectedDoc)?.fileName ||
+                                    ""
+                                  }
+                                />
+                              ) : showTextSourcePane && hasMdContent ? (
+                                <article
+                                  className="ko-page-body ko-page-body--v4"
+                                  data-testid="ko-md-source"
+                                  ref={readerBodyRef}
+                                >
+                                  {canEditBody && bodyEditing ? (
+                                    <textarea
+                                      className="ko-md-edit"
+                                      data-testid="ko-md-edit"
+                                      disabled={savingDoc}
+                                      onChange={(e) => {
+                                        setEditDraft(e.target.value);
+                                        setEditDirty(true);
+                                      }}
+                                      spellCheck={false}
+                                      value={editDraft}
+                                    />
+                                  ) : (
+                                    <pre className="ko-md-source" data-testid="ko-md-source-pre">
+                                      {docContent?.content || ""}
+                                    </pre>
+                                  )}
+                                </article>
+                              ) : (showTextPreviewPane || showParsedMdPane) && hasMdContent ? (
+                                <article
+                                  className="ko-page-body ko-page-body--v4"
+                                  data-testid="ko-md-reader"
+                                  ref={readerBodyRef}
+                                >
+                                  {docHeadings.length ? (
+                                    <div
+                                      className="ko-toc-float-sticky"
+                                      aria-hidden={!tocFloatOpen}
+                                    >
+                                      <div
+                                        className={`ko-toc-float${tocFloatOpen ? " is-open" : ""}`}
+                                      >
+                                        <button
+                                          aria-expanded={tocFloatOpen}
+                                          className="ko-toc-float__toggle"
+                                          onClick={() => setTocFloatOpen((v) => !v)}
+                                          title={tocFloatOpen ? "收起大纲" : "展开大纲"}
+                                          type="button"
+                                        >
+                                          大纲
+                                          <span aria-hidden="true">
+                                            {tocFloatOpen ? " ›" : " ‹"}
+                                          </span>
+                                        </button>
+                                        {tocFloatOpen ? (
+                                          <div
+                                            className="ko-toc-float__panel"
+                                            role="navigation"
+                                            aria-label="文档大纲"
+                                          >
+                                            <DocumentToc
+                                              activeText={activeHeading}
+                                              headings={docHeadings}
+                                              onJump={(text) => {
+                                                setActiveHeading(text);
+                                                scrollToHeading(readerBodyRef.current, text);
+                                              }}
+                                            />
+                                          </div>
+                                        ) : null}
+                                      </div>
+                                    </div>
+                                  ) : null}
+                                  <KnowledgeV4Markdown content={docContent?.content || ""} />
+                                </article>
+                              ) : (
+                                <div className="ko-empty">
+                                  {selectedDoc?.parseStatus === "processing" ||
+                                  selectedDoc?.parseStatus === "pending"
+                                    ? activeIsBinaryOriginal
+                                      ? readerFormat === "md"
+                                        ? "文档仍在解析，完成后可查看 Markdown 正文。"
+                                        : "文档仍在解析；原文件可先预览，解析完成后可切到 MD。"
+                                      : "文档仍在加载…"
+                                    : activeIsBinaryOriginal
+                                      ? readerFormat === "md"
+                                        ? "暂无 Markdown 正文。Office/PDF 需解析完成。"
+                                        : "暂无原文件预览，可切换到 MD 查看解析正文。"
+                                      : "暂无正文。"}
+                                </div>
+                              )}
+                            </>
+                          </div>
+                        ) : treeMissPath ? (
+                          <div className="ko-empty" data-testid="ko-tree-miss">
+                            <p>该文件尚未入库索引</p>
+                            <p className="ko-meta" style={{ wordBreak: "break-all" }}>
+                              {treeMissPath}
+                            </p>
+                            <p className="ko-meta">
+                              左侧树是磁盘文件；未同步、改名或过大被跳过的文件点不开。请点上方「再同步」后重试。
+                            </p>
+                          </div>
+                        ) : (
+                          <KnowledgeHome
+                            base={selected}
+                            globalSettings={kbGlobalSettings}
+                            docs={docs}
+                            recentDocs={recentDocs}
+                            onOpenDoc={(id) => openDocFromCitation(id)}
+                            onSearch={() => setTab("search")}
+                            onSyncFolder={() => {
+                              if (selected?.syncSourceType || selected?.syncSourcePath) {
+                                resyncRemembered();
+                              } else {
+                                void pickAndImportLocalFolder();
+                              }
+                            }}
+                            onWrite={() => setManualOpen(true)}
+                          />
+                        )}
+
+                        {manualOpen ? (
+                          <ManualNoteModal
+                            busy={busy}
+                            body={manualBody}
+                            onBodyChange={setManualBody}
+                            onClose={() => setManualOpen(false)}
+                            onSubmit={submitManual}
+                            title={manualTitle}
+                            onTitleChange={setManualTitle}
+                          />
+                        ) : null}
+                      </>
+                    ) : tab === "search" ? (
+                      <SearchPanel
+                        busy={busy}
+                        hits={hits}
+                        kbTags={kbTags}
+                        onOpenDoc={(docId) => openDocFromCitation(docId)}
+                        onQuery={setQuery}
+                        onSearch={runSearch}
+                        onSearchMode={setSearchMode}
+                        onTagFilter={setTagFilter}
+                        query={query}
+                        searchMode={searchMode}
+                        tagFilter={tagFilter}
+                        rerankStatus={rerankStatus}
+                      />
+                    ) : tab === "wiki" ? (
+                      <div className="ko-wiki" data-testid="ko-wiki">
+                        {wikiPages.length || wikiPage ? (
+                          <div className="ko-toolbar">
+                            <button
+                              className="ko-btn primary"
+                              disabled={busy}
+                              onClick={async () => {
+                                setBusy(true);
+                                try {
+                                  await api.rebuildOwnedWiki(selectedId);
+                                  notify("已排队生成 Wiki…");
+                                  window.setTimeout(() => loadWiki(selectedId), 1500);
+                                } catch (e) {
+                                  notify(e?.message || "Wiki 生成失败");
+                                } finally {
+                                  setBusy(false);
+                                }
+                              }}
+                              type="button"
+                            >
+                              生成 / 重建 Wiki
+                            </button>
+                            {wikiPage ? (
+                              <button
+                                className="ko-btn"
+                                onClick={() => setWikiPreview((value) => !value)}
+                                type="button"
+                              >
+                                {wikiPreview ? "编辑" : "预览"}
+                              </button>
+                            ) : null}
+                            {wikiPage ? (
+                              <button
+                                className="ko-btn"
+                                disabled={busy}
+                                onClick={async () => {
+                                  setBusy(true);
+                                  try {
+                                    const page = await api.updateOwnedWikiPage(
+                                      selectedId,
+                                      wikiSlug,
+                                      {
+                                        bodyMd: wikiDraft,
+                                      },
+                                    );
+                                    setWikiPage(page);
+                                    notify("Wiki 页已保存");
+                                    loadWiki(selectedId);
+                                  } catch (e) {
+                                    notify(e?.message || "保存失败");
+                                  } finally {
+                                    setBusy(false);
+                                  }
+                                }}
+                                type="button"
+                              >
+                                保存当前页
+                              </button>
+                            ) : null}
+                          </div>
+                        ) : null}
+                        {/* 空态合并：两个面板都空时摆两个空框只会显得没做完，
                       直接给一张居中说明卡，把「下一步做什么」说清楚。 */}
-                  {!wikiPages.length && !wikiPage ? (
-                    <div className="ko-wiki-empty">
-                      <span className="ko-wiki-empty__icon" aria-hidden="true">◫</span>
-                      <h3>还没有 Wiki</h3>
-                      <p>从文档摘要自动生成一套相互链接的页面，用于梳理与复用知识。</p>
-                      <button
-                        className="ko-btn primary"
-                        disabled={busy}
-                        onClick={async () => {
-                          setBusy(true);
-                          try {
-                            await api.rebuildOwnedWiki(selectedId);
-                            notify("已排队生成 Wiki…");
-                            window.setTimeout(() => loadWiki(selectedId), 1500);
-                          } catch (e) {
-                            notify(e?.message || "Wiki 生成失败");
-                          } finally {
-                            setBusy(false);
-                          }
-                        }}
-                        type="button"
-                      >
-                        生成 Wiki
-                      </button>
-                    </div>
-                  ) : (
-                  <div className="ko-wiki-layout">
-                    <div className="ko-wiki-list">
-                      {wikiPages.length ? (
-                        wikiPages.map((p) => (
+                        {!wikiPages.length && !wikiPage ? (
+                          <div className="ko-wiki-empty">
+                            <span className="ko-wiki-empty__icon" aria-hidden="true">
+                              ◫
+                            </span>
+                            <h3>还没有 Wiki</h3>
+                            <p>从文档摘要自动生成一套相互链接的页面，用于梳理与复用知识。</p>
+                            <button
+                              className="ko-btn primary"
+                              disabled={busy}
+                              onClick={async () => {
+                                setBusy(true);
+                                try {
+                                  await api.rebuildOwnedWiki(selectedId);
+                                  notify("已排队生成 Wiki…");
+                                  window.setTimeout(() => loadWiki(selectedId), 1500);
+                                } catch (e) {
+                                  notify(e?.message || "Wiki 生成失败");
+                                } finally {
+                                  setBusy(false);
+                                }
+                              }}
+                              type="button"
+                            >
+                              生成 Wiki
+                            </button>
+                          </div>
+                        ) : (
+                          <div className="ko-wiki-layout">
+                            <div className="ko-wiki-list">
+                              {wikiPages.length ? (
+                                wikiPages.map((p) => (
+                                  <button
+                                    className={`ko-base-item${p.slug === wikiSlug ? " active" : ""}`}
+                                    key={p.id}
+                                    onClick={() => openWikiPage(selectedId, p.slug)}
+                                    type="button"
+                                  >
+                                    <strong>{p.title}</strong>
+                                    <span>
+                                      {p.pageType} · {p.slug}
+                                    </span>
+                                  </button>
+                                ))
+                              ) : (
+                                <div className="ko-empty">
+                                  尚未生成 Wiki，点上方按钮从文档摘要构建
+                                </div>
+                              )}
+                            </div>
+                            <div className="ko-wiki-editor">
+                              {wikiPage ? (
+                                <>
+                                  <h2>{wikiPage.title}</h2>
+                                  <div className="ko-meta">
+                                    {wikiPage.slug}
+                                    {wikiPage.outLinks?.length
+                                      ? ` · 出链 ${wikiPage.outLinks.length}`
+                                      : ""}
+                                    {wikiPage.inLinks?.length
+                                      ? ` · 入链 ${wikiPage.inLinks.length}`
+                                      : ""}
+                                  </div>
+                                  {wikiPreview ? (
+                                    <WikiBodyPreview
+                                      bodyMd={wikiDraft}
+                                      onOpen={(slug) => openWikiPage(selectedId, slug)}
+                                    />
+                                  ) : (
+                                    <textarea
+                                      onChange={(e) => setWikiDraft(e.target.value)}
+                                      rows={18}
+                                      style={{
+                                        width: "100%",
+                                        border: "1px solid var(--ko-line)",
+                                        borderRadius: 12,
+                                        padding: 12,
+                                        fontFamily: "ui-monospace, Consolas, monospace",
+                                        fontSize: 13,
+                                      }}
+                                      value={wikiDraft}
+                                    />
+                                  )}
+                                </>
+                              ) : (
+                                <div className="ko-empty">选择左侧页面查看 / 编辑</div>
+                              )}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    ) : KB_GRAPH_UI_ENABLED && tab === "graph" ? (
+                      <div className="ko-graph" data-testid="ko-wiki-graph">
+                        <div className="ko-toolbar">
+                          <div className="ko-seg">
+                            <button
+                              className={graphKind === "wiki" ? "active" : ""}
+                              onClick={() => {
+                                setGraphKind("wiki");
+                                loadGraph(selectedId, "wiki");
+                              }}
+                              type="button"
+                            >
+                              Wiki 链接图
+                            </button>
+                            <button
+                              className={graphKind === "documents" ? "active" : ""}
+                              onClick={() => {
+                                setGraphKind("documents");
+                                loadGraph(selectedId, "documents");
+                              }}
+                              type="button"
+                            >
+                              文档链接
+                            </button>
+                            <button
+                              className={graphKind === "entity" ? "active" : ""}
+                              onClick={() => {
+                                setGraphKind("entity");
+                                loadGraph(selectedId, "entity");
+                              }}
+                              type="button"
+                            >
+                              实体图 G2
+                            </button>
+                          </div>
                           <button
-                            className={`ko-base-item${p.slug === wikiSlug ? " active" : ""}`}
-                            key={p.id}
-                            onClick={() => openWikiPage(selectedId, p.slug)}
+                            className="ko-btn"
+                            disabled={busy}
+                            onClick={() => loadGraph(selectedId, graphKind)}
                             type="button"
                           >
-                            <strong>{p.title}</strong>
-                            <span>
-                              {p.pageType} · {p.slug}
-                            </span>
+                            刷新
                           </button>
-                        ))
-                      ) : (
-                        <div className="ko-empty">尚未生成 Wiki，点上方按钮从文档摘要构建</div>
-                      )}
-                    </div>
-                    <div className="ko-wiki-editor">
-                      {wikiPage ? (
-                        <>
-                          <h2>{wikiPage.title}</h2>
-                          <div className="ko-meta">
-                            {wikiPage.slug}
-                            {wikiPage.outLinks?.length ? ` · 出链 ${wikiPage.outLinks.length}` : ""}
-                            {wikiPage.inLinks?.length ? ` · 入链 ${wikiPage.inLinks.length}` : ""}
+                          {graphKind === "entity" ? (
+                            <button
+                              className="ko-btn primary"
+                              disabled={busy}
+                              onClick={async () => {
+                                setBusy(true);
+                                try {
+                                  await api.rebuildOwnedKg(selectedId, true);
+                                  notify("已排队抽取实体关系…");
+                                  window.setTimeout(() => loadGraph(selectedId, "entity"), 2000);
+                                } catch (e) {
+                                  notify(e?.message || "实体抽取失败");
+                                } finally {
+                                  setBusy(false);
+                                }
+                              }}
+                              type="button"
+                            >
+                              抽取实体
+                            </button>
+                          ) : null}
+                          <span className="ko-meta">
+                            {graphData.nodes?.length || 0} 节点 · {graphData.edges?.length || 0} 边
+                          </span>
+                        </div>
+                        {graphData.nodes?.length && LazyKnowledgeForceGraph ? (
+                          <div className="ko-graph-canvas">
+                            <React.Suspense
+                              fallback={
+                                <div
+                                  style={{
+                                    padding: 24,
+                                    textAlign: "center",
+                                    color: "var(--text-tertiary)",
+                                  }}
+                                >
+                                  图谱加载中…
+                                </div>
+                              }
+                            >
+                              <LazyKnowledgeForceGraph
+                                height={420}
+                                mode="compact"
+                                onNodeClick={(n) => {
+                                  if (graphKind === "wiki") {
+                                    const slug = n?.path || n?.id;
+                                    if (slug) {
+                                      setTab("wiki");
+                                      openWikiPage(selectedId, slug);
+                                    }
+                                  } else if (graphKind === "documents") {
+                                    const id = n?.id;
+                                    if (id) {
+                                      setTab("docs");
+                                      setSelectedDocId(id);
+                                    }
+                                  }
+                                }}
+                                prepared={null}
+                                rawEdges={graphData.edges}
+                                rawNodes={graphData.nodes}
+                                showDetailPanel={false}
+                                showToolbar={false}
+                                vaultId={selectedId}
+                                width={720}
+                              />
+                            </React.Suspense>
                           </div>
-                          <textarea
-                            onChange={(e) => setWikiDraft(e.target.value)}
-                            rows={18}
-                            style={{
-                              width: "100%",
-                              border: "1px solid var(--ko-line)",
-                              borderRadius: 12,
-                              padding: 12,
-                              fontFamily: "ui-monospace, Consolas, monospace",
-                              fontSize: 13,
-                            }}
-                            value={wikiDraft}
-                          />
-                        </>
-                      ) : (
-                        <div className="ko-empty">选择左侧页面查看 / 编辑</div>
-                      )}
-                    </div>
-                  </div>
-                  )}
-                </div>
-              ) : KB_GRAPH_UI_ENABLED && tab === "graph" ? (
-                <div className="ko-graph" data-testid="ko-wiki-graph">
-                  <div className="ko-toolbar">
-                    <div className="ko-seg">
-                      <button
-                        className={graphKind === "wiki" ? "active" : ""}
-                        onClick={() => {
-                          setGraphKind("wiki");
-                          loadGraph(selectedId, "wiki");
-                        }}
-                        type="button"
-                      >
-                        Wiki 链接图
-                      </button>
-                      <button
-                        className={graphKind === "documents" ? "active" : ""}
-                        onClick={() => {
-                          setGraphKind("documents");
-                          loadGraph(selectedId, "documents");
-                        }}
-                        type="button"
-                      >
-                        文档链接
-                      </button>
-                      <button
-                        className={graphKind === "entity" ? "active" : ""}
-                        onClick={() => {
-                          setGraphKind("entity");
-                          loadGraph(selectedId, "entity");
-                        }}
-                        type="button"
-                      >
-                        实体图 G2
-                      </button>
-                    </div>
-                    <button
-                      className="ko-btn"
-                      disabled={busy}
-                      onClick={() => loadGraph(selectedId, graphKind)}
-                      type="button"
-                    >
-                      刷新
-                    </button>
-                    {graphKind === "entity" ? (
-                      <button
-                        className="ko-btn primary"
-                        disabled={busy}
-                        onClick={async () => {
-                          setBusy(true);
-                          try {
-                            await api.rebuildOwnedKg(selectedId, true);
-                            notify("已排队抽取实体关系…");
-                            window.setTimeout(() => loadGraph(selectedId, "entity"), 2000);
-                          } catch (e) {
-                            notify(e?.message || "实体抽取失败");
-                          } finally {
-                            setBusy(false);
-                          }
-                        }}
-                        type="button"
-                      >
-                        抽取实体
-                      </button>
+                        ) : (
+                          <div className="ko-empty">
+                            {graphKind === "entity"
+                              ? "暂无实体图。点「抽取实体」从文档块生成 G2 关系。"
+                              : graphKind === "documents"
+                                ? "暂无文档链接。在 Markdown 中使用 [[笔记名]]，索引完成后会出现。"
+                                : "暂无链接图。先到 Wiki 页生成，再回来查看 G1 图谱。"}
+                          </div>
+                        )}
+                      </div>
                     ) : null}
-                    <span className="ko-meta">
-                      {graphData.nodes?.length || 0} 节点 · {graphData.edges?.length || 0} 边
-                    </span>
-                  </div>
-                  {graphData.nodes?.length && LazyKnowledgeForceGraph ? (
-                    <div className="ko-graph-canvas">
-                      <React.Suspense
-                        fallback={
-                          <div style={{ padding: 24, textAlign: "center", color: "var(--text-tertiary)" }}>
-                            图谱加载中…
-                          </div>
-                        }
-                      >
-                      <LazyKnowledgeForceGraph
-                        height={420}
-                        mode="compact"
-                        onNodeClick={(n) => {
-                          if (graphKind === "wiki") {
-                            const slug = n?.path || n?.id;
-                            if (slug) {
-                              setTab("wiki");
-                              openWikiPage(selectedId, slug);
-                            }
-                          } else if (graphKind === "documents") {
-                            const id = n?.id;
-                            if (id) {
-                              setTab("docs");
-                              setSelectedDocId(id);
-                            }
-                          }
-                        }}
-                        prepared={null}
-                        rawEdges={graphData.edges}
-                        rawNodes={graphData.nodes}
-                        showDetailPanel={false}
-                        showToolbar={false}
-                        vaultId={selectedId}
-                        width={720}
-                      />
-                      </React.Suspense>
-                    </div>
-                  ) : (
-                    <div className="ko-empty">
-                      {graphKind === "entity"
-                        ? "暂无实体图。点「抽取实体」从文档块生成 G2 关系。"
-                        : graphKind === "documents"
-                          ? "暂无文档链接。在 Markdown 中使用 [[笔记名]]，索引完成后会出现。"
-                          : "暂无链接图。先到 Wiki 页生成，再回来查看 G1 图谱。"}
-                    </div>
-                  )}
-                </div>
-              ) : null}
-              </section>
+                  </section>
 
-              {tab === "docs" && selectedDocId ? (
-                <aside className="ko-rail" data-testid="ko-overview-rail">
-                  <KnowledgeRailCards
-                    contentText={readerMarkdown}
-                    doc={docContent || selectedDoc}
-                    docLinks={docLinks}
-                    jobStats={jobStats}
-                    kbId={selectedId}
-                    related={relatedDocs}
-                    summaryBusy={summaryBusy}
-                    summaryEnabled={Boolean(selected?.summaryEnabled)}
-                    onGenerate={() => generateOverview(false)}
-                    onForce={() => generateOverview(true)}
-                    onEditTags={() => editDocTags(docContent || selectedDoc)}
-                    onOpenChunks={() => setChunksPanelOpen(true)}
-                    onOpenRelated={openDocFromCitation}
-                  />
-                </aside>
-              ) : null}
+                  {tab === "docs" && selectedDocId ? (
+                    <aside className="ko-rail" data-testid="ko-overview-rail">
+                      <KnowledgeRailCards
+                        contentText={readerMarkdown}
+                        doc={docContent || selectedDoc}
+                        docLinks={docLinks}
+                        jobStats={jobStats}
+                        kbId={selectedId}
+                        related={relatedDocs}
+                        summaryBusy={summaryBusy}
+                        summaryEnabled={Boolean(selected?.summaryEnabled)}
+                        onGenerate={() => generateOverview(false)}
+                        onForce={() => generateOverview(true)}
+                        onEditTags={() => editDocTags(docContent || selectedDoc)}
+                        onOpenChunks={() => setChunksPanelOpen(true)}
+                        onOpenRelated={openDocFromCitation}
+                      />
+                    </aside>
+                  ) : null}
+                </div>
               </div>
-            </div>
-          )}
+            )}
           </div>
         </div>
       )}
@@ -3891,7 +4101,11 @@ export default function KnowledgeOwnedPage() {
       />
 
       {createOpen ? (
-        <div className="ko-modal-backdrop" onClick={() => !busy && setCreateOpen(false)} role="presentation">
+        <div
+          className="ko-modal-backdrop"
+          onClick={() => !busy && setCreateOpen(false)}
+          role="presentation"
+        >
           <div
             className="ko-modal"
             onClick={(e) => e.stopPropagation()}
@@ -3912,10 +4126,7 @@ export default function KnowledgeOwnedPage() {
             <label className="ko-modal__field">
               <span>向量模型</span>
               {embOptions.length ? (
-                <select
-                  onChange={(e) => setCreateEmbRef(e.target.value)}
-                  value={createEmbRef}
-                >
+                <select onChange={(e) => setCreateEmbRef(e.target.value)} value={createEmbRef}>
                   {embOptions.map((o) => (
                     <option key={o.value} value={o.value}>
                       {o.label}
@@ -3929,16 +4140,17 @@ export default function KnowledgeOwnedPage() {
             </label>
             <p className="ko-modal__hint">
               模型目录来自「设置 → 知识库」。
-              <button
-                className="ko-link-btn"
-                onClick={openModelsEmbeddingSettings}
-                type="button"
-              >
+              <button className="ko-link-btn" onClick={openModelsEmbeddingSettings} type="button">
                 去管理
               </button>
             </p>
             <div className="ko-modal__actions">
-              <button className="ko-btn" disabled={busy} onClick={() => setCreateOpen(false)} type="button">
+              <button
+                className="ko-btn"
+                disabled={busy}
+                onClick={() => setCreateOpen(false)}
+                type="button"
+              >
                 取消
               </button>
               <button
