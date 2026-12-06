@@ -520,6 +520,49 @@ export const enUS = {
   },
 
   resources: {
+    usage: {
+      tab: "Analytics",
+      loading: "Loading install analytics…",
+      empty: "No resources yet.",
+      note: "Install counts come from marketplace install / favorite / enable actions. Usage counts come from client audit events (skill loaded, expert launched).",
+      columns: {
+        name: "Resource",
+        installedUsers: "Installed users",
+        enabledUsers: "Enabled users",
+        favoritedUsers: "Favorited users",
+        usedUsers: "Used by",
+        calls: "Uses",
+        lastUsedAt: "Last used",
+        status: "Status",
+      },
+      status: {
+        enabled: "Published",
+        disabled: "Unpublished",
+      },
+    },
+    connectorUsage: {
+      loading: "Loading connector analytics…",
+      empty: "No connectors yet.",
+      note: "Only remote MCP connectors are proxied through the gateway, so only they have call data. On-machine engineering connectors run locally and never reach the gateway.",
+      localNotCounted: "Local diagnosis — no gateway calls recorded",
+      transport: {
+        local: "On-machine",
+        remote: "Remote MCP",
+      },
+      columns: {
+        name: "Connector",
+        transport: "Type",
+        calls: "Calls",
+        failedCalls: "Failed",
+        usedUsers: "Used by",
+        lastUsedAt: "Last used",
+        status: "Status",
+      },
+      status: {
+        enabled: "Published",
+        disabled: "Unpublished",
+      },
+    },
     credentials: "Manage credentials",
     selectCredential: "Select a credential",
     credentialTestPassed: "Credential saved. Connection test passed.",

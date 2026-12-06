@@ -496,6 +496,49 @@ export const zhCN = {
   },
 
   resources: {
+    usage: {
+      tab: "分析",
+      loading: "正在加载安装分析…",
+      empty: "暂无资源。",
+      note: "安装数据来自市场页的安装、收藏与启停操作；使用数据来自客户端审计事件（技能加载、专家启动）。",
+      columns: {
+        name: "资源",
+        installedUsers: "安装人数",
+        enabledUsers: "启用人数",
+        favoritedUsers: "收藏人数",
+        usedUsers: "使用人数",
+        calls: "使用次数",
+        lastUsedAt: "最近使用",
+        status: "状态",
+      },
+      status: {
+        enabled: "已上架",
+        disabled: "已下架",
+      },
+    },
+    connectorUsage: {
+      loading: "正在加载连接器分析…",
+      empty: "暂无连接器。",
+      note: "只有远端 MCP 连接器经网关代理调用，因此只有它们有调用数据。本机工程软件在客户端本地执行，不经过网关。",
+      localNotCounted: "本机诊断，不产生网关调用",
+      transport: {
+        local: "本机",
+        remote: "远端 MCP",
+      },
+      columns: {
+        name: "连接器",
+        transport: "类型",
+        calls: "调用次数",
+        failedCalls: "失败次数",
+        usedUsers: "使用人数",
+        lastUsedAt: "最近使用",
+        status: "状态",
+      },
+      status: {
+        enabled: "已上架",
+        disabled: "已下架",
+      },
+    },
     credentials: "管理凭证",
     selectCredential: "选择凭证",
     credentialTestPassed: "凭证已保存，连接测试成功。",

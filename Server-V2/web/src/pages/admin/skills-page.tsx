@@ -93,6 +93,7 @@ import {
   ItemTitle,
 } from "@/components/ui/item"
 import { ResourceList } from "@/components/resource-list"
+import { MarketUsagePanel } from "@/components/market-usage-panel"
 import { useResourceList } from "@/hooks/use-resource-list"
 import { Textarea } from "@/components/ui/textarea"
 import { useSkillTags } from "@/hooks/use-skill-tags"
@@ -983,6 +984,8 @@ export function SkillsPage() {
             )}
           </div>
         }
+        analysisLabel={t("resources.usage.tab")}
+        analysisContent={<MarketUsagePanel kind="skill" />}
       >
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {skills.map((skill) => {

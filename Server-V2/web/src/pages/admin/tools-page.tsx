@@ -112,6 +112,7 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { ResourceList } from "@/components/resource-list"
+import { ConnectorUsagePanel } from "@/components/connector-usage-panel"
 import { useResourceList } from "@/hooks/use-resource-list"
 import { useResourceBatch } from "@/hooks/use-resource-batch"
 import { ResourceBatchActions } from "@/components/resource-batch-actions"
@@ -1556,6 +1557,8 @@ export function ToolsPage() {
             )}
           </div>
         }
+        analysisLabel={t("resources.usage.tab")}
+        analysisContent={<ConnectorUsagePanel />}
       >
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {servers.map((server) => {

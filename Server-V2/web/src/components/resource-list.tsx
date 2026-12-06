@@ -1,4 +1,4 @@
-import type { ReactNode } from "react"
+import { useState, type ReactNode } from "react"
 import { useTranslation } from "react-i18next"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { ArrowLeft01Icon, ArrowRight01Icon } from "@hugeicons/core-free-icons"
@@ -21,6 +21,13 @@ type Props = {
   /** 不传则不渲染「用户」页签：Reactor 部署里终端用户不会创建资源，
    *  用户页签永远为空且只读（模型页例外，它用该页签挂供应商设置）。 */
   userLabel?: string
+  /**
+   * 「分析」页签标题。传入即启用该页签，内容由 analysisContent 提供。
+   * 与「用户」页签的区别：分析页签**不切换 ownership_type**，
+   * 因此不会触发资源列表请求，只渲染 analysisContent。
+   */
+  analysisLabel?: string
+  analysisContent?: ReactNode
   searchPlaceholder?: string
   searchClassName?: string
   error?: string
@@ -36,6 +43,8 @@ export function ResourceList({
   typeLabel,
   systemLabel,
   userLabel,
+  analysisLabel,
+  analysisContent,
   searchPlaceholder,
   searchClassName,
   error = "",
@@ -47,12 +56,21 @@ export function ResourceList({
   const { t } = useTranslation()
   const busy = page.pending || pending
   const placeholder = searchPlaceholder ?? t("resources.ruleSearchPlaceholder")
+  // 分析页签是纯只读视图，不参与 ownership_type 切换，所以用独立状态。
+  const [analysisOpen, setAnalysisOpen] = useState(false)
   return (
     <>
       <Tabs
         className="-m-1 min-h-0 flex-1 gap-4 overflow-hidden p-1"
-        value={page.type}
-        onValueChange={(value) => page.setType(value as ResourceType)}
+        value={analysisOpen ? "analysis" : page.type}
+        onValueChange={(value) => {
+          if (value === "analysis") {
+            setAnalysisOpen(true)
+            return
+          }
+          setAnalysisOpen(false)
+          page.setType(value as ResourceType)
+        }}
       >
         <div className="flex shrink-0 flex-wrap items-center gap-3">
           <TabsList className="shrink-0" aria-label={typeLabel}>
@@ -62,6 +80,11 @@ export function ResourceList({
             {userLabel ? (
               <TabsTrigger value="user" disabled={busy}>
                 {userLabel}
+              </TabsTrigger>
+            ) : null}
+            {analysisLabel ? (
+              <TabsTrigger value="analysis" disabled={busy}>
+                {analysisLabel}
               </TabsTrigger>
             ) : null}
           </TabsList>
@@ -78,17 +101,21 @@ export function ResourceList({
               onChange={(event) => page.setSearchDraft(event.target.value)}
               placeholder={placeholder}
               aria-label={placeholder}
-              disabled={busy}
+              disabled={busy || analysisOpen}
             />
           </form>
-          {page.type === "system" && actions}
+          {page.type === "system" && !analysisOpen && actions}
         </div>
         <TabsContent
-          key={page.type}
-          value={page.type}
+          key={analysisOpen ? "analysis" : page.type}
+          value={analysisOpen ? "analysis" : page.type}
           className="min-h-0 overflow-hidden"
         >
-          {page.type === "user" && userContent ? (
+          {analysisOpen ? (
+            <div className="flex h-full min-h-0 flex-col overflow-auto p-px">
+              {analysisContent}
+            </div>
+          ) : page.type === "user" && userContent ? (
             <div className="flex h-full min-h-0 flex-col overflow-auto p-px">
               {userContent}
             </div>
@@ -128,7 +155,7 @@ export function ResourceList({
         <PageSizeSelect
           value={page.pageSize}
           onValueChange={page.setPageSize}
-          disabled={busy}
+          disabled={busy || analysisOpen}
         />
         <div className="flex items-center gap-2">
           <span className="text-sm text-muted-foreground" aria-live="polite">
@@ -140,7 +167,7 @@ export function ResourceList({
             type="button"
             variant="outline"
             size="icon-sm"
-            disabled={page.loading || busy || page.page === 1}
+            disabled={page.loading || busy || analysisOpen || page.page === 1}
             onClick={() => page.previousPage()}
             aria-label={t("pages.operationLogs.pagination.previous")}
           >
@@ -153,7 +180,9 @@ export function ResourceList({
             type="button"
             variant="outline"
             size="icon-sm"
-            disabled={page.loading || busy || !page.nextCursor}
+            disabled={
+              page.loading || busy || analysisOpen || !page.nextCursor
+            }
             onClick={page.nextPage}
             aria-label={t("pages.operationLogs.pagination.next")}
           >

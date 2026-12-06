@@ -18,6 +18,7 @@ import { ResourceCard } from "@/components/resource-card"
 import { ResourceCardMenuButton } from "@/components/resource-card-menu-button"
 import { useEffect, useState, type FormEvent } from "react"
 import { ResourceList } from "@/components/resource-list"
+import { MarketUsagePanel } from "@/components/market-usage-panel"
 import { useResourceList } from "@/hooks/use-resource-list"
 import { useResourceBatch } from "@/hooks/use-resource-batch"
 import { ResourceBatchActions } from "@/components/resource-batch-actions"
@@ -703,6 +704,8 @@ export function ExpertsPage() {
             </Button>
           </div>
         }
+        analysisLabel={t("resources.usage.tab")}
+        analysisContent={<MarketUsagePanel kind="expert" />}
       >
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {experts.map((expert) => (
