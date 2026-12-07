@@ -20,6 +20,7 @@ import {
 import { Textarea } from "@/components/ui/textarea"
 import { api } from "@/lib/api"
 import { base } from "@/lib/resources"
+import { formatTokens } from "@/lib/token-format"
 
 type Conversation = {
   id: string
@@ -252,8 +253,8 @@ export default function KbChatPage() {
                       {message.role === "assistant" && (message.input_tokens || message.output_tokens) ? (
                         <span className="mt-1 block text-[11px] opacity-70">
                           {t("pages.knowledgeBases.chatTokens", {
-                            input: message.input_tokens ?? 0,
-                            output: message.output_tokens ?? 0,
+                            input: formatTokens(message.input_tokens ?? 0),
+                            output: formatTokens(message.output_tokens ?? 0),
                           })}
                         </span>
                       ) : null}

@@ -38,6 +38,7 @@ import {
 import { useStatistics } from "@/hooks/use-statistics"
 import { useTableQuery } from "@/hooks/use-table-query"
 import { queryDate, queryDateValue } from "@/lib/table-query"
+import { formatTokens } from "@/lib/token-format"
 import {
   conversationQuery,
   conversationResult,
@@ -204,10 +205,6 @@ export function ConversationHistoryPage() {
   const numberFormatter = new Intl.NumberFormat(locale, {
     maximumFractionDigits: 0,
   })
-  const tokenFormatter = new Intl.NumberFormat("en-US", {
-    notation: "compact",
-    maximumFractionDigits: 1,
-  })
   const [draft, setDraft] = useState<Filters>(() =>
     conversationFilterInput(filters)
   )
@@ -356,7 +353,7 @@ export function ConversationHistoryPage() {
           "—"
         ) : (
           <span title={numberFormatter.format(value)}>
-            {tokenFormatter.format(value)}
+            {formatTokens(value)}
           </span>
         )
       }

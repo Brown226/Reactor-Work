@@ -64,6 +64,7 @@ import {
 import { Field, FieldLabel } from "@/components/ui/field"
 import { api } from "@/lib/api"
 import { endOfLocalDay, startOfLocalDay } from "@/lib/date-range"
+import { formatTokens } from "@/lib/token-format"
 import {
   credits,
   dateTime,
@@ -1009,15 +1010,19 @@ function TransactionDialog({
           ? [
               {
                 label: "普通输入 Token",
-                value:
+                value: formatTokens(
                   (data.usage.input_tokens ?? 0) -
-                  (data.usage.cached_input_tokens ?? 0),
+                    (data.usage.cached_input_tokens ?? 0)
+                ),
               },
               {
                 label: "缓存输入 Token",
-                value: data.usage.cached_input_tokens ?? 0,
+                value: formatTokens(data.usage.cached_input_tokens ?? 0),
               },
-              { label: "输出 Token", value: data.usage.output_tokens ?? 0 },
+              {
+                label: "输出 Token",
+                value: formatTokens(data.usage.output_tokens ?? 0),
+              },
             ]
           : []),
         ...(data.usage && data.category === "image"

@@ -19,6 +19,7 @@ import { ModelMessageDistributionCard } from "@/components/model-message-distrib
 import { StatisticsPeriodComparison as MetricComparison } from "@/components/statistics-period-comparison"
 import { useStatistics } from "@/hooks/use-statistics"
 import type { ModelOverview } from "@/lib/statistics"
+import { formatTokens } from "@/lib/token-format"
 import { cn } from "@/lib/utils"
 
 const metricColors = {
@@ -198,13 +199,7 @@ export function RealtimeStatusPage({
     minimumFractionDigits: 1,
     maximumFractionDigits: 1,
   })
-  const tokenFormatter = new Intl.NumberFormat(locale, {
-    minimumFractionDigits: 1,
-    maximumFractionDigits: 1,
-    roundingMode: "ceil",
-  })
-  const formatTrendAmount = (value: number) =>
-    formatCompactAmount(value, tokenFormatter)
+  const formatTrendAmount = (value: number) => formatTokens(value)
   const creditsFormatter = new Intl.NumberFormat(locale, {
     maximumFractionDigits: 0,
     roundingMode: "ceil",
@@ -263,11 +258,11 @@ export function RealtimeStatusPage({
           input_tokens:
             summary.input_tokens == null
               ? "—"
-              : formatCompactAmount(summary.input_tokens, tokenFormatter),
+              : formatTokens(summary.input_tokens),
           output_tokens:
             summary.output_tokens == null
               ? "—"
-              : formatCompactAmount(summary.output_tokens, tokenFormatter),
+              : formatTokens(summary.output_tokens),
         }
       : {}),
     ...(quality
@@ -275,7 +270,7 @@ export function RealtimeStatusPage({
           tpm:
             quality.tpm == null
               ? "—"
-              : formatCompactAmount(quality.tpm, tokenFormatter),
+              : formatTokens(quality.tpm),
           rpm:
             quality.rpm == null
               ? "—"

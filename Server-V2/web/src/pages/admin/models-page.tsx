@@ -120,6 +120,7 @@ import { deleteModelBatch } from "@/lib/model-batch-delete"
 import { SystemProxySelect } from "@/components/proxy-settings"
 import { loadProxies, type SystemProxy } from "@/lib/proxy-settings"
 import { getModelIconName } from "@/lib/model-utils"
+import { formatTokens } from "@/lib/token-format"
 import { cn } from "@/lib/utils"
 import {
   VIDEO_MODELS,
@@ -714,7 +715,7 @@ export function ModelsPage() {
         ]
         if (result.prompt_tokens > 0 || result.total_tokens > 0) {
           lines.push(
-            `Token 用量：输入 ${result.prompt_tokens} / 总计 ${result.total_tokens}`
+            `Token 用量：输入 ${formatTokens(result.prompt_tokens)} / 总计 ${formatTokens(result.total_tokens)}`
           )
         }
         setTestResponse(lines.join("\n"))

@@ -36,6 +36,7 @@ import {
   type DesktopAuditEvent,
 } from "@/lib/reactor-batch2-api"
 import { queryDate } from "@/lib/table-query"
+import { formatTokens } from "@/lib/token-format"
 
 const PAGE_SIZE = 50
 const QUERY_KEYS = ["action", "uid", "from", "to"] as const
@@ -134,7 +135,6 @@ export function DesktopAuditPage() {
       }),
     [locale]
   )
-  const numberFormatter = useMemo(() => new Intl.NumberFormat(locale), [locale])
   const costFormatter = useMemo(
     () =>
       new Intl.NumberFormat(locale, {
@@ -439,7 +439,7 @@ export function DesktopAuditPage() {
                         <TableCell className="text-end tabular-nums">
                           {tokens === null
                             ? "—"
-                            : numberFormatter.format(tokens)}
+                            : formatTokens(tokens)}
                         </TableCell>
                         <TableCell className="text-end tabular-nums">
                           {event.cost === null

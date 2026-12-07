@@ -34,6 +34,7 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { CONSOLE_ROUTES } from "@/lib/routes"
+import { formatTokens } from "@/lib/token-format"
 import { listQuotaAlertRules } from "@/lib/reactor-batch3-api"
 import {
   getUsageReport,
@@ -505,7 +506,7 @@ export function UsagePage() {
                         {numberFormatter.format(row.requests)}
                       </TableCell>
                       <TableCell className="text-end tabular-nums">
-                        {numberFormatter.format(row.tokens)}
+                        {formatTokens(row.tokens)}
                       </TableCell>
                       <TableCell className="text-end font-mono">
                         {row.settledCredits}

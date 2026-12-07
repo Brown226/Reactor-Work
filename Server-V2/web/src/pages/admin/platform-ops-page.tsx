@@ -52,6 +52,7 @@ import {
   type PlatformSessionsPage,
   type PlatformUsersPage,
 } from "@/lib/reactor-roles-ops-api"
+import { formatTokens } from "@/lib/token-format"
 import { ClientAnalysisPage } from "@/pages/admin/client-analysis-page"
 
 const RANGES: PlatformRange[] = ["24h", "7d", "30d"]
@@ -286,6 +287,9 @@ export function PlatformOpsPage() {
     )
   }, [series])
   const coverage = overview?.coverage ?? null
+  // 趋势表跟随 metric 选择器：只有 token 走 K/M/亿/B 进位，请求数和活跃数保持整数。
+  const formatMetric = (value: number) =>
+    metric === "tokens" ? formatTokens(value) : String(value)
   const activeDetail =
     detailTab === "sessions"
       ? sessionsPage
@@ -368,7 +372,7 @@ export function PlatformOpsPage() {
                       ],
                       [
                         t("pages.rolesOps.platform.metrics.tokens"),
-                        String(bucket.tokens),
+                        formatTokens(bucket.tokens),
                       ],
                       [
                         t("pages.rolesOps.platform.activeUsers"),
@@ -458,9 +462,9 @@ export function PlatformOpsPage() {
                         <TableCell className="font-mono text-xs">
                           {row.label}
                         </TableCell>
-                        <TableCell>{row.desktop}</TableCell>
-                        <TableCell>{row.web}</TableCell>
-                        <TableCell>{row.untagged}</TableCell>
+                        <TableCell>{formatMetric(row.desktop)}</TableCell>
+                        <TableCell>{formatMetric(row.web)}</TableCell>
+                        <TableCell>{formatMetric(row.untagged)}</TableCell>
                       </TableRow>
                     ))}
                   </TableBody>
@@ -710,7 +714,7 @@ export function PlatformOpsPage() {
                             </div>
                           </TableCell>
                           <TableCell>{row.requests}</TableCell>
-                          <TableCell>{row.tokens}</TableCell>
+                          <TableCell>{formatTokens(row.tokens)}</TableCell>
                           <TableCell>{formatRatio(row.successRate)}</TableCell>
                         </TableRow>
                       ))
@@ -757,7 +761,7 @@ export function PlatformOpsPage() {
                             </div>
                           </TableCell>
                           <TableCell>{row.requests}</TableCell>
-                          <TableCell>{row.tokens}</TableCell>
+                          <TableCell>{formatTokens(row.tokens)}</TableCell>
                           <TableCell>
                             {dateTimeFormatter.format(
                               new Date(row.lastActiveAt)
