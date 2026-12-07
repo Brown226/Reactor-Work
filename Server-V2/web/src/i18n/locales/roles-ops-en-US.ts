@@ -61,12 +61,8 @@ export const rolesOpsEnUS = {
     untagged: "Untagged",
     total: "Total",
     noData: "No data in this range.",
-    presenceTitle: "Activity snapshot",
-    presenceDescription:
-      "Approximate activity in the last {{minutes}} minutes, not a live connection count.",
-    presenceApprox:
-      "Desktop uses endpoint heartbeats or live sessions; web uses login and audit activity.",
     coverageSince: "Coverage since",
+    rangeLabel: "Range",
     untaggedRatio: "Untagged ratio",
     heatmapTitle: "24×7 usage heatmap",
     heatmapDescription:
@@ -82,12 +78,15 @@ export const rolesOpsEnUS = {
     usersTab: "Users",
     sessionUser: "User",
     platform: "Platform",
+    clientVersion: "Client version",
+    firstSeen: "First seen",
     lastSeen: "Last seen",
     sessionId: "Session ID",
     model: "Model",
     successRateLabel: "Success rate",
     user: "User",
     lastActive: "Last active",
+    sessionsCount: "Sessions",
   },
   usage: {
     title: "Combined usage report",
