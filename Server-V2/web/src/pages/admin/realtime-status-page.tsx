@@ -267,10 +267,7 @@ export function RealtimeStatusPage({
       : {}),
     ...(quality
       ? {
-          tpm:
-            quality.tpm == null
-              ? "—"
-              : formatTokens(quality.tpm),
+          tpm: quality.tpm == null ? "—" : formatTokens(quality.tpm),
           rpm:
             quality.rpm == null
               ? "—"
@@ -301,6 +298,15 @@ export function RealtimeStatusPage({
               : `${percentFormatter.format(quality.model_success_rate)}%`,
         }
       : {}),
+  }
+
+  // 后端未采集的短周期指标（null）不渲染空卡片，避免整屏“—”；
+  // 0 是有效测量值，保留展示。
+  const metricValueOf = (key: MetricKey): number | null | undefined => {
+    if (SHORT_METRICS.has(key)) {
+      return (quality as Record<string, number | null> | undefined)?.[key]
+    }
+    return (summary as Record<string, number | null> | undefined)?.[key]
   }
 
   const renderMetric = (metric: (typeof METRICS)[number]) => {
@@ -363,7 +369,14 @@ export function RealtimeStatusPage({
         <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
           {METRICS.filter(
             (metric) => !overviewOnly || PERIOD_METRICS.has(metric.key)
-          ).map(renderMetric)}
+          )
+            .filter((metric) => {
+              // 仅对短周期指标隐藏“后端未采集”（null）；长周期 0 值仍展示。
+              if (!SHORT_METRICS.has(metric.key)) return true
+              const value = metricValueOf(metric.key)
+              return value !== null && value !== undefined
+            })
+            .map(renderMetric)}
         </div>
         {!overviewOnly && (
           <ModelMessageDistributionCard
