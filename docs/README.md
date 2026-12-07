@@ -12,19 +12,19 @@
 根目录只保留 `README.md` 与少量跨主题单篇文档；状态前缀文档分别归入 `未完成/` 与 `已完成/`，其余无前缀的散落文档已按主题归入下列子目录，便于按领域检索。
 归类脚本为 `scripts/organize-docs.mjs`（只移动、不删除，目标同名时跳过），新增文档时按同一主题放入对应目录即可。
 
+> 2026-12-07 清理：移除上游文档镜像 `electron/docs`、`webdriverio/`、`knip/` 和历史实施计划
+> `superpowers/`。需要查 Electron / WebdriverIO / knip 文档时直接访问上游官网。
+
 | 目录 | 文档数 |
 | --- | --- |
-| [`electron/`](electron/) | 282 |
-| [`superpowers/`](superpowers/) | 262 |
+| [`electron/`](electron/) | 7 |
 | [`working-memory/`](working-memory/) | 260 |
 | [`ui/`](ui/) | 176 |
 | [`issues/`](issues/) | 131 |
-| [`webdriverio/`](webdriverio/) | 124 |
 | [`testing/`](testing/) | 92 |
 | [`browser-use/`](browser-use/) | 53 |
 | [`misc/`](misc/) | 53 |
 | [`desktop/`](desktop/) | 51 |
-| [`knip/`](knip/) | 47 |
 | [`cua/`](cua/) | 45 |
 | [`chat/`](chat/) | 43 |
 | [`monitoring/`](monitoring/) | 35 |
