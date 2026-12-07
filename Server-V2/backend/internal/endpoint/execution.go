@@ -282,9 +282,12 @@ func (e *Execution) AuthenticateHost(ctx context.Context, tx pgx.Tx, p identity.
 			return false, executionFailure(http.StatusForbidden, "permission_denied")
 		}
 		if p.MachineID == "" {
-			return false, &resource.Error{Status: http.StatusForbidden, Code: "device_identity_required", Message: "需要先证明本机身份"}
+			// 桌面 OAuth 默认授予 session:report，但登录流程尚未完成设备绑定。
+			// 没有机器绑定时按“未验证宿主”接收：只允许写自己的会话，不能冒充已验证设备。
+			verified = false
+		} else {
+			scope = "session:report"
 		}
-		scope = "session:report"
 	}
 	valid, err := e.auth.AuthorizeDevice(ctx, tx, p, scope)
 	if err != nil {
@@ -300,7 +303,8 @@ func (e *Execution) AuthenticateHost(ctx context.Context, tx pgx.Tx, p identity.
 	if err != nil {
 		return false, err
 	}
-	if !verified && row.KeyID == nil {
+	// 未验证宿主（无机器绑定）只按“自报身份”接收，不比对设备 key。
+	if !verified {
 		return false, nil
 	}
 	if p.MachineID != machineID || row.KeyID == nil || p.KeyID != *row.KeyID {
