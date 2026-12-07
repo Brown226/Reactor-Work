@@ -68,7 +68,13 @@ export const batch2ZhCN = {
   },
   desktopPolicy: {
     title: "桌面策略",
-    description: "配置桌面端的审批模式、命令与出网边界、额度告警和文档入口。",
+    description: "配置桌面端的额度告警与文档入口。",
+    // 2026-12-07：审批模式后端只存储、桌面端不读取（用户档位优先），因此单独收进警告区；
+    // 命令黑名单与出网白名单**确实生效**（CLI 权限闸 / HTTP 出网闸），不在此区。
+    notEffectiveTitle: "以下配置暂未生效",
+    notEffectiveHint:
+      "审批模式服务端会保存，但桌面端不读取：不会改变用户已选的审批档位。配置了不等于生效，请勿依赖。",
+    notEffectiveBadge: "未生效",
     defaultApprovalMode: "默认审批模式",
     approvalModes: {
       plan: "Plan（仅规划）",

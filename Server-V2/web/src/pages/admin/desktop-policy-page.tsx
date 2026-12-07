@@ -256,44 +256,64 @@ export function DesktopPolicyPage() {
         </CardHeader>
         <CardContent className="gap-6">
           <form className="flex flex-col gap-6" onSubmit={save}>
-            <Field>
-              <FieldLabel htmlFor="desktop-policy-mode">
-                {t("pages.batch2.desktopPolicy.defaultApprovalMode")}
-              </FieldLabel>
-              <Select
-                items={modeItems}
-                value={form.defaultApprovalMode}
-                onValueChange={(value) => {
-                  if (value) {
-                    setForm({
-                      ...form,
-                      defaultApprovalMode: value as DesktopApprovalMode,
-                    })
-                  }
-                }}
-              >
-                <SelectTrigger
-                  id="desktop-policy-mode"
-                  className="w-full max-w-md"
+            {/* 2026-12-07：审批模式后端只存储、桌面端不读取（用户档位优先），
+                收进警告区并标注“未生效”，避免管理员误以为它干预用户档位。
+                命令黑名单与出网白名单确有强制点，不在此区。 */}
+            <section
+              aria-label={t("pages.batch2.desktopPolicy.notEffectiveTitle")}
+              className="flex flex-col gap-5 rounded-lg border border-amber-500/40 bg-amber-500/5 p-4"
+            >
+              <div className="space-y-1">
+                <h3 className="flex items-center gap-2 text-sm font-medium">
+                  <Badge variant="outline" className="border-amber-500/60">
+                    {t("pages.batch2.desktopPolicy.notEffectiveBadge")}
+                  </Badge>
+                  {t("pages.batch2.desktopPolicy.notEffectiveTitle")}
+                </h3>
+                <p className="text-xs text-muted-foreground">
+                  {t("pages.batch2.desktopPolicy.notEffectiveHint")}
+                </p>
+              </div>
+
+              <Field>
+                <FieldLabel htmlFor="desktop-policy-mode">
+                  {t("pages.batch2.desktopPolicy.defaultApprovalMode")}
+                </FieldLabel>
+                <Select
+                  items={modeItems}
+                  value={form.defaultApprovalMode}
+                  onValueChange={(value) => {
+                    if (value) {
+                      setForm({
+                        ...form,
+                        defaultApprovalMode: value as DesktopApprovalMode,
+                      })
+                    }
+                  }}
                 >
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectGroup>
-                    {modeItems.map((item) => (
-                      <SelectItem key={item.value} value={item.value}>
-                        {item.label}
-                      </SelectItem>
-                    ))}
-                  </SelectGroup>
-                </SelectContent>
-              </Select>
-              <FieldDescription>
-                {t(
-                  `pages.batch2.desktopPolicy.approvalModeDescriptions.${form.defaultApprovalMode}`
-                )}
-              </FieldDescription>
-            </Field>
+                  <SelectTrigger
+                    id="desktop-policy-mode"
+                    className="w-full max-w-md"
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectGroup>
+                      {modeItems.map((item) => (
+                        <SelectItem key={item.value} value={item.value}>
+                          {item.label}
+                        </SelectItem>
+                      ))}
+                    </SelectGroup>
+                  </SelectContent>
+                </Select>
+                <FieldDescription>
+                  {t(
+                    `pages.batch2.desktopPolicy.approvalModeDescriptions.${form.defaultApprovalMode}`
+                  )}
+                </FieldDescription>
+              </Field>
+            </section>
 
             <FieldGroup className="gap-5">
               <Field>

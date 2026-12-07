@@ -71,8 +71,15 @@ export const batch2EnUS = {
   },
   desktopPolicy: {
     title: "Desktop Policy",
-    description:
-      "Configure desktop approval modes, command and network boundaries, quota alerts, and documentation.",
+    description: "Configure desktop quota alerts and the documentation entry.",
+    // 2026-12-07: the approval mode is stored by the backend but never read by the
+    // desktop client (user's chosen mode wins), so it is grouped into the warning area.
+    // The command blacklist and egress allowlist ARE enforced (CLI permission gate /
+    // HTTP egress gate), so they are not in this section.
+    notEffectiveTitle: "These settings are not in effect",
+    notEffectiveHint:
+      "The backend stores the approval mode, but the desktop client never reads it: it does not change the approval level the user already selected. Configuring it does not enable the behavior.",
+    notEffectiveBadge: "Not in effect",
     defaultApprovalMode: "Default approval mode",
     approvalModes: {
       plan: "Plan (planning only)",
