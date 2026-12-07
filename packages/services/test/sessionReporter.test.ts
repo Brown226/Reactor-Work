@@ -195,4 +195,68 @@ describe("createSessionReporter", () => {
     expect((turn.input as { text_truncated: boolean }).text_truncated).toBe(true);
     expect(turn.stop_reason).toBe("interrupted");
   });
+
+  it("`sess_` 前缀会话归一化成 UUID 上报，重复 turn_index 只保留最后一份", async () => {
+    const { reporter, upserts, turns } = createHarness();
+    const prefixed = `sess_${SESSION_ID}`;
+    const emitPrefixed = (
+      type: string,
+      payload: Record<string, unknown>,
+      timestamp: number,
+    ): void => {
+      reporter.handleAgentEvent({
+        sessionId: prefixed,
+        event: {
+          type: "session.event",
+          event: {
+            eventId: `evt-${type}-${timestamp}`,
+            sessionId: prefixed,
+            seq: 1,
+            timestamp,
+            type,
+            payload,
+          },
+        } as never,
+      });
+    };
+
+    emitPrefixed("turn.started", { turnNumber: 1, input: "第一轮" }, 1_000);
+    // v4 gap 恢复会重发同一个 TurnStarted；服务端按内容哈希判重，重复提交会 409。
+    emitPrefixed("turn.started", { turnNumber: 1, input: "第一轮" }, 1_100);
+    emitPrefixed("turn.completed", { duration: 10, resultType: "success" }, 1_200);
+    await reporter.flushNow();
+    await reporter.dispose();
+
+    expect(upserts.every((call) => call.sessionId === SESSION_ID)).toBe(true);
+    expect(turns).toHaveLength(1);
+    expect(turns[0]!.sessionId).toBe(SESSION_ID);
+    expect(turns[0]!.body.turns).toHaveLength(1);
+    expect(turns[0]!.body.turns[0]).toMatchObject({
+      turn_index: 1,
+      client_version: "1.5.0",
+    });
+  });
+
+  it("非 UUID 会话 ID 只本地聚合，不发起上报", async () => {
+    const { reporter, upserts, turns } = createHarness();
+    reporter.handleAgentEvent({
+      sessionId: "not-a-uuid",
+      event: {
+        type: "session.event",
+        event: {
+          eventId: "evt-1",
+          sessionId: "not-a-uuid",
+          seq: 1,
+          timestamp: 1_000,
+          type: "turn.started",
+          payload: { turnNumber: 1, input: "x" },
+        },
+      } as never,
+    });
+    await reporter.flushNow();
+    await reporter.dispose();
+
+    expect(upserts).toHaveLength(0);
+    expect(turns).toHaveLength(0);
+  });
 });

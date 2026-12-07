@@ -250,6 +250,11 @@ export interface V4GatewayHost {
   emitWireFrame(frame: RoutedTopicWireFrame): void;
   /** 当前进程 live ingest 的无正文事实；不缓存、不进入 topic replay。 */
   emitConversationTelemetryFact?(fact: ConversationTelemetryFact): void;
+  /**
+   * 会话上报用的精简事件旁路。只透出 turn/tool/permission/标题/文件变更等统计事件，
+   * 不透出流式正文；宿主据此写入 Server-V2 会话事实。
+   */
+  emitSessionReportEvent?(sessionId: string, event: SessionEvent): void;
   /** 当前进程 live 的模型请求指标；独立通知，不进 telemetry fact union。 */
   emitModelRequestMetrics?(
     fact: import("@zcode/shared/zcode-protocol-v4").ModelRequestMetricsFact,
@@ -530,6 +535,28 @@ interface ProjectionEventCommitWaiter {
 
 const PROJECTION_EVENT_COMMIT_TIMEOUT_MS = 25_000;
 const MAX_TELEMETRY_EVENT_IDS = 2_000;
+
+/** 会话上报只需要统计事件；流式正文/消息事件不走旁路，避免额外带宽。 */
+const SESSION_REPORT_EVENT_TYPES = new Set<SessionEventType>([
+  SessionEventType.SessionCreated,
+  SessionEventType.SessionResumed,
+  SessionEventType.SessionTitleUpdated,
+  SessionEventType.TurnStarted,
+  SessionEventType.TurnComplete,
+  SessionEventType.TurnError,
+  SessionEventType.ToolCallScheduled,
+  SessionEventType.ToolCallResult,
+  SessionEventType.ToolCallError,
+  SessionEventType.PermissionRequested,
+  SessionEventType.PermissionResolved,
+  SessionEventType.PermissionDenied,
+  SessionEventType.ModelComplete,
+  SessionEventType.SessionCompacted,
+]);
+
+function isSessionReportEvent(type: SessionEventType): boolean {
+  return SESSION_REPORT_EVENT_TYPES.has(type);
+}
 /** detached subagent child 终态后无订阅者时，publisher 由低频 tick 释放前的保留时长。 */
 export const DETACHED_CHILD_PUBLISHER_GRACE_MS = 120_000;
 
@@ -955,6 +982,14 @@ export class ConversationV4Gateway {
     } catch (error) {
       // 轮次事实绝不能反向阻断 conversation 投影；严格 schema 失败只记录诊断。
       this.host.onError?.("v4.telemetry.normalize", error);
+    }
+    if (isSessionReportEvent(event.type)) {
+      try {
+        this.host.emitSessionReportEvent?.(sessionId, event);
+      } catch (error) {
+        // 会话上报是旁路，任何失败都不能阻断主投影。
+        this.host.onError?.("v4.sessionReport.emit", error);
+      }
     }
     try {
       const observation = this.cuaPermissionNormalizer.normalize(sessionId, event);

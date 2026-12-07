@@ -19,6 +19,13 @@ const MAX_TURNS_PER_BATCH = 50;
 const DEFAULT_FLUSH_DELAY_MS = 800;
 const MAX_RETRY_ATTEMPTS = 5;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** 桌面/CLI 内部会话 ID 带 `sess_` 前缀；服务端只接受 UUID。 */
+const SESSION_ID_PREFIX_RE = /^(?:sess_|session_)/i;
+
+function normalizeSessionId(raw: string): string | null {
+  const value = raw.trim().replace(SESSION_ID_PREFIX_RE, "");
+  return UUID_RE.test(value) ? value.toLowerCase() : null;
+}
 
 export interface SessionReportingIdentity {
   readonly machineId: string;
@@ -97,6 +104,8 @@ interface TurnFact {
 
 interface SessionState {
   sessionId: string;
+  /** 上报到服务端的 UUID（去掉 `sess_` 前缀）；无法归一化时为 null，只本地聚合不上报。 */
+  reportId: string | null;
   startedAtMs: number;
   title?: string;
   titleSource?: string;
@@ -140,6 +149,7 @@ export function createSessionReporter(input: {
     if (existing) return existing;
     const created: SessionState = {
       sessionId,
+      reportId: normalizeSessionId(sessionId),
       startedAtMs: Date.now(),
       stateSeq: 0,
       ackedTurn: 0,
@@ -181,10 +191,18 @@ export function createSessionReporter(input: {
     if (state.inFlight) return state.inFlight;
     state.inFlight = (async () => {
       try {
+        const reportId = state.reportId;
+        if (!reportId) {
+          logger?.debug("会话 ID 不是 UUID，跳过上报", {
+            event: "session.reporting.sessionId.unsupported",
+            sessionId: state.sessionId,
+          });
+          return;
+        }
         const identity = await ensureIdentity(state);
         if (!identity) return;
-        await upsertMetadata(state, identity);
-        await postPendingTurns(state, identity);
+        await upsertMetadata(state, identity, reportId);
+        await postPendingTurns(state, identity, reportId);
       } catch (error) {
         logger?.warn("会话上报失败", {
           event: "session.reporting.flush.failed",
@@ -237,12 +255,13 @@ export function createSessionReporter(input: {
   async function upsertMetadata(
     state: SessionState,
     identity: SessionReportingIdentity,
+    reportId: string,
   ): Promise<void> {
     if (!state.metadataDirty) return;
     let attempt = 0;
     while (attempt < 4) {
       try {
-        const result = await transport.upsert(state.sessionId, buildSessionBody(state, identity));
+        const result = await transport.upsert(reportId, buildSessionBody(state, identity));
         state.metadataDirty = false;
         if (typeof result.acked_turn === "number") {
           state.ackedTurn = Math.max(state.ackedTurn, result.acked_turn);
@@ -262,6 +281,7 @@ export function createSessionReporter(input: {
   async function postPendingTurns(
     state: SessionState,
     identity: SessionReportingIdentity,
+    reportId: string,
   ): Promise<void> {
     while (state.pending.length > 0) {
       const batch = state.pending.slice(0, MAX_TURNS_PER_BATCH);
@@ -271,7 +291,7 @@ export function createSessionReporter(input: {
         turns: batch.map((turn) => turnBody(turn, identity)),
       };
       try {
-        const result = await transport.postTurns(state.sessionId, state.ackedTurn, body);
+        const result = await transport.postTurns(reportId, state.ackedTurn, body);
         state.ackedTurn = Math.max(state.ackedTurn, result.acked_turn);
         state.retryAttempt = 0;
         state.pending.splice(0, batch.length);
@@ -311,6 +331,7 @@ export function createSessionReporter(input: {
       stop_reason: turn.stopReason,
       ...(turn.errorCode ? { error_code: turn.errorCode } : {}),
       recovered: false,
+      client_version: identity.clientVersion,
       ...(turn.modelId && UUID_RE.test(turn.modelId) ? { model_id: turn.modelId } : {}),
       ...(turn.thinkingEnabled === undefined
         ? {}
@@ -557,7 +578,12 @@ export function createSessionReporter(input: {
     if (!turn) return;
     if (turn.stopReason === "unknown") turn.stopReason = fallbackStopReason;
     if (turn.endedAtMs < turn.startedAtMs) turn.endedAtMs = turn.startedAtMs;
-    state.pending.push(turn);
+    // v4 会在 gap 恢复/重放时重复发同一个 TurnStarted；同 turn_index 重复提交会被
+    // 服务端按内容哈希判成 report_conflict，这里只保留最后一份。
+    if (turn.turnIndex <= state.ackedTurn) return;
+    const existingIndex = state.pending.findIndex((item) => item.turnIndex === turn.turnIndex);
+    if (existingIndex >= 0) state.pending[existingIndex] = turn;
+    else state.pending.push(turn);
     if (state.pending.length >= MAX_TURNS_PER_BATCH) {
       void flush(state).catch(() => undefined);
     }

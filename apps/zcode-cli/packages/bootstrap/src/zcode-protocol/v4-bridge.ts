@@ -102,7 +102,7 @@ import type {
 } from "@zcode/contracts";
 import { HYDRATION_TRACE_ID } from "../zcode-protocol-v4/projection-state.js";
 import { cloneModelSelection, derivedSessionModelSelection } from "./fork-model-selection.js";
-import { resolveWorkspaceRefFromId } from "./mapper.js";
+import { mapSessionEventForProtocol, resolveWorkspaceRefFromId } from "./mapper.js";
 import { workspaceRefWithCwd } from "./workspace.js";
 import { projectIdFromDirectory } from "../app/paths.js";
 import { resolveWorkspaceHookTrustIdentityForWorkspace } from "@zcode/adapters/config";
@@ -1829,6 +1829,14 @@ export function createConversationV4Gateway(
         method: V4_NOTIFICATIONS.conversationTelemetryFact,
         params: fact,
       }),
+    emitSessionReportEvent: (_sessionId, event) => {
+      // v4 主链不投影 legacy session/event；这里只把统计事件补发给 Host，
+      // 供 Server-V2 会话上报使用。流式正文不在白名单内。
+      const mapped = mapSessionEventForProtocol(event, undefined, {
+        seq: event.sequenceNumber,
+      });
+      if (mapped) context.notify({ method: "session/event", params: mapped });
+    },
     emitModelRequestMetrics: (fact) =>
       context.notify({ method: V4_NOTIFICATIONS.modelRequestMetrics, params: fact }),
     emitPluginUiToolResult: (result) =>
