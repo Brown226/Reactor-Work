@@ -383,7 +383,7 @@ const countUserEntries = `-- name: CountUserEntries :one
 SELECT count(*)
 FROM credit_ledger_entries e
 WHERE e.user_id = $1
-    AND e.entry_type IN ('charge', 'refund')
+    AND e.entry_type IN ('charge', 'refund', 'grant')
     AND ($2::text = '' OR e.item_name ILIKE '%' || $2::text || '%')
     AND ($3::text = '' OR e.category = $3::text)
     AND ($4::text = '' OR e.mode = $4::text)
@@ -1291,7 +1291,7 @@ SELECT jsonb_build_object(
     'mode', e.mode, 'occurred_at', e.occurred_at)
 FROM credit_ledger_entries e
 WHERE e.user_id = $1
-    AND e.entry_type IN ('charge', 'refund')
+    AND e.entry_type IN ('charge', 'refund', 'grant')
     AND ($2::text = '' OR e.item_name ILIKE '%' || $2::text || '%')
     AND ($3::text = '' OR e.category = $3::text)
     AND ($4::text = '' OR e.mode = $4::text)
@@ -2899,7 +2899,7 @@ func (q *Queries) UpsertImageCall(ctx context.Context, arg UpsertImageCallParams
 
 const upsertModelCall = `-- name: UpsertModelCall :execresult
 INSERT INTO model_calls (id, session_id, user_id, model_id, request_id, status, input_tokens, cached_input_tokens,
-    output_tokens, cache_hit, error_code, started_at, completed_at, first_token_duration_ms)
+    output_tokens, cache_hit, error_code, started_at, completed_at, first_token_duration_ms, client_type)
 SELECT
     id,
     session_id,
@@ -2914,7 +2914,8 @@ SELECT
     NULLIF (error_code, ''),
     COALESCE((SELECT billing_activity_time('model_calls',bt.id)), bt.started_at),
     completed_at,
-    $4::integer
+    $4::integer,
+    NULLIF(usage->>'client_type', '')
 FROM
     billing_transactions bt
 WHERE
@@ -2928,7 +2929,8 @@ ON CONFLICT (id,started_at)
         cache_hit = EXCLUDED.cache_hit,
         error_code = EXCLUDED.error_code,
         completed_at = EXCLUDED.completed_at,
-        first_token_duration_ms = COALESCE(EXCLUDED.first_token_duration_ms, model_calls.first_token_duration_ms)
+        first_token_duration_ms = COALESCE(EXCLUDED.first_token_duration_ms, model_calls.first_token_duration_ms),
+        client_type = COALESCE(EXCLUDED.client_type, model_calls.client_type)
 `
 
 type UpsertModelCallParams struct {

@@ -55,7 +55,16 @@ func (s *Service) RegisterAgent(router chi.Router) {
 	router.With(RequireInteractive).Get("/users", s.searchUsers)
 	router.Get("/me", func(w http.ResponseWriter, r *http.Request) {
 		user, _ := UserFromContext(r.Context())
-		writeJSON(r.Context(), w, http.StatusOK, user)
+		groups, err := s.profileGroups(r.Context(), user.ID)
+		if err != nil {
+			// 分组只用于客户端「部门」字段回填；读不到则保持 null，不阻断身份读取。
+			groups = nil
+		}
+		// 内嵌 User 保持原有顶层字段不变，只增量补 groups，避免破坏既有客户端契约。
+		writeJSON(r.Context(), w, http.StatusOK, struct {
+			User
+			Groups []profileGroup `json:"groups,omitempty"`
+		}{User: user, Groups: groups})
 	})
 }
 

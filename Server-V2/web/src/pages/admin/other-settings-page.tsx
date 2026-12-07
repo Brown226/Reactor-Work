@@ -86,6 +86,7 @@ import { api } from "@/lib/api"
 import { ProxySettings } from "@/components/proxy-settings"
 import { PaidLicenseCard } from "@/components/paid-license-card"
 import { AboutCard } from "@/components/about-card"
+import { ProductDocsCard } from "@/components/product-docs-card"
 import {
   BrandLogoSettings,
   type BrandLogoDraft,
@@ -1965,8 +1966,9 @@ export function OtherSettingsPage() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-      <PaidLicenseCard className="order-6" />
-      <AboutCard className="order-7" />
+      <ProductDocsCard className="order-6" />
+      <PaidLicenseCard className="order-7" />
+      <AboutCard className="order-8" />
     </section>
   )
 }

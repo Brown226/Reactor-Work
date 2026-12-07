@@ -64,6 +64,8 @@ import { join, resolve } from "node:path";
 import { homedir, hostname } from "node:os";
 import {
   createCredentialService,
+  REACTOR_SERVER_CREDENTIAL_KEYS,
+  SERVER_V2_CREDENTIAL_KEYS,
   createSettingService,
   createTelemetryCore,
   createTelemetryMarketingParamsLoader,
@@ -825,12 +827,31 @@ const appLaunchGate = createAppLaunchGate();
 const appLaunchCoordinator = createAppLaunchCoordinator(appLaunchGate);
 const appTelemetryCredentialService = createCredentialService();
 const autoUpdateCredentialService = createCredentialService();
+const connectedServerCredentialService = createCredentialService();
 async function resolveCurrentZCodeEndpointOrigin() {
   return resolveZCodeEndpointOrigin({
     env: ZCODE_ENV,
     envBaseOrigin: resolveZCodeEndpointEnvBaseOrigin(hostProcessLocalEnv),
     overrideOrigin: (await mainSettingService.get()).zcodeEndpointOrigin,
   });
+}
+// 更新源与插件源都跟随当前登录的企业服务端。地址来自登录写入的凭证，
+// 不接受启动参数/环境变量，避免正式包的下载来源被外部输入劫持。
+async function resolveConnectedServerOrigin(): Promise<string | null> {
+  for (const key of [
+    SERVER_V2_CREDENTIAL_KEYS.serverUrl,
+    REACTOR_SERVER_CREDENTIAL_KEYS.serverUrl,
+  ]) {
+    const raw = (await connectedServerCredentialService.load(key))?.trim();
+    if (!raw) continue;
+    try {
+      const parsed = new URL(raw);
+      if (parsed.protocol === "http:" || parsed.protocol === "https:") return parsed.origin;
+    } catch {
+      // 损坏的本地凭证不能阻断官方更新通道。
+    }
+  }
+  return null;
 }
 let desktopContextPromptRollout: ReturnType<typeof createDesktopContextPromptRollout> | undefined;
 function resolveDesktopContextPromptEnabledForHost(): boolean {
@@ -2567,6 +2588,7 @@ app.whenReady().then(async () => {
     locale: currentApplicationLocale,
     deviceMid,
     resolveEndpointOrigin: resolveCurrentZCodeEndpointOrigin,
+    resolveTrustedEndpointOrigin: resolveConnectedServerOrigin,
     resolveZcodeJwtToken: () => autoUpdateCredentialService.load("zcodejwttoken"),
     updateFeedSource: resolveUpdateFeedSourceFromStartupConfig({
       argv: process.argv,

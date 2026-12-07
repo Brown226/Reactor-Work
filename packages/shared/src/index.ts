@@ -90,6 +90,7 @@ export {
   ZCODE_APP_VERSION_ENV,
   ZCODE_BUILD_COMMIT_ID_ENV,
   ZCODE_CLIENT_LANGUAGE_ENV,
+  ZCODE_WEB_WORKER_ENV,
   RUNTIME_ZCODE_DEBUG,
   ZCODE_ARMS_RUM_ENDPOINT,
   ZCODE_TELEMETRY_REPORT_ENDPOINT,
@@ -169,7 +170,6 @@ export {
   BROWSER_VIEW_RESTORE_BOOTSTRAP_URL,
   LOCAL_MEDIA_PREVIEW_SCHEME,
   BROWSER_VIEW_DRAFT_SESSION_ID,
-
   BROWSER_LOCAL_PREVIEW_SCHEME,
   browserPreviewSourceUrl,
   DesktopCommandIds,
@@ -453,3 +453,4 @@ export { PLATFORM_UNAVAILABLE_REASON } from "./platform.js";
 export type { PlatformFeatureId } from "./platform.js";
 export * from "./engineering.js";
 export * from "./knowledgeGateway.js";
+export * from "./releaseStage.js";

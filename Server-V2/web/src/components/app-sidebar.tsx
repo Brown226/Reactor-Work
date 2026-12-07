@@ -219,7 +219,7 @@ export function AppSidebar({
     },
     {
       title: t("sections.desktop"),
-      url: CONSOLE_ROUTES.desktopPolicy,
+      url: CONSOLE_ROUTES.security,
       icon: <HugeiconsIcon icon={ToolboxIcon} strokeWidth={2} />,
       items: [
         ...(user?.role === "admin"
@@ -227,10 +227,6 @@ export function AppSidebar({
               {
                 title: t("pages.batch2.softwareUpdates.title"),
                 url: CONSOLE_ROUTES.softwareUpdates,
-              },
-              {
-                title: t("pages.batch2.desktopPolicy.title"),
-                url: CONSOLE_ROUTES.desktopPolicy,
               },
               {
                 title: t("pages.batch2.desktopAudit.title"),

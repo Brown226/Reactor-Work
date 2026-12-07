@@ -47,6 +47,9 @@ func (p *Proxy) finish(ctx context.Context, pc *proxyContext, call Call) {
 			if call.ExecutedModelID == "" {
 				call.ExecutedModelID = pc.target.ModelID
 			}
+			if call.ClientType == "" {
+				call.ClientType = pc.clientType
+			}
 			if pc.target.OwnershipType == "user" {
 				call.ModelID, call.UserID = call.ExecutedModelID, pc.target.UserID
 				call.SessionID = pc.target.SessionID

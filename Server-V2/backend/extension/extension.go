@@ -37,6 +37,9 @@ type Credits interface {
 	CheckComputeMode(context.Context, pgx.Tx) error
 	ComputeAccount(context.Context, pgx.Tx, string, time.Time) (billing.Account, error)
 	ChargeCompute(context.Context, pgx.Tx, billing.ComputeCharge) error
+	// ChargeDirectUsage 为客户端直连上游的调用事后补扣积分（直连不经网关，
+	// 网关侧 billing.Begin/Finish 整条链路都不执行）。
+	ChargeDirectUsage(context.Context, billing.DirectUsage) error
 }
 type Runtime struct {
 	ServerID   func() (string, error)

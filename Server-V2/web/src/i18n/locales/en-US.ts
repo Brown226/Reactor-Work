@@ -1250,7 +1250,7 @@ export const enUS = {
       retry: "Retry",
     },
     realtimeStatus: {
-      title: "Models",
+      title: "Model activity",
       description:
         "Monitor model performance and product activity for the selected period.",
       timeRange: "Live statistics period",
@@ -1336,7 +1336,7 @@ export const enUS = {
     },
     sessionReporting: {
       taskAnalysis: {
-        title: "Sessions",
+        title: "Session analysis",
         loadFailed: "Failed to load session analysis. Try again.",
         unknownModel: "Unknown model",
         description:
@@ -1412,7 +1412,7 @@ export const enUS = {
         },
       },
       memberAnalysis: {
-        title: "Members",
+        title: "Member analysis",
         description: "Member usage analysis.",
         overview: "Member overview",
         totalMembers: "Total members",
@@ -1508,7 +1508,7 @@ export const enUS = {
         },
       },
       resourceAnalysis: {
-        title: "AI behavior",
+        title: "AI resource usage",
         description: "Resource availability and usage.",
       },
       resources: {
@@ -2865,15 +2865,39 @@ export const enUS = {
     },
     security: {
       title: "Security",
-      description: "Manage system security settings.",
+      description:
+        "Manage client security boundaries and network isolation for models and connectors.",
+      desktopPolicy: {
+        title: "Desktop client policy",
+        description:
+          "Fetched and enforced locally by the client on sign-in or startup. Blacklisted commands are denied.",
+        loading: "Loading desktop client policy…",
+        loadFailed: "Failed to load the desktop client policy: {{error}}",
+        retry: "Retry",
+        commandBlacklist: "Command blacklist",
+        commandBlacklistHint:
+          "One entry per line, matched as a substring. Empty means unrestricted.",
+        productDocsUrl: "Product documentation URL",
+        productDocsUrlHint:
+          "Leave empty when not configured. Only http/https URLs are accepted.",
+        save: "Save policy",
+        saved: "Desktop client policy saved.",
+        invalidDocsUrl:
+          "Product documentation URL must be a valid http/https address.",
+      },
+      networkIsolation: {
+        title: "Network isolation",
+        description:
+          "These blocklists restrict the IP ranges the server may reach for models and connectors.",
+      },
       model: {
         title: "Models",
-        blocklist: "Network blocklist",
+        blocklist: "Model egress IP blocklist",
         saved: "Model network settings saved",
       },
       mcpNetwork: {
-        title: "Network isolation",
-        blocklist: "MCP network blocklist",
+        title: "Connectors",
+        blocklist: "Connector egress IP blocklist",
         configure: "Configure",
         description: "Access blocked to <ranges>{{cidrs}}</ranges>",
         label: "IP range blocklist",

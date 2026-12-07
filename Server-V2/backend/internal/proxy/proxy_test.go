@@ -183,6 +183,52 @@ func TestProxyIgnoresSessionWhenReportingDisabled(t *testing.T) {
 	}
 }
 
+// 网关只认可信请求头里声明的来源；非法值一律不写，避免伪造。
+func TestProxyRecordsClientTypeFromHeader(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if got := r.Header.Get("X-MAI-Client-Type"); got != "" {
+			t.Errorf("来源请求头不得透传上游: %q", got)
+		}
+		_, _ = io.WriteString(w, `{"id":"chat_usage","usage":{"prompt_tokens":1,"completion_tokens":1}}`)
+	}))
+	t.Cleanup(upstream.Close)
+
+	tests := []struct{ header, want string }{
+		{"desktop", "desktop"},
+		{" WEB ", "web"},
+		{"extension", "extension"},
+		{"runtime", "runtime"},
+		{"mobile", "mobile"},
+		{"unknown", ""},
+		{"", ""},
+		{"macos", ""},
+	}
+	for _, test := range tests {
+		usage := &usageRecorderStub{calls: make(chan Call, 1)}
+		proxy := NewProxy(ResolverFunc(func(context.Context, string, string) (Target, error) {
+			return testTarget(upstream.URL + "/v1"), nil
+		}), discardLogger()).WithUsageRecorder(usage)
+		req := newProxyRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(`{"model":"gpt-5"}`))
+		req.Header.Set("Authorization", "Bearer runtime-secret")
+		if test.header != "" {
+			req.Header.Set("X-MAI-Client-Type", test.header)
+		}
+		w := httptest.NewRecorder()
+		proxy.ServeHTTP(w, req)
+		if w.Code != http.StatusOK {
+			t.Fatalf("%q: status = %d", test.header, w.Code)
+		}
+		select {
+		case call := <-usage.calls:
+			if call.ClientType != test.want {
+				t.Errorf("%q: client type = %q, want %q", test.header, call.ClientType, test.want)
+			}
+		case <-time.After(time.Second):
+			t.Fatalf("%q: 未收到模型用量", test.header)
+		}
+	}
+}
+
 func TestProxyRecordsUsage(t *testing.T) {
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = io.WriteString(w, `{

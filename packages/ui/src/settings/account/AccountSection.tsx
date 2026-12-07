@@ -1,14 +1,17 @@
 /**
- * 「账号」设置分区（原「企业服务端」）。
+ * 「账户」设置分区（原「账号」）。
  *
- * 为什么改名并重排：用户在这个页面里想问的是「我是谁、组织给了我什么」，
- * 而旧版按「服务器 / 模型 / 用量 / 策略」四张卡片平铺，主语是一台机器。
- * 现在页内分两段——**账号**（我是谁 / 连到哪 / 有哪些模型）与
- * **组织**（数据范围 / 可用权限 / 可用能力 / 可用额度 / 策略）。
+ * 为什么改名并重新分组：用户在这个页面里问的是「我是谁、我还有多少额度」。
+ * 旧版把「账号 / 组织」做成两个平级 tab，而"组织给了我什么"（数据范围、权限、能力）
+ * 其实是"我是谁"的一部分——单独开一页让信息被切碎，用户要在两页之间来回对照。
+ *
+ * 现在页内两段：
+ * - **账户**：身份、数据范围、可用权限与能力、组织策略、连接、企业模型、改密、退出
+ *   （原「组织」页的内容并入这里，不再单列 tab）；
+ * - **钱包**：可用额度 + 额度流水（见 `AccountWalletPanel`）。
  *
  * 状态所有者一个都没新增：登录态与令牌走 host 侧 `IReactorServerService`
- * （`useReactorServer`），页内分段选择是组件局部 state（不持久化——
- * 每次进设置页都从「账号」开始，符合"先看自己"的阅读顺序）。
+ * （`useReactorServer`），页内分段选择是组件局部 state（不持久化）。
  * 未登录时不渲染任何分段，直接复用首启登录页共用的 `ReactorServerLoginForm`。
  */
 import { AlertTriangle, CheckCircle2, Loader2 } from "lucide-react";
@@ -20,16 +23,19 @@ import {
 } from "@zcode/shared/test-ids";
 import { SegmentedTabs } from "@/components/ui/segmented-tabs.js";
 import { useReactorServer } from "@/hooks/useReactorServer.js";
+import { useServices } from "@/hooks/useServices.js";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 import { runUserActionAsync } from "@/lib/userActionTelemetry.js";
 import { ReactorServerLoginForm } from "@/login/ReactorServerLoginForm.js";
 import { AccountOrgPanel } from "@/settings/account/AccountOrgPanel.js";
 import { AccountProfilePanel } from "@/settings/account/AccountProfilePanel.js";
+import { AccountWalletPanel } from "@/settings/account/AccountWalletPanel.js";
 
-type AccountTab = "profile" | "org";
+type AccountTab = "profile" | "wallet";
 
 export function AccountSection() {
   const { intl } = useZCodeIntl();
+  const { reactorServerService } = useServices();
   const {
     status,
     overview,
@@ -93,7 +99,10 @@ export function AccountSection() {
       value: "profile" as const,
       label: intl.formatMessage({ id: "settings.account.tab.profile" }),
     },
-    { value: "org" as const, label: intl.formatMessage({ id: "settings.account.tab.org" }) },
+    {
+      value: "wallet" as const,
+      label: intl.formatMessage({ id: "settings.account.tab.wallet" }),
+    },
   ];
 
   return (
@@ -125,22 +134,30 @@ export function AccountSection() {
         </div>
       ) : null}
 
-      {activeTab === "profile" ? (
-        <AccountProfilePanel
-          status={status}
-          busy={busy}
-          onSyncModels={handleSyncModels}
-          onLogout={() => void handleLogout()}
-          onChangePassword={(oldPassword, newPassword) => changePassword(oldPassword, newPassword)}
-          openChangePasswordPage={openChangePasswordPage}
-        />
+      {activeTab === "wallet" ? (
+        <AccountWalletPanel service={reactorServerService ?? null} loggedIn={status.loggedIn} />
       ) : (
-        <AccountOrgPanel
-          status={status}
-          overview={overview}
-          busy={busy}
-          onRefreshUsage={handleRefreshUsage}
-        />
+        <>
+          <AccountProfilePanel
+            status={status}
+            busy={busy}
+            onSyncModels={handleSyncModels}
+            onLogout={() => void handleLogout()}
+            onChangePassword={(oldPassword, newPassword) =>
+              changePassword(oldPassword, newPassword)
+            }
+            openChangePasswordPage={openChangePasswordPage}
+          />
+          {/* 组织信息并入账户页：数据范围、权限、能力、策略都是"我这个账号的边界"，
+              单开一页会让用户在两页之间对照。 */}
+          <AccountOrgPanel
+            status={status}
+            overview={overview}
+            busy={busy}
+            onRefreshUsage={handleRefreshUsage}
+            showQuota={false}
+          />
+        </>
       )}
     </div>
   );

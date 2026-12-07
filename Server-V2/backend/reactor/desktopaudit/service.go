@@ -15,7 +15,8 @@ import (
 
 // Service 实现 extension.Module。
 type Service struct {
-	pool *pgxpool.Pool
+	pool    *pgxpool.Pool
+	credits extension.Credits
 }
 
 var _ extension.Module = (*Service)(nil)
@@ -34,6 +35,7 @@ func (s *Service) Initialize(_ context.Context, services extension.Services) (ex
 		return extension.Bindings{}, errors.New("桌面审计模块缺少数据库连接池")
 	}
 	s.pool = services.Pool
+	s.credits = services.Credits
 	return extension.Bindings{}, nil
 }
 

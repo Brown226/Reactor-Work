@@ -1167,7 +1167,7 @@ export const zhCN = {
       retry: "重试",
     },
     realtimeStatus: {
-      title: "模型",
+      title: "模型运行",
       description: "查看所选时间范围内的模型运行与业务活跃状态。",
       timeRange: "实时统计周期",
       pendingMetric: "数据待接入",
@@ -1252,7 +1252,7 @@ export const zhCN = {
     },
     sessionReporting: {
       taskAnalysis: {
-        title: "会话",
+        title: "会话分析",
         loadFailed: "会话分析加载失败，请重试。",
         unknownModel: "未知模型",
         description: "分析会话中的消息、模型使用、执行结果与耗时。",
@@ -1324,7 +1324,7 @@ export const zhCN = {
         },
       },
       memberAnalysis: {
-        title: "成员",
+        title: "成员分析",
         description: "查看成员的使用情况。",
         overview: "成员概览",
         totalMembers: "成员总数",
@@ -1417,7 +1417,7 @@ export const zhCN = {
         },
       },
       resourceAnalysis: {
-        title: "AI 行为",
+        title: "AI 资源使用",
         description: "查看资源开启与使用统计。",
       },
       resources: {
@@ -2705,15 +2705,34 @@ export const zhCN = {
     },
     security: {
       title: "安全",
-      description: "管理系统安全设置。",
+      description: "管理客户端安全边界、模型与连接器的网络隔离。",
+      desktopPolicy: {
+        title: "桌面客户端策略",
+        description:
+          "由客户端在登录或启动时拉取并本地执行；命令黑名单命中即拒绝。",
+        loading: "正在读取桌面客户端策略…",
+        loadFailed: "桌面客户端策略加载失败：{{error}}",
+        retry: "重试",
+        commandBlacklist: "命令黑名单",
+        commandBlacklistHint: "每行一条，按子串匹配；留空表示不限制。",
+        productDocsUrl: "产品文档地址",
+        productDocsUrlHint: "留空表示未配置，仅支持 http/https 地址。",
+        save: "保存策略",
+        saved: "桌面客户端策略已保存。",
+        invalidDocsUrl: "产品文档地址必须是有效的 http/https 地址。",
+      },
+      networkIsolation: {
+        title: "网络隔离",
+        description: "限制服务端访问模型与连接器时允许的 IP 段。",
+      },
       model: {
         title: "大模型",
-        blocklist: "网络黑名单",
+        blocklist: "模型出口 IP 黑名单",
         saved: "模型网络设置已保存",
       },
       mcpNetwork: {
         title: "连接器",
-        blocklist: "网络黑名单",
+        blocklist: "连接器出口 IP 黑名单",
         configure: "配置",
         description: "禁止访问 <ranges>{{cidrs}}</ranges>",
         label: "IP 段黑名单",

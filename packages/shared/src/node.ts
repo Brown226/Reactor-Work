@@ -36,6 +36,11 @@ export {
 } from "./node/windowsGitBashDiscovery/contract.js";
 
 export { acquireFileLock } from "./node/atomicFileLock.js";
+export {
+  EXTERNAL_RESOURCES_ENV,
+  resolveExternalResourcesRoot,
+  externalResourceDir,
+} from "./node/externalResources.js";
 export { createNodeNetworkCapture, withoutNetworkCapture } from "./node/networkCapture.js";
 export {
   GEN_UI_OUTPUT_ROOT_ENV,

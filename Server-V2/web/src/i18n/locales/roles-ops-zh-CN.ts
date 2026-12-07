@@ -33,7 +33,7 @@ export const rolesOpsZhCN = {
   platform: {
     title: "平台运营",
     description:
-      "桌面端、Web 与未打标数据的活跃构成、趋势、时段热度与会话明细。",
+      "桌面端、Web 与未打标数据的活跃构成、趋势、时段热度与会话明细；未打标包含扩展、移动端、Runtime、未知或未关联会话。",
     ranges: {
       "24h": "近 24 小时",
       "7d": "近 7 天",
@@ -48,11 +48,13 @@ export const rolesOpsZhCN = {
       hour: "按小时",
       day: "按天",
     },
+    metricLabel: "指标",
+    intervalLabel: "粒度",
     successRate: "成功率 {{rate}}",
     activeUsers: "活跃用户",
     credits: "积分",
     trendTitle: "双平台趋势",
-    trendDescription: "按统计时区聚合；未打标数据单独展示。",
+    trendDescription: "三条线同图对比；按统计时区聚合，未打标单独成线。",
     bucket: "时段",
     desktop: "桌面端",
     web: "Web 端",
@@ -64,14 +66,23 @@ export const rolesOpsZhCN = {
     untaggedRatio: "未打标占比",
     heatmapTitle: "24×7 使用热度",
     heatmapDescription: "按星期与小时统计模型请求，仅计算带平台归属的数据。",
-    detailsTitle: "运营明细",
-    detailsDescription: "会话、模型与用户三个维度，筛选和分页均由服务端执行。",
+    heatmapLow: "低",
+    heatmapHigh: "高",
+    heatmapPeak: "峰值：{{platform}} · 周{{weekday}} {{hour}}:00",
+    heatmapEmptyTitle: "暂无 {{platform}} 请求",
+    heatmapEmptyDescription: "该时间范围内没有可归入该平台的热力数据。",
+    untaggedWarning: "未打标占比 {{ratio}}，平台拆分结果仅作趋势参考。",
+    sessionDetailsTitle: "平台会话明细",
+    sessionDetailsDescription:
+      "按平台查看会话活跃记录，支持用户 ID 搜索与会话下钻。",
+    modelDetailsTitle: "平台模型明细",
+    modelDetailsDescription:
+      "按平台查看模型调用、Token、积分、成功率与最近活跃时间。",
+    userDetailsTitle: "平台用户明细",
+    userDetailsDescription: "按平台查看用户请求、Token、积分、会话数与成功率。",
     allPlatforms: "全部平台",
     searchSessionUser: "按用户 ID 筛选会话",
     searchUser: "搜索姓名或邮箱",
-    sessionsTab: "会话",
-    modelsTab: "模型",
-    usersTab: "用户",
     sessionUser: "用户",
     platform: "平台",
     clientVersion: "客户端版本",
@@ -85,7 +96,7 @@ export const rolesOpsZhCN = {
     sessionsCount: "会话数",
   },
   usage: {
-    title: "组合用量报表",
+    title: "组合用量",
     description:
       "按分组、模型、用户或日期查看调用、Token 与已结算积分；日期按 {{timeZone}} 聚合。",
     groupBasis:

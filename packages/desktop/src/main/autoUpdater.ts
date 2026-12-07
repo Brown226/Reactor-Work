@@ -13,6 +13,7 @@ import {
   desktopMenuMessageIds,
   formatDesktopMenuMessage,
   getDesktopMenuMessage,
+  normalizeZCodeEndpointOrigin,
   resolveRuntimeZCodeEndpointOrigin,
   type ElectronReleaseChannel,
   type Locale,
@@ -120,6 +121,8 @@ interface InitAutoUpdaterOptions {
   updateFeedSource?: RuntimeUpdateFeedSource;
   deviceMid?: string;
   resolveEndpointOrigin?: () => string | Promise<string>;
+  /** 当前已登录企业服务端地址；正式包只允许这个来源接管更新源，不接受启动参数。 */
+  resolveTrustedEndpointOrigin?: () => string | null | Promise<string | null | undefined>;
   resolveZcodeJwtToken?: () => Promise<string | null | undefined>;
 }
 
@@ -847,6 +850,8 @@ function applyManifestUpdateProvider(options: InitAutoUpdaterOptions): void {
     deviceMid: options.deviceMid,
     resolveZcodeJwtToken: options.resolveZcodeJwtToken,
     resolveEndpointOrigin: async () => {
+      const trusted = await options.resolveTrustedEndpointOrigin?.();
+      if (trusted?.trim()) return normalizeZCodeEndpointOrigin(trusted);
       const origin = await (
         options.resolveEndpointOrigin ?? (() => resolveRuntimeZCodeEndpointOrigin(process.env))
       )();

@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/button.js";
 import { toast } from "@/components/ui/toast.js";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 import { useServices } from "@/hooks/useServices.js";
+import { useReactorServer } from "@/hooks/useReactorServer.js";
 import { usePluginStoreOrder } from "@/hooks/usePluginStoreOrder.js";
 import { useScopedPluginManagementStore } from "@/store/pluginManagementStore.js";
 import { useMarketPluginUi } from "@/plugin-ui/index.js";
@@ -94,6 +95,7 @@ export function PluginStorePage({
   const { intl, locale } = useZCodeIntl();
   const { order: storeOrder, refresh: refreshStoreOrder } = usePluginStoreOrder();
   const { pluginManagementService, skillsService } = useServices();
+  const { status: reactorServerStatus } = useReactorServer();
   const usePluginManagementStore = useScopedPluginManagementStore(pluginManagementService);
   const pluginUi = useMarketPluginUi({
     paneId,
@@ -151,6 +153,7 @@ export function PluginStorePage({
   const [addSourceOpen, setAddSourceOpen] = useState(false);
   const [addMarketplaceError, setAddMarketplaceError] = useState<string | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
+  const attemptedServerMarketplacesRef = useRef(new Set<string>());
   // 返回列表页时恢复进入详情前的滚动位置（设置页 main 容器滚动）。
   const storeScrollTopRef = useRef(0);
   const [initialNavigationTarget] = useState(() =>
@@ -174,6 +177,19 @@ export function PluginStorePage({
       pluginService: pluginManagementService,
     });
   }, [initialize, pluginManagementService, workspaceIdentity, workspacePath]);
+
+  // 企业服务端登录后自动接入它托管的插件市场，无需用户手动「添加插件市场」。
+  useEffect(() => {
+    const serverUrl = reactorServerStatus?.serverUrl?.trim();
+    if (!serverUrl) return;
+    const source = `${serverUrl.replace(/\/+$/, "")}/api/v1/plugin-marketplace/marketplace.json`;
+    if (attemptedServerMarketplacesRef.current.has(source)) return;
+    if (marketplaces.some((item) => item.id === "reactor-plugins")) return;
+    attemptedServerMarketplacesRef.current.add(source);
+    void addMarketplace(source, operationService).then((added) => {
+      if (!added) attemptedServerMarketplacesRef.current.delete(source);
+    });
+  }, [addMarketplace, marketplaces, operationService, reactorServerStatus?.serverUrl]);
 
   // 目录自动刷新（Catalog Auto-Refresh）：只针对 ZCode 官方市场。每次进入商店页都刷新 CDN 目录，
   // 否则新上架插件要等用户手动点刷新才可见；以 10 分钟窗口节流，并在发起时占位防抖（失败/在飞不重复），

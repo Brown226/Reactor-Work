@@ -10,13 +10,7 @@ import { TableLoading } from "@/components/table-loading"
 import { TablePagination } from "@/components/table-pagination"
 import { Badge } from "@/components/ui/badge"
 import { Button, buttonVariants } from "@/components/ui/button"
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card"
+import { Card, CardContent } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import {
   Select,
@@ -287,138 +281,171 @@ export function UsagePage() {
       {error ? <TableLoadError error={error} onRetry={retry} /> : null}
 
       <Card>
-        <CardContent className="flex flex-wrap items-end gap-3 pt-4">
-          <div className="space-y-1">
-            <span className="text-xs text-muted-foreground">
-              {t("pages.rolesOps.usage.groupBy")}
-            </span>
-            <div className="flex rounded-md border p-1">
-              {GROUPS.map((value) => (
-                <Button
-                  key={value}
-                  type="button"
-                  size="sm"
-                  variant={groupBy === value ? "default" : "ghost"}
-                  onClick={() => {
-                    setGroupBy(value)
-                    setPage(1)
-                  }}
-                >
-                  {t(`pages.rolesOps.usage.groups.${value}`)}
-                </Button>
-              ))}
-            </div>
-          </div>
-          <div className="space-y-1">
-            <span className="text-xs text-muted-foreground">
-              {t("pages.rolesOps.usage.range")}
-            </span>
-            <div className="flex rounded-md border p-1">
-              {RANGES.map((value) => (
-                <Button
-                  key={value}
-                  type="button"
-                  size="sm"
-                  variant={
-                    !customActive && range === value ? "default" : "ghost"
-                  }
-                  onClick={() => {
-                    setRange(value)
-                    setFromDate(undefined)
-                    setToDate(undefined)
-                    setPage(1)
-                  }}
-                >
-                  {t(`pages.rolesOps.platform.ranges.${value}`)}
-                </Button>
-              ))}
-            </div>
-          </div>
-          <DatePickerField
-            id="usage-from"
-            label={t("pages.rolesOps.usage.fromDate")}
-            placeholder={t("pages.rolesOps.usage.fromDate")}
-            locale={locale}
-            value={fromDate}
-            onChange={(value) => {
-              setFromDate(value)
-              if (value && toDate && value > toDate) setToDate(value)
-              setPage(1)
-            }}
-          />
-          <DatePickerField
-            id="usage-to"
-            label={t("pages.rolesOps.usage.toDate")}
-            placeholder={t("pages.rolesOps.usage.toDate")}
-            locale={locale}
-            value={toDate}
-            onChange={(value) => {
-              setToDate(value)
-              setPage(1)
-            }}
-            disabled={fromDate ? { before: fromDate } : undefined}
-          />
-          {fromDate || toDate ? (
-            <Button type="button" variant="ghost" onClick={resetDates}>
-              {t("pages.rolesOps.usage.clearDates")}
-            </Button>
-          ) : null}
-          <div className="min-w-52 flex-1 space-y-1">
-            <span className="text-xs text-muted-foreground">
-              {t("pages.rolesOps.usage.search")}
-            </span>
-            <Input
-              value={search}
-              onChange={(event) => {
-                setSearch(event.target.value)
-                setPage(1)
-              }}
-              placeholder={t("pages.rolesOps.usage.searchPlaceholder")}
-            />
-          </div>
-          <div className="w-36 space-y-1">
-            <span className="text-xs text-muted-foreground">
-              {t("pages.rolesOps.platform.platform")}
-            </span>
-            <Select
-              value={platform}
-              onValueChange={(value) => {
-                setPlatform(value as PlatformKey | "all")
-                setPage(1)
-              }}
-            >
-              <SelectTrigger className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {PLATFORMS.map((value) => (
-                  <SelectItem key={value} value={value}>
-                    {value === "all"
-                      ? t("pages.rolesOps.platform.allPlatforms")
-                      : t(`pages.rolesOps.platform.${value}`)}
-                  </SelectItem>
+        <CardContent className="space-y-3 pt-4">
+          <div className="flex flex-wrap items-end gap-3">
+            <div className="space-y-1">
+              <span className="text-xs text-muted-foreground">
+                {t("pages.rolesOps.usage.groupBy")}
+              </span>
+              <div className="flex rounded-md border p-1">
+                {GROUPS.map((value) => (
+                  <Button
+                    key={value}
+                    type="button"
+                    size="sm"
+                    variant={groupBy === value ? "default" : "ghost"}
+                    onClick={() => {
+                      setGroupBy(value)
+                      setPage(1)
+                    }}
+                  >
+                    {t(`pages.rolesOps.usage.groups.${value}`)}
+                  </Button>
                 ))}
-              </SelectContent>
-            </Select>
-          </div>
-          {customIncomplete ? (
-            <p className="text-sm text-destructive">
-              {t("pages.rolesOps.usage.selectBothDates")}
-            </p>
-          ) : null}
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader className="gap-2">
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <CardTitle>{t("pages.rolesOps.usage.thresholdTitle")}</CardTitle>
-              <CardDescription>
-                {t("pages.rolesOps.usage.thresholdDescription")}
-              </CardDescription>
+              </div>
             </div>
-            <div className="flex flex-wrap gap-2">
+            <div className="space-y-1">
+              <span className="text-xs text-muted-foreground">
+                {t("pages.rolesOps.usage.range")}
+              </span>
+              <div className="flex rounded-md border p-1">
+                {RANGES.map((value) => (
+                  <Button
+                    key={value}
+                    type="button"
+                    size="sm"
+                    variant={
+                      !customActive && range === value ? "default" : "ghost"
+                    }
+                    onClick={() => {
+                      setRange(value)
+                      setFromDate(undefined)
+                      setToDate(undefined)
+                      setPage(1)
+                    }}
+                  >
+                    {t(`pages.rolesOps.platform.ranges.${value}`)}
+                  </Button>
+                ))}
+              </div>
+            </div>
+            <DatePickerField
+              id="usage-from"
+              label={t("pages.rolesOps.usage.fromDate")}
+              placeholder={t("pages.rolesOps.usage.fromDate")}
+              locale={locale}
+              value={fromDate}
+              onChange={(value) => {
+                setFromDate(value)
+                if (value && toDate && value > toDate) setToDate(value)
+                setPage(1)
+              }}
+            />
+            <DatePickerField
+              id="usage-to"
+              label={t("pages.rolesOps.usage.toDate")}
+              placeholder={t("pages.rolesOps.usage.toDate")}
+              locale={locale}
+              value={toDate}
+              onChange={(value) => {
+                setToDate(value)
+                setPage(1)
+              }}
+              disabled={fromDate ? { before: fromDate } : undefined}
+            />
+            {fromDate || toDate ? (
+              <Button type="button" variant="ghost" onClick={resetDates}>
+                {t("pages.rolesOps.usage.clearDates")}
+              </Button>
+            ) : null}
+            <div className="min-w-52 flex-1 space-y-1">
+              <span className="text-xs text-muted-foreground">
+                {t("pages.rolesOps.usage.search")}
+              </span>
+              <Input
+                value={search}
+                onChange={(event) => {
+                  setSearch(event.target.value)
+                  setPage(1)
+                }}
+                placeholder={t("pages.rolesOps.usage.searchPlaceholder")}
+              />
+            </div>
+            <div className="w-36 space-y-1">
+              <span className="text-xs text-muted-foreground">
+                {t("pages.rolesOps.platform.platform")}
+              </span>
+              <Select
+                items={PLATFORMS.map((value) => ({
+                  value,
+                  label:
+                    value === "all"
+                      ? t("pages.rolesOps.platform.allPlatforms")
+                      : t(`pages.rolesOps.platform.${value}`),
+                }))}
+                value={platform}
+                onValueChange={(value) => {
+                  setPlatform(value as PlatformKey | "all")
+                  setPage(1)
+                }}
+              >
+                <SelectTrigger className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {PLATFORMS.map((value) => (
+                    <SelectItem
+                      key={value}
+                      value={value}
+                      label={
+                        value === "all"
+                          ? t("pages.rolesOps.platform.allPlatforms")
+                          : t(`pages.rolesOps.platform.${value}`)
+                      }
+                    >
+                      {value === "all"
+                        ? t("pages.rolesOps.platform.allPlatforms")
+                        : t(`pages.rolesOps.platform.${value}`)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            {customIncomplete ? (
+              <p className="text-sm text-destructive">
+                {t("pages.rolesOps.usage.selectBothDates")}
+              </p>
+            ) : null}
+          </div>
+          <div className="flex flex-wrap items-center gap-3 border-t pt-3 text-sm">
+            <span
+              className="font-medium"
+              title={t("pages.rolesOps.usage.thresholdDescription")}
+            >
+              {t("pages.rolesOps.usage.thresholdTitle")}
+            </span>
+            <span className="text-muted-foreground">
+              {t("pages.rolesOps.usage.warnThresholds")}
+            </span>
+            {thresholdError ? (
+              <span className="text-muted-foreground">
+                {t("pages.rolesOps.usage.thresholdUnavailable")}
+              </span>
+            ) : warnThresholds.length ? (
+              warnThresholds.map((threshold) => (
+                <Badge key={threshold} variant="outline">
+                  {threshold}%
+                </Badge>
+              ))
+            ) : (
+              <span className="text-muted-foreground">
+                {t("pages.rolesOps.usage.noWarnThresholds")}
+              </span>
+            )}
+            <span className="text-muted-foreground">
+              {t("pages.rolesOps.usage.blockHint")}
+            </span>
+            <span className="ms-auto flex flex-wrap gap-2">
               <Link
                 to={CONSOLE_ROUTES.quotaAlerts}
                 className={buttonVariants({ variant: "outline", size: "sm" })}
@@ -431,31 +458,8 @@ export function UsagePage() {
               >
                 {t("pages.rolesOps.usage.manageQuota")}
               </Link>
-            </div>
+            </span>
           </div>
-        </CardHeader>
-        <CardContent className="flex flex-wrap items-center gap-3 text-sm">
-          <span className="text-muted-foreground">
-            {t("pages.rolesOps.usage.warnThresholds")}
-          </span>
-          {thresholdError ? (
-            <span className="text-muted-foreground">
-              {t("pages.rolesOps.usage.thresholdUnavailable")}
-            </span>
-          ) : warnThresholds.length ? (
-            warnThresholds.map((threshold) => (
-              <Badge key={threshold} variant="outline">
-                {threshold}%
-              </Badge>
-            ))
-          ) : (
-            <span className="text-muted-foreground">
-              {t("pages.rolesOps.usage.noWarnThresholds")}
-            </span>
-          )}
-          <span className="text-muted-foreground">
-            {t("pages.rolesOps.usage.blockHint")}
-          </span>
         </CardContent>
       </Card>
 

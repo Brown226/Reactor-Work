@@ -15,6 +15,9 @@ func TestRoutesRegistered(t *testing.T) {
 	if !router.Match(chi.NewRouteContext(), http.MethodGet, "/desktop/usage/summary") {
 		t.Fatal("路由未注册: GET /desktop/usage/summary")
 	}
+	if !router.Match(chi.NewRouteContext(), http.MethodGet, "/desktop/quota/me") {
+		t.Fatal("路由未注册: GET /desktop/quota/me")
+	}
 }
 
 func TestParseRange(t *testing.T) {

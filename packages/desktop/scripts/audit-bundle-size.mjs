@@ -34,7 +34,13 @@ function formatMiB(bytes) {
 
 const artifactStat = await stat(absoluteArtifactPath);
 const extension = extname(absoluteArtifactPath).toLowerCase();
-const limit = limitsMb[extension] ?? limitsMb.default;
+// 内网完整包会随之附带预装文档工具（~0.69 GB）与 office 引擎（~0.35 GB），
+// 固定 500 MiB 必然误报；只在显式设置时放宽，默认门禁保持不变。
+const overrideLimitMb = Number(process.env["ZCODE_BUNDLE_SIZE_LIMIT_MB"]);
+const limit =
+  Number.isFinite(overrideLimitMb) && overrideLimitMb > 0
+    ? overrideLimitMb
+    : (limitsMb[extension] ?? limitsMb.default);
 const sizeMiB = artifactStat.size / 1024 / 1024;
 
 console.log(`Artifact: ${absoluteArtifactPath}`);

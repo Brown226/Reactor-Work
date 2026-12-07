@@ -303,3 +303,5 @@
   `formatTokens`。
   **注意**：该卡与下方「平台用户明细」不是同一数据源——前者是 `session_turns`
   （桌面端上报），后者是 `model_calls`（网关实测），数字天然不等，不要试图对齐。
+
+| 68 | `backend/reactor/usagesummary/{agent.go,routes_test.go}`、`backend/internal/identity/admin.go`、`REACTOR-PATCHES.md`、`packages/services/src/reactor-server/*`、`packages/ui/src/{login/ReactorServerLoginForm.tsx,hooks/useReactorServer.ts,settings/account/AccountProfilePanel.tsx}`、`docs/未完成/未完成-服务端V2四项客户端缺口修复-spec-v1.md` | **补齐四项客户端可感知的旧服务端能力**：① 新增 `GET /desktop/quota/me`，分母取桌面策略 `quota.monthlyTokenLimit`、分子取当月 `model_calls`，不把积分换算 token；② `/api/v1/me` 内嵌附加 `groups`，客户端把首个分组映射为 `deptId`（UUID 字符串）/`deptPath`；③ 桌面登录页切换「账号密码登录」，走既有 `/auth/login`（webcompat），`loginMode` 如实标记；④ 密码会话 `changePassword` 走既有 `/auth/change-password`，服务端吊销会话后用保存账号名与新密码自动重登 | 旧服务端这四项在 V2 缺失，但对应事实在 V2 都已存在（桌面策略 token 上限、分组表、webcompat 登录/改密端点），只需接通而不是新建数据模型。改密端点会撤销全部会话，所以客户端必须自动重登才能守住「无需重新登录」契约；OAuth 会话没有账号名，仍只能跳网页 | applied |

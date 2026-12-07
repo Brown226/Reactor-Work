@@ -5,7 +5,7 @@
  */
 import { join, resolve as resolvePath } from "node:path";
 import { fileURLToPath } from "node:url";
-import { firstExistingDir, firstExistingPath } from "@zcode/shared/node";
+import { externalResourceDir, firstExistingDir, firstExistingPath } from "@zcode/shared/node";
 
 export function platformKey(): string {
   return `${process.platform}-${process.arch}`;
@@ -20,6 +20,8 @@ export function resolveDwgAssetsRoot(env: NodeJS.ProcessEnv = process.env, cwd =
   return firstExistingDir([
     explicit ? resolvePath(explicit) : null,
     resourcesPath ? join(resourcesPath, "tools", "dwg-tools") : null,
+    // 独立资源包（1.5.0 起）。
+    externalResourceDir("dwg-tools"),
     join(cwd, "assets", platformKey()),
     resolvePath(fileURLToPath(import.meta.url), "..", "..", "assets", platformKey()),
     resolvePath(fileURLToPath(import.meta.url), "..", "..", "..", "assets", platformKey()),

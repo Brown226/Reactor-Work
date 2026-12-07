@@ -15,6 +15,7 @@ import {
   ZCODE_PRODUCT_FLAVOR,
   ZCODE_RUNTIME_ENV_KEY,
   ZCODE_VERSION,
+  RELEASE_STAGE,
   buildZCodeToolEnvPassthroughEnv,
   resolveRuntimeZCodeEndpointOrigin,
   resolveZaiBusinessBaseUrl,
@@ -26,6 +27,7 @@ import {
   type SourceServerArtifactPolicy,
   type ZCodeRuntimeEnv,
 } from "@zcode/shared";
+import { externalResourceDir } from "@zcode/shared/node";
 import { resolvePlatformKeyForPackagedApp } from "../../scripts/target-platform.mjs";
 import {
   getAppConfigDir,
@@ -585,6 +587,8 @@ export function buildHostProcessEnv(hostProcessLocalEnv: Record<string, string>)
     // 显式注入编译期产品身份，保证主进程与 host 的身份语义一致；地址独立解析。
     // inheritedEnv 从 .env 通用变量补齐 ZCode/ZAI 链接，未覆盖时统一使用线上默认值。
     ZCODE_ENV,
+    // 发布阶段透传给 Agent/CLI，供工具与内置服务按版本注册。
+    REACTOR_RELEASE_STAGE: RELEASE_STAGE,
     // Preview 与生产版共享任务、配置和凭据，但不同版本的 Helper 不能互相覆盖或触发降级保护。
     // 只隔离 computer-use 下的运行组件，不改写 ZCODE_HOME / ZCODE_DATA_BASE_DIR 业务数据根。
     ...(isPreviewPackagedRuntime ? { ZCODE_CUA_HELPER_INSTALL_VARIANT: "preview" } : {}),
@@ -652,15 +656,11 @@ export function resolvePreinstalledEntryShimPath(): string | undefined {
 export function resolvePreinstalledArchiveRoot(): string | undefined {
   const platformKey = resolvePlatformKeyForPackagedApp();
   const candidates = [
+    externalResourceDir(BUNDLED_PREINSTALLED_TOOLS_DIR),
     isElectronAppPackaged()
       ? join(process.resourcesPath, BUNDLED_PREINSTALLED_TOOLS_DIR, platformKey)
       : null,
-    join(
-      import.meta.dirname,
-      "../../bundled-tools",
-      platformKey,
-      BUNDLED_PREINSTALLED_TOOLS_DIR,
-    ),
+    join(import.meta.dirname, "../../bundled-tools", platformKey, BUNDLED_PREINSTALLED_TOOLS_DIR),
     join(process.cwd(), "bundled-tools", platformKey, BUNDLED_PREINSTALLED_TOOLS_DIR),
     join(
       process.cwd(),

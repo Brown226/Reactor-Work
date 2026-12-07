@@ -262,8 +262,9 @@ export interface WorkspaceShellLayoutProps extends Omit<AppProps, "baseFeedbackS
   /**
    * [本地定制] Agents 集群入口。上游没有这一项；桌面与 Web 都提供。
    * 与 onOpenMarket 同层级：导航主轴的扩展项，选中态由 Shell 的 workspaceMainView 派生。
+   * 1.8 之前的构建不开放该入口（App 按发布阶段传 undefined），因此可选。
    */
-  onOpenBot: () => void;
+  onOpenBot?: () => void;
   /** 切到「我的空间」主视图；只有 Web 宿主传，桌面端侧栏因此不出现该入口。 */
   onOpenMySpace?: () => void;
   /** [本地定制] 知识库主视图入口（src/knowledge/）。 */

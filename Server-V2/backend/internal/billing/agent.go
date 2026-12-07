@@ -29,8 +29,8 @@ func (s *Service) agentEntries(w http.ResponseWriter, r *http.Request) {
 		resource.Fail(r.Context(), w, err)
 		return
 	}
-	if filter.EntryType != "" && filter.EntryType != "charge" && filter.EntryType != "refund" {
-		resource.Fail(r.Context(), w, resource.Invalid("消耗历史仅支持扣费和退款类型"))
+	if filter.EntryType != "" && filter.EntryType != "charge" && filter.EntryType != "refund" && filter.EntryType != "grant" {
+		resource.Fail(r.Context(), w, resource.Invalid("消耗历史仅支持扣费、退款和额度发放类型"))
 		return
 	}
 	ctx := r.Context()

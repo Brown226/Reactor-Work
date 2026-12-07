@@ -68,6 +68,19 @@ describe("buildCliZCodeSourceHeaders", () => {
     });
   });
 
+  // 网关按该 Header 写 model_calls.client_type；只能表达进程事实，不许猜测。
+  it.each([
+    [{ ZCODE_WEB_WORKER: "1" }, "electron" as const, "web"],
+    [{ ZCODE_WEB_WORKER: "1" }, "cli" as const, "web"],
+    [{}, "electron" as const, "desktop"],
+    [{}, "cli" as const, "runtime"],
+    [{ ZCODE_WEB_WORKER: "0" }, "electron" as const, "desktop"],
+  ])("X-MAI-Client-Type 反映真实进程来源：%o / %s", (env, sourceTitle, expected) => {
+    expect(buildCliZCodeSourceHeaders(env, { sourceTitle })).toMatchObject({
+      "X-MAI-Client-Type": expected,
+    });
+  });
+
   it("X-Client-Language 优先使用 Desktop 下发的界面语言", () => {
     expect(
       buildCliZCodeSourceHeaders({ ZCODE_CLIENT_LANGUAGE: " ja-JP " }, { sourceTitle: "electron" }),

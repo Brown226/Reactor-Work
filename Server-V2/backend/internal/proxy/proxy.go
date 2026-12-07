@@ -70,6 +70,9 @@ const (
 	legacySessionHeader  = "X-Session-ID"
 	parentSessionHeader  = "X-MAI-Parent-Session-ID"
 	machineSessionHeader = "X-MAI-Machine-ID"
+	// clientTypeHeader 由客户端声明调用来源，写入 model_calls.client_type，
+	// 让平台运营看板不依赖会话上报也能准确拆分桌面端 / Web 端。
+	clientTypeHeader = "X-MAI-Client-Type"
 )
 
 type ResolverFunc func(context.Context, string, string) (Target, error)
@@ -107,6 +110,7 @@ type proxyContext struct {
 	upstreamRequestID       string
 	fallbackAttempted       bool
 	fallbackTransportFailed bool
+	clientType              string
 }
 
 type Proxy struct {
@@ -389,6 +393,7 @@ func (p *Proxy) serveHTTP(w http.ResponseWriter, r *http.Request, bodyLimit int6
 		credential:       credential,
 		startedAt:        time.Now(),
 		reservation:      reservation,
+		clientType:       requestClientType(r),
 	})
 	p.reverse.ServeHTTP(w, r.WithContext(ctx))
 }
@@ -465,7 +470,7 @@ func (p *Proxy) rewrite(r *httputil.ProxyRequest) {
 	r.Out.Header.Del("Authorization")
 	r.Out.Header.Del("X-Api-Key")
 	r.Out.Header.Del("Idempotency-Key")
-	for _, header := range []string{maiSessionHeader, parentSessionHeader, machineSessionHeader} {
+	for _, header := range []string{maiSessionHeader, parentSessionHeader, machineSessionHeader, clientTypeHeader} {
 		r.Out.Header.Del(header)
 	}
 	if ctx.target.APIKey != "" {
@@ -550,6 +555,17 @@ func parseBaseURL(raw string) (*url.URL, error) {
 	}
 	upstream.Fragment = ""
 	return upstream, nil
+}
+
+// requestClientType 读取并归一化调用来源；未知或非法值返回空串，
+// 由统计回退到会话归属，不把伪造值写进用量事实。
+func requestClientType(req *http.Request) string {
+	switch value := strings.ToLower(strings.TrimSpace(req.Header.Get(clientTypeHeader))); value {
+	case "desktop", "web", "extension", "mobile", "runtime":
+		return value
+	default:
+		return ""
+	}
 }
 
 func requestSession(req *http.Request) (string, string) {

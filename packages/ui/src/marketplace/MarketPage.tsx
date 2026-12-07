@@ -8,6 +8,7 @@
  * 本页不新建 store、不碰文件；未登录企业服务端时渲染登录引导而不是空列表。
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { stageAtLeast } from "@zcode/shared";
 import type {
   EngineeringCapability,
   ServerAgentDefinition,
@@ -236,9 +237,7 @@ function ConnectorView({
   }
   if (state.status === "idle" || state.status === "loading") {
     return (
-      <p className="py-8 text-center text-ui-base text-foreground-subtle">
-        {t("common.loading")}
-      </p>
+      <p className="py-8 text-center text-ui-base text-foreground-subtle">{t("common.loading")}</p>
     );
   }
   if (state.status === "error") {
@@ -667,25 +666,27 @@ export function MarketPage({
             <Sparkles className="size-4" aria-hidden="true" />
             {intl.formatMessage({ id: "marketplace.tab.skill" })}
           </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={view === "connector"}
-            data-testid="marketplace-tab-connector"
-            onClick={() => {
-              setView("connector");
-              setCategory("all");
-            }}
-            className={cn(
-              "flex h-7 items-center gap-1.5 rounded-md px-3 text-ui-base font-medium transition-colors",
-              view === "connector"
-                ? "bg-card text-foreground ring-1 ring-border"
-                : "text-foreground-subtle hover:text-foreground",
-            )}
-          >
-            <Plug className="size-4" aria-hidden="true" />
-            {intl.formatMessage({ id: "marketplace.tab.connector" })}
-          </button>
+          {stageAtLeast("2.0") ? (
+            <button
+              type="button"
+              role="tab"
+              aria-selected={view === "connector"}
+              data-testid="marketplace-tab-connector"
+              onClick={() => {
+                setView("connector");
+                setCategory("all");
+              }}
+              className={cn(
+                "flex h-7 items-center gap-1.5 rounded-md px-3 text-ui-base font-medium transition-colors",
+                view === "connector"
+                  ? "bg-card text-foreground ring-1 ring-border"
+                  : "text-foreground-subtle hover:text-foreground",
+              )}
+            >
+              <Plug className="size-4" aria-hidden="true" />
+              {intl.formatMessage({ id: "marketplace.tab.connector" })}
+            </button>
+          ) : null}
         </div>
 
         <div className="ml-auto flex min-w-0 flex-wrap items-center gap-2">
@@ -744,14 +745,14 @@ export function MarketPage({
               </Button>
               {/* 迁入的技能/子智能体面板各自带搜索框；「我的」下隐藏市场搜索，避免双输入框。 */}
               {mode === "mine" ? null : (
-            <Input
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder={intl.formatMessage({ id: "marketplace.search.placeholder" })}
-              aria-label={intl.formatMessage({ id: "marketplace.search.placeholder" })}
-              className="h-8 w-full sm:w-56"
-            />
-          )}
+                <Input
+                  value={query}
+                  onChange={(event) => setQuery(event.target.value)}
+                  placeholder={intl.formatMessage({ id: "marketplace.search.placeholder" })}
+                  aria-label={intl.formatMessage({ id: "marketplace.search.placeholder" })}
+                  className="h-8 w-full sm:w-56"
+                />
+              )}
             </>
           )}
         </div>
@@ -909,9 +910,7 @@ export function MarketPage({
         onFavorite={(name, favorited) => void skillsMarket.setFavorite(name, favorited)}
         // 使用入口（与卡片同源）：安装后才给；宿主无新建会话通道时整块隐藏。
         onUse={
-          skillSelected?.installed && onCreateTask
-            ? (item) => handleSkillStarter(item)
-            : undefined
+          skillSelected?.installed && onCreateTask ? (item) => handleSkillStarter(item) : undefined
         }
         // 详情通道（M2 #2）：宿主不支持时整块隐藏详情区，而不是展示必然失败的加载态。
         detailLoader={skillsMarket.available ? skillsGetDetail : undefined}

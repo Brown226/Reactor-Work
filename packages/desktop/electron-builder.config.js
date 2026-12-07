@@ -53,6 +53,15 @@ import {
 
 const buildMetadata = getBuildMetadata();
 const targetPlatform = getTargetPlatform();
+// 发布阶段门控（与 packages/shared/src/releaseStage.ts 对齐）：早期版本不打包该阶段尚未发布的能力资产。
+const releaseStage = process.env.REACTOR_RELEASE_STAGE?.trim().toLowerCase() || "latest";
+const releaseStageAtLeast = (min) => {
+  const order = ["1.5", "1.6", "1.7", "1.8", "1.9", "2.0"];
+  if (releaseStage === "latest") return true;
+  return order.indexOf(releaseStage) >= order.indexOf(min);
+};
+// 独立资源包模式：大资产不在主安装包里，由 Reactor-Resources 安装到用户数据目录。
+const externalResources = process.env.REACTOR_EXTERNAL_RESOURCES === "1";
 // 修复原因：Windows Chrome 导入入口已暂时隐藏，默认安装包不应继续携带、签名或校验原生 helper。
 // 代码和完整供应链保留在显式 opt-in 后，便于未来恢复而不影响当前发布流程。
 const shouldPackageWindowsBrowserImportHelper =
@@ -934,27 +943,30 @@ export default {
       to: "tools/ripgrep",
       filter: ["**/*"],
     },
-    {
-      // file-tools：anydoc + canvas（parse_document / pdf-research）。
-      // OCR 在 office-engines，DWG 在 tools/dwg-tools（docs/未完成-file-tools拆三插件方案.md）。
-      // 修复原因（2026-12-06）：上游合并覆盖本配置时丢了这三条，运行时仍按
-      // resources/tools/<tool> 解析，安装包会静默失去文档解析/DWG/OCR 能力。
-      from: `bundled-tools/${targetPlatform.key}/file-tools`,
-      to: "tools/file-tools",
-      filter: ["**/*"],
-    },
-    {
-      // dwg-tools：ACadSharp sidecar（自包含 .NET）。
-      from: `bundled-tools/${targetPlatform.key}/dwg-tools`,
-      to: "tools/dwg-tools",
-      filter: ["**/*"],
-    },
+    ...(externalResources
+      ? []
+      : [
+          {
+            // file-tools：anydoc + canvas（parse_document / pdf-research）。
+            // OCR 在 office-engines，DWG 在 tools/dwg-tools（docs/未完成-file-tools拆三插件方案.md）。
+            from: `bundled-tools/${targetPlatform.key}/file-tools`,
+            to: "tools/file-tools",
+            filter: ["**/*"],
+          },
+          {
+            // dwg-tools：ACadSharp sidecar（自包含 .NET）。
+            from: `bundled-tools/${targetPlatform.key}/dwg-tools`,
+            to: "tools/dwg-tools",
+            filter: ["**/*"],
+          },
+        ]),
     // 办公四件套 skill 的本地引擎树（LibreOffice / 便携 Python + wheels / CJK 字体）。
     // 资产由 scripts/prepare-office-engines-assets.mjs 生成（版本 + sha256 固定，
     // bundled-tools 不进 git，CI/发布流水线负责准备）。electron-builder 对不存在的
     // from 目录会直接报错，因此未准备的平台/机器整体跳过该项：安装器与运行时都按
     // 「无内置引擎」降级（skill env_check 走 on-demand 报告），不影响其他能力。
-    ...(existsSync(resolve(workspaceRoot, "bundled-tools", targetPlatform.key, "office-engines"))
+    ...(!externalResources &&
+    existsSync(resolve(desktopPackageRoot, "bundled-tools", targetPlatform.key, "office-engines"))
       ? [
           {
             from: `bundled-tools/${targetPlatform.key}/office-engines`,
@@ -971,7 +983,9 @@ export default {
     //
     // electron-builder 对不存在的 from 目录会直接报错，因此未准备的平台整体跳过该项
     // （与 office-engines 的历史处置一致），避免开发机没 staging 就打不出包。
-    ...(existsSync(
+    ...(!externalResources &&
+    releaseStageAtLeast("1.6") &&
+    existsSync(
       resolve(desktopPackageRoot, "bundled-tools", targetPlatform.key, "knowledge-engines"),
     )
       ? [
@@ -982,18 +996,21 @@ export default {
           },
         ]
       : []),
-    {
-      // 预装文档工具（python/qpdf/pandoc/poppler/libreoffice）的归档。
-      // 本仓库纯内网部署，安装环境访问不到上游 CDN，故改为构建期随包分发
-      // （scripts/prepare-preinstalled-tools-assets.mjs staging）。运行时由
-      // resolvePreinstalledArchiveRoot() 按 resourcesPath 找到这里，本地拷贝并校验；
-      // 未打包该资源时预装进程回退 manifest.downloadUrls。
-      // 注意：Windows x64 约 0.69 GB 压缩（解压 2.12 GB），显著增大安装包。
-      from: `bundled-tools/${targetPlatform.key}/bundled-preinstalled-tools`,
-      to: "bundled-preinstalled-tools",
-      filter: ["**/*"],
-    },
-    ...(targetPlatform.os === "win32"
+    ...(externalResources
+      ? []
+      : [
+          {
+            // 预装文档工具（python/qpdf/pandoc/poppler/libreoffice）的归档。
+            // 本仓库纯内网部署，安装环境访问不到上游 CDN，故改为构建期随包分发
+            // （scripts/prepare-preinstalled-tools-assets.mjs staging）。运行时由
+            // resolvePreinstalledArchiveRoot() 按 resourcesPath 找到这里，本地拷贝并校验；
+            // 未打包该资源时预装进程回退 manifest.downloadUrls。
+            from: `bundled-tools/${targetPlatform.key}/bundled-preinstalled-tools`,
+            to: "bundled-preinstalled-tools",
+            filter: ["**/*"],
+          },
+        ]),
+    ...(!externalResources && targetPlatform.os === "win32"
       ? [
           {
             // WordCraft CLI：docx 技能「编辑已有文档」的命令级引擎（docs/plugins/2026-11-25-wordcraft-docx-editing-engine.md）。

@@ -9,6 +9,7 @@ import {
   resolveRuntimeZCodeEndpointOrigin,
   ZCODE_APP_VERSION_ENV,
   ZCODE_CLIENT_LANGUAGE_ENV,
+  ZCODE_WEB_WORKER_ENV,
 } from "@zcode/shared";
 import {
   createRuntimePlatformHeaders,
@@ -65,8 +66,22 @@ export function buildCliZCodeSourceHeaders(
     "X-Client-Language": locale ?? "unknown",
     "X-Client-Timezone": timezone ?? "unknown",
     "X-ZCode-Agent": "glm",
+    "X-MAI-Client-Type": resolveModelClientType(env, sourceTitle),
     ...createRuntimePlatformHeaders(),
   };
+}
+
+/**
+ * 网关按该 Header 记录 model_calls.client_type，平台运营看板据此拆分桌面端 / Web 端。
+ * 只按进程事实判断：Web 容器内的 worker 为 web，Desktop 拉起的 agent 为 desktop，
+ * 其余（用户自己跑的 CLI）记为 runtime，宁可落「未打标」也不冒充桌面端。
+ */
+export function resolveModelClientType(
+  env: EnvRecord,
+  sourceTitle: ModelProviderSourceTitle,
+): "desktop" | "web" | "runtime" {
+  if (env[ZCODE_WEB_WORKER_ENV]?.trim() === "1") return "web";
+  return sourceTitle === "electron" ? "desktop" : "runtime";
 }
 
 function resolveAppVersionForHeaders(

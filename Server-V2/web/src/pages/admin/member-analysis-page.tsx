@@ -15,6 +15,7 @@ import {
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react"
 
 import { MemberActivityHeatmap } from "@/components/member-activity-heatmap"
+import { PlatformDetailCard } from "@/components/platform-detail-card"
 import {
   MemberUsageDepthChart,
   MemberMessageRanking,
@@ -575,6 +576,7 @@ export function MemberAnalysisPage({
           />
         )}
       </div>
+      {!overviewOnly && <PlatformDetailCard kind="users" />}
       {!overviewOnly && (
         <Card
           id="member-details"

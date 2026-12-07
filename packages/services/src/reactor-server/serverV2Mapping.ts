@@ -14,6 +14,7 @@ import type {
   ServerV2ModelCatalog,
   ServerV2User,
 } from "./serverV2Client.js";
+import type { ReactorMyQuota } from "./reactorServerP4Endpoints.js";
 import type { ReactorServerUserInfo } from "./reactorServer.js";
 import type { AuditBatchResponse } from "./auditContract.js";
 import { SERVER_V2_CREDENTIAL_KEYS } from "./serverV2Contract.js";
@@ -145,7 +146,8 @@ export function parseStoredUser(raw: string | null): ReactorServerUserInfo | nul
       uid: value.uid,
       name: value.name,
       role: typeof value.role === "string" ? value.role : "user",
-      deptId: typeof value.deptId === "number" ? value.deptId : null,
+      deptId:
+        typeof value.deptId === "number" || typeof value.deptId === "string" ? value.deptId : null,
       deptPath: typeof value.deptPath === "string" ? value.deptPath : null,
       mustChangePassword: value.mustChangePassword === true,
     };
@@ -180,13 +182,51 @@ export function parseStoredModelApiKey(raw: string | null): StoredModelApiKey | 
 }
 
 export function toUserInfo(user: ServerV2User): ReactorServerUserInfo {
+  // V2 用 group 代替旧 department：取第一个分组做「部门」展示。
+  // deptId 保留服务端 UUID 原值（旧服务端给数字 id），没有分组时如实为 null。
+  const group = user.groups?.find((item) => item.name.trim().length > 0) ?? null;
   return {
     uid: user.id,
     name: user.name,
     role: user.role,
-    deptId: null,
-    deptPath: null,
+    deptId: group?.id ?? null,
+    deptPath: group?.name.trim() ?? null,
     mustChangePassword: user["must_change_password"] === true,
+  };
+}
+
+/** 服务端 /desktop/quota/me 的回执归一化：缺字段按「无数据」处理，不伪造百分比。 */
+export function normalizeMyQuota(value: unknown): ReactorMyQuota | null {
+  if (!value || typeof value !== "object") return null;
+  const record = value as Record<string, unknown>;
+  const items = Array.isArray(record.items)
+    ? record.items
+        .filter((item): item is Record<string, unknown> => !!item && typeof item === "object")
+        .map((item) => ({
+          scopeType:
+            item.scopeType === "org"
+              ? ("org" as const)
+              : item.scopeType === "dept"
+                ? ("dept" as const)
+                : ("user" as const),
+          scopeId: typeof item.scopeId === "string" ? item.scopeId : null,
+          limitTokens: typeof item.limitTokens === "number" ? item.limitTokens : null,
+          limitCost: typeof item.limitCost === "number" ? item.limitCost : null,
+          usedTokens: typeof item.usedTokens === "number" ? item.usedTokens : 0,
+          usedCost: typeof item.usedCost === "number" ? item.usedCost : 0,
+          tokenPercent: typeof item.tokenPercent === "number" ? item.tokenPercent : null,
+          costPercent: typeof item.costPercent === "number" ? item.costPercent : null,
+          alertThresholds: Array.isArray(item.alertThresholds)
+            ? item.alertThresholds.filter((n): n is number => typeof n === "number")
+            : [],
+          action: item.action === "block" ? ("block" as const) : ("warn" as const),
+          exceeded: item.exceeded === true,
+        }))
+    : [];
+  return {
+    period: typeof record.period === "string" ? record.period : "",
+    items,
+    blocked: record.blocked === true,
   };
 }
 

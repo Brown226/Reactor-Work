@@ -26,6 +26,7 @@ import {
   type ReactorServerStatus,
   type ReactorServerUserInfo,
 } from "./reactorServer.js";
+import { resetLocalModeAfterVersionChange } from "./localModeReset.js";
 
 const logger = createServiceLogger("reactorServerService");
 
@@ -1073,6 +1074,8 @@ export function createReactorServerService(
 
   async function getStatus(): Promise<ReactorServerStatus> {
     const serverUrl = await credentials.load(REACTOR_SERVER_CREDENTIAL_KEYS.serverUrl);
+    // 安装/升级后先清掉上一个版本遗留的本地应急标记，强制重新登录。
+    await resetLocalModeAfterVersionChange(credentials, REACTOR_SERVER_CREDENTIAL_KEYS.localMode);
     // 本地应急模式优先：它没有企业会话，但必须放行工作区，否则重启后又回到登录页。
     if (await isLocalMode()) {
       return {
@@ -1394,6 +1397,8 @@ export function createReactorServerService(
     refreshPolicy: p4.refreshPolicy,
     getPolicy: () => p4.policyCache.getView(),
     getUsageOverview: p4.getUsageOverview,
+    // 旧 JWT 服务端没有积分账单接口：方法缺失即视为「不支持」，UI 不渲染钱包分区，
+    // 而不是把「没有账单能力」显示成「余额 0」。
     getManagedMcpRelayAuth: p4.getManagedMcpRelayAuth,
     // 本实现就是 legacy 链路，返回常量而不是读 marker：marker 可能已被用户改成 v2
     // （切换后尚未重启），此时界面必须显示「当前实际是旧版」，否则用户以为切换已生效。

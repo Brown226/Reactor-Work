@@ -34,7 +34,7 @@ export const rolesOpsEnUS = {
   platform: {
     title: "Platform operations",
     description:
-      "Desktop, web, and untagged activity composition, trends, hourly heatmaps, and session details.",
+      "Desktop, web, and untagged activity composition, trends, hourly heatmaps, and session details. Untagged covers extension, mobile, runtime, unknown, or unattributed sessions.",
     ranges: {
       "24h": "Last 24 hours",
       "7d": "Last 7 days",
@@ -49,12 +49,14 @@ export const rolesOpsEnUS = {
       hour: "Hourly",
       day: "Daily",
     },
+    metricLabel: "Metric",
+    intervalLabel: "Granularity",
     successRate: "Success {{rate}}",
     activeUsers: "Active users",
     credits: "Credits",
     trendTitle: "Cross-platform trend",
     trendDescription:
-      "Aggregated in the analytics time zone; untagged data is shown separately.",
+      "Three lines share one chart; aggregated in the analytics time zone, with untagged shown separately.",
     bucket: "Bucket",
     desktop: "Desktop",
     web: "Web",
@@ -67,15 +69,26 @@ export const rolesOpsEnUS = {
     heatmapTitle: "24×7 usage heatmap",
     heatmapDescription:
       "Model requests by weekday and hour, only for rows with platform attribution.",
-    detailsTitle: "Operations details",
-    detailsDescription:
-      "Sessions, models, and users; filtering and pagination run on the server.",
+    heatmapLow: "Low",
+    heatmapHigh: "High",
+    heatmapPeak: "Peak: {{platform}} · {{weekday}} {{hour}}:00",
+    heatmapEmptyTitle: "No {{platform}} requests",
+    heatmapEmptyDescription:
+      "No heatmap data can be attributed to this platform in the selected range.",
+    untaggedWarning:
+      "{{ratio}} of records are untagged; platform splits are trend-only.",
+    sessionDetailsTitle: "Platform session details",
+    sessionDetailsDescription:
+      "Session activity by platform, with user ID search and session drill-down.",
+    modelDetailsTitle: "Platform model details",
+    modelDetailsDescription:
+      "Model calls, tokens, credits, success rate, and last activity by platform.",
+    userDetailsTitle: "Platform user details",
+    userDetailsDescription:
+      "User requests, tokens, credits, sessions, and success rate by platform.",
     allPlatforms: "All platforms",
     searchSessionUser: "Filter sessions by user ID",
     searchUser: "Search name or email",
-    sessionsTab: "Sessions",
-    modelsTab: "Models",
-    usersTab: "Users",
     sessionUser: "User",
     platform: "Platform",
     clientVersion: "Client version",
@@ -89,7 +102,7 @@ export const rolesOpsEnUS = {
     sessionsCount: "Sessions",
   },
   usage: {
-    title: "Combined usage report",
+    title: "Combined usage",
     description:
       "Review requests, tokens, and settled credits by group, model, user, or date. Dates are aggregated in {{timeZone}}.",
     groupBasis:

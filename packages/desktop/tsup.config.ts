@@ -208,6 +208,8 @@ function createSharedDefines() {
     __ZCODE_BUILD_TIME__: JSON.stringify(buildMetadata.buildTime),
     __ZCODE_ENV__: JSON.stringify(zcodeEnv),
     __ZCODE_PRODUCT_FLAVOR__: JSON.stringify(zcodeProductFlavor),
+    // 发布阶段门控：1.5/1.6/.../latest，见 packages/shared/src/releaseStage.ts。
+    __REACTOR_RELEASE_STAGE__: JSON.stringify(process.env.REACTOR_RELEASE_STAGE ?? "latest"),
     ...buildTimeConfigDefines,
     // Computer Use Helper build identity — helperInstaller 读它决定下载哪个 Helper bundle。
     // 缺失时 installer 抛 "Packaged ZCode is missing its embedded Computer Use Helper build identity"。

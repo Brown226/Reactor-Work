@@ -7,6 +7,7 @@ import { toast } from "@/components/ui/toast.js";
 
 export interface HelpMenuActionHandlers {
   openIssueReport: () => Promise<void>;
+  openVulnerabilityReport: () => Promise<void>;
   openProductDocs: () => void;
   exportLogs: () => void;
 }
@@ -29,6 +30,16 @@ export function createHelpMenuActionHandlers({
         type: "bug",
         module: "其它",
         severity: "P2-中",
+        includeLogs: true,
+        screenshots: [],
+      });
+    },
+    // 漏洞提交与问题上报走同一条本地工单链路，管理员在「反馈与需求」统一受理。
+    openVulnerabilityReport: async () => {
+      openSubmit({
+        type: "bug",
+        module: "其它",
+        severity: "P1-高",
         includeLogs: true,
         screenshots: [],
       });

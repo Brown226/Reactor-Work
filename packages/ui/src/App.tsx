@@ -2,7 +2,12 @@ import { PluginUiWorkspaceProvider } from "@/plugin-ui/index.js";
 /* eslint-disable max-lines -- App 当前集中编排 workspace 级状态、导航、Git 派生数据和 shell wiring；已将新增 side pane memory 桥接抽出，剩余拆分需要按 shell 边界单独重构。 */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
-import { resolveWorkspaceKey, type GitChangeSourceId, type WorkspacePurpose } from "@zcode/shared";
+import {
+  resolveWorkspaceKey,
+  stageAtLeast,
+  type GitChangeSourceId,
+  type WorkspacePurpose,
+} from "@zcode/shared";
 import { useZCodeStore } from "@/store/StoreProvider.js";
 import { getVisibleTaskMetas, useZCodeSessionStore } from "@/store/zcodeSessionStore.js";
 import { useTaskQueryCacheStore } from "@/store/taskQueryCacheStore.js";
@@ -878,6 +883,16 @@ export function App({
   useEnsureWorkspaceMcpLoaded(workspaceAbsPath, workspaceIdentity, workspaceRpcReady);
 
   const [workspaceMainView, setWorkspaceMainView] = useState<WorkspaceMainView>("chat");
+
+  // 发布阶段门控：旧偏好/深链可能指向尚未发布的视图，回落到对话页。
+  useEffect(() => {
+    if (!stageAtLeast("1.6") && workspaceMainView === "knowledge") {
+      setWorkspaceMainView("chat");
+    }
+    if (!stageAtLeast("1.8") && workspaceMainView === "bot") {
+      setWorkspaceMainView("chat");
+    }
+  }, [workspaceMainView]);
   const testActions = useMemo<TestActions>(
     () => ({
       ...taskListE2EActions,
@@ -1443,11 +1458,13 @@ export function App({
             taskFindDialogProps={taskFindDialogProps}
             onOpenMarket={handleOpenMarket}
             // [本地定制] Agents 集群（Bot 形态主视图，见 packages/ui/src/bot/）。
-            onOpenBot={handleOpenBot}
+            onOpenBot={stageAtLeast("1.8") ? handleOpenBot : undefined}
             marketIntent={marketIntent}
             onOpenMySpace={mySpaceEnabled ? handleOpenMySpace : undefined}
             // [本地定制] 知识库主视图（src/knowledge/）。与 my-space 同为 Web 专属。
-            onOpenKnowledge={knowledgeEnabled ? handleOpenKnowledge : undefined}
+            onOpenKnowledge={
+              stageAtLeast("1.6") && knowledgeEnabled ? handleOpenKnowledge : undefined
+            }
             onOpenModelProviderSettings={handleManageModelsFromMarket}
             onOpenMcpSettings={handleOpenMcpSettingsFromMarket}
             handleOpenWorkspaceFiles={handleOpenWorkspaceFiles}

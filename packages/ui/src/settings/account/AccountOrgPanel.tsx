@@ -22,7 +22,10 @@ import { useServerAgentSync } from "@/hooks/useServerAgentSync.js";
 import { useServerSkillMarket } from "@/hooks/useServerSkillMarket.js";
 import type { ReactorServerAction } from "@/hooks/useReactorServer.js";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
-import { resolveAccountRoleProfile, formatAccountTokens } from "@/settings/account/accountCapabilityProjection.js";
+import {
+  resolveAccountRoleProfile,
+  formatAccountTokens,
+} from "@/settings/account/accountCapabilityProjection.js";
 import { AccountQuotaCard } from "@/settings/account/AccountQuotaCard.js";
 import { AccountCardHeader, AccountCardNote } from "@/settings/account/accountUiParts.js";
 import { SettingsGroupCard, SettingsRow } from "@/settings/SettingsPageParts.js";
@@ -74,11 +77,19 @@ export function AccountOrgPanel({
   overview,
   busy,
   onRefreshUsage,
+  showQuota = true,
 }: {
   status: ReactorServerStatus;
   overview: ReactorServerUsageOverview | null;
   busy: ReactorServerAction | null;
   onRefreshUsage: () => void;
+  /**
+   * 是否渲染「可用额度」卡。
+   *
+   * 默认 true 保持旧行为；「账户」页把它设为 false —— 额度已经升格成独立的
+   * 「钱包」页签（见 `AccountWalletPanel`），在账户页再放一张会变成两个入口看同一个数。
+   */
+  showQuota?: boolean;
 }) {
   const { intl, locale } = useZCodeIntl();
   const user = status.user;
@@ -134,8 +145,14 @@ export function AccountOrgPanel({
           ) : (
             <ul className="space-y-2">
               {roleProfile.capabilityIds.map((capabilityId) => (
-                <li key={capabilityId} className="flex items-start gap-2 text-ui-base text-foreground">
-                  <span aria-hidden="true" className="mt-2 size-1.5 shrink-0 rounded-full bg-primary" />
+                <li
+                  key={capabilityId}
+                  className="flex items-start gap-2 text-ui-base text-foreground"
+                >
+                  <span
+                    aria-hidden="true"
+                    className="mt-2 size-1.5 shrink-0 rounded-full bg-primary"
+                  />
                   <span className="min-w-0">{intl.formatMessage({ id: capabilityId })}</span>
                 </li>
               ))}
@@ -150,10 +167,7 @@ export function AccountOrgPanel({
       {/* 可用能力卡：目录投影的计数（模型 / 技能 / 专家）。 */}
       <SettingsGroupCard>
         <AccountCardHeader titleId="settings.account.capability.title" />
-        <div
-          className="grid grid-cols-3 gap-3 px-4 py-4"
-          data-testid={TID_ACCOUNT_CAPABILITY}
-        >
+        <div className="grid grid-cols-3 gap-3 px-4 py-4" data-testid={TID_ACCOUNT_CAPABILITY}>
           {(
             [
               ["settings.account.capability.models", modelCount],
@@ -217,13 +231,16 @@ export function AccountOrgPanel({
         />
       </SettingsGroupCard>
 
-      {/* 可用额度卡：逐规则进度（分段条 + 重置日），口径与阻断判定同源 —— 见 AccountQuotaCard。 */}
-      <AccountQuotaCard
-        status={status}
-        overview={overview}
-        busy={busy}
-        onRefreshUsage={onRefreshUsage}
-      />
+      {/* 可用额度卡：逐规则进度（分段条 + 重置日），口径与阻断判定同源 —— 见 AccountQuotaCard。
+          「账户」页把它关掉（额度已升格为独立钱包页签），旧调用点保持默认渲染。 */}
+      {showQuota ? (
+        <AccountQuotaCard
+          status={status}
+          overview={overview}
+          busy={busy}
+          onRefreshUsage={onRefreshUsage}
+        />
+      ) : null}
     </div>
   );
 }

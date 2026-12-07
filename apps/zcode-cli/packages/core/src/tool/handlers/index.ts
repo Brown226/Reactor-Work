@@ -1,4 +1,5 @@
 // import { replyToChannelToolEntry } from "./reply-to-channel.js";
+import { stageAtLeast } from "@zcode/shared";
 import {
   SESSION_CONTROL_TOOL_NAMES,
   sessionControlTools,
@@ -100,7 +101,8 @@ export const builtInTools: ToolEntry[] = [
   globToolEntry,
   grepToolEntry,
   // 文档知识库检索：与 grep 互补 —— grep 查代码，Knowledge 查上传的资料。
-  knowledgeToolEntry,
+  // 发布阶段 1.5 不启用知识库，工具入口不注册。
+  ...(stageAtLeast("1.6") ? [knowledgeToolEntry] : []),
   webFetchToolEntry,
   webSearchToolEntry,
   todoReadToolEntry,

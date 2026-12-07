@@ -47,6 +47,25 @@ type applicationHandler struct {
 type modelBilling struct{ service *billing.Service }
 type modelUsageRecorder struct{ models *model.Postgres }
 
+// modelCreditGate 判断用户额度是否还允许使用直连模型。
+//
+// 直连请求不经过网关，服务端没有请求级拦截点；唯一生效的闸门是「不下发直连配置」。
+// 判定口径与网关 billing.Begin 一致：账户可用余额为正即可继续，否则撤回直连。
+// 与 Begin 的差异：Begin 允许余额为负的用户再发起一次请求（事后结算可能变负），
+// 这里用同一个 <= 0 判据，避免「网关已拦、直连还放」的不一致。
+type modelCreditGate struct{ service *billing.Service }
+
+func (g modelCreditGate) DirectAllowed(ctx context.Context, userID string) (bool, error) {
+	if g.service == nil {
+		return true, nil
+	}
+	a, err := g.service.Account(ctx, userID)
+	if err != nil {
+		return false, err
+	}
+	return a.Balance > 0, nil
+}
+
 func (r modelUsageRecorder) Record(ctx context.Context, c proxy.Call) error {
 	if c.InputTokens > math.MaxInt64 || c.CachedInputTokens > math.MaxInt64 || c.OutputTokens > math.MaxInt64 || c.CachedInputTokens > c.InputTokens {
 		return errors.New("模型用量无效")
@@ -56,7 +75,7 @@ func (r modelUsageRecorder) Record(ctx context.Context, c proxy.Call) error {
 		Status: c.Result, ErrorCode: c.ErrorCode,
 		InputTokens: int64(c.InputTokens), CachedInputTokens: int64(c.CachedInputTokens),
 		OutputTokens: int64(c.OutputTokens), FirstTokenDurationMs: c.FirstTokenDurationMs,
-		StartedAt: c.StartedAt, CompletedAt: c.CompletedAt,
+		StartedAt: c.StartedAt, CompletedAt: c.CompletedAt, ClientType: c.ClientType,
 	})
 }
 
@@ -221,6 +240,7 @@ func (b modelBilling) Finish(ctx context.Context, id string, c proxy.Call) error
 		RequestedModelID: c.RequestedModelID, ExecutedModelID: c.ExecutedModelID,
 		InputSource: c.InputSource, OutputSource: c.OutputSource,
 		FirstTokenDurationMs: c.FirstTokenDurationMs,
+		ClientType:           c.ClientType,
 	})
 }
 

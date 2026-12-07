@@ -296,6 +296,7 @@ function printHelp() {
   --arch, -a <x64|arm64>       目标 CPU 架构，默认 arm64
   --skip-prepare               跳过 prepare:runtime-assets
   --skip-build                 跳过 pnpm build
+  --dir                        只生成 win-unpacked（快速验证，不压缩安装包）
   --dry-run                    只打印最终命令，不执行打包
   -h, --help                   查看帮助
 
@@ -327,6 +328,7 @@ function parseArgs(argv) {
     arch: process.env.ZCODE_TARGET_ARCH ?? null,
     skipPrepare: process.env.ZCODE_SKIP_PREPARE === "1",
     skipBuild: process.env.ZCODE_SKIP_BUILD === "1",
+    dir: false,
     dryRun: false,
     positionals: [],
   };
@@ -355,6 +357,11 @@ function parseArgs(argv) {
 
     if (arg === "--skip-build") {
       options.skipBuild = true;
+      continue;
+    }
+
+    if (arg === "--dir") {
+      options.dir = true;
       continue;
     }
 
@@ -402,6 +409,7 @@ function parseArgs(argv) {
     arch: resolvedArch,
     skipPrepare: options.skipPrepare,
     skipBuild: options.skipBuild,
+    dir: options.dir,
     dryRun: options.dryRun,
   };
 }
@@ -742,7 +750,7 @@ function verifyPackagedRuntimeDependencies(os, arch) {
 }
 
 async function main() {
-  const { os, arch, skipPrepare, skipBuild, dryRun } = parseArgs(process.argv.slice(2));
+  const { os, arch, skipPrepare, skipBuild, dir, dryRun } = parseArgs(process.argv.slice(2));
   const buildArgs = [
     "exec",
     "electron-builder",
@@ -750,6 +758,7 @@ async function main() {
     "electron-builder.config.js",
     osBuilderFlagMap[os],
     archBuilderFlagMap[arch],
+    ...(dir ? ["--dir"] : []),
   ];
 
   console.log(`[bundle] target=${os}/${arch}`);
@@ -778,6 +787,11 @@ async function main() {
   await runTimedAsync("bundle:electron-builder", () =>
     runElectronBuilderWithRetry(buildArgs, electronBuilderEnv),
   );
+
+  if (dir) {
+    console.log("[bundle] --dir 完成：仅生成 win-unpacked，未压缩安装包");
+    return;
+  }
 
   await stampMacosUpdateManifests({ outputDir: desktopDistRoot, platform: os });
 

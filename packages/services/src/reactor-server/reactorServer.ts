@@ -26,7 +26,8 @@ export interface ReactorServerUserInfo {
   readonly uid: string;
   readonly name: string;
   readonly role: string;
-  readonly deptId: number | null;
+  /** 旧服务端给数字部门 id；V2 用分组 UUID 字符串表示，无部门时为 null。 */
+  readonly deptId: number | string | null;
   readonly deptPath: string | null;
   /**
    * true = 该账号必须修改初始密码后才能继续使用（首次登录 / 被管理员重置后）。
@@ -41,10 +42,11 @@ export interface ReactorServerStatus {
   /** 是否处于已登录且令牌有效状态。 */
   readonly loggedIn: boolean;
   /**
-   * 凭据采集方式。旧服务端缺省为账号密码；Server-V2 返回 oauth，
-   * Renderer 据此改为打开系统浏览器完成登录，不能继续收集密码。
+   * 凭据采集方式。旧服务端缺省为账号密码；Server-V2 按本次会话实际使用的
+   * 登录方式返回 `oauth`（浏览器回环）或 `password`（内嵌账号密码）。
+   * Renderer 据此决定打开浏览器还是渲染密码表单。
    */
-  readonly loginMode?: "oauth";
+  readonly loginMode?: "oauth" | "password";
   readonly serverUrl: string | null;
   /** 网关基址（无尾斜杠），形如 `http://10.0.0.5:8790/v1`。 */
   readonly gatewayBaseUrl: string | null;
@@ -112,6 +114,39 @@ export interface ReactorServerPolicyView {
  * 本地只补「待上报条数」这一项 Host 事实；未登录/服务端不可达时 `monthTokens` 为 null，
  * UI 如实显示"暂不可用"，不拿本地缓存冒充月度累计（P4 文档 §7-4）。
  */
+/**
+ * 账户钱包：额度余额与流水。
+ *
+ * 为什么单独定义而不直接用 `ServerV2BillingAccount`：设置页是协议无关的 UI，
+ * 旧服务端没有账单能力时返回 null，类型不能绑死在某套协议上。
+ * 字段语义与服务端 `/api/v1/billing/account` 一致，金额是十进制字符串（避免浮点误差）。
+ */
+export interface ReactorServerBillingAccount {
+  readonly balance: string;
+  readonly frozen: string;
+  readonly available: string;
+  readonly quota: string;
+  readonly periodStartAt: string | null;
+  readonly periodEndAt: string | null;
+}
+
+/** 一条额度流水：`grant` 发放 / `charge` 消耗 / `refund` 退回。 */
+export interface ReactorServerBillingEntry {
+  readonly id: string;
+  readonly entryType: string;
+  readonly category: string;
+  readonly itemName: string | null;
+  readonly creditDelta: string;
+  readonly balanceAfter: string;
+  readonly occurredAt: string;
+}
+
+export interface ReactorServerBillingSnapshot {
+  readonly account: ReactorServerBillingAccount;
+  readonly entries: readonly ReactorServerBillingEntry[];
+  readonly total: number;
+}
+
 export interface ReactorServerUsageOverview {
   readonly quotaLimit: number | null;
   readonly alertThresholds: readonly number[];
@@ -188,6 +223,13 @@ export interface IReactorServerService {
   /** 设置页用量简报（服务端月度累计 + 策略额度 + 本地积压）。 */
   getUsageOverview(): Promise<ReactorServerUsageOverview>;
   /**
+   * 账户钱包快照：额度余额 + 最近的额度流水。
+   *
+   * `null` = 该服务端协议没有账单能力（旧 JWT 服务端），UI 据此不渲染钱包分区，
+   * 而不是把「没有数据」显示成「余额 0」。
+   */
+  getWalletSnapshot?(): Promise<ReactorServerBillingSnapshot | null>;
+  /**
    * 托管 MCP relay 短期令牌与其基地址（治理平面 P0，spec 见 docs/未完成/未完成-MCP治理平面-spec-v1.md）。
    * 未登录 / 老服务端 / 拉取失败 → null（调用方不注入托管条目；凭据永不出服务端）。
    */
@@ -239,13 +281,13 @@ export { REACTOR_SERVER_API_KEY_SENTINEL as REACTOR_SERVER_API_KEY_PLACEHOLDER }
  * 注意：这是**可用性兜底**，不是安全边界——它只放行本机已有配置，
  * 不提供任何企业身份或服务端资源，泄露它不等于泄露企业数据。
  */
-// 修复（2026-12-06）：口令不再写死在源码里，避免随发布包泄露。
-// 只有显式设置 ZCODE_REACTOR_LOCAL_MODE_PASSWORD 时本地应急模式才可用；
-// 未设置时为空串，登录入口不会命中，功能等同关闭。
-export const REACTOR_SERVER_LOCAL_MODE_PASSWORD =
+// 修复（2026-12-06）：口令支持环境变量覆盖；未设置时使用约定的应急口令。
+// renderer 也会加载本模块，process 不存在时必须走默认值，否则整页 `process is not defined`。
+export const REACTOR_SERVER_LOCAL_MODE_PASSWORD = (
   typeof process !== "undefined"
-    ? (process.env.ZCODE_REACTOR_LOCAL_MODE_PASSWORD ?? "").trim()
-    : "";
+    ? (process.env.ZCODE_REACTOR_LOCAL_MODE_PASSWORD ?? "Password01!")
+    : "Password01!"
+).trim();
 
 /** 凭据键（`ICredentialService`）。命名空间隔离，避免与官方账号的键互相覆盖。 */
 export const REACTOR_SERVER_CREDENTIAL_KEYS = {

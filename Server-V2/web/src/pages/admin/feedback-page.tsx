@@ -1081,17 +1081,21 @@ export function FeedbackPage() {
     showToast,
   ])
 
+  const commitDraft = (next: FeedbackDraft) => {
+    const changed = tableQuery.commit({
+      status: next.status === "all" ? "" : next.status,
+      type: next.type === "all" ? "" : next.type,
+      severity: next.severity === "all" ? "" : next.severity,
+      q: next.q.trim(),
+      unread: next.unread ? "1" : "",
+    })
+    if (!changed) setRevision((value) => value + 1)
+  }
+
   const applySearch = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     if (loading) return
-    const changed = tableQuery.commit({
-      status: draft.status === "all" ? "" : draft.status,
-      type: draft.type === "all" ? "" : draft.type,
-      severity: draft.severity === "all" ? "" : draft.severity,
-      q: draft.q.trim(),
-      unread: draft.unread ? "1" : "",
-    })
-    if (!changed) setRevision((value) => value + 1)
+    commitDraft(draft)
   }
 
   const handleOpened = useCallback((id: string) => {
@@ -1144,8 +1148,10 @@ export function FeedbackPage() {
               ]}
               value={draft.status}
               onValueChange={(value) => {
-                if (value)
-                  setDraft((current) => ({ ...current, status: value }))
+                if (!value) return
+                const next = { ...draft, status: value }
+                setDraft(next)
+                commitDraft(next)
               }}
             >
               <SelectTrigger aria-label={t("pages.feedback.fields.status")}>
@@ -1174,8 +1180,10 @@ export function FeedbackPage() {
               ]}
               value={draft.type}
               onValueChange={(value) => {
-                if (value)
-                  setDraft((current) => ({ ...current, type: value }))
+                if (!value) return
+                const next = { ...draft, type: value }
+                setDraft(next)
+                commitDraft(next)
               }}
             >
               <SelectTrigger aria-label={t("pages.feedback.fields.type")}>
@@ -1204,8 +1212,10 @@ export function FeedbackPage() {
               ]}
               value={draft.severity}
               onValueChange={(value) => {
-                if (value)
-                  setDraft((current) => ({ ...current, severity: value }))
+                if (!value) return
+                const next = { ...draft, severity: value }
+                setDraft(next)
+                commitDraft(next)
               }}
             >
               <SelectTrigger aria-label={t("pages.feedback.fields.severity")}>
@@ -1227,12 +1237,11 @@ export function FeedbackPage() {
             <label className="flex h-9 items-center gap-2 text-sm">
               <Checkbox
                 checked={draft.unread}
-                onCheckedChange={(checked) =>
-                  setDraft((current) => ({
-                    ...current,
-                    unread: checked === true,
-                  }))
-                }
+                onCheckedChange={(checked) => {
+                  const next = { ...draft, unread: checked === true }
+                  setDraft(next)
+                  commitDraft(next)
+                }}
                 aria-label={t("pages.feedback.unreadOnly")}
               />
               <span>{t("pages.feedback.unreadOnly")}</span>

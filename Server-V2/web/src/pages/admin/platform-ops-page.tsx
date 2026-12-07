@@ -2,12 +2,9 @@ import { useEffect, useMemo, useState } from "react"
 import { RefreshIcon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { useTranslation } from "react-i18next"
-import { Link } from "react-router-dom"
-import { Area, AreaChart, XAxis, YAxis } from "recharts"
+import { CartesianGrid, Line, LineChart, XAxis, YAxis } from "recharts"
 
-import { useAppToast } from "@/components/animated-toast-provider"
 import { TableLoadError } from "@/components/table-load-error"
-import { TablePagination } from "@/components/table-pagination"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
@@ -22,7 +19,6 @@ import {
   ChartTooltip,
   ChartTooltipContent,
 } from "@/components/ui/chart"
-import { Input } from "@/components/ui/input"
 import {
   Select,
   SelectContent,
@@ -31,57 +27,30 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import {
   getPlatformHeatmap,
   getPlatformOverview,
   getPlatformSeries,
-  listPlatformModels,
-  listPlatformSessions,
-  listPlatformUsers,
   type PlatformHeatmap,
   type PlatformInterval,
   type PlatformKey,
   type PlatformMetric,
-  type PlatformModelsPage,
   type PlatformOverview,
   type PlatformRange,
   type PlatformSeries,
-  type PlatformSessionsPage,
-  type PlatformUsersPage,
 } from "@/lib/reactor-roles-ops-api"
 import { formatTokens } from "@/lib/token-format"
-import { CONSOLE_ROUTES } from "@/lib/routes"
 import { cn } from "@/lib/utils"
 
 const RANGES: PlatformRange[] = ["24h", "7d", "30d"]
 const METRICS: PlatformMetric[] = ["requests", "tokens", "active"]
 const INTERVALS: PlatformInterval[] = ["hour", "day"]
-const PLATFORM_FILTERS: Array<PlatformKey | "all"> = [
-  "all",
-  "desktop",
-  "web",
-  "untagged",
-]
-const WEEKDAYS = ["一", "二", "三", "四", "五", "六", "日"]
-const PAGE_SIZE = 20
-
+const PLATFORM_KEYS: PlatformKey[] = ["desktop", "web", "untagged"]
 // 平台色：桌面端用主色，Web 用青色，未打标用中性灰 —— 与趋势图、卡片、热力图共用同一套。
 const PLATFORM_COLORS: Record<PlatformKey, string> = {
   desktop: "var(--color-emerald-500)",
   web: "var(--color-sky-500)",
   untagged: "var(--color-zinc-400)",
 }
-
-// Reactor：客户端明细已并入平台运营（原独立「客户端」分析页成为第四个明细 Tab）。
-type DetailTab = "sessions" | "models" | "users"
 
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
@@ -103,10 +72,13 @@ function rateTone(value: number): string {
 function HeatmapGrid({
   cells,
   label,
+  weekdays,
 }: {
   cells: PlatformHeatmap["desktop"]
   label: string
+  weekdays: string[]
 }) {
+  const { t } = useTranslation()
   const indexed = useMemo(
     () =>
       new Map(
@@ -125,8 +97,15 @@ function HeatmapGrid({
         <div className="mb-2 font-mono text-xs uppercase tracking-wide text-muted-foreground">
           {label}
         </div>
-        <div className="flex h-24 items-center justify-center rounded-md border border-dashed text-xs text-muted-foreground">
-          —
+        <div className="flex h-24 flex-col items-center justify-center gap-1 rounded-md border border-dashed px-3 text-center">
+          <span className="text-xs font-medium text-foreground">
+            {t("pages.rolesOps.platform.heatmapEmptyTitle", {
+              platform: label,
+            })}
+          </span>
+          <span className="text-[11px] text-muted-foreground">
+            {t("pages.rolesOps.platform.heatmapEmptyDescription")}
+          </span>
         </div>
       </div>
     )
@@ -143,7 +122,7 @@ function HeatmapGrid({
               {hour}
             </span>
           ))}
-          {WEEKDAYS.map((weekday, dayIndex) => (
+          {weekdays.map((weekday, dayIndex) => (
             <div key={weekday} className="contents">
               <span className="flex items-center text-muted-foreground">
                 {weekday}
@@ -155,6 +134,7 @@ function HeatmapGrid({
                   <span
                     key={`${weekday}-${hour}`}
                     title={`${weekday} ${hour}:00 · ${value}`}
+                    aria-label={`${weekday} ${hour}:00 · ${value}`}
                     className="aspect-square rounded-[2px] border border-border/50 bg-primary"
                     style={{
                       opacity,
@@ -177,10 +157,14 @@ function PlatformMetricCard({
   label,
   bucket,
   primaryMetric,
+  emphasis = false,
+  platformKey,
 }: {
   label: string
   bucket: PlatformOverview["desktop"]
   primaryMetric: PlatformMetric
+  emphasis?: boolean
+  platformKey?: PlatformKey | "total"
 }) {
   const { t } = useTranslation()
   const primary =
@@ -199,8 +183,24 @@ function PlatformMetricCard({
   )
 
   return (
-    <Card className="min-w-0 gap-2 bg-muted/40 p-2 shadow-none ring-1 ring-border/70">
+    <Card
+      role="group"
+      aria-label={label}
+      className={cn(
+        "min-w-0 gap-2 p-2 shadow-none",
+        emphasis
+          ? "bg-card ring-2 ring-foreground/10"
+          : "bg-muted/40 ring-1 ring-border/70"
+      )}
+    >
       <CardHeader className="flex min-h-7 flex-row items-center gap-3 px-3 py-0">
+        {platformKey && platformKey !== "total" ? (
+          <span
+            aria-hidden="true"
+            className="size-2 shrink-0 rounded-full"
+            style={{ backgroundColor: PLATFORM_COLORS[platformKey] }}
+          />
+        ) : null}
         <CardTitle className="min-w-0 flex-1 font-mono text-sm font-medium uppercase tracking-wide text-muted-foreground">
           {label}
         </CardTitle>
@@ -216,7 +216,12 @@ function PlatformMetricCard({
           <span className="font-mono text-xs uppercase tracking-wide text-muted-foreground">
             {t(`pages.rolesOps.platform.metrics.${primaryMetric}`)}
           </span>
-          <span className="truncate text-2xl font-medium tabular-nums tracking-tight">
+          <span
+            className={cn(
+              "truncate font-medium tabular-nums tracking-tight",
+              emphasis ? "text-3xl" : "text-2xl"
+            )}
+          >
             {primary}
           </span>
         </div>
@@ -239,7 +244,6 @@ function PlatformMetricCard({
 
 export function PlatformOpsPage() {
   const { t, i18n } = useTranslation()
-  const { showToast } = useAppToast()
   const locale = i18n.resolvedLanguage ?? i18n.language
   const dateTimeFormatter = useMemo(
     () =>
@@ -252,6 +256,12 @@ export function PlatformOpsPage() {
       }),
     [locale]
   )
+  const weekdayLabels = useMemo(() => {
+    const formatter = new Intl.DateTimeFormat(locale, { weekday: "short" })
+    return Array.from({ length: 7 }, (_, index) =>
+      formatter.format(new Date(2026, 0, 5 + index))
+    )
+  }, [locale])
 
   const [range, setRange] = useState<PlatformRange>("7d")
   const [metric, setMetric] = useState<PlatformMetric>("requests")
@@ -264,21 +274,6 @@ export function PlatformOpsPage() {
   const [error, setError] = useState("")
   const summaryKey = `${range}:${metric}:${interval}:${reloadKey}`
   const summaryLoading = summaryLoadedKey !== summaryKey
-
-  const [detailTab, setDetailTab] = useState<DetailTab>("sessions")
-  const [page, setPage] = useState(1)
-  const [platformFilter, setPlatformFilter] = useState<PlatformKey | "all">(
-    "all"
-  )
-  const [search, setSearch] = useState("")
-  const [sessionsPage, setSessionsPage] = useState<PlatformSessionsPage | null>(
-    null
-  )
-  const [modelsPage, setModelsPage] = useState<PlatformModelsPage | null>(null)
-  const [usersPage, setUsersPage] = useState<PlatformUsersPage | null>(null)
-  const [detailLoadedKey, setDetailLoadedKey] = useState("")
-  const detailKey = `${detailTab}:${range}:${page}:${platformFilter}:${search}:${reloadKey}`
-  const detailLoading = detailLoadedKey !== detailKey
 
   useEffect(() => {
     let cancelled = false
@@ -306,61 +301,6 @@ export function PlatformOpsPage() {
     }
   }, [interval, metric, range, reloadKey, summaryKey])
 
-  useEffect(() => {
-    let cancelled = false
-    const requestKey = detailKey
-    const common = {
-      range,
-      limit: PAGE_SIZE,
-      offset: (page - 1) * PAGE_SIZE,
-      ...(platformFilter === "all" ? {} : { platform: platformFilter }),
-    } as const
-    const request =
-      detailTab === "sessions"
-        ? listPlatformSessions({
-            ...common,
-            ...(search.trim() === "" ? {} : { uid: search.trim() }),
-          })
-        : detailTab === "models"
-          ? listPlatformModels(common)
-          : listPlatformUsers({
-              ...common,
-              ...(search.trim() === "" ? {} : { search: search.trim() }),
-            })
-    request
-      .then((result) => {
-        if (cancelled) return
-        if (detailTab === "sessions") {
-          setSessionsPage(result as PlatformSessionsPage)
-        } else if (detailTab === "models") {
-          setModelsPage(result as PlatformModelsPage)
-        } else {
-          setUsersPage(result as PlatformUsersPage)
-        }
-        setDetailLoadedKey(requestKey)
-      })
-      .catch((reason: unknown) => {
-        if (!cancelled) {
-          const message = messageOf(reason)
-          setError(message)
-          showToast({ status: "error", title: message })
-          setDetailLoadedKey(requestKey)
-        }
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [
-    detailKey,
-    detailTab,
-    page,
-    platformFilter,
-    range,
-    reloadKey,
-    search,
-    showToast,
-  ])
-
   const platformCards = overview
     ? ([
         [t("pages.rolesOps.platform.desktop"), overview.desktop, "desktop"],
@@ -383,7 +323,7 @@ export function PlatformOpsPage() {
         untagged: number
       }
     >()
-    for (const platform of ["desktop", "web", "untagged"] as const) {
+    for (const platform of PLATFORM_KEYS) {
       for (const point of series[platform]) {
         const row = rows.get(point.bucket) ?? {
           bucket: point.bucket,
@@ -401,17 +341,33 @@ export function PlatformOpsPage() {
     )
   }, [series])
 
+  const heatPeak = useMemo(() => {
+    if (!heatmap) return null
+    let peak: {
+      platform: PlatformKey
+      weekday: number
+      hour: number
+      value: number
+    } | null = null
+    for (const platform of ["desktop", "web"] as const) {
+      for (const cell of heatmap[platform]) {
+        if (cell.value > 0 && (peak === null || cell.value > peak.value)) {
+          peak = {
+            platform,
+            weekday: cell.weekday,
+            hour: cell.hour,
+            value: cell.value,
+          }
+        }
+      }
+    }
+    return peak
+  }, [heatmap])
+
   const coverage = overview?.coverage ?? null
+  const untaggedRatio = coverage?.untaggedRatio ?? 0
   const formatMetric = (value: number) =>
     metric === "tokens" ? formatTokens(value) : String(value)
-  const activeDetail =
-    detailTab === "sessions"
-      ? sessionsPage
-      : detailTab === "models"
-        ? modelsPage
-        : usersPage
-  const total = activeDetail?.total ?? 0
-
   return (
     <section className="flex min-h-0 flex-1 flex-col gap-4 p-4 pt-0">
       {/* 页头：标题 + 一行统一筛选。时间范围是全页唯一的时间维度控制。 */}
@@ -431,14 +387,42 @@ export function PlatformOpsPage() {
                 key={value}
                 size="sm"
                 variant={range === value ? "default" : "ghost"}
-                onClick={() => {
-                  setRange(value)
-                  setPage(1)
-                }}
+                onClick={() => setRange(value)}
               >
                 {t(`pages.rolesOps.platform.ranges.${value}`)}
               </Button>
             ))}
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="text-xs text-muted-foreground">
+              {t("pages.rolesOps.platform.metricLabel")}
+            </span>
+            <Select
+              items={METRICS.map((value) => ({
+                value,
+                label: t(`pages.rolesOps.platform.metrics.${value}`),
+              }))}
+              value={metric}
+              onValueChange={(value) => setMetric(value as PlatformMetric)}
+            >
+              <SelectTrigger
+                className="w-28"
+                aria-label={t("pages.rolesOps.platform.metricLabel")}
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {METRICS.map((value) => (
+                  <SelectItem
+                    key={value}
+                    value={value}
+                    label={t(`pages.rolesOps.platform.metrics.${value}`)}
+                  >
+                    {t(`pages.rolesOps.platform.metrics.${value}`)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
           <Button
             variant="outline"
@@ -463,6 +447,17 @@ export function PlatformOpsPage() {
         />
       ) : null}
 
+      {untaggedRatio >= 0.2 ? (
+        <div
+          role="status"
+          className="rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-700 dark:text-amber-300"
+        >
+          {t("pages.rolesOps.platform.untaggedWarning", {
+            ratio: formatRatio(untaggedRatio),
+          })}
+        </div>
+      ) : null}
+
       {/* 平台指标：四张同构卡片，主指标跟随当前 metric 选择，避免与下方明细表重复展示。 */}
       <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
         {summaryLoading && platformCards.length === 0
@@ -474,12 +469,14 @@ export function PlatformOpsPage() {
                 <CardContent className="h-24 animate-pulse rounded-xl bg-muted/60" />
               </Card>
             ))
-          : platformCards.map(([label, bucket]) => (
+          : platformCards.map(([label, bucket, platformKey]) => (
               <PlatformMetricCard
                 key={label}
                 label={label}
                 bucket={bucket}
                 primaryMetric={metric}
+                platformKey={platformKey}
+                emphasis={platformKey === "total"}
               />
             ))}
       </div>
@@ -497,32 +494,28 @@ export function PlatformOpsPage() {
               </div>
               <div className="flex gap-2">
                 <Select
-                  value={metric}
-                  onValueChange={(value) => setMetric(value as PlatformMetric)}
-                >
-                  <SelectTrigger className="w-28">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {METRICS.map((value) => (
-                      <SelectItem key={value} value={value}>
-                        {t(`pages.rolesOps.platform.metrics.${value}`)}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <Select
+                  items={INTERVALS.map((value) => ({
+                    value,
+                    label: t(`pages.rolesOps.platform.intervals.${value}`),
+                  }))}
                   value={interval}
                   onValueChange={(value) =>
                     setInterval(value as PlatformInterval)
                   }
                 >
-                  <SelectTrigger className="w-24">
+                  <SelectTrigger
+                    className="w-24"
+                    aria-label={t("pages.rolesOps.platform.intervalLabel")}
+                  >
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
                     {INTERVALS.map((value) => (
-                      <SelectItem key={value} value={value}>
+                      <SelectItem
+                        key={value}
+                        value={value}
+                        label={t(`pages.rolesOps.platform.intervals.${value}`)}
+                      >
                         {t(`pages.rolesOps.platform.intervals.${value}`)}
                       </SelectItem>
                     ))}
@@ -533,93 +526,87 @@ export function PlatformOpsPage() {
           </CardHeader>
           <CardContent>
             {chartData.length ? (
-              // 小倍数图：三个平台各用独立 Y 轴刻度。量级差百倍时叠加成一张图会
-              // 把小值压成一条直线（未打标 217 vs Web 0），分开画才能各自看出走势。
-              <div className="grid gap-4 md:grid-cols-3">
-                {(["desktop", "web", "untagged"] as const).map((key) => (
-                  <div key={key} className="min-w-0">
-                    <div className="mb-1 flex items-center justify-between gap-2">
-                      <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                        <span
-                          className="size-1.5 rounded-full"
-                          style={{ backgroundColor: PLATFORM_COLORS[key] }}
-                        />
-                        {t(`pages.rolesOps.platform.${key}`)}
-                      </span>
-                      <span className="font-mono text-xs tabular-nums text-muted-foreground">
+              <>
+                {/* 三条线共用一张图和同一 Y 轴，悬停时直接比较同一时段的平台差异。 */}
+                <div className="mb-2 flex flex-wrap items-center gap-x-5 gap-y-2">
+                  {PLATFORM_KEYS.map((key) => (
+                    <span
+                      key={key}
+                      className="inline-flex items-center gap-1.5 text-xs text-muted-foreground"
+                    >
+                      <span
+                        className="size-2 rounded-full"
+                        style={{ backgroundColor: PLATFORM_COLORS[key] }}
+                      />
+                      {t(`pages.rolesOps.platform.${key}`)}
+                      <span className="font-mono tabular-nums text-foreground">
                         {formatMetric(
                           chartData.reduce((sum, row) => sum + row[key], 0)
                         )}
                       </span>
-                    </div>
-                    <ChartContainer
-                      className="h-32 w-full"
-                      config={{
-                        [key]: {
-                          label: t(`pages.rolesOps.platform.${key}`),
-                          color: PLATFORM_COLORS[key],
-                        },
-                      }}
-                    >
-                      <AreaChart
-                        accessibilityLayer
-                        data={chartData}
-                        margin={{ left: 0, right: 4, top: 4, bottom: 0 }}
-                      >
-                        <defs>
-                          <linearGradient
-                            id={`fill-${key}`}
-                            x1="0"
-                            y1="0"
-                            x2="0"
-                            y2="1"
-                          >
-                            <stop
-                              offset="0%"
-                              stopColor={`var(--color-${key})`}
-                              stopOpacity={0.3}
-                            />
-                            <stop
-                              offset="100%"
-                              stopColor={`var(--color-${key})`}
-                              stopOpacity={0.02}
-                            />
-                          </linearGradient>
-                        </defs>
-                        {/* 小图只有 1/3 宽，日期标签放不下会互相挤压；时间范围在卡片底部统一标注。 */}
-                        <XAxis dataKey="label" hide />
-                        <YAxis
-                          hide
-                          domain={([, max]: readonly [number, number]) => [
-                            0,
-                            max === 0 ? 1 : max,
-                          ]}
-                        />
-                        <ChartTooltip
-                          content={
-                            <ChartTooltipContent
-                              indicator="line"
-                              valueFormatter={(value) =>
-                                typeof value === "number"
-                                  ? formatMetric(value)
-                                  : String(value)
-                              }
-                            />
+                    </span>
+                  ))}
+                </div>
+                <ChartContainer
+                  className="h-72 w-full"
+                  config={Object.fromEntries(
+                    PLATFORM_KEYS.map((key) => [
+                      key,
+                      {
+                        label: t(`pages.rolesOps.platform.${key}`),
+                        color: PLATFORM_COLORS[key],
+                      },
+                    ])
+                  )}
+                >
+                  <LineChart
+                    accessibilityLayer
+                    data={chartData}
+                    margin={{ top: 8, right: 16, left: 0, bottom: 0 }}
+                  >
+                    <CartesianGrid vertical={false} strokeDasharray="3 3" />
+                    <XAxis
+                      dataKey="label"
+                      tickLine={false}
+                      axisLine={false}
+                      minTickGap={32}
+                      tickMargin={8}
+                    />
+                    <YAxis
+                      tickLine={false}
+                      axisLine={false}
+                      width={48}
+                      allowDecimals={false}
+                      tickFormatter={(value) => formatMetric(Number(value))}
+                    />
+                    <ChartTooltip
+                      content={
+                        <ChartTooltipContent
+                          indicator="line"
+                          valueFormatter={(value) =>
+                            typeof value === "number"
+                              ? formatMetric(value)
+                              : String(value)
                           }
                         />
-                        <Area
-                          type="monotone"
-                          dataKey={key}
-                          stroke={`var(--color-${key})`}
-                          fill={`url(#fill-${key})`}
-                          strokeWidth={2}
-                          isAnimationActive={false}
-                        />
-                      </AreaChart>
-                    </ChartContainer>
-                  </div>
-                ))}
-              </div>
+                      }
+                    />
+                    {PLATFORM_KEYS.map((key) => (
+                      <Line
+                        key={key}
+                        type="monotone"
+                        dataKey={key}
+                        name={t(`pages.rolesOps.platform.${key}`)}
+                        stroke={PLATFORM_COLORS[key]}
+                        strokeWidth={2}
+                        dot={false}
+                        activeDot={{ r: 4 }}
+                        isAnimationActive={false}
+                      />
+                    ))}
+                  </LineChart>
+                </ChartContainer>
+              </>
             ) : (
               <div className="flex h-32 items-center justify-center text-sm text-muted-foreground">
                 {summaryLoading
@@ -665,11 +652,37 @@ export function PlatformOpsPage() {
 
       {/* 热力图：信息密度低但占位大，收成一行紧凑布局，两个平台并排。 */}
       <Card>
-        <CardHeader className="gap-1">
-          <CardTitle>{t("pages.rolesOps.platform.heatmapTitle")}</CardTitle>
-          <CardDescription>
-            {t("pages.rolesOps.platform.heatmapDescription")}
-          </CardDescription>
+        <CardHeader className="gap-2">
+          <div className="space-y-1">
+            <CardTitle>{t("pages.rolesOps.platform.heatmapTitle")}</CardTitle>
+            <CardDescription>
+              {t("pages.rolesOps.platform.heatmapDescription")}
+            </CardDescription>
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+            <span className="inline-flex items-center gap-1.5">
+              {t("pages.rolesOps.platform.heatmapLow")}
+              <span className="flex gap-0.5" aria-hidden="true">
+                {Array.from({ length: 5 }, (_, index) => (
+                  <span
+                    key={index}
+                    className="size-2.5 rounded-[2px] bg-primary"
+                    style={{ opacity: 0.15 + index * 0.2 }}
+                  />
+                ))}
+              </span>
+              {t("pages.rolesOps.platform.heatmapHigh")}
+            </span>
+            {heatPeak ? (
+              <span>
+                {t("pages.rolesOps.platform.heatmapPeak", {
+                  platform: t(`pages.rolesOps.platform.${heatPeak.platform}`),
+                  weekday: weekdayLabels[heatPeak.weekday],
+                  hour: heatPeak.hour,
+                })}
+              </span>
+            ) : null}
+          </div>
         </CardHeader>
         <CardContent className="grid gap-5 xl:grid-cols-2">
           {heatmap ? (
@@ -677,10 +690,12 @@ export function PlatformOpsPage() {
               <HeatmapGrid
                 cells={heatmap.desktop}
                 label={t("pages.rolesOps.platform.desktop")}
+                weekdays={weekdayLabels}
               />
               <HeatmapGrid
                 cells={heatmap.web}
                 label={t("pages.rolesOps.platform.web")}
+                weekdays={weekdayLabels}
               />
             </>
           ) : (
@@ -688,308 +703,6 @@ export function PlatformOpsPage() {
               {t("pages.rolesOps.loading")}
             </div>
           )}
-        </CardContent>
-      </Card>
-
-      <Card className="min-h-0 flex-1">
-        <CardHeader className="gap-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="min-w-0">
-              <CardTitle>{t("pages.rolesOps.platform.detailsTitle")}</CardTitle>
-              <CardDescription>
-                {t("pages.rolesOps.platform.detailsDescription")}
-              </CardDescription>
-            </div>
-          </div>
-        </CardHeader>
-        <CardContent className="gap-3">
-          <Tabs
-            value={detailTab}
-            onValueChange={(value) => {
-              setPage(1)
-              setDetailTab(value as DetailTab)
-            }}
-          >
-            {/* Tab 与筛选器同一行：先切维度、再筛，视线不用上下跳。 */}
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <TabsList>
-                <TabsTrigger value="sessions">
-                  {t("pages.rolesOps.platform.sessionsTab")}
-                </TabsTrigger>
-                <TabsTrigger value="models">
-                  {t("pages.rolesOps.platform.modelsTab")}
-                </TabsTrigger>
-                <TabsTrigger value="users">
-                  {t("pages.rolesOps.platform.usersTab")}
-                </TabsTrigger>
-              </TabsList>
-              <div className="flex items-center gap-2">
-                <Select
-                  value={platformFilter}
-                  onValueChange={(value) => {
-                    setPage(1)
-                    setPlatformFilter(value as PlatformKey | "all")
-                  }}
-                >
-                  <SelectTrigger className="w-32">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {PLATFORM_FILTERS.map((value) => (
-                      <SelectItem key={value} value={value}>
-                        {value === "all"
-                          ? t("pages.rolesOps.platform.allPlatforms")
-                          : t(`pages.rolesOps.platform.${value}`)}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <Input
-                  className="w-56"
-                  value={search}
-                  onChange={(event) => {
-                    setSearch(event.target.value)
-                    setPage(1)
-                  }}
-                  placeholder={
-                    detailTab === "sessions"
-                      ? t("pages.rolesOps.platform.searchSessionUser")
-                      : t("pages.rolesOps.platform.searchUser")
-                  }
-                  disabled={detailTab === "models"}
-                />
-              </div>
-            </div>
-            <TabsContent value="sessions">
-              <div className="max-h-[28rem] overflow-auto">
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>
-                        {t("pages.rolesOps.platform.sessionUser")}
-                      </TableHead>
-                      <TableHead>
-                        {t("pages.rolesOps.platform.platform")}
-                      </TableHead>
-                      <TableHead>
-                        {t("pages.rolesOps.platform.clientVersion")}
-                      </TableHead>
-                      <TableHead>
-                        {t("pages.rolesOps.platform.firstSeen")}
-                      </TableHead>
-                      <TableHead>
-                        {t("pages.rolesOps.platform.lastSeen")}
-                      </TableHead>
-                      <TableHead>
-                        {t("pages.rolesOps.platform.sessionId")}
-                      </TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {sessionsPage?.items.length ? (
-                      sessionsPage.items.map((row) => (
-                        <TableRow key={row.sessionId}>
-                          <TableCell>
-                            <div>{row.userName || row.uid}</div>
-                            <div className="text-xs text-muted-foreground">
-                              {row.userEmail}
-                            </div>
-                          </TableCell>
-                          <TableCell>
-                            <span className="inline-flex items-center gap-1.5">
-                              <span
-                                className="size-1.5 rounded-full"
-                                style={{
-                                  backgroundColor:
-                                    PLATFORM_COLORS[row.platform] ??
-                                    "var(--color-zinc-400)",
-                                }}
-                              />
-                              {row.platform}
-                            </span>
-                          </TableCell>
-                          <TableCell className="font-mono text-xs text-muted-foreground">
-                            {row.clientVersion ?? "—"}
-                          </TableCell>
-                          <TableCell className="whitespace-nowrap">
-                            {dateTimeFormatter.format(
-                              new Date(row.firstSeenAt)
-                            )}
-                          </TableCell>
-                          <TableCell className="whitespace-nowrap">
-                            {dateTimeFormatter.format(new Date(row.lastSeenAt))}
-                          </TableCell>
-                          <TableCell className="max-w-48 truncate font-mono text-xs">
-                            {/* 会话 ID 可下钻到会话详情，比死文本有用。 */}
-                            <Link
-                              to={`${CONSOLE_ROUTES.sessionDetail.replace(":sessionId", row.sessionId)}`}
-                              className="underline-offset-2 hover:underline"
-                              title={row.sessionId}
-                            >
-                              {row.sessionId}
-                            </Link>
-                          </TableCell>
-                        </TableRow>
-                      ))
-                    ) : (
-                      <TableRow>
-                        <TableCell colSpan={6} className="h-24 text-center">
-                          {detailLoading
-                            ? t("pages.rolesOps.loading")
-                            : t("pages.rolesOps.platform.noData")}
-                        </TableCell>
-                      </TableRow>
-                    )}
-                  </TableBody>
-                </Table>
-              </div>
-            </TabsContent>
-            <TabsContent value="models">
-              <div className="max-h-[28rem] overflow-auto">
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>
-                        {t("pages.rolesOps.platform.model")}
-                      </TableHead>
-                      <TableHead>
-                        {t("pages.rolesOps.platform.metrics.requests")}
-                      </TableHead>
-                      <TableHead>
-                        {t("pages.rolesOps.platform.metrics.tokens")}
-                      </TableHead>
-                      <TableHead>
-                        {t("pages.rolesOps.platform.credits")}
-                      </TableHead>
-                      <TableHead>
-                        {t("pages.rolesOps.platform.successRateLabel")}
-                      </TableHead>
-                      <TableHead>
-                        {t("pages.rolesOps.platform.lastActive")}
-                      </TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {modelsPage?.items.length ? (
-                      modelsPage.items.map((row) => (
-                        <TableRow key={row.modelId}>
-                          <TableCell>
-                            <div>{row.name}</div>
-                            <div className="font-mono text-xs text-muted-foreground">
-                              {row.modelId}
-                            </div>
-                          </TableCell>
-                          <TableCell className="tabular-nums">
-                            {row.requests}
-                          </TableCell>
-                          <TableCell className="tabular-nums">
-                            {formatTokens(row.tokens)}
-                          </TableCell>
-                          <TableCell className="font-mono text-xs tabular-nums">
-                            {row.credits}
-                          </TableCell>
-                          <TableCell className="tabular-nums">
-                            {formatRatio(row.successRate)}
-                          </TableCell>
-                          <TableCell className="whitespace-nowrap">
-                            {dateTimeFormatter.format(new Date(row.lastCallAt))}
-                          </TableCell>
-                        </TableRow>
-                      ))
-                    ) : (
-                      <TableRow>
-                        <TableCell colSpan={6} className="h-24 text-center">
-                          {detailLoading
-                            ? t("pages.rolesOps.loading")
-                            : t("pages.rolesOps.platform.noData")}
-                        </TableCell>
-                      </TableRow>
-                    )}
-                  </TableBody>
-                </Table>
-              </div>
-            </TabsContent>
-            <TabsContent value="users">
-              <div className="max-h-[28rem] overflow-auto">
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>{t("pages.rolesOps.platform.user")}</TableHead>
-                      <TableHead>
-                        {t("pages.rolesOps.platform.metrics.requests")}
-                      </TableHead>
-                      <TableHead>
-                        {t("pages.rolesOps.platform.metrics.tokens")}
-                      </TableHead>
-                      <TableHead>
-                        {t("pages.rolesOps.platform.credits")}
-                      </TableHead>
-                      <TableHead>
-                        {t("pages.rolesOps.platform.sessionsCount")}
-                      </TableHead>
-                      <TableHead>
-                        {t("pages.rolesOps.platform.successRateLabel")}
-                      </TableHead>
-                      <TableHead>
-                        {t("pages.rolesOps.platform.lastActive")}
-                      </TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {usersPage?.items.length ? (
-                      usersPage.items.map((row) => (
-                        <TableRow key={row.userId}>
-                          <TableCell>
-                            <div>{row.name}</div>
-                            <div className="text-xs text-muted-foreground">
-                              {row.email}
-                            </div>
-                          </TableCell>
-                          <TableCell className="tabular-nums">
-                            {row.requests}
-                          </TableCell>
-                          <TableCell className="tabular-nums">
-                            {formatTokens(row.tokens)}
-                          </TableCell>
-                          <TableCell className="font-mono text-xs tabular-nums">
-                            {row.credits}
-                          </TableCell>
-                          <TableCell className="tabular-nums">
-                            {row.sessions}
-                          </TableCell>
-                          <TableCell className="tabular-nums">
-                            {formatRatio(row.successRate)}
-                          </TableCell>
-                          <TableCell className="whitespace-nowrap">
-                            {dateTimeFormatter.format(
-                              new Date(row.lastActiveAt)
-                            )}
-                          </TableCell>
-                        </TableRow>
-                      ))
-                    ) : (
-                      <TableRow>
-                        <TableCell colSpan={7} className="h-24 text-center">
-                          {detailLoading
-                            ? t("pages.rolesOps.loading")
-                            : t("pages.rolesOps.platform.noData")}
-                        </TableCell>
-                      </TableRow>
-                    )}
-                  </TableBody>
-                </Table>
-              </div>
-            </TabsContent>
-          </Tabs>
-          <TablePagination
-            page={page}
-            pageSize={PAGE_SIZE}
-            itemCount={activeDetail?.items.length ?? 0}
-            total={total}
-            loading={detailLoading}
-            onPrevious={() => setPage((value) => Math.max(1, value - 1))}
-            onNext={() => setPage((value) => value + 1)}
-          />
         </CardContent>
       </Card>
     </section>

@@ -2,6 +2,9 @@ package reactorusagesummary
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 	"time"
@@ -9,6 +12,7 @@ import (
 	"github.com/chaitin/MonkeyCode/monkeyai/backend/internal/identity"
 	"github.com/chaitin/MonkeyCode/monkeyai/backend/internal/resource"
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
 )
 
 // summaryRow 对齐桌面端旧契约（reactorServerP4Endpoints.ReactorUsageSummaryRow）：
@@ -27,6 +31,107 @@ type summaryRow struct {
 
 func (s *Service) registerAgent(router chi.Router) {
 	router.Get("/desktop/usage/summary", s.agentUsageSummary)
+	router.Get("/desktop/quota/me", s.agentMyQuota)
+}
+
+// myQuotaItem 对齐桌面端 ReactorQuotaItem。V2 的额度是积分制、桌面策略另给
+// monthlyTokenLimit；这里只暴露 token 口径（同源的 used/limit），不把积分冒充 token。
+type myQuotaItem struct {
+	ScopeType       string   `json:"scopeType"`
+	ScopeID         *string  `json:"scopeId"`
+	LimitTokens     *int64   `json:"limitTokens"`
+	LimitCost       *float64 `json:"limitCost"`
+	UsedTokens      int64    `json:"usedTokens"`
+	UsedCost        float64  `json:"usedCost"`
+	TokenPercent    *float64 `json:"tokenPercent"`
+	CostPercent     *float64 `json:"costPercent"`
+	AlertThresholds []int    `json:"alertThresholds"`
+	Action          string   `json:"action"`
+	Exceeded        bool     `json:"exceeded"`
+}
+
+// agentMyQuota 提供旧服务端 `GET /desktop/quota/me` 的 V2 等价：
+// 分母取桌面策略 quota.monthlyTokenLimit，分子取当月 model_calls token 合计。
+// V2 没有 block 额度规则，action 恒为 warn、blocked 恒为 false。
+func (s *Service) agentMyQuota(w http.ResponseWriter, r *http.Request) {
+	user, ok := identity.UserFromContext(r.Context())
+	if !ok {
+		resource.Fail(r.Context(), w, &resource.Error{
+			Status: http.StatusUnauthorized, Code: "unauthorized", Message: "缺少当前用户身份",
+		})
+		return
+	}
+	if s.pool == nil {
+		resource.Fail(r.Context(), w, &resource.Error{
+			Status: http.StatusServiceUnavailable, Code: "not_ready", Message: "数据库连接未就绪",
+		})
+		return
+	}
+	now := time.Now()
+	from := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, now.Location())
+	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+	defer cancel()
+	rows, err := s.summarize(ctx, user.ID, from, now)
+	if err != nil {
+		resource.Fail(r.Context(), w, err)
+		return
+	}
+	var used int64
+	for _, row := range rows {
+		used += row.TotalTokens
+	}
+	limit, thresholds, err := s.desktopQuota(ctx)
+	if err != nil {
+		resource.Fail(r.Context(), w, err)
+		return
+	}
+	item := myQuotaItem{
+		ScopeType:       "org",
+		LimitTokens:     limit,
+		LimitCost:       nil,
+		UsedTokens:      used,
+		UsedCost:        0,
+		CostPercent:     nil,
+		AlertThresholds: thresholds,
+		Action:          "warn",
+	}
+	if limit != nil && *limit > 0 {
+		percent := float64(used) / float64(*limit) * 100
+		item.TokenPercent = &percent
+		item.Exceeded = percent >= 100
+	}
+	w.Header().Set("Cache-Control", "private, no-store")
+	resource.JSON(r.Context(), w, http.StatusOK, map[string]any{
+		"period":  fmt.Sprintf("%04d-%02d", now.Year(), int(now.Month())),
+		"items":   []myQuotaItem{item},
+		"blocked": false,
+	})
+}
+
+// desktopQuota 读桌面策略中的 token 上限与告警线；策略表为空时返回 nil（不设上限）。
+func (s *Service) desktopQuota(ctx context.Context) (*int64, []int, error) {
+	var raw []byte
+	err := s.pool.QueryRow(ctx, `SELECT policy FROM desktop_policy WHERE id = 1`).Scan(&raw)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil, nil
+	}
+	if err != nil {
+		return nil, nil, err
+	}
+	var stored struct {
+		Quota struct {
+			MonthlyTokenLimit *int64 `json:"monthlyTokenLimit"`
+			AlertThresholds   []int  `json:"alertThresholds"`
+		} `json:"quota"`
+	}
+	if err := json.Unmarshal(raw, &stored); err != nil {
+		return nil, nil, err
+	}
+	thresholds := stored.Quota.AlertThresholds
+	if thresholds == nil {
+		thresholds = []int{}
+	}
+	return stored.Quota.MonthlyTokenLimit, thresholds, nil
 }
 
 func (s *Service) agentUsageSummary(w http.ResponseWriter, r *http.Request) {

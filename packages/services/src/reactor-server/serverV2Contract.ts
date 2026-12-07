@@ -18,6 +18,10 @@ export const SERVER_V2_CREDENTIAL_KEYS = {
   mcpApiKey: "reactor:v2:mcpApiKey",
   gatewayBaseUrl: "reactor:v2:gatewayBaseUrl",
   machineId: "reactor:v2:machineId",
+  /** 本次会话的登录方式：`password`（走 /auth/login）或 `oauth`（浏览器回环）。 */
+  loginMethod: "reactor:v2:loginMethod",
+  /** 密码登录时的账号名；改密成功后服务端会吊销会话，用它自动重新登录。 */
+  passwordUsername: "reactor:v2:passwordUsername",
 } as const;
 
 export interface ServerV2SessionReportingIdentity {

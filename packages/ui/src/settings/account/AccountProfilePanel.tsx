@@ -258,7 +258,8 @@ export function AccountProfilePanel({
         busy={busy === "changePassword"}
         error={status.lastError}
         onChangePassword={onChangePassword}
-        openChangePasswordPage={openChangePasswordPage}
+        // 密码会话走 V2 的 /auth/change-password，可在桌面内完成；只有 OAuth 会话才跳网页。
+        openChangePasswordPage={status.loginMode === "password" ? null : openChangePasswordPage}
       />
 
       {/* 连接卡：地址是排障第一现场，保持等宽字体便于核对。 */}

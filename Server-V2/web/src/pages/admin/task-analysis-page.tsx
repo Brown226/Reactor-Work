@@ -5,12 +5,13 @@ import {
   Clock01Icon,
   DashboardSpeed01Icon,
   Loading03Icon,
-  TaskDone01Icon,
+  RefreshIcon,
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react"
 
 import { TaskOverviewCards } from "@/components/task-overview-cards"
 import { TaskModelUsageCard } from "@/components/task-model-usage-card"
+import { PlatformDetailCard } from "@/components/platform-detail-card"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { useStatistics } from "@/hooks/use-statistics"
@@ -19,19 +20,11 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip"
-import { sessionOutcomes, type SessionOverview } from "@/lib/statistics"
+import type { SessionOverview } from "@/lib/statistics"
 import { cn } from "@/lib/utils"
 
 const key = "pages.sessionReporting.taskAnalysis"
 const modelColors = ["#3b82f6", "#2dd4bf", "#a78bfa", "#94a3b8"]
-const colors = {
-  complete: "var(--color-emerald-500)",
-  error: "var(--color-rose-500)",
-  interrupted: "#fbbf24",
-  max_turns: "var(--color-orange-500)",
-  output_limit: "#a78bfa",
-  unknown: "#94a3b8",
-}
 const shell = "min-w-0 gap-2 bg-muted/40 p-2 shadow-none ring-1 ring-border/70"
 const body = "min-w-0 flex-1 rounded-xl border border-border/60 bg-card"
 
@@ -84,40 +77,36 @@ export function TaskAnalysisPage({
     0,
     { retryAction: false }
   )
-  if (overviewOnly && (request.loading || request.data))
-    return (
-      <section className="flex min-w-0 flex-col gap-5">
-        <TaskOverviewCards
-          overview={request.data}
-          loading={request.loading}
-          modelUsage={null}
-          overviewOnly
-        />
-      </section>
-    )
-  if (request.loading)
+  const header = (
+    <div className="flex flex-wrap items-start justify-between gap-3">
+      <div>
+        <h1 className="text-lg font-semibold">{t(`${key}.title`)}</h1>
+        <p className="mt-1 text-sm text-muted-foreground">
+          {t(`${key}.description`)}
+        </p>
+      </div>
+      <Button variant="outline" onClick={request.reload}>
+        <HugeiconsIcon icon={RefreshIcon} data-icon="inline-start" />
+        {t("pages.rolesOps.refresh")}
+      </Button>
+    </div>
+  )
+
+  if (overviewOnly) {
+    if (request.loading || request.data)
+      return (
+        <section className="flex min-w-0 flex-col gap-5">
+          <TaskOverviewCards
+            overview={request.data}
+            loading={request.loading}
+            modelUsage={null}
+            overviewOnly
+          />
+        </section>
+      )
     return (
       <section
-        className={cn(
-          "flex items-center justify-center",
-          overviewOnly ? "min-h-20" : "min-h-96 flex-1 p-4"
-        )}
-        role="status"
-        aria-label={t("statistics.loading")}
-      >
-        <HugeiconsIcon
-          icon={Loading03Icon}
-          className="size-5 animate-spin text-muted-foreground motion-reduce:animate-none"
-        />
-      </section>
-    )
-  if (!request.data)
-    return (
-      <section
-        className={cn(
-          "flex flex-col items-center justify-center gap-3 text-center",
-          overviewOnly ? "min-h-20" : "min-h-96 flex-1 p-4"
-        )}
+        className="flex min-h-20 flex-col items-center justify-center gap-3 text-center"
         role="alert"
       >
         <p className="text-sm text-muted-foreground">
@@ -128,7 +117,48 @@ export function TaskAnalysisPage({
         </Button>
       </section>
     )
-  return <TaskAnalysisContent overview={request.data} />
+  }
+
+  if (request.loading)
+    return (
+      <section
+        className="flex min-h-96 flex-1 flex-col gap-5 p-4 pt-0"
+        role="status"
+        aria-label={t("statistics.loading")}
+      >
+        {header}
+        <div className="flex flex-1 items-center justify-center">
+          <HugeiconsIcon
+            icon={Loading03Icon}
+            className="size-5 animate-spin text-muted-foreground motion-reduce:animate-none"
+          />
+        </div>
+      </section>
+    )
+  if (!request.data)
+    return (
+      <section
+        className="flex min-h-96 flex-1 flex-col gap-5 p-4 pt-0"
+        role="alert"
+      >
+        {header}
+        <div className="flex flex-1 flex-col items-center justify-center gap-3 text-center">
+          <p className="text-sm text-muted-foreground">
+            {t(`${key}.loadFailed`)}
+          </p>
+          <Button variant="outline" onClick={request.reload}>
+            {t("statistics.retry")}
+          </Button>
+        </div>
+      </section>
+    )
+  return (
+    <section className="flex min-w-0 flex-1 flex-col gap-5 p-4 pt-0">
+      {header}
+      <TaskAnalysisContent overview={request.data} />
+      <PlatformDetailCard kind="sessions" />
+    </section>
+  )
 }
 
 function TaskAnalysisContent({ overview }: { overview: SessionOverview }) {
@@ -157,11 +187,7 @@ function TaskAnalysisContent({ overview }: { overview: SessionOverview }) {
             total: ranked.slice(3).reduce((sum, model) => sum + model.total, 0),
           },
         ]
-  const last24hSummary = {
-    ...overview.last_24h.outcomes,
-    total: overview.last_24h.messages,
-    ...overview.last_24h.duration_seconds,
-  }
+  const last24hDurations = overview.last_24h.duration_seconds
   const last24hMessageCounts = overview.last_24h.messages_per_session
   const modelChartItems = models.map((model, index) => ({
     ...model,
@@ -169,10 +195,6 @@ function TaskAnalysisContent({ overview }: { overview: SessionOverview }) {
   }))
   const number = new Intl.NumberFormat(locale)
   const messageCount = new Intl.NumberFormat(locale, {
-    maximumFractionDigits: 1,
-  })
-  const percent = new Intl.NumberFormat(locale, {
-    style: "percent",
     maximumFractionDigits: 1,
   })
   const duration = (seconds: number) => {
@@ -189,17 +211,19 @@ function TaskAnalysisContent({ overview }: { overview: SessionOverview }) {
     {
       name: "average",
       value:
-        last24hSummary.average == null ? "—" : duration(last24hSummary.average),
+        last24hDurations.average == null
+          ? "—"
+          : duration(last24hDurations.average),
       icon: Clock01Icon,
     },
     {
       name: "p10",
-      value: last24hSummary.p10 == null ? "—" : duration(last24hSummary.p10),
+      value: last24hDurations.p10 == null ? "—" : duration(last24hDurations.p10),
       icon: Clock01Icon,
     },
     {
       name: "p90",
-      value: last24hSummary.p90 == null ? "—" : duration(last24hSummary.p90),
+      value: last24hDurations.p90 == null ? "—" : duration(last24hDurations.p90),
       icon: DashboardSpeed01Icon,
       color: "text-amber-600 dark:text-amber-400",
     },
@@ -234,7 +258,7 @@ function TaskAnalysisContent({ overview }: { overview: SessionOverview }) {
   ]
 
   return (
-    <section className="flex min-w-0 flex-1 flex-col gap-5 p-4 pt-0">
+    <div className="flex min-w-0 flex-col gap-5">
       <TaskOverviewCards
         overview={overview}
         modelUsage={<TaskModelUsageCard items={modelChartItems} />}
@@ -271,70 +295,6 @@ function TaskAnalysisContent({ overview }: { overview: SessionOverview }) {
           ))}
         </div>
       ))}
-      <AnalysisCard
-        title={t(`${key}.conversationResults`)}
-        icon={TaskDone01Icon}
-        qualifier={t("pages.realtimeStatus.period24h")}
-        className="gap-5"
-      >
-        <div className="pt-1">
-          <div
-            data-slot="conversation-outcome-bar"
-            role="group"
-            aria-label={t(`${key}.conversationResults`)}
-            className="flex h-3 w-full overflow-hidden rounded-full bg-muted"
-          >
-            {sessionOutcomes
-              .filter((outcome) => last24hSummary[outcome] > 0)
-              .map((outcome) => {
-                const count = last24hSummary[outcome]
-                const share = count / Math.max(1, last24hSummary.total)
-                const label = t(`${key}.resultDetail`, {
-                  outcome: t(`${key}.outcomes.${outcome}`),
-                  amount: number.format(count),
-                  percent: percent.format(share),
-                })
-                return (
-                  <Tooltip key={outcome}>
-                    <TooltipTrigger
-                      render={
-                        <span
-                          tabIndex={0}
-                          data-outcome={outcome}
-                          data-count={count}
-                          aria-label={label}
-                          className="block h-full outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-foreground/50"
-                          style={{
-                            width: `${share * 100}%`,
-                            background: colors[outcome],
-                          }}
-                        />
-                      }
-                    />
-                    <TooltipContent>{label}</TooltipContent>
-                  </Tooltip>
-                )
-              })}
-          </div>
-        </div>
-        <div
-          data-slot="conversation-outcome-legend"
-          className="flex min-w-0 max-w-full flex-nowrap items-center gap-5 overflow-x-auto pb-1 text-xs text-muted-foreground"
-        >
-          {sessionOutcomes.map((outcome) => (
-            <span
-              key={outcome}
-              className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap"
-            >
-              <span
-                className="size-2 shrink-0 rounded-full"
-                style={{ background: colors[outcome] }}
-              />
-              {t(`${key}.outcomes.${outcome}`)}
-            </span>
-          ))}
-        </div>
-      </AnalysisCard>
-    </section>
+    </div>
   )
 }

@@ -10,7 +10,7 @@
 import { existsSync } from "node:fs";
 import { dirname, join, resolve as resolvePath } from "node:path";
 import { fileURLToPath } from "node:url";
-import { firstExistingDir } from "@zcode/shared/node";
+import { externalResourceDir, firstExistingDir } from "@zcode/shared/node";
 
 interface FileToolsAssets {
   /** 资产根目录；null 表示未找到任何候选人。 */
@@ -40,6 +40,8 @@ function resolveAssetsRoot(env: NodeJS.ProcessEnv, cwd: string): string | null {
   if (override) candidates.push(override);
   const resourcesPath = (process as NodeJS.Process & { resourcesPath?: string }).resourcesPath;
   if (resourcesPath) candidates.push(join(resourcesPath, "tools", "file-tools"));
+  // 独立资源包（1.5.0 起）：file-tools 资产安装在用户数据目录。
+  candidates.push(externalResourceDir("file-tools"));
   // 开发态：从仓库根或任意子目录 cwd 都能找到 bundled-tools。
   candidates.push(join(cwd, "packages", "desktop", "bundled-tools", platformKey(), "file-tools"));
   // 开发态：包内 assets/<platformKey>/。src 下是 ../assets（src→包根），

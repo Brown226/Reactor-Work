@@ -154,7 +154,7 @@ func (p *Proxy) fallbackRequest(primary *http.Request, pc *proxyContext, target 
 	request.Header.Del("Authorization")
 	request.Header.Del("X-Api-Key")
 	request.Header.Del("Idempotency-Key")
-	for _, header := range []string{maiSessionHeader, parentSessionHeader, machineSessionHeader} {
+	for _, header := range []string{maiSessionHeader, parentSessionHeader, machineSessionHeader, clientTypeHeader} {
 		request.Header.Del(header)
 	}
 	if target.APIKey != "" {

@@ -275,7 +275,7 @@ func newApplicationHandlerWithMembers(ctx context.Context, logger *slog.Logger, 
 		}
 		charges.WithUsageReconciler(modelUsageReconciler{models: modelRepo, proxies: settings, responses: proxy.NewResponseReconciler().WithTransport(netpolicy.Wrap(proxy.DirectTransport(), settings.ModelBlockedCIDRs))})
 	}
-	models := model.NewService(modelRepo).WithNetworkSettings(settings.ModelBlockedCIDRs).WithProxyResolver(settings).WithKeyAuthenticator(keys).WithGatewayURL(strings.TrimRight(cfg.PublicURL, "/") + "/v1")
+	models := model.NewService(modelRepo).WithNetworkSettings(settings.ModelBlockedCIDRs).WithProxyResolver(settings).WithKeyAuthenticator(keys).WithGatewayURL(strings.TrimRight(cfg.PublicURL, "/") + "/v1").WithCreditGate(modelCreditGate{service: charges})
 	storage, err := resource.NewS3(ctx)
 	if err != nil {
 		return nil, err

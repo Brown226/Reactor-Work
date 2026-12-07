@@ -770,7 +770,7 @@ func (q *Queries) ReportingModelsOverview(ctx context.Context, arg ReportingMode
 
 const reportingRealtime = `-- name: ReportingRealtime :one
 WITH calls AS (
-    SELECT c.id, c.session_id, c.user_id, c.model_id, c.request_id, c.status, c.input_tokens, c.cached_input_tokens, c.output_tokens, c.cache_hit, c.response_duration_ms, c.error_code, c.error_message, c.started_at, c.completed_at, c.created_at, c.first_token_duration_ms, c.usage_known, c.source FROM model_calls c WHERE c.completed_at >= $1::timestamptz AND c.completed_at < $2::timestamptz
+    SELECT c.id, c.session_id, c.user_id, c.model_id, c.request_id, c.status, c.input_tokens, c.cached_input_tokens, c.output_tokens, c.cache_hit, c.response_duration_ms, c.error_code, c.error_message, c.started_at, c.completed_at, c.created_at, c.first_token_duration_ms, c.usage_known, c.source, c.client_type FROM model_calls c WHERE c.completed_at >= $1::timestamptz AND c.completed_at < $2::timestamptz
 ), activity AS (
     SELECT session_id FROM model_calls WHERE session_id IS NOT NULL AND (completed_at >= $1::timestamptz AND completed_at < $2::timestamptz OR status = 'running' AND started_at >= $1::timestamptz AND started_at < $2::timestamptz)
     UNION SELECT session_id FROM mcp_tool_calls WHERE session_id IS NOT NULL AND (completed_at >= $1::timestamptz AND completed_at < $2::timestamptz OR status = 'running' AND started_at >= $1::timestamptz AND started_at < $2::timestamptz)

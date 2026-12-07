@@ -49,6 +49,8 @@ type Usage struct {
 	TerminalEvent        string `json:"terminal_event,omitempty"`
 	InitialErrorCode     string `json:"initial_error_code,omitempty"`
 	Reconciled           bool   `json:"reconciled,omitempty"`
+	// ClientType 是调用来源（desktop/web/...），随 usage 一起落库，供 model_calls 归类。
+	ClientType string `json:"client_type,omitempty"`
 }
 
 func (s *Service) Begin(ctx context.Context, r Request) (Reservation, error) {

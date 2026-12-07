@@ -12,6 +12,8 @@ type Call struct {
 	InputTokens, CachedInputTokens, OutputTokens             int64
 	FirstTokenDurationMs                                     *int32
 	StartedAt, CompletedAt                                   time.Time
+	// ClientType 记录调用来源（desktop/web/...）；空串表示未采集。
+	ClientType string
 }
 
 func (p *Postgres) RecordCall(ctx context.Context, call Call) error {
@@ -21,6 +23,7 @@ func (p *Postgres) RecordCall(ctx context.Context, call Call) error {
 		InputTokens: call.InputTokens, CachedInputTokens: call.CachedInputTokens,
 		OutputTokens: call.OutputTokens, FirstTokenDurationMs: call.FirstTokenDurationMs,
 		StartedAt: call.StartedAt, CompletedAt: call.CompletedAt,
+		ClientType: call.ClientType,
 	})
 	if err != nil {
 		return err

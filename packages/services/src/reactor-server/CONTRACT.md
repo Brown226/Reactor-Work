@@ -83,12 +83,17 @@ login
 
 - 旧内嵌账号密码表单不再等价：`loginMode=oauth` 时 UI 只保留服务端地址和“浏览器登录”。
   登录发现 `mustChangePassword` 时自动打开 `/change-password` 并清本地会话。
-- `changePassword` 仍抛 `ServerV2UnsupportedError`，因为 V2 改密端点要求浏览器会话与 CSRF。
+- `changePassword`：OAuth 会话仍抛 `ServerV2UnsupportedError`，必须跳网页（V2 改密端点
+  要求浏览器会话与 CSRF）；密码会话走 `/auth/change-password`，服务端吊销旧会话后用保存的
+  账号名与新密码自动重登，保持「无需重新登录」契约。
 - V2 不提供旧 `direct_base_url` / `direct_api_key` / `provider_name` 下发，所有聊天模型
   统一走 `model_gateway`；适配器不伪造直连 provider。
-- V2 billing account/entries 以积分/流水为主，未下发旧 `/desktop/usage/summary` 的 token
-  聚合。因此 `monthTokens`、`percent`、`myQuota` 保持 `null`，不把积分换算成 token；
-  账单事实通过 `getBillingSnapshot()` 单独暴露。
+- V2 billing account/entries 以积分/流水为主，不把积分换算成 token；账单事实通过
+  `getBillingSnapshot()` 单独暴露。`monthTokens` 走 `/api/v1/desktop/usage/summary`，
+  `myQuota` 走 `/api/v1/desktop/quota/me`（桌面策略 `monthlyTokenLimit` 作分母、当月
+  `model_calls` 作分子，同源）；取不到时仍诚实回落 null。
+- `/api/v1/me` 增补 `groups`；适配器把第一个分组映射为 `deptId`（UUID 字符串）与
+  `deptPath`（组名），不伪造数字部门 id。
 - V2 未提供旧 MCP relay 数据面；适配器不再伪造 relay 凭据，而是按需创建独立
   `mcp:invoke` Key，并把策略中的托管连接映射到 `/mcp/connectors/{id}`。
 - 模型目录未下发的能力按 `false`/缺省处理，不猜测为 true。provider overlay 的

@@ -18,6 +18,33 @@ func platformBucketSQL(alias string) string {
 	END`, alias)
 }
 
+// platformSQL 给模型调用归类：优先用调用自带的 client_type（新数据），
+// 没有时回退到会话归属（历史数据），都缺失才计未打标。
+func platformSQL() string {
+	return `CASE
+		WHEN mc.client_type = 'desktop' THEN 'desktop'
+		WHEN mc.client_type = 'web' THEN 'web'
+		WHEN mc.client_type IS NOT NULL THEN 'untagged'
+		WHEN s.client_type = 'desktop' THEN 'desktop'
+		WHEN s.client_type = 'web' THEN 'web'
+		ELSE 'untagged'
+	END`
+}
+
+// creditPlatformSQL 给已结算模型交易归类。交易本身没有 client_type 列，
+// 但结算时写入的 usage 里带有调用来源（见 billing.UpsertModelCall），
+// 用它保持交易与调用落在同一个桶，历史交易仍回退到会话归属。
+func creditPlatformSQL() string {
+	return `CASE
+		WHEN bt.usage->>'client_type' = 'desktop' THEN 'desktop'
+		WHEN bt.usage->>'client_type' = 'web' THEN 'web'
+		WHEN bt.usage->>'client_type' IS NOT NULL THEN 'untagged'
+		WHEN s.client_type = 'desktop' THEN 'desktop'
+		WHEN s.client_type = 'web' THEN 'web'
+		ELSE 'untagged'
+	END`
+}
+
 func sessionActivitySQL() string {
 	return `
 	SELECT s.id,
@@ -64,7 +91,7 @@ func (s *Service) loadCoverage(ctx context.Context, w window) (Coverage, error) 
 			0
 		)::float8
 		FROM (
-			SELECT `+platformBucketSQL("s")+` AS platform
+			SELECT `+platformSQL()+` AS platform
 			FROM model_calls AS mc
 			LEFT JOIN sessions AS s ON s.id = mc.session_id
 			WHERE mc.started_at >= $1 AND mc.started_at < $2
@@ -88,7 +115,7 @@ func (s *Service) loadOverviewBuckets(ctx context.Context, w window) (map[string
 	query := `
 		WITH
 		call_stats AS (
-			SELECT ` + platformBucketSQL("s") + ` AS platform,
+			SELECT ` + platformSQL() + ` AS platform,
 			       count(*)::bigint AS requests,
 			       count(*) FILTER (WHERE mc.status = 'succeeded')::bigint AS successful_calls,
 			       count(*) FILTER (WHERE mc.status IN ('succeeded', 'failed', 'cancelled'))::bigint AS completed_calls,
@@ -100,7 +127,7 @@ func (s *Service) loadOverviewBuckets(ctx context.Context, w window) (map[string
 			GROUP BY 1
 		),
 		credit_stats AS (
-			SELECT ` + platformBucketSQL("s") + ` AS platform,
+			SELECT ` + creditPlatformSQL() + ` AS platform,
 			       COALESCE(sum(COALESCE(bt.amount, 0)), 0)::numeric(24, 6)::text AS credits
 			FROM billing_transactions AS bt
 			LEFT JOIN sessions AS s ON s.id = bt.session_id
@@ -141,7 +168,7 @@ func (s *Service) loadOverviewBuckets(ctx context.Context, w window) (map[string
 			SELECT owner_user_id AS user_id, platform, last_active_at AS at
 			FROM session_activity
 			UNION ALL
-			SELECT mc.user_id, ` + platformBucketSQL("s") + `, mc.started_at
+			SELECT mc.user_id, ` + platformSQL() + `, mc.started_at
 			FROM model_calls AS mc
 			LEFT JOIN sessions AS s ON s.id = mc.session_id
 			WHERE mc.started_at >= $1 AND mc.started_at < $2
@@ -235,7 +262,7 @@ func (s *Service) loadOverview(ctx context.Context, w window) (Overview, error) 
 		Coverage:    coverage,
 		Approximation: Approximation{
 			Active:        true,
-			UsagePlatform: "session-client-type",
+			UsagePlatform: "model-call-client-type",
 			Presence:      "recent-login-endpoint-or-live-session",
 		},
 		Desktop:  buckets["desktop"],
@@ -280,7 +307,7 @@ func (s *Service) loadSeries(ctx context.Context, w window, metric, interval str
 				SELECT owner_user_id AS user_id, platform, last_active_at AS at
 				FROM (` + sessionActivitySQL() + `) AS session_activity
 				UNION ALL
-				SELECT mc.user_id, ` + platformBucketSQL("s") + `, mc.started_at
+				SELECT mc.user_id, ` + platformSQL() + `, mc.started_at
 				FROM model_calls AS mc
 				LEFT JOIN sessions AS s ON s.id = mc.session_id
 				WHERE mc.started_at >= $1 AND mc.started_at < $2
@@ -304,7 +331,7 @@ func (s *Service) loadSeries(ctx context.Context, w window, metric, interval str
 		}
 		query = `
 			SELECT (date_trunc($3, mc.started_at AT TIME ZONE $4) AT TIME ZONE $4) AS bucket,
-			       ` + platformBucketSQL("s") + ` AS platform,
+			       ` + platformSQL() + ` AS platform,
 			       ` + value + ` AS value
 			FROM model_calls AS mc
 			LEFT JOIN sessions AS s ON s.id = mc.session_id
@@ -314,7 +341,7 @@ func (s *Service) loadSeries(ctx context.Context, w window, metric, interval str
 	case "credits":
 		query = `
 			SELECT (date_trunc($3, COALESCE(bt.completed_at, bt.started_at) AT TIME ZONE $4) AT TIME ZONE $4) AS bucket,
-			       ` + platformBucketSQL("s") + ` AS platform,
+			       ` + creditPlatformSQL() + ` AS platform,
 			       COALESCE(sum(COALESCE(bt.amount, 0)), 0)::float8 AS value
 			FROM billing_transactions AS bt
 			LEFT JOIN sessions AS s ON s.id = bt.session_id
@@ -358,7 +385,7 @@ func (s *Service) loadHeatmap(ctx context.Context, w window) (map[string][]Heatm
 	rows, err := s.pool.Query(ctx, `
 		SELECT (EXTRACT(ISODOW FROM mc.started_at AT TIME ZONE $3)::int - 1) AS weekday,
 		       EXTRACT(HOUR FROM mc.started_at AT TIME ZONE $3)::int AS hour,
-		       `+platformBucketSQL("s")+` AS platform,
+		       `+platformSQL()+` AS platform,
 		       count(*)::bigint AS value
 		FROM model_calls AS mc
 		LEFT JOIN sessions AS s ON s.id = mc.session_id
@@ -500,7 +527,7 @@ func (s *Service) loadModelRows(ctx context.Context, w window, platform string, 
 			FROM model_calls AS mc
 			LEFT JOIN sessions AS s ON s.id = mc.session_id
 			WHERE mc.started_at >= $1 AND mc.started_at < $2
-			  AND ($3::text = '' OR `+platformBucketSQL("s")+` = $3::text)
+			  AND ($3::text = '' OR `+platformSQL()+` = $3::text)
 			GROUP BY mc.model_id
 		),
 		credits AS (
@@ -514,7 +541,7 @@ func (s *Service) loadModelRows(ctx context.Context, w window, platform string, 
 			  AND bt.started_at >= $1::timestamptz - interval '7 days'
 			  AND COALESCE(bt.completed_at, bt.started_at) >= $1::timestamptz
 			  AND COALESCE(bt.completed_at, bt.started_at) < $2::timestamptz
-			  AND ($3::text = '' OR `+platformBucketSQL("s")+` = $3::text)
+			  AND ($3::text = '' OR `+creditPlatformSQL()+` = $3::text)
 			GROUP BY bt.resource_id
 		)
 		SELECT cs.model_id::text,
@@ -582,7 +609,7 @@ func (s *Service) loadUserRows(ctx context.Context, w window, platform, search s
 			FROM model_calls AS mc
 			LEFT JOIN sessions AS s ON s.id = mc.session_id
 			WHERE mc.started_at >= $1 AND mc.started_at < $2
-			  AND ($3::text = '' OR `+platformBucketSQL("s")+` = $3::text)
+			  AND ($3::text = '' OR `+platformSQL()+` = $3::text)
 			UNION
 			SELECT a.actor_user_id
 			FROM audits AS a
@@ -600,7 +627,7 @@ func (s *Service) loadUserRows(ctx context.Context, w window, platform, search s
 			FROM model_calls AS mc
 			LEFT JOIN sessions AS s ON s.id = mc.session_id
 			WHERE mc.started_at >= $1 AND mc.started_at < $2
-			  AND ($3::text = '' OR `+platformBucketSQL("s")+` = $3::text)
+			  AND ($3::text = '' OR `+platformSQL()+` = $3::text)
 			GROUP BY mc.user_id
 		),
 		credit_stats AS (
@@ -613,7 +640,7 @@ func (s *Service) loadUserRows(ctx context.Context, w window, platform, search s
 			  AND bt.started_at >= $1::timestamptz - interval '7 days'
 			  AND COALESCE(bt.completed_at, bt.started_at) >= $1::timestamptz
 			  AND COALESCE(bt.completed_at, bt.started_at) < $2::timestamptz
-			  AND ($3::text = '' OR `+platformBucketSQL("s")+` = $3::text)
+			  AND ($3::text = '' OR `+creditPlatformSQL()+` = $3::text)
 			GROUP BY bt.user_id
 		),
 		session_stats AS (
@@ -743,7 +770,7 @@ func usageGroupedSQL(groupBy string) string {
 			SELECT mc.user_id,
 			       mc.model_id,
 			       mc.started_at AS occurred_at,
-			       ` + platformBucketSQL("s") + ` AS platform,
+			       ` + platformSQL() + ` AS platform,
 			       CASE WHEN mc.usage_known THEN mc.input_tokens + mc.output_tokens ELSE 0 END AS tokens,
 			       mc.status,
 			       1::bigint AS requests,
@@ -758,7 +785,7 @@ func usageGroupedSQL(groupBy string) string {
 			SELECT bt.user_id,
 			       bt.resource_id AS model_id,
 			       COALESCE(bt.completed_at, bt.started_at) AS occurred_at,
-			       ` + platformBucketSQL("s") + ` AS platform,
+			       ` + creditPlatformSQL() + ` AS platform,
 			       0::bigint AS tokens,
 			       NULL::text AS status,
 			       0::bigint AS requests,

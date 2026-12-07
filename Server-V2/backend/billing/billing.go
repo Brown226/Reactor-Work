@@ -9,6 +9,7 @@ type Pricing = core.Pricing
 type Amount = core.Amount
 type Account = core.Account
 type ComputeCharge = core.ComputeCharge
+type DirectUsage = core.DirectUsage
 type Service = core.Service
 
 var ErrComputeInsufficientCredits = core.ErrComputeInsufficientCredits

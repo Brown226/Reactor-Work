@@ -17,6 +17,7 @@ import {
   REACTOR_SERVER_CREDENTIAL_KEYS,
   REACTOR_SERVER_LOCAL_MODE_PASSWORD,
   type ReactorServerAuditStatus,
+  type ReactorServerBillingSnapshot,
   type ReactorServerLoginInput,
   type ReactorServerPolicyView,
   type ReactorServerRequestAuth,
@@ -24,6 +25,7 @@ import {
   type ReactorServerUsageOverview,
   type ReactorServerUserInfo,
 } from "./reactorServer.js";
+import type { ReactorMyQuota } from "./reactorServerP4Endpoints.js";
 import { resetLocalModeAfterVersionChange } from "./localModeReset.js";
 import type { ReactorServerModelInfo } from "./reactorServerClient.js";
 import {
@@ -55,6 +57,7 @@ import {
   isUnauthorized,
   mapCatalogModel,
   normalizeAuditResponse,
+  normalizeMyQuota,
   normalizeServerUrl,
   parseStoredModelApiKey,
   parseStoredTokens,
@@ -267,6 +270,17 @@ export function createServerV2Service(
     cachedUser = user;
   }
 
+  /** 本次会话的登录方式；未记录（老会话）按 oauth 处理。 */
+  async function loadLoginMethod(): Promise<"oauth" | "password"> {
+    return (await loadCredential(SERVER_V2_CREDENTIAL_KEYS.loginMethod)) === "password"
+      ? "password"
+      : "oauth";
+  }
+
+  async function saveLoginMethod(method: "oauth" | "password"): Promise<void> {
+    await credentials.save(SERVER_V2_CREDENTIAL_KEYS.loginMethod, method);
+  }
+
   async function saveModelApiKey(created: {
     id: string;
     api_key: string;
@@ -324,6 +338,8 @@ export function createServerV2Service(
     await credentials.delete(SERVER_V2_CREDENTIAL_KEYS.modelApiKey).catch(() => undefined);
     await credentials.delete(SERVER_V2_KNOWLEDGE_MODELS_CREDENTIAL_KEY).catch(() => undefined);
     await credentials.delete(SERVER_V2_CREDENTIAL_KEYS.gatewayBaseUrl).catch(() => undefined);
+    await credentials.delete(SERVER_V2_CREDENTIAL_KEYS.loginMethod).catch(() => undefined);
+    await credentials.delete(SERVER_V2_CREDENTIAL_KEYS.passwordUsername).catch(() => undefined);
   }
 
   async function failAuthentication(message: string, cause?: unknown): Promise<never> {
@@ -534,6 +550,36 @@ export function createServerV2Service(
     return { account, entries: entries.items, total: entries.total };
   }
 
+  /**
+   * 设置页钱包用的协议无关快照。
+   *
+   * 与 `getBillingSnapshot` 的差异只在形状：V2 的 DTO 是 snake_case 且没有 UI 需要的
+   * 空值语义（`item_name` 可能是 undefined）。这里做一次显式映射，UI 不感知协议。
+   */
+  async function getWalletSnapshot(): Promise<ReactorServerBillingSnapshot> {
+    const snapshot = await getBillingSnapshot();
+    return {
+      account: {
+        balance: snapshot.account.balance,
+        frozen: snapshot.account.frozen,
+        available: snapshot.account.available,
+        quota: snapshot.account.quota,
+        periodStartAt: snapshot.account.period_start_at ?? null,
+        periodEndAt: snapshot.account.period_end_at ?? null,
+      },
+      entries: snapshot.entries.map((entry) => ({
+        id: entry.id,
+        entryType: entry.entry_type,
+        category: entry.category,
+        itemName: entry.item_name ?? null,
+        creditDelta: entry.credit_delta,
+        balanceAfter: entry.balance_after,
+        occurredAt: entry.occurred_at,
+      })),
+      total: snapshot.total,
+    };
+  }
+
   async function getUsageOverview(): Promise<ReactorServerUsageOverview> {
     const [policyView, auditStatus] = await Promise.all([
       policyCache.getView(),
@@ -573,6 +619,24 @@ export function createServerV2Service(
         });
       }
     }
+    // 「我的额度」：V2 的 /desktop/quota/me 与月度累计同源，但每项自带 used/limit，
+    // 非管理员也能正确显示进度。取不到时保持 null，UI 按旧口径回落。
+    let myQuota: ReactorMyQuota | null = null;
+    if ((await loadTokens()) !== null) {
+      try {
+        const serverUrl = await loadServerUrl();
+        if (serverUrl) {
+          const client = getClientFor(serverUrl);
+          myQuota = normalizeMyQuota(
+            await withAccessToken((accessToken) => client.myQuota(accessToken)),
+          );
+        }
+      } catch (error) {
+        logger.debug(undefined, "读取 V2 我的额度失败，按旧口径展示", {
+          error: errorMessage(error),
+        });
+      }
+    }
     const percent =
       quotaLimit !== null && quotaLimit > 0 && monthTokens !== null
         ? monthTokens / quotaLimit
@@ -588,7 +652,7 @@ export function createServerV2Service(
       monthTokens,
       percent,
       quotaExceeded: percent !== null && maxThreshold !== null && percent * 100 >= maxThreshold,
-      myQuota: null,
+      myQuota,
       pendingEvents: auditStatus.pendingEvents,
       lastFlushAt: auditStatus.lastFlushAt,
       lastError: auditStatus.lastError ?? policyView.error,
@@ -742,7 +806,8 @@ export function createServerV2Service(
     // 安装/升级后先清掉上一个版本遗留的本地应急标记，强制重新登录。
     await resetLocalModeAfterVersionChange(credentials, REACTOR_SERVER_CREDENTIAL_KEYS.localMode);
     // 本地应急模式优先：没有企业会话，但必须放行工作区，否则重启后又回登录页。
-    if (await credentials.load(REACTOR_SERVER_CREDENTIAL_KEYS.localMode)) {
+    // 有真实登录令牌时绝不能走应急分支：即使旧标记删除失败，也必须以企业身份进入。
+    if (!tokens && (await credentials.load(REACTOR_SERVER_CREDENTIAL_KEYS.localMode))) {
       let localModels: readonly string[] = cachedModels;
       if (localModels.length === 0) {
         try {
@@ -794,7 +859,7 @@ export function createServerV2Service(
     return {
       configured: Boolean(serverUrl),
       loggedIn,
-      loginMode: "oauth",
+      loginMode: await loadLoginMethod(),
       serverUrl,
       gatewayBaseUrl: await loadGatewayBaseUrl(),
       user: await loadUser(),
@@ -854,6 +919,7 @@ export function createServerV2Service(
       if (loginAbort === abort) loginAbort = null;
     }
     await saveTokens(serverUrl, tokens);
+    await saveLoginMethod("oauth");
 
     try {
       const profile = await getClientFor(serverUrl).profile(tokens.accessToken);
@@ -964,6 +1030,8 @@ export function createServerV2Service(
     cachedGatewayBaseUrl = null;
     const previousKey = await loadModelApiKey();
     await saveTokens(serverUrl, tokens);
+    await saveLoginMethod("password");
+    await credentials.save(SERVER_V2_CREDENTIAL_KEYS.passwordUsername, input.username.trim());
     const profile = await getClientFor(serverUrl).profile(accessToken);
     const passwordUser =
       typeof payload?.["user"] === "object" && payload["user"] !== null
@@ -1224,10 +1292,27 @@ export function createServerV2Service(
     loginWithPassword,
     login,
     logout,
-    changePassword: async () => {
-      throw new ServerV2UnsupportedError(
-        "Server-V2 改密要求浏览器会话与 CSRF，当前 Agent Bearer 无等价接口；请使用 openChangePasswordPage 前往服务端网页修改密码",
+    changePassword: async (oldPassword: string, newPassword: string) => {
+      if ((await loadLoginMethod()) !== "password") {
+        throw new ServerV2UnsupportedError(
+          "Server-V2 OAuth 会话改密要求浏览器会话与 CSRF，请使用 openChangePasswordPage 前往服务端网页修改密码",
+        );
+      }
+      const serverUrl = await loadServerUrl();
+      const tokens = await loadTokens();
+      if (!serverUrl || !tokens) throw new Error("尚未登录企业服务端");
+      await withAccessToken((accessToken) =>
+        getClientFor(serverUrl).changePasswordWithToken(accessToken, oldPassword, newPassword),
       );
+      // 服务端改密会吊销全部会话/令牌；用保存的账号名与新密码自动重登，
+      // 保持接口「成功后无需重新登录、强制改密弹窗自动消失」的契约。
+      const username = (await loadCredential(SERVER_V2_CREDENTIAL_KEYS.passwordUsername))?.trim();
+      await clearLocalSession(false);
+      if (!username) {
+        throw new ServerV2UnsupportedError("密码已修改，但本地未保存账号名，请重新登录");
+      }
+      await loginWithPassword({ serverUrl, username, password: newPassword });
+      return getStatus();
     },
     openChangePasswordPage,
     syncModels,
@@ -1277,6 +1362,8 @@ export function createServerV2Service(
     getProviderForModel,
     getManagedMcpConnection: managedMcp.getConnection,
     getBillingSnapshot,
+    // 设置页钱包用：协议无关形状（camelCase），旧服务端不实现时为 undefined。
+    getWalletSnapshot,
     postAuditBatch,
     cancelLogin: () => {
       // 只中止当前这一轮；login 自己的 finally 会清引用。

@@ -8,8 +8,11 @@ import {
   type Release,
 } from "@/lib/version-context"
 
+// 服务端版本接口不可用时仍展示一个可读版本，避免「关于」卡片显示空破折号。
+const FALLBACK_CURRENT_VERSION = "1.5.0"
+
 export function VersionProvider({ children }: { children: ReactNode }) {
-  const [current, setCurrent] = useState<string | null>(null)
+  const [current, setCurrent] = useState<string | null>(FALLBACK_CURRENT_VERSION)
   const [release, setRelease] = useState<Release | null>(null)
 
   useEffect(() => {

@@ -22,7 +22,7 @@
  */
 import { EyeIcon, EyeOffIcon, Loader2, LogIn, TriangleAlertIcon } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
-import { DesktopCommandIds, isCredentialDecryptError } from "@zcode/shared";
+import { DesktopCommandIds, isCredentialDecryptError, stageAtLeast } from "@zcode/shared";
 import type { ReactorServerApiMode } from "@zcode/shared";
 import {
   TID_REACTOR_SERVER_LOGIN,
@@ -61,12 +61,15 @@ export function ReactorServerLoginForm({
   lockedServerUrl?: string;
 }) {
   const { intl } = useZCodeIntl();
-  const { status, busy, error, login, cancelLogin, setApiMode } = useReactorServer();
+  const { status, busy, error, login, loginWithPassword, cancelLogin, setApiMode } =
+    useReactorServer();
   const platform = usePlatform();
   const [serverUrl, setServerUrl] = useState(lockedServerUrl?.trim() ?? "");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [passwordVisible, setPasswordVisible] = useState(false);
+  /** 新版服务端下用户主动选的登录方式：false = 浏览器授权，true = 账号密码。 */
+  const [passwordLogin, setPasswordLogin] = useState(false);
 
   const configuredServerUrl = status?.serverUrl ?? null;
   useEffect(() => {
@@ -98,21 +101,41 @@ export function ReactorServerLoginForm({
    * 界面必须显示用户刚选的那一项（并提示"重启后生效"），否则点了切换却毫无反应。
    */
   const [selectedApiMode, setSelectedApiMode] = useState<ReactorServerApiMode | null>(null);
+  // 已用密码登录过的会话回到登录页时，默认仍展示密码表单（服务端 /auth/login 可用）。
   useEffect(() => {
+    const mode = status?.loginMode;
+    if (mode === undefined) return; // 旧服务端没有该字段，保持表单默认形态
+    setPasswordLogin(mode === "password");
+  }, [status?.loginMode]);
+  // 1.6 起全面使用 Server-V2，不再提供旧版登录入口。
+  const serverV2Only = stageAtLeast("1.6");
+  useEffect(() => {
+    if (serverV2Only) {
+      setSelectedApiMode("v2");
+      return;
+    }
     if (!status || selectedApiMode !== null) return;
     setSelectedApiMode(status.apiModePending);
-  }, [status, selectedApiMode]);
+  }, [serverV2Only, status, selectedApiMode]);
   /** 切换尚未生效：选中的协议与本进程实际运行的不一致，登录后会借重启完成切换。 */
   const apiModeSwitchPending =
-    status !== null && selectedApiMode !== null && selectedApiMode !== status.apiMode;
+    !serverV2Only &&
+    status !== null &&
+    selectedApiMode !== null &&
+    selectedApiMode !== status.apiMode;
   /**
    * 表单形态跟着**选中项**走，而不是跟着当前进程走：用户选「新版」就该立刻看到浏览器授权表单，
    * 否则要等重启后才变，切换动作看起来完全没生效。
    *
    * 尚未拿到 status 时仍按 `oauthLogin === undefined` 处理（渲染加载态），保持原行为。
    */
+  const effectiveOauthBase = serverV2Only
+    ? true
+    : selectedApiMode !== null
+      ? selectedApiMode === "v2"
+      : oauthLogin;
   const effectiveOauth =
-    selectedApiMode !== null ? selectedApiMode === "v2" : oauthLogin;
+    effectiveOauthBase === undefined ? undefined : effectiveOauthBase && !passwordLogin;
   // 登录成功到应用重启完成之间的过渡：避免「点完没反应，界面突然整块换掉」的断裂感。
   const [entering, setEntering] = useState(false);
   const canSubmit =
@@ -171,7 +194,14 @@ export function ReactorServerLoginForm({
     try {
       ok = await runUserActionAsync({
         input: { featureId: "settings.account", action: "login", trigger: "button" },
-        operation: () => login({ serverUrl: serverUrl.trim(), username: username.trim(), password }),
+        operation: () =>
+          effectiveOauth === false && passwordLogin
+            ? loginWithPassword({
+                serverUrl: serverUrl.trim(),
+                username: username.trim(),
+                password,
+              })
+            : login({ serverUrl: serverUrl.trim(), username: username.trim(), password }),
         completed: { resultSource: "platform_result" },
         failureStage: "reactor_server_login",
       });
@@ -213,8 +243,10 @@ export function ReactorServerLoginForm({
     canSubmitOAuth,
     effectiveOauth,
     login,
+    loginWithPassword,
     onLoggedIn,
     password,
+    passwordLogin,
     platform,
     serverUrl,
     username,
@@ -272,19 +304,17 @@ export function ReactorServerLoginForm({
    * 用户以为能热切换，实际必须重启且会踢掉当前会话，容易误操作。
    */
   const apiModeSwitcher =
-    variant === "login" && setApiMode ? (
+    variant === "login" && setApiMode && !serverV2Only ? (
       <div className="space-y-1.5">
         <div
           className="grid grid-cols-2 gap-1 rounded-lg bg-surface-hover p-1"
           role="radiogroup"
           aria-label={intl.formatMessage({ id: "settings.reactorServer.apiMode.label" })}
         >
-          {(
-            [
-              { mode: "legacy" as const, labelId: "settings.reactorServer.apiMode.legacy" },
-              { mode: "v2" as const, labelId: "settings.reactorServer.apiMode.v2" },
-            ]
-          ).map(({ mode, labelId }) => {
+          {[
+            { mode: "legacy" as const, labelId: "settings.reactorServer.apiMode.legacy" },
+            { mode: "v2" as const, labelId: "settings.reactorServer.apiMode.v2" },
+          ].map(({ mode, labelId }) => {
             const active = selectedApiMode === mode;
             return (
               <button
@@ -315,6 +345,23 @@ export function ReactorServerLoginForm({
           </Alert>
         ) : null}
       </div>
+    ) : null;
+
+  /** 新版服务端切换登录方式：浏览器授权 ↔ 账号密码（走服务端 /auth/login 兼容入口）。 */
+  const loginModeToggle =
+    serverV2Only || selectedApiMode === "v2" ? (
+      <Button
+        type="button"
+        variant="ghost"
+        className="h-9 w-full justify-center text-ui-base"
+        data-testid={`${TID_REACTOR_SERVER_LOGIN}-login-mode`}
+        disabled={isBusy || entering}
+        onClick={() => setPasswordLogin((value) => !value)}
+      >
+        {passwordLogin
+          ? intl.formatMessage({ id: "settings.reactorServer.browserLogin" })
+          : intl.formatMessage({ id: "settings.reactorServer.passwordLogin" })}
+      </Button>
     ) : null;
 
   if (variant === "login" && effectiveOauth === undefined) {
@@ -400,6 +447,7 @@ export function ReactorServerLoginForm({
             {intl.formatMessage({ id: "common.cancel" })}
           </Button>
         ) : null}
+        {loginModeToggle}
       </div>
     );
   }
@@ -485,6 +533,7 @@ export function ReactorServerLoginForm({
             )}
           </Button>
         </div>
+        {loginModeToggle}
       </div>
     );
   }
@@ -656,6 +705,7 @@ export function ReactorServerLoginForm({
           )}
         </Button>
       </div>
+      {loginModeToggle}
     </div>
   );
 }

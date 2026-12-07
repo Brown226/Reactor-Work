@@ -38,7 +38,6 @@ import { DeviceAuthorizationPage } from "@/pages/device-authorization-page"
 import { ClientLoginPage } from "@/pages/client-login-page"
 import { ConversationHistoryPage } from "@/pages/admin/conversation-history-page"
 import { DesktopAuditPage } from "@/pages/admin/desktop-audit-page"
-import { DesktopPolicyPage } from "@/pages/admin/desktop-policy-page"
 import { MemberAnalysisPage } from "@/pages/admin/member-analysis-page"
 import { TaskAnalysisPage } from "@/pages/admin/task-analysis-page"
 import { MembersAndGroupsPage } from "@/pages/admin/members-and-groups-page"
@@ -168,6 +167,13 @@ export function App() {
               path={CONSOLE_ROUTES.overview.slice(CONSOLE_PATH.length + 1)}
               element={<Navigate to={CONSOLE_ROUTES.platformOps} replace />}
             />
+            {/* Reactor：桌面策略已并入「安全」，旧地址重定向，避免书签失效。 */}
+            <Route
+              path={CONSOLE_ROUTES.desktopPolicy.slice(
+                CONSOLE_PATH.length + 1
+              )}
+              element={<Navigate to={CONSOLE_ROUTES.security} replace />}
+            />
             {CONSOLE_PAGES.map((page) => (
               <Route
                 key={page.path}
@@ -274,14 +280,6 @@ export function App() {
               element={
                 <RequireAdminPage>
                   <PluginMarketPage />
-                </RequireAdminPage>
-              }
-            />
-            <Route
-              path={CONSOLE_ROUTES.desktopPolicy.slice(CONSOLE_PATH.length + 1)}
-              element={
-                <RequireAdminPage>
-                  <DesktopPolicyPage />
                 </RequireAdminPage>
               }
             />

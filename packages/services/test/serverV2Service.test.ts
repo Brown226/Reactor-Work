@@ -330,6 +330,37 @@ async function createHarness(options: HarnessOptions = {}) {
         },
       });
     }
+    if (method === "GET" && path === "/api/v1/desktop/quota/me") {
+      return jsonResponse({
+        period: "2026-12",
+        items: [
+          {
+            scopeType: "org",
+            scopeId: null,
+            limitTokens: 1000,
+            limitCost: null,
+            usedTokens: 300,
+            usedCost: 0,
+            tokenPercent: 30,
+            costPercent: null,
+            alertThresholds: [80, 100],
+            action: "warn",
+            exceeded: false,
+          },
+        ],
+        blocked: false,
+      });
+    }
+    if (method === "POST" && path === "/auth/login") {
+      return jsonResponse({
+        accessToken: "legacy-access-1",
+        refreshToken: "legacy-refresh-1",
+        user: { uid: "user-1", name: "企业用户", role: "user", mustChangePassword: false },
+      });
+    }
+    if (method === "POST" && path === "/auth/change-password") {
+      return jsonResponse({ user: { uid: "user-1" } });
+    }
     if (method === "GET" && path === "/api/v1/billing/account") {
       return jsonResponse({
         id: "account-1",
@@ -755,5 +786,82 @@ test("mustChangePassword：打开浏览器改密页并清本地会话，不创�
   await assert.rejects(
     () => harness.service.changePassword("old-password", "new-password"),
     (error: unknown) => error instanceof ServerV2UnsupportedError,
+  );
+});
+
+test("密码登录：loginWithPassword 走 /auth/login 并在状态里如实标记 password", async (t) => {
+  const harness = await createHarness();
+  t.after(() => rm(harness.directory, { recursive: true, force: true }));
+
+  const status = await harness.service.loginWithPassword?.({
+    serverUrl: SERVER_URL,
+    username: "user-1",
+    password: "legacy-access-1",
+  });
+  assert.ok(status, "密码登录应返回登录态");
+  assert.equal(status.loggedIn, true);
+  assert.equal(status.loginMode, "password");
+  assert.equal(harness.credentialsStore.get(SERVER_V2_CREDENTIAL_KEYS.passwordUsername), "user-1");
+  assert.equal(
+    harness.requests.some((request) => request.url.endsWith("/auth/login")),
+    true,
+  );
+  // OAuth 回调没有被触发：两条登录链路不能混用。
+  assert.equal(harness.counts.openExternal(), 0);
+});
+
+/** Windows 上 fire-and-forget 的策略写入会与清理竞争，有限重试即可，不改业务代码。 */
+async function cleanupDirectory(directory: string): Promise<void> {
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    try {
+      await rm(directory, { recursive: true, force: true });
+      return;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOTEMPTY" && attempt < 4) throw error;
+      if (attempt === 4) return;
+      await new Promise((resolve) => setTimeout(resolve, 20 * (attempt + 1)));
+    }
+  }
+}
+
+test("改密：密码会话走 /auth/change-password 并用新密码自动重登", async (t) => {
+  const harness = await createHarness();
+  t.after(() => cleanupDirectory(harness.directory));
+
+  await harness.service.loginWithPassword?.({
+    serverUrl: SERVER_URL,
+    username: "user-1",
+    password: "old-password",
+  });
+  const status = await harness.service.changePassword("old-password", "new-password");
+  assert.equal(status.loggedIn, true);
+  assert.equal(status.loginMode, "password");
+  assert.equal(status.user?.mustChangePassword, false);
+  assert.equal(
+    harness.requests.filter((request) => request.url.endsWith("/auth/change-password")).length,
+    1,
+  );
+  assert.equal(
+    harness.requests.filter((request) => request.url.endsWith("/auth/login")).length,
+    2,
+    "服务端吊销会话后必须自动重登一次",
+  );
+});
+
+test("我的额度：getUsageOverview 暴露服务端下发的同源 used/limit", async (t) => {
+  const harness = await createHarness();
+  t.after(() => cleanupDirectory(harness.directory));
+
+  await harness.service.login(loginInput());
+  const overview = await harness.service.getUsageOverview();
+  assert.equal(overview.myQuota?.period, "2026-12");
+  assert.equal(overview.myQuota?.items.length, 1);
+  assert.equal(overview.myQuota?.items[0]?.scopeType, "org");
+  assert.equal(overview.myQuota?.items[0]?.limitTokens, 1000);
+  assert.equal(overview.myQuota?.items[0]?.usedTokens, 300);
+  assert.equal(overview.myQuota?.items[0]?.tokenPercent, 30);
+  assert.equal(
+    harness.requests.some((request) => request.url.endsWith("/api/v1/desktop/quota/me")),
+    true,
   );
 });

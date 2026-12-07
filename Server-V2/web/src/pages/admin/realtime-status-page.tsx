@@ -14,8 +14,8 @@ import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react"
 import { useTranslation } from "react-i18next"
 
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { PlatformDetailCard } from "@/components/platform-detail-card"
 import { StatisticsTrendCard as TrendCard } from "@/components/statistics-trend-card"
-import { ModelMessageDistributionCard } from "@/components/model-message-distribution-card"
 import { StatisticsPeriodComparison as MetricComparison } from "@/components/statistics-period-comparison"
 import { useStatistics } from "@/hooks/use-statistics"
 import type { ModelOverview } from "@/lib/statistics"
@@ -267,10 +267,7 @@ export function RealtimeStatusPage({
       : {}),
     ...(quality
       ? {
-          tpm:
-            quality.tpm == null
-              ? "—"
-              : formatTokens(quality.tpm),
+          tpm: quality.tpm == null ? "—" : formatTokens(quality.tpm),
           rpm:
             quality.rpm == null
               ? "—"
@@ -365,12 +362,7 @@ export function RealtimeStatusPage({
             (metric) => !overviewOnly || PERIOD_METRICS.has(metric.key)
           ).map(renderMetric)}
         </div>
-        {!overviewOnly && (
-          <ModelMessageDistributionCard
-            distribution={model?.message_distribution}
-            loading={modelRequest.loading}
-          />
-        )}
+        {!overviewOnly && <PlatformDetailCard kind="models" />}
         <div className="flex flex-col gap-2">
           <div className="grid gap-5 lg:grid-cols-2">
             {!overviewOnly && (

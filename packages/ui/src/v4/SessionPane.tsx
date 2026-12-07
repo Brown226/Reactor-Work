@@ -6,7 +6,7 @@ import { useConfirmDialog } from "@/hooks/useConfirmDialog.js";
 import { useSessionRuntimeRestart } from "@/app-shell/useWorkspaceSessionReload.js";
 import { isRequestVerificationConfigNetworkError } from "@/request-security-edition/errors.js";
 import { useShallow } from "zustand/react/shallow";
-import { remoteHostIdFromWorkspaceIdentity } from "@zcode/shared";
+import { remoteHostIdFromWorkspaceIdentity, stageAtLeast } from "@zcode/shared";
 import { useRemoteConversationAvailable } from "@/v4/RemoteConversationAvailability.js";
 import {
   createRemoteWorkspaceDisconnectedError,
@@ -858,9 +858,7 @@ export function SessionPane({
     workspaceIdentity,
   );
   const liveProjectionReady =
-    state.status === "live" &&
-    state.projectionReady !== false &&
-    snapshot?.sessionId === sessionId;
+    state.status === "live" && state.projectionReady !== false && snapshot?.sessionId === sessionId;
   const runtimeReady =
     sessionId === null ||
     (liveProjectionReady &&
@@ -3448,10 +3446,7 @@ export function SessionPane({
     : knowledgeSelectedIds.length > 0
       ? knowledgeSelectedIds
       : null;
-  const resolveKnowledgeKbIds = useCallback(
-    () => knowledgeKbIdsRef.current,
-    [],
-  );
+  const resolveKnowledgeKbIds = useCallback(() => knowledgeKbIdsRef.current, []);
   const handleKnowledgeScopeChange = useCallback(
     (next: { enabled: boolean; selectedIds: string[] }) => {
       setKnowledgeEnabled(next.enabled);
@@ -6382,7 +6377,7 @@ export function SessionPane({
       draftConfig={draftConfig}
       knowledgeEnabled={knowledgeEnabled}
       knowledgeSelectedIds={knowledgeSelectedIds}
-      onKnowledgeScopeChange={handleKnowledgeScopeChange}
+      onKnowledgeScopeChange={stageAtLeast("1.6") ? handleKnowledgeScopeChange : undefined}
       composerDraft={composerDraft}
       composerDraftScopeToken={composerDraftScopeToken}
       rootDraftScopeKey={composerScopeKey(newTaskComposerScope)}

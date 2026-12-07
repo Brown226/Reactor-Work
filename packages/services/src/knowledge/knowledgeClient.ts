@@ -21,6 +21,7 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import { join, resolve as resolvePath } from "node:path";
 
 import type { KnowledgeRuntimeModelConfig } from "@zcode/shared";
+import { externalResourceDir } from "@zcode/shared/node";
 
 import { createServiceLogger } from "../logger/serviceLogger.js";
 
@@ -147,9 +148,18 @@ export function resolveKnowledgeSidecarCommand(
   const roots = [
     runtimeRoot ? resolvePath(runtimeRoot, "tools", "knowledge-engines") : null,
     resourcesPath ? resolvePath(resourcesPath, "tools", "knowledge-engines") : null,
+    // 独立资源包（1.5.0 起）：知识库引擎安装在用户数据目录。
+    externalResourceDir("knowledge-engines"),
     // 开发态：packages/desktop/bundled-tools/<platform>/knowledge-engines
     ...[...new Set([repoRootFromDist, repoRootFromSrc])].map((repoRoot) =>
-      resolvePath(repoRoot, "packages", "desktop", "bundled-tools", platformKey, "knowledge-engines"),
+      resolvePath(
+        repoRoot,
+        "packages",
+        "desktop",
+        "bundled-tools",
+        platformKey,
+        "knowledge-engines",
+      ),
     ),
   ].filter((path): path is string => Boolean(path));
 
@@ -160,12 +170,13 @@ export function resolveKnowledgeSidecarCommand(
 
     let python: string | null = null;
     // 1) 打包态：资产树内自带解释器（Windows embeddable，或将来 Unix 便携版）
-    python = [
-      join(root, "python", "bin", "python3"),
-      join(root, "python", "bin", "python3.exe"),
-      join(root, "python", "python3"),
-      join(root, "python", "python.exe"),
-    ].find((candidate) => isFile(candidate)) ?? null;
+    python =
+      [
+        join(root, "python", "bin", "python3"),
+        join(root, "python", "bin", "python3.exe"),
+        join(root, "python", "python3"),
+        join(root, "python", "python.exe"),
+      ].find((candidate) => isFile(candidate)) ?? null;
 
     // 2) Unix 打包态：prepare 脚本只写了 interpreter.json（记录系统 python）
     if (!python) {
@@ -212,9 +223,7 @@ function readInterpreterJson(path: string): string | null {
   try {
     const raw = readFileSync(path, "utf8");
     const parsed = JSON.parse(raw) as { executable?: unknown };
-    return typeof parsed.executable === "string" && parsed.executable
-      ? parsed.executable
-      : null;
+    return typeof parsed.executable === "string" && parsed.executable ? parsed.executable : null;
   } catch {
     return null;
   }
@@ -254,7 +263,8 @@ export class KnowledgeClient {
     this.starting = true;
     try {
       const command =
-        this.options.command ?? resolveKnowledgeSidecarCommand(process.env, import.meta.dirname, this.options.dataRoot);
+        this.options.command ??
+        resolveKnowledgeSidecarCommand(process.env, import.meta.dirname, this.options.dataRoot);
       if (!command) {
         throw new KnowledgeUnavailableError(
           "未找到知识库引擎（knowledge-engines 资产缺失）。" +
@@ -350,7 +360,9 @@ export class KnowledgeClient {
       const timer = setTimeout(() => {
         this.readyResolver = null;
         rejectReady(
-          new KnowledgeUnavailableError(`知识库引擎启动超时（${READY_TIMEOUT_MS}ms 内无 ready 握手）`),
+          new KnowledgeUnavailableError(
+            `知识库引擎启动超时（${READY_TIMEOUT_MS}ms 内无 ready 握手）`,
+          ),
         );
       }, READY_TIMEOUT_MS);
       this.readyResolver = () => {
@@ -476,7 +488,9 @@ export class KnowledgeClient {
     return new Promise<T>((resolveCall, rejectCall) => {
       const timer = setTimeout(() => {
         this.pending.delete(id);
-        rejectCall(new KnowledgeUnavailableError(`知识库请求超时（${REQUEST_TIMEOUT_MS}ms）：${method}`));
+        rejectCall(
+          new KnowledgeUnavailableError(`知识库请求超时（${REQUEST_TIMEOUT_MS}ms）：${method}`),
+        );
       }, REQUEST_TIMEOUT_MS);
 
       this.pending.set(id, {

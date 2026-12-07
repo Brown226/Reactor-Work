@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/chaitin/MonkeyCode/monkeyai/backend/internal/billing"
 	"github.com/chaitin/MonkeyCode/monkeyai/backend/logging"
 	"github.com/jackc/pgx/v5/pgtype"
 )
@@ -248,11 +249,11 @@ func (s *Service) recordDirectUsage(ctx context.Context, userID string, events [
 			INSERT INTO model_calls (
 				session_id, user_id, model_id, request_id, status, input_tokens,
 				cached_input_tokens, output_tokens, cache_hit, started_at, completed_at,
-				first_token_duration_ms, source
+				first_token_duration_ms, source, client_type
 			)
 			SELECT NULLIF($1::text, '')::uuid, $2::uuid, m.id, $3::text, 'succeeded',
 			       $4::bigint, $5::bigint, $6::bigint, $5::bigint > 0,
-			       $7::timestamptz, $8::timestamptz, $9::integer, 'desktop_direct'
+			       $7::timestamptz, $8::timestamptz, $9::integer, 'desktop_direct', 'desktop'
 			FROM models m
 			WHERE m.model_id = $10::text AND m.deleted_at IS NULL
 			ORDER BY m.created_at
@@ -263,6 +264,25 @@ func (s *Service) recordDirectUsage(ctx context.Context, userID string, events [
 			item.modelID,
 		); err != nil {
 			return err
+		}
+		// 直连用量事后补扣积分：直连不经网关，billing.Begin/Finish 不执行，
+		// 余额不会自己下降——不补扣就等于额度闸门对直连永久失效。
+		// 失败不回滚 model_calls（用量事实已记录），只记日志；下一条事件照常处理。
+		if s.credits != nil {
+			var sessionID string
+			if item.sessionID != nil {
+				sessionID = *item.sessionID
+			}
+			if err := s.credits.ChargeDirectUsage(ctx, billing.DirectUsage{
+				UserID: userID, ModelID: item.modelID,
+				SessionID: sessionID, Key: item.eventID,
+				InputTokens: item.inputTokens, CachedTokens: item.cachedTokens,
+				OutputTokens: item.outputTokens, OccurredAt: item.completedAt,
+			}); err != nil {
+				logging.Event(ctx, slog.Default(), slog.LevelWarn, "desktop_audit.direct_charge.failed",
+					"直连用量补扣积分失败", "module", "desktop_audit", "operation", "ChargeDirectUsage",
+					"event_id", item.eventID, "error", err)
+			}
 		}
 	}
 	return nil

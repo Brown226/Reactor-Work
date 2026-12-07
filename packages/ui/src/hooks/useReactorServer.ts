@@ -38,6 +38,11 @@ export interface UseReactorServerResult {
   refresh: () => Promise<void>;
   login: (input: ReactorServerLoginInput) => Promise<boolean>;
   /**
+   * 账号密码登录（Server-V2 走 /auth/login 兼容入口）。
+   * 旧服务端没有该能力时回落 `login()`，调用方无需按协议分支。
+   */
+  loginWithPassword: (input: ReactorServerLoginInput) => Promise<boolean>;
+  /**
    * 取消进行中的浏览器授权登录。授权可能长时间无进展（地址填错、用户没开页面），
    * 界面必须能主动放弃，否则输入框会一直禁用。无进行中的登录时是 no-op。
    */
@@ -169,8 +174,20 @@ export function useReactorServer(): UseReactorServerResult {
       reactorServer ? runAction("login", () => reactorServer.login(input)) : Promise.resolve(false),
     [reactorServer, runAction],
   );
+  const loginWithPassword = useCallback(
+    (input: ReactorServerLoginInput) =>
+      reactorServer
+        ? runAction("login", () =>
+            reactorServer.loginWithPassword
+              ? reactorServer.loginWithPassword(input)
+              : reactorServer.login(input),
+          )
+        : Promise.resolve(false),
+    [reactorServer, runAction],
+  );
   const logout = useCallback(
-    () => (reactorServer ? runAction("logout", () => reactorServer.logout()) : Promise.resolve(false)),
+    () =>
+      reactorServer ? runAction("logout", () => reactorServer.logout()) : Promise.resolve(false),
     [reactorServer, runAction],
   );
   /**
@@ -189,7 +206,9 @@ export function useReactorServer(): UseReactorServerResult {
   }, [reactorServer]);
   const syncModels = useCallback(
     () =>
-      reactorServer ? runAction("syncModels", () => reactorServer.syncModels()) : Promise.resolve(false),
+      reactorServer
+        ? runAction("syncModels", () => reactorServer.syncModels())
+        : Promise.resolve(false),
     [reactorServer, runAction],
   );
   // 改密码不是身份切换：不触发数据命名空间重启（runAction 只对 login/logout 重启），
@@ -197,9 +216,7 @@ export function useReactorServer(): UseReactorServerResult {
   const changePassword = useCallback(
     (oldPassword: string, newPassword: string) =>
       reactorServer
-        ? runAction("changePassword", () =>
-            reactorServer.changePassword(oldPassword, newPassword),
-          )
+        ? runAction("changePassword", () => reactorServer.changePassword(oldPassword, newPassword))
         : Promise.resolve(false),
     [reactorServer, runAction],
   );
@@ -221,7 +238,9 @@ export function useReactorServer(): UseReactorServerResult {
               reactorServer as {
                 openChangePasswordPage: () => Promise<void>;
               }
-            ).openChangePasswordPage().then(() => true),
+            )
+              .openChangePasswordPage()
+              .then(() => true),
           )
         : Promise.resolve(false),
     [reactorServer, runAction],
@@ -243,6 +262,7 @@ export function useReactorServer(): UseReactorServerResult {
     error,
     refresh,
     login,
+    loginWithPassword,
     cancelLogin,
     logout,
     changePassword,

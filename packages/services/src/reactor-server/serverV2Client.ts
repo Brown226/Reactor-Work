@@ -4,6 +4,7 @@
  * 这里只放 fetch/类型，不引入 node:*；OAuth 回环服务器在 serverV2Auth.ts，
  * 只能由 host 侧（node.ts）使用。
  */
+import type { ReactorMyQuota } from "./reactorServerP4Endpoints.js";
 
 export interface ServerV2Tokens {
   readonly accessToken: string;
@@ -21,6 +22,8 @@ export interface ServerV2User {
   readonly role: string;
   readonly avatar_url?: string;
   readonly must_change_password?: boolean;
+  /** V2 分组（对应旧服务端「部门」）；仅 /api/v1/me 下发，缺失表示无分组。 */
+  readonly groups?: readonly { id: string; name: string; is_supervisor?: boolean }[];
 }
 
 export interface ServerV2Model {
@@ -485,6 +488,20 @@ export function createServerV2Client(options: ServerV2ClientOptions) {
         accessToken,
       });
     },
+
+    // 与旧服务端 /desktop/quota/me 同形状：分子（token 用量）与分母（桌面策略的
+    // monthlyTokenLimit）由服务端同源给出，端侧不参与换算。
+    myQuota: (accessToken: string) =>
+      request<ReactorMyQuota>("/api/v1/desktop/quota/me", { accessToken }),
+
+    // 旧 Web 兼容端点：Bearer 令牌即可改密（无需浏览器会话 + CSRF）。
+    // 注意服务端会吊销全部会话/令牌，调用方必须随后重新登录。
+    changePasswordWithToken: (accessToken: string, oldPassword: string, newPassword: string) =>
+      request<{ user: Record<string, unknown> }>("/auth/change-password", {
+        method: "POST",
+        accessToken,
+        body: { oldPassword, newPassword },
+      }),
 
     desktopPolicy: (accessToken: string) =>
       request<{ policy: ServerV2DesktopPolicy }>("/api/v1/desktop/policy", { accessToken }),

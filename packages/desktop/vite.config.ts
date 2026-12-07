@@ -232,6 +232,8 @@ export default defineConfig(({ command, mode }) => {
       __ZCODE_BUILD_TIME__: JSON.stringify(buildMetadata.buildTime),
       __ZCODE_ENV__: JSON.stringify(zcodeEnv),
       __ZCODE_PRODUCT_FLAVOR__: JSON.stringify(zcodeProductFlavor),
+      // 发布阶段门控：1.5/1.6/.../latest，见 packages/shared/src/releaseStage.ts。
+      __REACTOR_RELEASE_STAGE__: JSON.stringify(process.env.REACTOR_RELEASE_STAGE ?? "latest"),
       ...buildTimeConfigDefines,
       __ZCODE_LOCAL_DEVELOPMENT_RUNTIME__: JSON.stringify(mode !== "production"),
       "import.meta.env.VITE_ZCODE_BASE_URL": JSON.stringify(zcodeEndpointOrigin),

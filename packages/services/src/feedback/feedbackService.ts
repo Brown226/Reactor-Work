@@ -173,15 +173,14 @@ export function createFeedbackService(options: CreateFeedbackServiceOptions): IF
     input: CreateFeedbackTicketInput,
     signal: AbortSignal,
   ): Promise<FeedbackTicketDetail> {
-    const jwtToken = await loadCredential(ZCODE_JWT_TOKEN_KEY);
-    if (jwtToken) {
-      return httpClient.create(input, userRequestAuth(jwtToken).headers, { signal });
-    }
-    const auth = anonymousRequestAuth(await ensureAccessToken(signal));
+    // 与其它反馈接口共用同一套鉴权优先级：企业服务端 JWT 优先，其次 zcode JWT。
+    // 此前这里固定优先 zcode JWT，会把官方令牌发到自建服务端，退化成匿名提交。
+    const auth =
+      (await loadRequestAuth()) ?? anonymousRequestAuth(await ensureAccessToken(signal));
     try {
       return await httpClient.create(input, auth.headers, { signal });
     } catch (error) {
-      if (!isFeedbackAccessTokenInvalidError(error)) {
+      if (!auth.accessToken || !isFeedbackAccessTokenInvalidError(error)) {
         throw error;
       }
       // 服务端在鉴权阶段拒绝，工单尚未创建；丢弃失效值后重新申请一次再重试，不会重复建单。

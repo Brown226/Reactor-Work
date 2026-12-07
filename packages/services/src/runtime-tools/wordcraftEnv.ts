@@ -1,5 +1,6 @@
 import { existsSync } from "node:fs";
 import { resolve as resolvePath } from "node:path";
+import { externalResourceDir } from "@zcode/shared/node";
 import { resolvePlatformScopedBundledToolRoots } from "./runtimeToolResolver.js";
 
 /**
@@ -43,14 +44,14 @@ export function resolveWordcraftCliPath(env: NodeJS.ProcessEnv = process.env): s
       ? (process as NodeJS.Process & { resourcesPath?: string }).resourcesPath
       : null;
   const runtimeRoot = env.ZCODE_SERVER_RUNTIME_ROOT?.trim();
+  // 单独取值再判空：直接写两遍调用，TS 无法把第一次的收窄结果带到第二次。
+  const externalRoot = externalResourceDir(WORDCRAFT_RESOURCE_DIR);
 
   const candidates = [
-    runtimeRoot
-      ? resolvePath(runtimeRoot, "tools", WORDCRAFT_RESOURCE_DIR, binaryName)
-      : null,
-    resourcesPath
-      ? resolvePath(resourcesPath, "tools", WORDCRAFT_RESOURCE_DIR, binaryName)
-      : null,
+    runtimeRoot ? resolvePath(runtimeRoot, "tools", WORDCRAFT_RESOURCE_DIR, binaryName) : null,
+    resourcesPath ? resolvePath(resourcesPath, "tools", WORDCRAFT_RESOURCE_DIR, binaryName) : null,
+    // 独立资源包（1.5.0 起）。
+    externalRoot ? resolvePath(externalRoot, binaryName) : null,
     ...resolvePlatformScopedBundledToolRoots(import.meta.dirname).map((root) =>
       root ? resolvePath(root, WORDCRAFT_RESOURCE_DIR, binaryName) : null,
     ),
@@ -59,7 +60,9 @@ export function resolveWordcraftCliPath(env: NodeJS.ProcessEnv = process.env): s
   return candidates.find((candidate) => candidate && existsSync(candidate)) ?? null;
 }
 
-export function buildWordcraftEnvPatch(baseEnv: NodeJS.ProcessEnv = process.env): WordcraftEnvPatch {
+export function buildWordcraftEnvPatch(
+  baseEnv: NodeJS.ProcessEnv = process.env,
+): WordcraftEnvPatch {
   const cliPath = resolveWordcraftCliPath(baseEnv);
   if (!cliPath) {
     return { env: {}, pathEntries: [] };

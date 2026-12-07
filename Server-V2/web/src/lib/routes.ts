@@ -169,7 +169,7 @@ export const CONSOLE_PAGES = [
   {
     path: CONSOLE_ROUTES.feedback,
     sectionKey: "sections.desktop",
-    sectionPath: CONSOLE_ROUTES.desktopPolicy,
+    sectionPath: CONSOLE_ROUTES.security,
     titleKey: "pages.feedback.title",
     descriptionKey: "pages.feedback.description",
   },
@@ -183,14 +183,14 @@ export const CONSOLE_PAGES = [
   {
     path: CONSOLE_ROUTES.security,
     sectionKey: "sections.desktop",
-    sectionPath: CONSOLE_ROUTES.desktopPolicy,
+    sectionPath: CONSOLE_ROUTES.security,
     titleKey: "pages.security.title",
     descriptionKey: "pages.security.description",
   },
   {
     path: CONSOLE_ROUTES.otherSettings,
     sectionKey: "sections.desktop",
-    sectionPath: CONSOLE_ROUTES.desktopPolicy,
+    sectionPath: CONSOLE_ROUTES.security,
     titleKey: "pages.otherSettings.title",
     descriptionKey: "pages.otherSettings.description",
   },
@@ -249,7 +249,7 @@ export const ADMIN_CONSOLE_PAGES = [
   {
     path: CONSOLE_ROUTES.softwareUpdates,
     sectionKey: "sections.desktop",
-    sectionPath: CONSOLE_ROUTES.desktopPolicy,
+    sectionPath: CONSOLE_ROUTES.security,
     titleKey: "pages.batch2.softwareUpdates.title",
     descriptionKey: "pages.batch2.softwareUpdates.description",
   },
@@ -261,16 +261,9 @@ export const ADMIN_CONSOLE_PAGES = [
     descriptionKey: "pages.batch3.pluginMarket.description",
   },
   {
-    path: CONSOLE_ROUTES.desktopPolicy,
-    sectionKey: "sections.desktop",
-    sectionPath: CONSOLE_ROUTES.desktopPolicy,
-    titleKey: "pages.batch2.desktopPolicy.title",
-    descriptionKey: "pages.batch2.desktopPolicy.description",
-  },
-  {
     path: CONSOLE_ROUTES.desktopAudit,
     sectionKey: "sections.desktop",
-    sectionPath: CONSOLE_ROUTES.desktopPolicy,
+    sectionPath: CONSOLE_ROUTES.security,
     titleKey: "pages.batch2.desktopAudit.title",
     descriptionKey: "pages.batch2.desktopAudit.description",
   },

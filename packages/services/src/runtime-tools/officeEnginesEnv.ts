@@ -1,5 +1,6 @@
 import { existsSync, statSync } from "node:fs";
 import { join, resolve as resolvePath } from "node:path";
+import { externalResourceDir } from "@zcode/shared/node";
 import { resolvePlatformScopedBundledToolRoots } from "./runtimeToolResolver.js";
 
 /**
@@ -57,6 +58,8 @@ export function resolveOfficeEnginesRoot(env: NodeJS.ProcessEnv = process.env): 
   const candidate = [
     runtimeRoot ? resolvePath(runtimeRoot, "tools", OFFICE_ENGINES_RESOURCE_DIR) : null,
     resourcesPath ? resolvePath(resourcesPath, "tools", OFFICE_ENGINES_RESOURCE_DIR) : null,
+    // 独立资源包（1.5.0 起）：大资产不在安装目录，而在用户数据目录。
+    externalResourceDir(OFFICE_ENGINES_RESOURCE_DIR),
     ...resolvePlatformScopedBundledToolRoots(import.meta.dirname).map((root) =>
       root ? resolvePath(root, OFFICE_ENGINES_RESOURCE_DIR) : null,
     ),
@@ -81,7 +84,8 @@ function resolveSoffice(root: string | null, env: NodeJS.ProcessEnv): string | n
 
 function wellKnownSofficePaths(env: NodeJS.ProcessEnv): string[] {
   const programFiles = env.ProgramFiles ?? env.PROGRAMFILES ?? "C:\\Program Files";
-  const programFilesX86 = env["ProgramFiles(x86)"] ?? env.PROGRAMFILES_X86 ?? "C:\\Program Files (x86)";
+  const programFilesX86 =
+    env["ProgramFiles(x86)"] ?? env.PROGRAMFILES_X86 ?? "C:\\Program Files (x86)";
   if (process.platform === "win32") {
     return [
       join(programFiles, "LibreOffice", "program", "soffice.exe"),

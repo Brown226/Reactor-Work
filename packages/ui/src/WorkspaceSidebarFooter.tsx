@@ -174,6 +174,15 @@ export const WorkspaceSidebarFooter = memo(function WorkspaceSidebarFooterCompon
           <span className="min-w-0 truncate text-ui-base font-semibold text-foreground">
             {profileBadge}
           </span>
+          {enterpriseSession.status?.localMode ? (
+            <span
+              className="shrink-0 rounded border border-warning/40 bg-warning-surface px-1 text-[10px] font-medium text-warning"
+              title={intl.formatMessage({ id: "footer.localEmergencyModeHint" })}
+              data-testid="footer-local-emergency-badge"
+            >
+              {intl.formatMessage({ id: "footer.localEmergencyMode" })}
+            </span>
+          ) : null}
         </div>
       </div>
     </>

@@ -596,6 +596,8 @@ import {
   REACTOR_SERVER_CREDENTIAL_KEYS,
 } from "./reactor-server/reactorServer.js";
 import type { BehaviorAuditFact, ModelCallUsageDelta } from "./reactor-server/auditEventMapping.js";
+export { REACTOR_SERVER_CREDENTIAL_KEYS } from "./reactor-server/reactorServer.js"
+export { SERVER_V2_CREDENTIAL_KEYS } from "./reactor-server/serverV2Contract.js"
 export {
   createServerV2Client,
   ServerV2ApiError,

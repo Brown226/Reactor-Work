@@ -817,14 +817,15 @@ func (q *Queries) PageModels(ctx context.Context, filter []byte) ([]Model, error
 
 const recordModelCall = `-- name: RecordModelCall :execresult
 INSERT INTO model_calls (session_id, user_id, model_id, request_id, status, input_tokens, cached_input_tokens,
-    output_tokens, cache_hit, error_code, started_at, completed_at, first_token_duration_ms)
+    output_tokens, cache_hit, error_code, started_at, completed_at, first_token_duration_ms, client_type)
 SELECT NULLIF($1::text, '')::uuid, $2::uuid, m.id, NULLIF($3::text, ''),
     $4::text, $5::bigint, $6::bigint,
     $7::bigint, $6::bigint > 0,
     NULLIF($8::text, ''), $9::timestamptz,
-    $10::timestamptz, $11::integer
+    $10::timestamptz, $11::integer,
+    NULLIF($12::text, '')
 FROM models m
-WHERE m.id = $12::uuid AND m.ownership_type = 'user'
+WHERE m.id = $13::uuid AND m.ownership_type = 'user'
 `
 
 type RecordModelCallParams struct {
@@ -839,6 +840,7 @@ type RecordModelCallParams struct {
 	StartedAt            time.Time
 	CompletedAt          time.Time
 	FirstTokenDurationMs *int32
+	ClientType           string
 	ModelID              string
 }
 
@@ -855,6 +857,7 @@ func (q *Queries) RecordModelCall(ctx context.Context, arg RecordModelCallParams
 		arg.StartedAt,
 		arg.CompletedAt,
 		arg.FirstTokenDurationMs,
+		arg.ClientType,
 		arg.ModelID,
 	)
 }

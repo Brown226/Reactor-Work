@@ -351,7 +351,7 @@ LIMIT sqlc.arg('limit') OFFSET sqlc.arg('offset');
 SELECT count(*)
 FROM credit_ledger_entries e
 WHERE e.user_id = sqlc.arg(user_id)
-    AND e.entry_type IN ('charge', 'refund')
+    AND e.entry_type IN ('charge', 'refund', 'grant')
     AND (sqlc.arg(content_query)::text = '' OR e.item_name ILIKE '%' || sqlc.arg(content_query)::text || '%')
     AND (sqlc.arg(category)::text = '' OR e.category = sqlc.arg(category)::text)
     AND (sqlc.arg(mode)::text = '' OR e.mode = sqlc.arg(mode)::text)
@@ -367,7 +367,7 @@ SELECT jsonb_build_object(
     'mode', e.mode, 'occurred_at', e.occurred_at)
 FROM credit_ledger_entries e
 WHERE e.user_id = sqlc.arg(user_id)
-    AND e.entry_type IN ('charge', 'refund')
+    AND e.entry_type IN ('charge', 'refund', 'grant')
     AND (sqlc.arg(content_query)::text = '' OR e.item_name ILIKE '%' || sqlc.arg(content_query)::text || '%')
     AND (sqlc.arg(category)::text = '' OR e.category = sqlc.arg(category)::text)
     AND (sqlc.arg(mode)::text = '' OR e.mode = sqlc.arg(mode)::text)
@@ -964,7 +964,7 @@ WHERE
 
 -- name: UpsertModelCall :execresult
 INSERT INTO model_calls (id, session_id, user_id, model_id, request_id, status, input_tokens, cached_input_tokens,
-    output_tokens, cache_hit, error_code, started_at, completed_at, first_token_duration_ms)
+    output_tokens, cache_hit, error_code, started_at, completed_at, first_token_duration_ms, client_type)
 SELECT
     id,
     session_id,
@@ -979,7 +979,8 @@ SELECT
     NULLIF (error_code, ''),
     COALESCE((SELECT billing_activity_time('model_calls',bt.id)), bt.started_at),
     completed_at,
-    sqlc.narg(first_token_duration_ms)::integer
+    sqlc.narg(first_token_duration_ms)::integer,
+    NULLIF(usage->>'client_type', '')
 FROM
     billing_transactions bt
 WHERE
@@ -993,7 +994,8 @@ ON CONFLICT (id,started_at)
         cache_hit = EXCLUDED.cache_hit,
         error_code = EXCLUDED.error_code,
         completed_at = EXCLUDED.completed_at,
-        first_token_duration_ms = COALESCE(EXCLUDED.first_token_duration_ms, model_calls.first_token_duration_ms);
+        first_token_duration_ms = COALESCE(EXCLUDED.first_token_duration_ms, model_calls.first_token_duration_ms),
+        client_type = COALESCE(EXCLUDED.client_type, model_calls.client_type);
 
 -- name: UpsertImageCall :execresult
 INSERT INTO image_calls (id, user_id, model_id, request_id, status, generated_images, error_code,

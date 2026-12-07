@@ -86,6 +86,11 @@ export const ZCODE_BUILD_COMMIT_ID_ENV = "ZCODE_BUILD_COMMIT_ID" as const;
  * 规则见 apps/zcode-cli/docs/design/v2/model/README.md。
  */
 export const ZCODE_CLIENT_LANGUAGE_ENV = "ZCODE_CLIENT_LANGUAGE" as const;
+/**
+ * Web 容器内 worker 进程标记（packages/server/src/web/workerRegistry.ts 写入）。
+ * Agent 子进程继承该变量，用于在模型请求上声明来源为 web。
+ */
+export const ZCODE_WEB_WORKER_ENV = "ZCODE_WEB_WORKER" as const;
 
 // ── 运行时环境变量（不经过编译打包，启动时从 process.env 读取） ──
 // 启用调试模式，值为 inspect-brk 的端口号，如 ZCODE_DEBUG=9230

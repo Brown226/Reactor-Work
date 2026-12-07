@@ -22,11 +22,11 @@ Server-V2 没有 `client_login` / `usage_ledger`，但有更准确的会话级�
 
 | 指标 | 数据源 | 口径 |
 | --- | --- | --- |
-| 平台归属 | `sessions.client_type` | `desktop` → desktop；`web` → web；`extension` / `mobile` / `runtime` / `unknown` / 无会话 → untagged |
+| 平台归属 | `model_calls.client_type` | 调用自带的来源（网关从 `X-MAI-Client-Type` 写入）→ desktop / web；`extension` / `mobile` / `runtime` / `unknown` → untagged；为空（历史数据）时回退到 `sessions.client_type` |
 | 请求数 | `model_calls` | `started_at` 落在窗口内的调用数 |
 | Token | `model_calls` | `usage_known = true` 时的 `input_tokens + output_tokens` |
 | 成功率 | `model_calls` | `succeeded / (succeeded + failed + cancelled)`；`running` 不计入分母 |
-| 费用 | `billing_transactions` | `category='model'` 且 `status='settled'` 的 `sum(amount)`；不含退款冲正 |
+| 费用 | `billing_transactions` | `category='model'` 且 `status='settled'` 的 `sum(amount)`；平台按同一交易的 `usage->>'client_type'` 归类，缺失时回退会话 |
 | 活跃用户 | `sessions` + `model_calls` + `audits` | 每个用户按窗口内最后活动归属一个平台；Admin 审计活动归 web |
 | 会话数 | `sessions` | 窗口内有开始、最近活动或模型调用的非删除会话 |
 | 平均会话时长 | `sessions` | `last_active_at - started_at` 的均值（分钟） |
@@ -35,25 +35,31 @@ Server-V2 没有 `client_login` / `usage_ledger`，但有更准确的会话级�
 | 覆盖起点 | `sessions` / `model_calls` / `audits` | 三类事实最早时间 |
 | 未打标占比 | `model_calls` | untagged 请求数 / 窗口内总请求数 |
 
-不新增事实表。`000075` 只追加聚合查询所需索引，不改变写入路径。
+不新增事实表。`000075` 只追加聚合查询所需索引；`000105` 给 `model_calls` 追加
+`client_type` 列（写入路径由网关填充），不改动既有列。
 
 ## 3. 平台归属规则
 
 ```mermaid
 flowchart LR
-  MC[model_calls] --> S[sessions.client_type]
-  CL[billing_transactions] --> S
-  S -->|desktop| D[desktop]
-  S -->|web| W[web]
-  S -->|extension/mobile/runtime/unknown 或空| U[untagged]
+  H[X-MAI-Client-Type 请求头] -->|网关写入| MC[model_calls.client_type]
+  MC -->|desktop| D[desktop]
+  MC -->|web| W[web]
+  MC -->|extension/mobile/runtime/unknown| U[untagged]
+  MC -->|NULL 历史数据| S[sessions.client_type]
+  S -->|desktop| D
+  S -->|web| W
+  S -->|其它或空| U
+  BT[billing_transactions.usage.client_type] -->|desktop / web| D
+  BT -->|缺失| S
 ```
 
 同一用户在窗口内可能同时使用桌面端和 Web 端：
 
-- 用量、费用、请求按每次调用所属会话归属，不把一个端的用量挪到另一端；
+- 用量、费用、请求按每次调用自带来源归属，不把一个端的用量挪到另一端；
 - 活跃用户按“最后活动平台”只归入一个桶，保证平台构成可相加；
-- 旧版的“最近登录近似”不再用于用量归属，只在 `approximation.usagePlatform`
-  中如实标注为 `session-client-type`。
+- 旧版的“最近登录近似”不再用于用量归属，`approximation.usagePlatform` 现标注为
+  `model-call-client-type`；历史数据（该列为空）仍回退 `session-client-type` 口径。
 
 ## 4. API
 
@@ -78,7 +84,7 @@ flowchart LR
   "coverage": {"since": "2026-10-01T00:00:00Z", "untaggedRatio": 0.05},
   "approximation": {
     "active": true,
-    "usagePlatform": "session-client-type",
+    "usagePlatform": "model-call-client-type",
     "presence": "recent-login-endpoint-or-live-session"
   },
   "desktop": {

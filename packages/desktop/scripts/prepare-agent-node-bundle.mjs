@@ -41,6 +41,10 @@ const BROWSER_USE_PLUGIN_PACKAGE_NAME = "@zcode/browser-use-plugin";
 const NODE_REPL_HOST_PACKAGE_NAME = "@zcode/node-repl-host";
 const CUA_PLUGIN_PACKAGE_NAME = "@zcode/zcode-cua-plugin";
 
+// 发布阶段门控：工程连接器在 2.0 发布；1.5~1.9 不构建、不落盘工程 runtime。
+const releaseStage = (process.env.REACTOR_RELEASE_STAGE ?? "latest").trim().toLowerCase();
+const engineeringIncluded = releaseStage === "latest" || releaseStage === "2.0";
+
 // 平台目录命名：darwin/win32/linux + x64/arm64，
 // 支持 ZCODE_TARGET_OS / ZCODE_TARGET_ARCH 覆盖（交叉打包时由 CI 注入）。
 function normalizePlatform(raw) {
@@ -620,9 +624,7 @@ function stageEngineeringRuntime() {
   );
   for (const requiredPath of engineeringRequiredStagedPaths) {
     if (!existsSync(resolve(targetRoot, requiredPath))) {
-      throw new Error(
-        `[prepare:agent-bundle] missing staged engineering asset: ${requiredPath}`,
-      );
+      throw new Error(`[prepare:agent-bundle] missing staged engineering asset: ${requiredPath}`);
     }
   }
   console.log(`[prepare:agent-bundle] staged engineering runtime ${engineeringRuntimeStagedPath}`);
@@ -696,10 +698,10 @@ function stageKoffiForCuaPlugin() {
 // 必须先构建 CLI 依赖，再构建官方插件；开发机残留的 dist 曾掩盖这个顺序问题。
 buildCliBundle();
 buildOfficialPluginRuntimes();
-buildEngineeringRuntime();
+if (engineeringIncluded) buildEngineeringRuntime();
 await stageBundle();
 stageOfficialPlugins();
-stageEngineeringRuntime();
+if (engineeringIncluded) stageEngineeringRuntime();
 stageBundledSkillPack();
 await stageBundledNpmRuntime();
 stageKoffiForCuaPlugin();

@@ -100,6 +100,7 @@ func newPlatformOpsTest(t *testing.T) (*Service, *pgxpool.Pool) {
 			input_tokens bigint NOT NULL DEFAULT 0,
 			output_tokens bigint NOT NULL DEFAULT 0,
 			usage_known boolean NOT NULL DEFAULT true,
+			client_type text,
 			started_at timestamptz NOT NULL
 		);
 		CREATE TABLE billing_transactions (
@@ -111,6 +112,7 @@ func newPlatformOpsTest(t *testing.T) (*Service, *pgxpool.Pool) {
 			item_name text NOT NULL DEFAULT '',
 			status text NOT NULL,
 			amount numeric(24,6),
+			usage jsonb,
 			started_at timestamptz NOT NULL,
 			completed_at timestamptz,
 			PRIMARY KEY (id, started_at)
@@ -418,6 +420,53 @@ func TestPlatformOpsPostgres(t *testing.T) {
 	}
 	if remaining != nil {
 		t.Fatalf("down 后索引仍存在: %v", *remaining)
+	}
+}
+
+// 调用自带的 client_type 优先于会话归属：新数据不再依赖会话上报。
+func TestPlatformOpsCallClientTypeWins(t *testing.T) {
+	service, pool := newPlatformOpsTest(t)
+	ctx := t.Context()
+	user := uuid.NewString()
+	desktopSession := uuid.NewString()
+	webSession := uuid.NewString()
+	model := uuid.NewString()
+	at := time.Date(2026, 11, 28, 10, 0, 0, 0, time.UTC)
+
+	platformExec(t, pool, `INSERT INTO users (id,name,email,role) VALUES ($1,'张三','zhang@example.test','user')`, user)
+	platformExec(t, pool, `INSERT INTO models (id,model_id,display_name) VALUES ($1,'upstream','模型')`, model)
+	// 两个会话的 client_type 与实际调用来源故意相反，只有 model_calls.client_type 说了算。
+	platformExec(t, pool, `INSERT INTO sessions (id,owner_user_id,client_type,started_at,last_active_at)
+		VALUES ($1,$2,'desktop',$3,$3)`, desktopSession, user, at)
+	platformExec(t, pool, `INSERT INTO sessions (id,owner_user_id,client_type,started_at,last_active_at)
+		VALUES ($1,$2,'web',$3,$3)`, webSession, user, at)
+
+	insertCall := func(clientType *string, session *string) {
+		platformExec(t, pool, `INSERT INTO model_calls
+			(id,user_id,model_id,session_id,status,input_tokens,output_tokens,usage_known,client_type,started_at)
+			VALUES ($1,$2,$3,$4,'succeeded',10,0,true,$5,$6)`,
+			uuid.NewString(), user, model, session, clientType, at)
+	}
+	web, desktop, mobile, legacy := "web", "desktop", "mobile", (*string)(nil)
+	insertCall(&web, &desktopSession)    // 会话说 desktop，调用说 web → web
+	insertCall(&desktop, &webSession)    // 会话说 web，调用说 desktop → desktop
+	insertCall(&mobile, &desktopSession) // 非两端 → untagged
+	insertCall(legacy, &desktopSession)  // 历史数据 → 回退会话 desktop
+
+	window := window{Range: "24h", From: at.Add(-time.Hour), To: at.Add(time.Hour)}
+	overview, err := service.loadOverview(ctx, window)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if overview.Desktop.Requests != 2 || overview.Web.Requests != 1 || overview.Untagged.Requests != 1 {
+		t.Fatalf("按调用来源归类异常: desktop=%+v web=%+v untagged=%+v",
+			overview.Desktop, overview.Web, overview.Untagged)
+	}
+	if overview.Approximation.UsagePlatform != "model-call-client-type" {
+		t.Fatalf("口径标识异常: %q", overview.Approximation.UsagePlatform)
+	}
+	if overview.Coverage.UntaggedRatio != 0.25 {
+		t.Fatalf("未打标占比异常: %+v", overview.Coverage)
 	}
 }
 

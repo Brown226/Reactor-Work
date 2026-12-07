@@ -74,6 +74,7 @@ type Service struct {
 	imageCapabilities       func(Provider, string) (ImageCapabilities, error)
 	embeddingDimensionProbe func(context.Context, Model) (int, error)
 	embeddingChangeHook     func(context.Context) error
+	creditGate              CreditGate
 }
 
 func NewService(repository Repository) *Service {
@@ -110,6 +111,22 @@ func (s *Service) WithGatewayURL(url string) *Service {
 
 func (s *Service) WithImageCapabilities(describe func(Provider, string) (ImageCapabilities, error)) *Service {
 	s.imageCapabilities = describe
+	return s
+}
+
+// CreditGate 判断用户当前额度是否还能使用直连模型。
+//
+// 为什么需要它：直连请求不经过网关，服务端无法在请求时拦截；唯一能挡住的是
+// 「不下发直连配置」——客户端拿到的是空 direct_base_url，流量自然回到网关，
+// 由 billing.Begin 的余额判定兜底。这里只暴露一个只读判定，不把计费细节
+// 漏进 model 包（实现方在 internal/app 里接 billing.Account）。
+type CreditGate interface {
+	// DirectAllowed 返回 false 表示该用户额度已耗尽，本次目录不下发直连字段。
+	DirectAllowed(ctx context.Context, userID string) (bool, error)
+}
+
+func (s *Service) WithCreditGate(gate CreditGate) *Service {
+	s.creditGate = gate
 	return s
 }
 
@@ -391,6 +408,19 @@ func (s *Service) AgentModels(ctx context.Context, userID string) ([]AgentModel,
 	if directErr != nil {
 		logging.Event(ctx, slog.Default(), slog.LevelError, "model.operation.error", "读取直连模型列表失败，本次目录不下发直连字段", "module", "model", "operation", "AgentModels", "user_id", userID, "error", directErr)
 		directIDs = map[string]bool{}
+	}
+	// 额度耗尽时不下发直连：直连绕过网关，服务端没有请求级拦截点，
+	// 唯一能生效的闸门就是这里——撤回 direct_base_url 后客户端只能走网关，
+	// 由 billing.Begin 的余额判定返回 402。判定失败按「允许」处理并记日志，
+	// 避免一次查询抖动让所有直连模型集体消失。
+	if len(directIDs) > 0 && s.creditGate != nil {
+		allowed, gateErr := s.creditGate.DirectAllowed(ctx, userID)
+		if gateErr != nil {
+			logging.Event(ctx, slog.Default(), slog.LevelWarn, "model.operation.error", "读取用户额度失败，本次仍下发直连字段", "module", "model", "operation", "AgentModels", "user_id", userID, "error", gateErr)
+		} else if !allowed {
+			logging.Event(ctx, slog.Default(), slog.LevelInfo, "model.direct.disabled", "用户额度已耗尽，本次目录不下发直连字段", "module", "model", "operation", "AgentModels", "user_id", userID)
+			directIDs = map[string]bool{}
+		}
 	}
 	result := make([]AgentModel, 0, len(models))
 	// 下发标识默认就是 model_id，只有同名模型（同 kind）才追加 @uuid 消歧，

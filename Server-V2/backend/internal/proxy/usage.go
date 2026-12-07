@@ -36,6 +36,8 @@ type Call struct {
 	FirstTokenDurationMs *int32
 	StartedAt            time.Time
 	CompletedAt          time.Time
+	// ClientType 是调用来源（desktop/web/...）；空串表示未采集。
+	ClientType string
 }
 
 type usageResult struct {
@@ -200,6 +202,7 @@ func (p *Proxy) recordUsage(ctx context.Context, proxyCtx *proxyContext, result 
 		FirstTokenDurationMs: result.FirstTokenDurationMs,
 		StartedAt:            proxyCtx.startedAt,
 		CompletedAt:          completedAt,
+		ClientType:           proxyCtx.clientType,
 	}
 	if call.Result == "" {
 		call.Result = "succeeded"
