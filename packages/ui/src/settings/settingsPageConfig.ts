@@ -23,6 +23,7 @@ import {
   Keyboard,
   FileSearch,
   ServerCog,
+  Wallet,
   RefreshCw,
   User,
   Database,
@@ -70,6 +71,13 @@ const BASE_SETTINGS_SECTIONS: SettingsSectionDefinition[] = [
     id: "account",
     icon: ServerCog,
     titleId: "settings.account.title",
+    groupId: "basics",
+  },
+  // 钱包独立成页：额度是高频查看的运行数据，和账户资料的编辑节奏不同。
+  {
+    id: "wallet",
+    icon: Wallet,
+    titleId: "settings.account.wallet.title",
     groupId: "basics",
   },
   {

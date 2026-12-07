@@ -21,6 +21,8 @@ func (s *Service) RegisterAgent(r chi.Router) {
 		resource.JSON(r.Context(), w, 200, a)
 	})
 	r.Get("/billing/entries", s.agentEntries)
+	r.Post("/billing/credit-requests", s.submitCreditRequest)
+	r.Get("/billing/credit-requests", s.myCreditRequests)
 }
 
 func (s *Service) agentEntries(w http.ResponseWriter, r *http.Request) {

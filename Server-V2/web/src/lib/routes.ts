@@ -30,6 +30,7 @@ export const CONSOLE_ROUTES = {
   interfaceMode: `${CONSOLE_PATH}/governance/interface-mode`,
   billingDetails: `${CONSOLE_PATH}/billing/details`,
   billingSettings: `${CONSOLE_PATH}/billing/settings`,
+  creditRequests: `${CONSOLE_PATH}/billing/credit-requests`,
   membersAndGroups: `${CONSOLE_PATH}/settings/members`,
   feedback: `${CONSOLE_PATH}/settings/feedback`,
   operationLogs: `${CONSOLE_PATH}/settings/operation-logs`,
@@ -231,6 +232,13 @@ export const ADMIN_CONSOLE_PAGES = [
     sectionPath: CONSOLE_ROUTES.realtimeStatus,
     titleKey: "pages.batch3.quotaAlerts.title",
     descriptionKey: "pages.batch3.quotaAlerts.description",
+  },
+  {
+    path: CONSOLE_ROUTES.creditRequests,
+    sectionKey: "sections.monitoring",
+    sectionPath: CONSOLE_ROUTES.realtimeStatus,
+    titleKey: "pages.batch3.creditRequests.title",
+    descriptionKey: "pages.batch3.creditRequests.description",
   },
   {
     path: CONSOLE_ROUTES.rolePermissions,

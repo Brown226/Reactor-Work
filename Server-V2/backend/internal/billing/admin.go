@@ -52,6 +52,9 @@ func (s *Service) RegisterAdmin(r chi.Router, get memberscope.Get) {
 	r.Post("/billing/transactions/{id}/retry", s.retry)
 	r.Post("/billing/transactions/{id}/resolve", s.resolve)
 	r.Post("/billing/transactions/{id}/refund", s.refund)
+	r.Get("/billing/credit-requests", s.listCreditRequests)
+	r.Post("/billing/credit-requests/{id}/approve", s.approveCreditRequest)
+	r.Post("/billing/credit-requests/{id}/reject", s.rejectCreditRequest)
 }
 func (s *Service) settings(w http.ResponseWriter, r *http.Request) {
 	p, err := s.Policy(r.Context())

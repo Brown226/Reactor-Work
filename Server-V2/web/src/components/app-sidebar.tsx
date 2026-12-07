@@ -73,6 +73,10 @@ export function AppSidebar({
                 title: t("pages.batch3.quotaAlerts.title"),
                 url: CONSOLE_ROUTES.quotaAlerts,
               },
+              {
+                title: t("pages.batch3.creditRequests.title"),
+                url: CONSOLE_ROUTES.creditRequests,
+              },
             ]
           : []),
         {

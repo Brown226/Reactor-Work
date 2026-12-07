@@ -1,13 +1,14 @@
 /**
- * 「账号」分区的**账号**页：我是谁 + 连到哪 + 有哪些企业模型 + 退出。
+ * 「账户」分区：一张卡讲完「我是谁、怎么改我」。
  *
- * 这里只做展示与转发，不持有任何状态：登录态、令牌、企业 provider 都在 host 侧
- * `IReactorServerService`，本文件读 `status` 并回调动作。
- * 「额度」与「组织权限」不放这里——它们属于「组织」页，避免把"我的身份"和
- * "组织给了我什么"混成一屏（这正是旧「企业服务端」分区最大的问题）。
+ * 只保留用户能操作/核对的事：头像、昵称、邮箱、修改密码、企业模型、退出。
+ * 连接地址、组织范围、权限说明不再放这里——账户页是自助资料页，不是排障面板。
+ *
+ * 昵称/邮箱走 `updateProfile`（Server-V2 的 PATCH /api/v1/me）；旧服务端没有
+ * 该能力时 `canUpdateProfile=false`，只展示不可编辑的值。
  */
-import { Loader2, LogOut, RefreshCw } from "lucide-react";
-import { useCallback, useState } from "react";
+import { Building2, Loader2, LogOut, RefreshCw } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
 import type { ReactorServerStatus } from "@zcode/services";
 import { REACTOR_SERVER_PROVIDER_NAME } from "@zcode/services";
 import {
@@ -16,29 +17,140 @@ import {
 } from "@zcode/shared/test-ids";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar.js";
 import { Button } from "@/components/ui/button.js";
+import { Input } from "@/components/ui/input.js";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 import { formatModelDisplayId } from "@/lib/providerSettingsFormTypes.js";
-import { resolveAccountRoleProfile } from "@/settings/account/accountCapabilityProjection.js";
-import { AccountCardHeader } from "@/settings/account/accountUiParts.js";
 import { PasswordInput } from "@/settings/account/PasswordInput.js";
 import { isStrongPassword } from "@/settings/account/passwordStrength.js";
-import { SettingsGroupCard, SettingsRow } from "@/settings/SettingsPageParts.js";
+import { SettingsGroupCard } from "@/settings/SettingsPageParts.js";
 import type { ReactorServerAction } from "@/hooks/useReactorServer.js";
 
 /** 模型清单最多平铺多少个条目，超出的用「等 N 个」概括，避免长列表把设置页撑开。 */
 const MODEL_CHIP_LIMIT = 12;
 
-/**
- * 「修改密码」卡：初始密码（用户名@123）可预测，这里给一个**随时能改**的入口。
- *
- * 与阻断式弹窗的分工：弹窗只在 mustChangePassword 时出现（强制），
- * 这张卡是日常自助改密的常规路径。校验口径与弹窗、服务端完全一致
- * （共用 `passwordStrength`），避免三处规则漂移。
- *
- * V2 模式（openChangePasswordPage 非空）改密必须在服务端网页完成
- * （浏览器会话 + CSRF），此时卡片退化为一个跳网页按钮，不渲染内嵌表单。
- */
-function ChangePasswordCard({
+/** 单行「标签 + 值 + 修改」：点修改原地展开输入框，保存成功后回到只读。 */
+function EditableProfileRow({
+  label,
+  value,
+  placeholder,
+  editLabel,
+  type = "text",
+  editable,
+  onSave,
+}: {
+  label: string;
+  value: string;
+  placeholder: string;
+  editLabel: string;
+  type?: "text" | "email";
+  editable: boolean;
+  onSave: (next: string) => Promise<boolean>;
+}) {
+  const { intl } = useZCodeIntl();
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(value);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  // 保存成功后 status.user 刷新，输入框跟着回到新值；编辑中不覆盖用户正在输入的内容。
+  useEffect(() => {
+    if (!editing) setDraft(value);
+  }, [editing, value]);
+
+  const start = () => {
+    setDraft(value);
+    setError(null);
+    setEditing(true);
+  };
+
+  const submit = async () => {
+    const next = draft.trim();
+    if (!next) {
+      setError(
+        intl.formatMessage({
+          id:
+            type === "email"
+              ? "settings.account.profile.emailRequired"
+              : "settings.account.profile.nameRequired",
+        }),
+      );
+      return;
+    }
+    if (next === value) {
+      setEditing(false);
+      return;
+    }
+    setSaving(true);
+    setError(null);
+    const ok = await onSave(next);
+    setSaving(false);
+    if (ok) {
+      setEditing(false);
+    } else {
+      setError(intl.formatMessage({ id: "settings.account.profile.saveFailed" }));
+    }
+  };
+
+  return (
+    <div className="border-t border-border px-4 py-4">
+      <div className="text-ui-sm text-foreground-subtle">{label}</div>
+      {editing ? (
+        <div className="mt-2 max-w-lg space-y-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <Input
+              autoFocus
+              type={type}
+              className="min-w-0 flex-1"
+              value={draft}
+              disabled={saving}
+              onChange={(event) => setDraft(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") void submit();
+                if (event.key === "Escape") setEditing(false);
+              }}
+            />
+            <Button type="button" size="sm" disabled={saving} onClick={() => void submit()}>
+              {saving ? <Loader2 className="size-4 animate-spin" /> : null}
+              {intl.formatMessage({ id: "settings.account.profile.save" })}
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              disabled={saving}
+              onClick={() => setEditing(false)}
+            >
+              {intl.formatMessage({ id: "settings.account.profile.cancel" })}
+            </Button>
+          </div>
+          {error ? (
+            <p role="alert" className="text-ui-sm text-destructive">
+              {error}
+            </p>
+          ) : null}
+        </div>
+      ) : (
+        <div className="mt-1 flex flex-wrap items-center gap-3">
+          <span className="break-all text-ui-base text-foreground">
+            {value || <span className="text-foreground-subtle">{placeholder}</span>}
+          </span>
+          {editable ? (
+            <button
+              type="button"
+              className="text-ui-sm font-medium text-primary hover:underline"
+              onClick={start}
+            >
+              {editLabel}
+            </button>
+          ) : null}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** 修改密码行：密码会话内嵌表单，OAuth 会话退化为「前往网页」按钮。 */
+function ChangePasswordRow({
   busy,
   error,
   onChangePassword,
@@ -92,99 +204,108 @@ function ChangePasswordCard({
   const shownError = localError ?? error;
 
   return (
-    <SettingsGroupCard>
-      <AccountCardHeader titleId="settings.account.security.title" />
+    <div className="border-t border-border px-4 py-4">
+      <div className="text-ui-sm text-foreground-subtle">
+        {intl.formatMessage({ id: "settings.account.security.changePassword" })}
+      </div>
       {openChangePasswordPage ? (
-        <SettingsRow
-          label={intl.formatMessage({ id: "settings.account.security.changePassword" })}
-          description={intl.formatMessage({ id: "settings.account.security.changePasswordWebHint" })}
-          control={
+        <div className="mt-1 flex flex-wrap items-center justify-between gap-3">
+          <span className="text-ui-base text-foreground-subtle">
+            {intl.formatMessage({ id: "settings.account.security.changePasswordWebHint" })}
+          </span>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            data-testid="account-change-password-web"
+            disabled={busy}
+            onClick={() => void openChangePasswordPage()}
+          >
+            {busy ? <Loader2 className="size-4 animate-spin" /> : null}
+            {intl.formatMessage({ id: "settings.account.security.changePasswordWeb" })}
+          </Button>
+        </div>
+      ) : open ? (
+        <div className="mt-2 max-w-lg space-y-3">
+          <PasswordInput
+            autoComplete="current-password"
+            placeholder={intl.formatMessage({ id: "settings.account.password.old" })}
+            value={oldPassword}
+            onChange={setOldPassword}
+            disabled={busy}
+          />
+          <PasswordInput
+            autoComplete="new-password"
+            placeholder={intl.formatMessage({ id: "settings.account.password.new" })}
+            value={newPassword}
+            onChange={setNewPassword}
+            disabled={busy}
+          />
+          <PasswordInput
+            autoComplete="new-password"
+            placeholder={intl.formatMessage({ id: "settings.account.password.confirm" })}
+            value={confirmPassword}
+            onChange={setConfirmPassword}
+            disabled={busy}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") void submit();
+            }}
+          />
+          <p className="text-ui-sm text-foreground-subtle">
+            {intl.formatMessage({ id: "settings.account.password.ruleHint" })}
+          </p>
+          {shownError ? (
+            <p role="alert" className="text-ui-sm text-destructive">
+              {shownError}
+            </p>
+          ) : null}
+          <div className="flex justify-end gap-2">
             <Button
               type="button"
-              variant="outline"
               size="sm"
-              data-testid="account-change-password-web"
+              variant="ghost"
               disabled={busy}
-              onClick={() => void openChangePasswordPage()}
+              onClick={() => {
+                reset();
+                setOpen(false);
+              }}
             >
-              {busy ? <Loader2 className="size-4 animate-spin" /> : null}
-              {intl.formatMessage({ id: "settings.account.security.changePasswordWeb" })}
+              {intl.formatMessage({ id: "settings.account.profile.cancel" })}
             </Button>
-          }
-        />
+            <Button type="button" size="sm" disabled={busy} onClick={() => void submit()}>
+              {busy ? <Loader2 className="size-4 animate-spin" /> : null}
+              {intl.formatMessage({ id: "settings.account.password.submit" })}
+            </Button>
+          </div>
+        </div>
       ) : (
-      <SettingsRow
-        label={intl.formatMessage({ id: "settings.account.security.changePassword" })}
-        description={intl.formatMessage({ id: "settings.account.security.changePasswordHint" })}
-        control={
+        <div className="mt-1 flex flex-wrap items-center justify-between gap-3">
+          <span className="text-ui-base text-foreground-subtle">
+            {intl.formatMessage({ id: "settings.account.security.changePasswordHint" })}
+          </span>
           <Button
             type="button"
             variant="outline"
             size="sm"
             data-testid="account-change-password-toggle"
             onClick={() => {
-              setOpen((v) => !v);
+              setOpen(true);
               setLocalError(null);
             }}
           >
-            {open
-              ? intl.formatMessage({ id: "settings.account.security.collapse" })
-              : intl.formatMessage({ id: "settings.account.security.expand" })}
+            {intl.formatMessage({ id: "settings.account.security.expand" })}
           </Button>
-        }
-        detail={
-          open ? (
-            <div className="space-y-3">
-              <PasswordInput
-                autoComplete="current-password"
-                placeholder={intl.formatMessage({ id: "settings.account.password.old" })}
-                value={oldPassword}
-                onChange={setOldPassword}
-                disabled={busy}
-              />
-              <PasswordInput
-                autoComplete="new-password"
-                placeholder={intl.formatMessage({ id: "settings.account.password.new" })}
-                value={newPassword}
-                onChange={setNewPassword}
-                disabled={busy}
-              />
-              <PasswordInput
-                autoComplete="new-password"
-                placeholder={intl.formatMessage({ id: "settings.account.password.confirm" })}
-                value={confirmPassword}
-                onChange={setConfirmPassword}
-                disabled={busy}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") void submit();
-                }}
-              />
-              <p className="text-ui-sm text-foreground-subtle">
-                {intl.formatMessage({ id: "settings.account.password.ruleHint" })}
-              </p>
-              {shownError ? (
-                <p role="alert" className="text-ui-sm text-destructive">
-                  {shownError}
-                </p>
-              ) : null}
-              <div className="flex justify-end">
-                <Button type="button" size="sm" disabled={busy} onClick={() => void submit()}>
-                  {busy ? <Loader2 className="size-4 animate-spin" /> : null}
-                  {intl.formatMessage({ id: "settings.account.password.submit" })}
-                </Button>
-              </div>
-            </div>
-          ) : null
-        }
-      />
+        </div>
       )}
-    </SettingsGroupCard>
+    </div>
   );
 }
 
 export function AccountProfilePanel({
   status,
   busy,
+  canUpdateProfile,
+  onUpdateProfile,
   onSyncModels,
   onLogout,
   onChangePassword,
@@ -192,6 +313,8 @@ export function AccountProfilePanel({
 }: {
   status: ReactorServerStatus;
   busy: ReactorServerAction | null;
+  canUpdateProfile: boolean;
+  onUpdateProfile: (input: { name?: string; email?: string }) => Promise<boolean>;
   onSyncModels: () => void;
   onLogout: () => void;
   onChangePassword: (oldPassword: string, newPassword: string) => Promise<boolean>;
@@ -200,94 +323,77 @@ export function AccountProfilePanel({
   const { intl } = useZCodeIntl();
   const isBusy = busy !== null;
   const user = status.user;
-  const roleProfile = resolveAccountRoleProfile(user?.role);
-  const roleLabel =
-    roleProfile.labelId !== null
-      ? intl.formatMessage({ id: roleProfile.labelId })
-      : (user?.role ?? "");
 
   const models = status.models ?? [];
   const visibleModels = models.slice(0, MODEL_CHIP_LIMIT);
   const hiddenModelCount = models.length - visibleModels.length;
   const avatarText = (user?.name ?? user?.uid ?? "?").trim().charAt(0).toUpperCase() || "?";
+  const email = user?.email?.trim() ?? "";
 
   return (
     <div className="space-y-6">
-      {/* 身份卡：头像 + 姓名 + 角色徽标是这一屏的主语，所以用自绘头部而不是 SettingsRow。 */}
       <SettingsGroupCard>
-        <div className="flex items-center gap-4 px-4 py-4">
-          <Avatar size="lg">
-            <AvatarFallback>{avatarText}</AvatarFallback>
+        {/* 身份头：头像 + 昵称 + 部门。「我是谁」先于「我能改什么」。 */}
+        <div className="flex items-center gap-4 px-4 py-5">
+          <Avatar size="lg" className="size-14">
+            <AvatarFallback className="text-ui-lg">{avatarText}</AvatarFallback>
           </Avatar>
           <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="truncate text-ui-lg font-semibold text-foreground">
-                {user?.name ?? "—"}
-              </span>
-              {roleLabel ? (
-                <span className="shrink-0 rounded-md bg-surface px-2 py-0.5 text-ui-xs font-medium text-foreground-subtle">
-                  {roleLabel}
-                </span>
-              ) : null}
+            <div className="truncate text-ui-lg font-semibold text-foreground">
+              {user?.name ?? "—"}
             </div>
-            <div className="mt-0.5 text-ui-base text-foreground-subtle">
-              {intl.formatMessage({ id: "settings.account.identity.source" })}
+            <div className="mt-1 flex items-center gap-1.5 text-ui-sm text-foreground-subtle">
+              <Building2 className="size-3.5 shrink-0" />
+              <span className="truncate">
+                {user?.deptPath?.trim() ||
+                  intl.formatMessage({ id: "settings.account.identity.deptNone" })}
+              </span>
             </div>
           </div>
         </div>
-        <SettingsRow
-          label={intl.formatMessage({ id: "settings.account.identity.uid" })}
-          control={
-            <span className="truncate font-mono text-ui-base text-foreground-subtle">
-              {user?.uid ?? "—"}
-            </span>
-          }
-        />
-        <SettingsRow
-          label={intl.formatMessage({ id: "settings.account.identity.dept" })}
-          control={
-            <span className="truncate text-ui-base text-foreground-subtle">
-              {user?.deptPath ?? intl.formatMessage({ id: "settings.account.identity.deptNone" })}
-            </span>
-          }
-        />
-      </SettingsGroupCard>
 
-      {/* 安全卡：自助改密。放在身份卡后面——"我是谁"之后紧接着"我的密码安全吗"。 */}
-      <ChangePasswordCard
-        busy={busy === "changePassword"}
-        error={status.lastError}
-        onChangePassword={onChangePassword}
-        // 密码会话走 V2 的 /auth/change-password，可在桌面内完成；只有 OAuth 会话才跳网页。
-        openChangePasswordPage={status.loginMode === "password" ? null : openChangePasswordPage}
-      />
-
-      {/* 连接卡：地址是排障第一现场，保持等宽字体便于核对。 */}
-      <SettingsGroupCard>
-        <AccountCardHeader titleId="settings.account.connection.title" />
-        <SettingsRow
-          label={intl.formatMessage({ id: "settings.reactorServer.serverUrl" })}
-          description={intl.formatMessage(
-            { id: "settings.reactorServer.gatewayDescription" },
-            { gatewayUrl: status.gatewayBaseUrl ?? "" },
-          )}
-          control={
-            <span className="truncate font-mono text-ui-base text-foreground-subtle">
-              {status.serverUrl}
-            </span>
-          }
+        <EditableProfileRow
+          label={intl.formatMessage({ id: "settings.account.profile.nickname" })}
+          value={user?.name ?? ""}
+          placeholder={intl.formatMessage({ id: "settings.account.profile.nameRequired" })}
+          editLabel={intl.formatMessage({ id: "settings.account.profile.edit" })}
+          editable={canUpdateProfile}
+          onSave={(name) => onUpdateProfile({ name })}
         />
-      </SettingsGroupCard>
 
-      {/* 企业模型卡：模型清单是"这个账号能用什么"的第一层答案。 */}
-      <SettingsGroupCard>
-        <SettingsRow
-          label={intl.formatMessage({ id: "settings.account.models.title" })}
-          description={intl.formatMessage(
-            { id: "settings.reactorServer.modelsHint" },
-            { provider: REACTOR_SERVER_PROVIDER_NAME },
-          )}
-          control={
+        <EditableProfileRow
+          label={intl.formatMessage({ id: "settings.account.profile.email" })}
+          value={email}
+          placeholder={intl.formatMessage({ id: "settings.account.profile.emailNone" })}
+          editLabel={intl.formatMessage({ id: "settings.account.profile.edit" })}
+          type="email"
+          editable={canUpdateProfile}
+          onSave={(nextEmail) => onUpdateProfile({ email: nextEmail })}
+        />
+
+        <ChangePasswordRow
+          busy={busy === "changePassword"}
+          error={status.lastError}
+          onChangePassword={onChangePassword}
+          // 密码会话走 V2 的 /auth/change-password，可在桌面内完成；只有 OAuth 会话才跳网页。
+          openChangePasswordPage={status.loginMode === "password" ? null : openChangePasswordPage}
+        />
+
+        <div className="border-t border-border px-4 py-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <div className="text-ui-sm text-foreground-subtle">
+                {intl.formatMessage({ id: "settings.account.models.title" })}
+              </div>
+              {visibleModels.length > 0 ? (
+                <div className="mt-0.5 text-ui-sm text-foreground-subtle">
+                  {intl.formatMessage(
+                    { id: "settings.account.models.synced" },
+                    { count: models.length, provider: REACTOR_SERVER_PROVIDER_NAME },
+                  )}
+                </div>
+              ) : null}
+            </div>
             <Button
               type="button"
               variant="outline"
@@ -305,14 +411,14 @@ export function AccountProfilePanel({
                 </>
               )}
             </Button>
-          }
-          detail={
-            visibleModels.length === 0 ? (
+          </div>
+          <div className="mt-3 flex flex-wrap gap-1.5">
+            {visibleModels.length === 0 ? (
               <p className="text-ui-base text-foreground-subtle">
                 {intl.formatMessage({ id: "settings.reactorServer.modelsEmpty" })}
               </p>
             ) : (
-              <div className="flex flex-wrap gap-1.5">
+              <>
                 {visibleModels.map((modelId) => (
                   <span
                     key={modelId}
@@ -330,10 +436,10 @@ export function AccountProfilePanel({
                     )}
                   </span>
                 ) : null}
-              </div>
-            )
-          }
-        />
+              </>
+            )}
+          </div>
+        </div>
       </SettingsGroupCard>
 
       <div className="flex items-center justify-end">

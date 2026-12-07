@@ -20,6 +20,8 @@ export type ReactorServerAction =
   | "login"
   | "logout"
   | "changePassword"
+  | "updateProfile"
+  | "refreshProfile"
   | "syncModels"
   | "refreshUsage";
 
@@ -50,6 +52,16 @@ export interface UseReactorServerResult {
   logout: () => Promise<boolean>;
   /** 自助修改密码（设置页与强制改密弹窗共用）；成功后 mustChangePassword 被清掉。 */
   changePassword: (oldPassword: string, newPassword: string) => Promise<boolean>;
+  /**
+   * 修改当前账号昵称/邮箱（Server-V2 独有）；成功返回 true 并刷新 status.user。
+   * 旧服务端没有该能力时返回 false。
+   */
+  updateProfile: (input: { name?: string; email?: string }) => Promise<boolean>;
+  /**
+   * 从服务端补拉登录用户资料（昵称/邮箱/分组）。
+   * 本地缓存来自旧版本时没有 email 字段，账户页挂载后补一次。
+   */
+  refreshProfile: () => Promise<boolean>;
   /**
    * 打开服务端网页改密页。仅 Server-V2 适配器提供（改密要求浏览器会话 + CSRF，
    * 无 Bearer 等价接口）；旧 JWT 服务端为 `null`，UI 据此选择表单或网页跳转。
@@ -107,11 +119,15 @@ export function useReactorServer(): UseReactorServerResult {
       if (requestIdRef.current !== requestId) return;
       setStatus(next);
       setError(null);
-      // 简报依赖登录态（未登录直接返回空视图），因此状态先落地再拉简报：
-      // 两者并行会让"退出登录后还闪一下上个月用量"。
-      const nextOverview = await reactorServer.getUsageOverview();
-      if (requestIdRef.current !== requestId) return;
-      setOverview(nextOverview);
+      // 状态先落地并立刻结束首屏 loading；用量简报要等服务端月度聚合，慢的时候
+      // 会把「账户/钱包」整页拖住几十秒，必须改成后台补拉（只有产品文档入口依赖它）。
+      setLoading(false);
+      void reactorServer
+        .getUsageOverview()
+        .then((nextOverview) => {
+          if (requestIdRef.current === requestId) setOverview(nextOverview);
+        })
+        .catch(() => undefined);
     } catch (cause) {
       if (requestIdRef.current !== requestId) return;
       setError(getErrorMessage(cause));
@@ -154,7 +170,13 @@ export function useReactorServer(): UseReactorServerResult {
         if (requestIdRef.current !== requestId) return true;
         if (reactorServer) {
           setStatus(await reactorServer.getStatus());
-          setOverview(await reactorServer.getUsageOverview());
+          // 简报不阻塞动作返回：改昵称/同步模型等只需要刷新后的登录态。
+          void reactorServer
+            .getUsageOverview()
+            .then((nextOverview) => {
+              if (requestIdRef.current === requestId) setOverview(nextOverview);
+            })
+            .catch(() => undefined);
         }
         return true;
       } catch (cause) {
@@ -220,6 +242,20 @@ export function useReactorServer(): UseReactorServerResult {
         : Promise.resolve(false),
     [reactorServer, runAction],
   );
+  const updateProfile = useCallback(
+    (input: { name?: string; email?: string }) =>
+      reactorServer?.updateProfile
+        ? runAction("updateProfile", () => reactorServer.updateProfile!(input))
+        : Promise.resolve(false),
+    [reactorServer, runAction],
+  );
+  const refreshProfile = useCallback(
+    () =>
+      reactorServer?.refreshProfile
+        ? runAction("refreshProfile", () => reactorServer.refreshProfile!())
+        : Promise.resolve(false),
+    [reactorServer, runAction],
+  );
   // 手动刷新简报：补传一次积压 + 重新拉服务端月度累计（策略不在此列，走 refreshPolicy 的既有触发点）。
   const refreshUsage = useCallback(
     () =>
@@ -266,6 +302,8 @@ export function useReactorServer(): UseReactorServerResult {
     cancelLogin,
     logout,
     changePassword,
+    updateProfile,
+    refreshProfile,
     openChangePasswordPage,
     syncModels,
     refreshUsage,

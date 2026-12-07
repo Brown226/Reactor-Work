@@ -145,6 +145,7 @@ export function parseStoredUser(raw: string | null): ReactorServerUserInfo | nul
     return {
       uid: value.uid,
       name: value.name,
+      email: typeof value.email === "string" ? value.email : "",
       role: typeof value.role === "string" ? value.role : "user",
       deptId:
         typeof value.deptId === "number" || typeof value.deptId === "string" ? value.deptId : null,
@@ -188,6 +189,7 @@ export function toUserInfo(user: ServerV2User): ReactorServerUserInfo {
   return {
     uid: user.id,
     name: user.name,
+    email: user.email,
     role: user.role,
     deptId: group?.id ?? null,
     deptPath: group?.name.trim() ?? null,

@@ -45,6 +45,7 @@ import { ModelsPage } from "@/pages/admin/models-page"
 import { OperationLogsPage } from "@/pages/admin/operation-logs-page"
 import { OtherSettingsPage } from "@/pages/admin/other-settings-page"
 import { QuotaAlertsPage } from "@/pages/admin/quota-alerts-page"
+import { CreditRequestsPage } from "@/pages/admin/credit-requests-page"
 import { RealtimeStatusPage } from "@/pages/admin/realtime-status-page"
 import { PlatformOpsPage } from "@/pages/admin/platform-ops-page"
 import { RolePermissionsPage } from "@/pages/admin/role-permissions-page"
@@ -296,6 +297,14 @@ export function App() {
               element={
                 <RequireAdminPage>
                   <QuotaAlertsPage />
+                </RequireAdminPage>
+              }
+            />
+            <Route
+              path={CONSOLE_ROUTES.creditRequests.slice(CONSOLE_PATH.length + 1)}
+              element={
+                <RequireAdminPage>
+                  <CreditRequestsPage />
                 </RequireAdminPage>
               }
             />

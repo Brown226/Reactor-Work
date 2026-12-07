@@ -18,6 +18,7 @@ import {
   REACTOR_SERVER_LOCAL_MODE_PASSWORD,
   type ReactorServerAuditStatus,
   type ReactorServerBillingSnapshot,
+  type ReactorServerCreditRequest,
   type ReactorServerLoginInput,
   type ReactorServerPolicyView,
   type ReactorServerRequestAuth,
@@ -37,6 +38,7 @@ import {
   createServerV2Client,
   ServerV2ApiError,
   type ServerV2Client,
+  type ServerV2CreditRequest,
   type ServerV2Tokens,
 } from "./serverV2Client.js";
 import { createManagedMcpAccessor } from "./serverV2ManagedMcp.js";
@@ -578,6 +580,39 @@ export function createServerV2Service(
       })),
       total: snapshot.total,
     };
+  }
+
+  function mapCreditRequest(item: ServerV2CreditRequest): ReactorServerCreditRequest {
+    return {
+      id: item.id,
+      amount: item.amount,
+      reason: item.reason,
+      status: item.status,
+      requestedAt: item.requested_at,
+      reviewedAt: item.reviewed_at ?? null,
+      reviewNote: item.review_note ?? null,
+    };
+  }
+
+  async function listCreditRequests(): Promise<readonly ReactorServerCreditRequest[]> {
+    const serverUrl = await loadServerUrl();
+    if (!serverUrl) throw new Error("尚未登录企业服务端");
+    const client = getClientFor(serverUrl);
+    const page = await withAccessToken((accessToken) => client.billingCreditRequests(accessToken));
+    return page.items.map(mapCreditRequest);
+  }
+
+  async function submitCreditRequest(input: {
+    amount: string;
+    reason: string;
+  }): Promise<ReactorServerCreditRequest> {
+    const serverUrl = await loadServerUrl();
+    if (!serverUrl) throw new Error("尚未登录企业服务端");
+    const client = getClientFor(serverUrl);
+    const created = await withAccessToken((accessToken) =>
+      client.submitBillingCreditRequest(accessToken, input),
+    );
+    return mapCreditRequest(created);
   }
 
   async function getUsageOverview(): Promise<ReactorServerUsageOverview> {
@@ -1195,6 +1230,25 @@ export function createServerV2Service(
     return user;
   }
 
+  async function updateProfile(input: {
+    name?: string;
+    email?: string;
+  }): Promise<ReactorServerStatus> {
+    const serverUrl = await loadServerUrl();
+    if (!serverUrl) throw new Error("尚未登录企业服务端");
+    const result = await withAccessToken((accessToken) =>
+      getClientFor(serverUrl).updateProfile(accessToken, input),
+    );
+    let user = toUserInfo(result.user);
+    // Web 端 uid 是账号名而不是服务端用户 id，沿用 refreshProfile 的保留规则。
+    if (options.webUidFromPasswordLogin) {
+      const existing = await loadUser();
+      if (existing?.uid) user = { ...user, uid: existing.uid };
+    }
+    await saveUser(user);
+    return getStatus();
+  }
+
   async function rotateModelApiKey(): Promise<void> {
     await ensureModelApiKey(true);
   }
@@ -1357,6 +1411,7 @@ export function createServerV2Service(
     reportSessionTurns,
     withSession,
     refreshProfile,
+    updateProfile,
     rotateModelApiKey,
     rotateGatewayAuth: rotateModelApiKey,
     getProviderForModel,
@@ -1364,6 +1419,8 @@ export function createServerV2Service(
     getBillingSnapshot,
     // 设置页钱包用：协议无关形状（camelCase），旧服务端不实现时为 undefined。
     getWalletSnapshot,
+    listCreditRequests,
+    submitCreditRequest,
     postAuditBatch,
     cancelLogin: () => {
       // 只中止当前这一轮；login 自己的 finally 会清引用。

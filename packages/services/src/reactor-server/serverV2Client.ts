@@ -119,6 +119,19 @@ export interface ServerV2BillingEntry {
   readonly occurred_at: string;
 }
 
+export interface ServerV2CreditRequest {
+  readonly id: string;
+  readonly user_id: string;
+  readonly user_name: string;
+  readonly user_email: string;
+  readonly amount: string;
+  readonly reason: string;
+  readonly status: "pending" | "approved" | "rejected";
+  readonly requested_at: string;
+  readonly reviewed_at?: string | null;
+  readonly review_note?: string | null;
+}
+
 export interface ServerV2DesktopPolicy {
   readonly defaultApprovalMode: string;
   readonly commandBlacklist: readonly string[];
@@ -248,6 +261,14 @@ export function createServerV2Client(options: ServerV2ClientOptions) {
     baseUrl,
 
     profile: (accessToken: string) => request<ServerV2User>("/api/v1/me", { accessToken }),
+
+    /** 自改昵称/邮箱；服务端只接受这两个字段，身份与令牌不变。 */
+    updateProfile: (accessToken: string, input: { name?: string; email?: string }) =>
+      request<{ user: ServerV2User }>("/api/v1/me", {
+        method: "PATCH",
+        accessToken,
+        body: input,
+      }),
 
     myPermissions: (accessToken: string) =>
       request<ServerV2EffectivePermissions>("/api/v1/me/permissions", {
@@ -465,6 +486,22 @@ export function createServerV2Client(options: ServerV2ClientOptions) {
         { accessToken },
       );
     },
+
+    billingCreditRequests: (accessToken: string) =>
+      request<{ items: readonly ServerV2CreditRequest[]; total: number }>(
+        "/api/v1/billing/credit-requests",
+        { accessToken },
+      ),
+
+    submitBillingCreditRequest: (
+      accessToken: string,
+      body: { amount: string; reason: string },
+    ) =>
+      request<ServerV2CreditRequest>("/api/v1/billing/credit-requests", {
+        method: "POST",
+        body,
+        accessToken,
+      }),
 
     billingAlerts: (accessToken: string) =>
       request<{ items: readonly Record<string, unknown>[]; total: number }>(

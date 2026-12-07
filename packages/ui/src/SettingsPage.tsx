@@ -2,7 +2,7 @@ import { useSetInterfaceModeWithTelemetry } from "@/lib/appTelemetry.js";
 import { DataSyncSection } from "@/data-sync/index.js";
 import { getWorkspaceSourceServerId } from "@/conversation-workspace-target/sourceIdentity.js";
 /* oxlint-disable eslint(max-lines) */
-import { ArrowLeft, Search, type LucideIcon } from "lucide-react";
+import { ArrowLeft, type LucideIcon } from "lucide-react";
 import { useStore } from "zustand";
 import {
   marketingNavigation,
@@ -82,6 +82,7 @@ import {
 } from "@/conversation-share-interaction/SettingsShareManagement.js";
 import { ModelProviderSection } from "@/settings/ModelProviderSection.js";
 import { AccountSection } from "@/settings/account/AccountSection.js";
+import { WalletSection } from "@/settings/wallet/WalletSection.js";
 import { useCodingPlanUpgradeDialog } from "@/settings/CodingPlanUpgradeDialogProvider.js";
 import { useEnterpriseCodingPlanProducts } from "@/settings/model-provider-section/useEnterpriseCodingPlanProducts.js";
 import { UsageStatsSection, type UsageStatsSectionTab } from "@/settings/UsageStatsSection.js";
@@ -365,26 +366,6 @@ export function SettingsPage({
   // 否则 EngineeringSection 的 useEffect 会因每次渲染新建闭包而反复触发诊断。
   const loadEngineeringReport = platform.engineering?.diagnose;
 
-  // 左侧导航搜索：只过滤分区列表，不改变当前选中分区与右侧内容。
-  const [settingsQuery, setSettingsQuery] = useState("");
-  const visibleSettingsSectionGroups = useMemo(() => {
-    const query = settingsQuery.trim().toLocaleLowerCase();
-    if (!query) {
-      return settingsSectionGroups;
-    }
-    // 匹配分区标题与描述文案，两者都已走 i18n，用户切换语言后搜索词仍有效。
-    return settingsSectionGroups
-      .map((group) => ({
-        ...group,
-        sections: group.sections.filter((section) => {
-          const title = intl.formatMessage({ id: section.titleId }).toLocaleLowerCase();
-          const descriptionId = `settings.nav.${section.id}Description`;
-          const description = intl.formatMessage({ id: descriptionId }).toLocaleLowerCase();
-          return title.includes(query) || description.includes(query);
-        }),
-      }))
-      .filter((group) => group.sections.length > 0);
-  }, [intl, settingsQuery, settingsSectionGroups]);
   const remoteWorkspaceController = useOptionalRemoteWorkspaceController();
   const [activeSection, setActiveSection] = useState<SettingsSectionId>(() => {
     const initialSection = consumeInitialSettingsSection("general");
@@ -1617,23 +1598,7 @@ export function SettingsPage({
                 </span>
               </div>
 
-              {/* 搜索框：按分区标题与描述过滤左侧导航。
-                  只过滤导航项、不改动右侧已选分区内容，避免用户在输入过程中被强制跳转。 */}
-              <div className="px-2.5 pb-2 max-lg:hidden">
-                <div className="flex h-8 items-center gap-2 rounded-lg border border-input-border bg-input px-2">
-                  <Search className="size-3.5 shrink-0 text-foreground-subtlest" />
-                  <input
-                    type="search"
-                    value={settingsQuery}
-                    onChange={(event) => setSettingsQuery(event.target.value)}
-                    placeholder={intl.formatMessage({ id: "settings.searchPlaceholder" })}
-                    aria-label={intl.formatMessage({ id: "settings.searchPlaceholder" })}
-                    className="min-w-0 flex-1 bg-transparent text-ui-base text-foreground outline-none placeholder:text-foreground-subtlest"
-                  />
-                </div>
-              </div>
-              {/* 跨分区的设置项搜索（上游 v3.18 新增）：与上方只过滤导航的输入框互补，
-                  选中结果后跳到目标分区并高亮对应设置项。 */}
+              {/* 跨分区设置项搜索：选中结果后跳到目标分区并高亮对应设置项。 */}
               <div className="px-3 pb-3 max-lg:flex max-lg:justify-center">
                 <SettingsSearch
                   sections={settingsSections}
@@ -1662,12 +1627,7 @@ export function SettingsPage({
                 className="flex-1 overflow-y-auto px-2 pb-3"
               >
                 <div className="space-y-4">
-                  {visibleSettingsSectionGroups.length === 0 ? (
-                    <p className="px-2.5 py-6 text-ui-sm text-foreground-subtle max-lg:hidden">
-                      {intl.formatMessage({ id: "settings.searchEmpty" })}
-                    </p>
-                  ) : null}
-                  {visibleSettingsSectionGroups.map((group, groupIndex) => {
+                  {settingsSectionGroups.map((group, groupIndex) => {
                     const groupLabel = intl.formatMessage({
                       id: group.titleId,
                     });
@@ -2146,6 +2106,11 @@ export function SettingsPage({
                         <ServiceProvider services={localHostServices}>
                           {/* 企业登录态与令牌存在本机 host（凭据库），不能注入远端 workspace。 */}
                           <AccountSection />
+                        </ServiceProvider>
+                      ) : activeSection === "wallet" ? (
+                        <ServiceProvider services={localHostServices}>
+                          {/* 额度账本同样属于本机企业登录态。 */}
+                          <WalletSection />
                         </ServiceProvider>
                       ) : activeSection === "personalization" ? (
                         // 个性化指令编辑的是本机 ~/.zcode/AGENTS.md（Agent 实际读取的文件）。

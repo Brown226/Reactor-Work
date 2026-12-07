@@ -25,6 +25,11 @@ export interface ReactorServerLoginInput {
 export interface ReactorServerUserInfo {
   readonly uid: string;
   readonly name: string;
+  /**
+   * 账号邮箱（登录凭据之一，可在设置页自助修改）。
+   * 旧服务端/旧版本地缓存没有该字段，空串/undefined 都按「未知」展示。
+   */
+  readonly email?: string;
   readonly role: string;
   /** 旧服务端给数字部门 id；V2 用分组 UUID 字符串表示，无部门时为 null。 */
   readonly deptId: number | string | null;
@@ -147,6 +152,17 @@ export interface ReactorServerBillingSnapshot {
   readonly total: number;
 }
 
+/** 一条额度申请：用户提交，管理员审批。 */
+export interface ReactorServerCreditRequest {
+  readonly id: string;
+  readonly amount: string;
+  readonly reason: string;
+  readonly status: "pending" | "approved" | "rejected";
+  readonly requestedAt: string;
+  readonly reviewedAt: string | null;
+  readonly reviewNote: string | null;
+}
+
 export interface ReactorServerUsageOverview {
   readonly quotaLimit: number | null;
   readonly alertThresholds: readonly number[];
@@ -184,6 +200,11 @@ export interface IReactorServerService {
    * Web worker 用它校验「网关会话 uid」与「worker 当前登录 uid」一致。
    */
   getSessionIdentity(): Promise<ReactorServerUserInfo | null>;
+  /**
+   * 从服务端刷新登录用户资料（昵称/邮箱/分组），并写回本地缓存。
+   * 旧服务端不实现；设置页在发现本地缓存缺邮箱时补拉一次。
+   */
+  refreshProfile?(): Promise<ReactorServerUserInfo>;
   login(input: ReactorServerLoginInput): Promise<ReactorServerStatus>;
   /** Web 专用：账号密码换 Server-V2 token；其余登录后处理与桌面端一致。 */
   loginWithPassword?(input: {
@@ -198,6 +219,11 @@ export interface IReactorServerService {
    * 使强制改密弹窗自动消失（无需重新登录）。
    */
   changePassword(oldPassword: string, newPassword: string): Promise<ReactorServerStatus>;
+  /**
+   * 修改当前登录账号的昵称/邮箱（Server-V2 独有）。
+   * 成功后返回刷新过的状态；旧服务端没有该方法，UI 按能力探测隐藏入口。
+   */
+  updateProfile?(input: { name?: string; email?: string }): Promise<ReactorServerStatus>;
   /** 重新拉取模型目录并写回企业 provider。 */
   syncModels(): Promise<readonly string[]>;
   /**
@@ -229,6 +255,15 @@ export interface IReactorServerService {
    * 而不是把「没有数据」显示成「余额 0」。
    */
   getWalletSnapshot?(): Promise<ReactorServerBillingSnapshot | null>;
+  /**
+   * 我的额度申请记录；旧服务端/未登录返回不足时调用方隐藏入口。
+   */
+  listCreditRequests?(): Promise<readonly ReactorServerCreditRequest[]>;
+  /** 提交额度申请；金额是十进制积分字符串，整数字符串由服务端校验。 */
+  submitCreditRequest?(input: {
+    amount: string;
+    reason: string;
+  }): Promise<ReactorServerCreditRequest>;
   /**
    * 托管 MCP relay 短期令牌与其基地址（治理平面 P0，spec 见 docs/未完成/未完成-MCP治理平面-spec-v1.md）。
    * 未登录 / 老服务端 / 拉取失败 → null（调用方不注入托管条目；凭据永不出服务端）。

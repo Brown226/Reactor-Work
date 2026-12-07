@@ -66,6 +66,8 @@ func (s *Service) RegisterAgent(router chi.Router) {
 			Groups []profileGroup `json:"groups,omitempty"`
 		}{User: user, Groups: groups})
 	})
+	// 桌面端自改昵称/邮箱：浏览器 profile 接口要求会话 + CSRF，Bearer 客户端走这里。
+	router.Patch("/me", s.updateSelf)
 }
 
 func (s *Service) RegisterMemberReads(get memberscope.Get) { get("/users/{userID}", s.getUser) }

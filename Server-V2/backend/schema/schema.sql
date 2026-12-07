@@ -2999,3 +2999,25 @@ ALTER TABLE model_calls ADD COLUMN client_type text;
 
 ALTER TABLE model_calls ADD CONSTRAINT model_calls_client_type_check
     CHECK (client_type IS NULL OR client_type IN ('desktop', 'web', 'extension', 'mobile', 'runtime', 'unknown'));
+
+CREATE TABLE credit_requests (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id uuid NOT NULL REFERENCES users (id),
+    amount numeric(24, 6) NOT NULL,
+    reason text NOT NULL,
+    status text NOT NULL DEFAULT 'pending',
+    requested_at timestamptz NOT NULL DEFAULT now(),
+    reviewed_by_user_id uuid REFERENCES users (id),
+    reviewed_at timestamptz,
+    review_note text,
+    CONSTRAINT credit_requests_amount_check CHECK (amount > 0),
+    CONSTRAINT credit_requests_reason_check CHECK (char_length(reason) BETWEEN 1 AND 500),
+    CONSTRAINT credit_requests_status_check CHECK (status IN ('pending', 'approved', 'rejected')),
+    CONSTRAINT credit_requests_review_check CHECK (
+        (status = 'pending' AND reviewed_by_user_id IS NULL AND reviewed_at IS NULL)
+        OR (status <> 'pending' AND reviewed_by_user_id IS NOT NULL AND reviewed_at IS NOT NULL)
+    ),
+    CONSTRAINT credit_requests_review_note_check CHECK (
+        review_note IS NULL OR char_length(review_note) <= 500
+    )
+);
