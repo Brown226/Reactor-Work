@@ -17,10 +17,8 @@ import { cn } from "@/lib/utils"
 export function TaskOverviewCards({
   overview,
   modelUsage,
-  overviewOnly = false,
   loading = false,
 }: {
-  overviewOnly?: boolean
   modelUsage: ReactNode
   overview?: SessionOverview
   loading?: boolean
@@ -148,23 +146,21 @@ export function TaskOverviewCards({
         />
       </div>
       <div className="grid gap-5 lg:grid-cols-2">{metricCards.slice(3)}</div>
-      {!overviewOnly && (
-        <div className="grid min-w-0 gap-5 lg:grid-cols-2">
-          <StatisticsTrendCard
-            icon={AiChat02Icon}
-            title={t(`${key}.conversationCount`)}
-            periodLabel={t("pages.realtimeStatus.period90d")}
-            points={overview?.days.map((day) => ({
-              date: day.date,
-              count: day.messages,
-            }))}
-            loading={loading}
-            color="var(--color-emerald-500)"
-            barClassName="fill-emerald-500"
-          />
-          {modelUsage}
-        </div>
-      )}
+      <div className="grid min-w-0 gap-5 lg:grid-cols-2">
+        <StatisticsTrendCard
+          icon={AiChat02Icon}
+          title={t(`${key}.conversationCount`)}
+          periodLabel={t("pages.realtimeStatus.period90d")}
+          points={overview?.days.map((day) => ({
+            date: day.date,
+            count: day.messages,
+          }))}
+          loading={loading}
+          color="var(--color-emerald-500)"
+          barClassName="fill-emerald-500"
+        />
+        {modelUsage}
+      </div>
     </>
   )
 }

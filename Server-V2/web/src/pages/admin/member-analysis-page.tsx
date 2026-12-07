@@ -82,7 +82,7 @@ function MemberPicker({
   )
 }
 
-function OverviewMetric({
+export function OverviewMetric({
   title,
   value,
   note,
@@ -444,11 +444,7 @@ function MemberUsageDetails({ userID }: { userID: string }) {
   )
 }
 
-export function MemberAnalysisPage({
-  overviewOnly = false,
-}: {
-  overviewOnly?: boolean
-}) {
+export function MemberAnalysisPage() {
   const { t, i18n } = useTranslation()
   const {
     data: overview,
@@ -496,10 +492,7 @@ export function MemberAnalysisPage({
     value === undefined ? "—" : number.format(value)
   return (
     <section
-      className={cn(
-        "flex min-w-0 flex-col gap-5",
-        !overviewOnly && "flex-1 p-4 pt-0"
-      )}
+      className="flex min-w-0 flex-1 flex-col gap-5 p-4 pt-0"
       aria-label={t(`${key}.title`)}
     >
       <div
@@ -541,7 +534,7 @@ export function MemberAnalysisPage({
         />
       </div>
       <div className="grid gap-5 lg:grid-cols-2">
-        <div className={overviewOnly ? "contents" : "grid min-w-0 gap-5"}>
+        <div className="grid min-w-0 gap-5">
           <StatisticsTrendCard
             icon={UserAdd01Icon}
             title={t("pages.realtimeStatus.newUsersTrend")}
@@ -560,66 +553,60 @@ export function MemberAnalysisPage({
             color="var(--color-orange-400)"
             barClassName="fill-orange-400"
           />
-          {!overviewOnly && (
-            <MemberUsageDepthChart
-              data={overview?.message_depth}
-              loading={loading}
-            />
-          )}
-        </div>
-        {!overviewOnly && (
-          <MemberMessageRanking
+          <MemberUsageDepthChart
             data={overview?.message_depth}
             loading={loading}
-            error={error}
           />
-        )}
+        </div>
+        <MemberMessageRanking
+          data={overview?.message_depth}
+          loading={loading}
+          error={error}
+        />
       </div>
-      {!overviewOnly && (
-        <Card
-          id="member-details"
-          className="min-w-0 flex-1 gap-2 bg-muted/40 p-2 shadow-none ring-1 ring-border/70"
-        >
-          <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-4 px-3 py-0">
-            <CardTitle className="min-w-0" role="heading" aria-level={2}>
-              {t(`${key}.memberDetails`)}
-            </CardTitle>
-            <MemberPicker
-              id={pickerID}
-              userID={selectedID}
-              onSelect={selectMember}
-            />
-          </CardHeader>
-          <CardContent className="min-w-0 flex-1 rounded-xl border border-border/60 bg-card p-4">
-            {selectedID ? (
-              <MemberUsageDetails key={selectedID} userID={selectedID} />
-            ) : (
-              <div className="flex min-h-96 flex-1 flex-col items-center justify-center gap-3 px-4 text-center">
-                <div className="mb-1 flex size-14 items-center justify-center rounded-full bg-muted">
-                  <HugeiconsIcon
-                    icon={User02Icon}
-                    className="size-7 text-muted-foreground"
-                    strokeWidth={1.5}
-                  />
-                </div>
-                <p className="font-medium">{t(`${key}.emptyTitle`)}</p>
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="mt-1"
-                  onClick={() => {
-                    const picker = document.getElementById(pickerID)
-                    picker?.focus()
-                    picker?.click()
-                  }}
-                >
-                  {t(`${key}.selectMember`)}
-                </Button>
+      <Card
+        id="member-details"
+        className="min-w-0 flex-1 gap-2 bg-muted/40 p-2 shadow-none ring-1 ring-border/70"
+      >
+        <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-4 px-3 py-0">
+          <CardTitle className="min-w-0" role="heading" aria-level={2}>
+            {t(`${key}.memberDetails`)}
+          </CardTitle>
+          <MemberPicker
+            id={pickerID}
+            userID={selectedID}
+            onSelect={selectMember}
+          />
+        </CardHeader>
+        <CardContent className="min-w-0 flex-1 rounded-xl border border-border/60 bg-card p-4">
+          {selectedID ? (
+            <MemberUsageDetails key={selectedID} userID={selectedID} />
+          ) : (
+            <div className="flex min-h-96 flex-1 flex-col items-center justify-center gap-3 px-4 text-center">
+              <div className="mb-1 flex size-14 items-center justify-center rounded-full bg-muted">
+                <HugeiconsIcon
+                  icon={User02Icon}
+                  className="size-7 text-muted-foreground"
+                  strokeWidth={1.5}
+                />
               </div>
-            )}
-          </CardContent>
-        </Card>
-      )}
+              <p className="font-medium">{t(`${key}.emptyTitle`)}</p>
+              <Button
+                type="button"
+                variant="outline"
+                className="mt-1"
+                onClick={() => {
+                  const picker = document.getElementById(pickerID)
+                  picker?.focus()
+                  picker?.click()
+                }}
+              >
+                {t(`${key}.selectMember`)}
+              </Button>
+            </div>
+          )}
+        </CardContent>
+      </Card>
     </section>
   )
 }
