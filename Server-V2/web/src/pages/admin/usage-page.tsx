@@ -287,7 +287,7 @@ export function UsagePage() {
       {error ? <TableLoadError error={error} onRetry={retry} /> : null}
 
       <Card>
-        <CardContent className="flex flex-row flex-wrap items-end gap-3 pt-4">
+        <CardContent className="flex flex-wrap items-end gap-3 pt-4">
           <div className="space-y-1">
             <span className="text-xs text-muted-foreground">
               {t("pages.rolesOps.usage.groupBy")}
@@ -434,7 +434,7 @@ export function UsagePage() {
             </div>
           </div>
         </CardHeader>
-        <CardContent className="flex flex-row flex-wrap items-center gap-3 text-sm">
+        <CardContent className="flex flex-wrap items-center gap-3 text-sm">
           <span className="text-muted-foreground">
             {t("pages.rolesOps.usage.warnThresholds")}
           </span>

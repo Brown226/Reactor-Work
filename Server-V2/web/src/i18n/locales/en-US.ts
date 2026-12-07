@@ -893,23 +893,8 @@ export const enUS = {
     footerServer: "Server",
     footerHelp: "Need help signing in? Contact your administrator",
     otherLoginMethods: "Other sign-in methods",
-    marqueeScenes: [
-      "Draft notices",
-      "Weekly reports",
-      "Meeting minutes",
-      "Ledger summaries",
-      "Standards lookup",
-      "Report review",
-      "Drawing notes",
-    ],
-    marqueeOutputs: [
-      "Word documents",
-      "Excel sheets",
-      "PowerPoint decks",
-      "Data charts",
-      "Search findings",
-      "Review notes",
-    ],
+    marqueeScenes: ["Draft notices", "Weekly reports", "Meeting minutes", "Ledger summaries", "Standards lookup", "Report review", "Drawing notes"],
+    marqueeOutputs: ["Word documents", "Excel sheets", "PowerPoint decks", "Data charts", "Search findings", "Review notes"],
     marqueeCapabilities: [
       "Models",
       "Skills",
@@ -976,12 +961,6 @@ export const enUS = {
     overview: {
       title: "Overview",
       description: "",
-      totalSessionsNote: "All sessions; open session analysis",
-      totalMembersNote: "All team members; open member usage",
-      modelCallsNote: "Model calls in the last 24 hours; open model details",
-      inputTokensNote: "Input tokens in the last 24 hours",
-      outputTokensNote: "Output tokens in the last 24 hours",
-      totalMessagesNote: "Total messages across all sessions",
     },
     clientDevices: {
       title: "Client registrations",
@@ -1716,8 +1695,7 @@ export const enUS = {
       },
       noTags: "No tags",
       noAuthorization: "No one authorized",
-      noAuthorizationHint:
-        "A model with no authorization cannot be used by anyone. Select at least one group or user.",
+      noAuthorizationHint: "A model with no authorization cannot be used by anyone. Select at least one group or user.",
       directOn: "Enable client direct connection",
       directOff: "Disable client direct connection",
       provider: "Provider",
@@ -1975,17 +1953,14 @@ export const enUS = {
       learnedSummary: "{{learned}} of {{total}} items learned",
       userReadOnlyHint: "User knowledge bases are view-only here.",
       editDocumentTags: "Edit tags",
-      editDocumentTagsDescription:
-        "Set tags for “{{content}}”. Separate multiple tags with commas.",
+      editDocumentTagsDescription: "Set tags for “{{content}}”. Separate multiple tags with commas.",
       documentTags: "Document tags",
       documentTagsPlaceholder: "For example: finance, annual report",
-      documentTagsHint:
-        "Up to 20 tags, each 64 characters or fewer. Leave empty to clear all tags.",
+      documentTagsHint: "Up to 20 tags, each 64 characters or fewer. Leave empty to clear all tags.",
       documentTagsSaved: "Document tags updated.",
       batchCopy: "Copy to another KB",
       batchCopyTitle: "Copy to another knowledge base",
-      batchCopyDescription:
-        "Copy the selected {{count}} item(s), including folder subtrees, into the target knowledge base.",
+      batchCopyDescription: "Copy the selected {{count}} item(s), including folder subtrees, into the target knowledge base.",
       batchCopyTarget: "Target knowledge base",
       batchCopyPlaceholder: "Select a target knowledge base",
       batchCopyDone: "Copied {{count}} item(s).",
@@ -1995,10 +1970,8 @@ export const enUS = {
       noConversations: "No conversations yet. Ask a question to start.",
       newConversation: "New conversation",
       deleteConversation: "Delete conversation",
-      chatEmpty:
-        "Ask about the content of this knowledge base; answers cite their sources.",
-      chatPlaceholder:
-        "Type a question. Enter to send, Shift+Enter for a new line.",
+      chatEmpty: "Ask about the content of this knowledge base; answers cite their sources.",
+      chatPlaceholder: "Type a question. Enter to send, Shift+Enter for a new line.",
       chatSend: "Send",
       chatThinking: "Retrieving and generating an answer…",
       chatTokens: "{{input}} input · {{output}} output tokens",
@@ -2054,8 +2027,7 @@ export const enUS = {
       packageParsing: "Inspecting skill package…",
       packageSummary: "{{count}} files · {{size}} unpacked",
       packTitle: "Packed skill ({{count}} sub-skills)",
-      packHint:
-        "A packed skill ships as one ZIP; clients unpack it into multiple local skill directories.",
+      packHint: "A packed skill ships as one ZIP; clients unpack it into multiple local skill directories.",
       curationTitle: "Market curation",
       curationDescription:
         "Administrator recommendations and display metadata. Featured is independent from user favorites.",
@@ -2084,10 +2056,8 @@ export const enUS = {
         invalidName:
           "The skill name may only contain letters, numbers, dots, underscores, and hyphens.",
         missingDescription: "The SKILL.md frontmatter is missing description.",
-        packNestedTooDeep:
-          "Packed skills must live in top-level directories (<dir>/SKILL.md).",
-        packNameMismatch:
-          "Each sub-skill's frontmatter name must match its directory name.",
+        packNestedTooDeep: "Packed skills must live in top-level directories (<dir>/SKILL.md).",
+        packNameMismatch: "Each sub-skill's frontmatter name must match its directory name.",
       },
       batchImport: {
         choosePackage: "Choose skill package files",

@@ -68,13 +68,7 @@ export const batch2ZhCN = {
   },
   desktopPolicy: {
     title: "桌面策略",
-    description: "配置桌面端的额度告警与文档入口。",
-    // 2026-12-07：审批模式后端只存储、桌面端不读取（用户档位优先），因此单独收进警告区；
-    // 命令黑名单与出网白名单**确实生效**（CLI 权限闸 / HTTP 出网闸），不在此区。
-    notEffectiveTitle: "以下配置暂未生效",
-    notEffectiveHint:
-      "审批模式服务端会保存，但桌面端不读取：不会改变用户已选的审批档位。配置了不等于生效，请勿依赖。",
-    notEffectiveBadge: "未生效",
+    description: "配置桌面端的审批模式、命令与出网边界、额度告警和文档入口。",
     defaultApprovalMode: "默认审批模式",
     approvalModes: {
       plan: "Plan（仅规划）",
@@ -95,7 +89,7 @@ export const batch2ZhCN = {
     monthlyTokenLimit: "月度 Token 上限",
     monthlyTokenLimitHint: "留空表示不限。",
     alertThresholds: "额度告警阈值",
-    alertThresholdsManage: "前往额度预警管理告警阈值",
+    alertThresholdsHint: "逗号分隔的百分比，例如 80, 100。",
     productDocsUrl: "产品文档地址",
     productDocsUrlHint: "留空表示未配置，仅支持 http/https 地址。",
     save: "保存策略",
@@ -106,6 +100,7 @@ export const batch2ZhCN = {
     allowedInterfaceModes: "当前可用界面模式",
     notProvided: "未提供",
     invalidLimit: "月度 Token 上限必须是正整数或留空。",
+    invalidThresholds: "告警阈值必须是 1–100 的数字，并用逗号分隔。",
     invalidDocsUrl: "产品文档地址必须是有效的 http/https 地址。",
     loadFailed: "桌面策略加载失败：{{error}}",
     retry: "重试",

@@ -51,7 +51,7 @@ export function MemberMessageRanking({
           aria-hidden="true"
         />
         <CardTitle className="flex-1 text-sm font-medium text-muted-foreground">
-          深度使用 Top {topMembers.length || rankingLimit}
+          深度使用 Top {rankingLimit}
         </CardTitle>
         <span className="text-xs text-muted-foreground">近 7 天</span>
       </CardHeader>
@@ -118,11 +118,22 @@ export function MemberMessageRanking({
               )
             }
           )}
-          {!loading && !error && topMembers.length === 0 && (
-            <li className="py-3 text-xs text-muted-foreground">
-              近 7 天暂无成员消息记录。
-            </li>
-          )}
+          {!loading &&
+            !error &&
+            Array.from(
+              { length: rankingLimit - topMembers.length },
+              (_, index) => (
+                <li
+                  key={`placeholder-${index}`}
+                  aria-hidden="true"
+                  className="flex items-center gap-2 border-b border-border/50 py-1.5 text-xs text-muted-foreground last:border-0"
+                >
+                  <span className="size-6 shrink-0 rounded-full border border-dashed border-muted-foreground/40" />
+                  <span className="text-sm">虚位以待</span>
+                  <span className="ms-auto">—</span>
+                </li>
+              )
+            )}
         </ol>
       </CardContent>
     </Card>

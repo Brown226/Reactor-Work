@@ -6,7 +6,6 @@ import {
   type FormEvent,
 } from "react"
 import { useTranslation } from "react-i18next"
-import { Link } from "react-router-dom"
 
 import { useAppToast } from "@/components/animated-toast-provider"
 import { TableLoading } from "@/components/table-loading"
@@ -29,7 +28,6 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
-import { CONSOLE_ROUTES } from "@/lib/routes"
 import {
   DESKTOP_APPROVAL_MODES,
   getDesktopPolicy,
@@ -43,6 +41,7 @@ type PolicyForm = {
   commandBlacklist: string
   egressAllowlist: string
   monthlyTokenLimit: string
+  alertThresholds: string
   productDocsUrl: string
 }
 
@@ -51,6 +50,7 @@ const EMPTY_FORM: PolicyForm = {
   commandBlacklist: "",
   egressAllowlist: "",
   monthlyTokenLimit: "",
+  alertThresholds: "80, 100",
   productDocsUrl: "",
 }
 
@@ -71,6 +71,7 @@ function toForm(policy: DesktopPolicy): PolicyForm {
     commandBlacklist: policy.commandBlacklist.join("\n"),
     egressAllowlist: policy.egressAllowlist.join("\n"),
     monthlyTokenLimit: policy.quota.monthlyTokenLimit?.toString() ?? "",
+    alertThresholds: policy.quota.alertThresholds.join(", "),
     productDocsUrl: policy.productDocsUrl ?? "",
   }
 }
@@ -163,6 +164,23 @@ export function DesktopPolicyPage() {
       return
     }
 
+    const rawThresholds = form.alertThresholds
+      .split(",")
+      .map((entry) => entry.trim())
+      .filter(Boolean)
+    const thresholds = rawThresholds.map(Number)
+    if (
+      thresholds.some(
+        (value) => !Number.isInteger(value) || value < 1 || value > 100
+      )
+    ) {
+      showToast({
+        status: "error",
+        title: t("pages.batch2.desktopPolicy.invalidThresholds"),
+      })
+      return
+    }
+
     const productDocsUrl = form.productDocsUrl.trim()
     if (!validDocsUrl(productDocsUrl)) {
       showToast({
@@ -180,9 +198,7 @@ export function DesktopPolicyPage() {
         egressAllowlist: splitLines(form.egressAllowlist),
         quota: {
           monthlyTokenLimit,
-          // 阈值统一由「额度预警」页的 quota_alert_rule 管理；这里原样保留服务端
-          // 现值，避免保存桌面策略时把已有阈值清空。
-          alertThresholds: policy?.quota.alertThresholds ?? [],
+          alertThresholds: [...new Set(thresholds)],
         },
         productDocsUrl: productDocsUrl || null,
       })
@@ -240,64 +256,44 @@ export function DesktopPolicyPage() {
         </CardHeader>
         <CardContent className="gap-6">
           <form className="flex flex-col gap-6" onSubmit={save}>
-            {/* 2026-12-07：审批模式后端只存储、桌面端不读取（用户档位优先），
-                收进警告区并标注“未生效”，避免管理员误以为它干预用户档位。
-                命令黑名单与出网白名单确有强制点，不在此区。 */}
-            <section
-              aria-label={t("pages.batch2.desktopPolicy.notEffectiveTitle")}
-              className="flex flex-col gap-5 rounded-lg border border-amber-500/40 bg-amber-500/5 p-4"
-            >
-              <div className="space-y-1">
-                <h3 className="flex items-center gap-2 text-sm font-medium">
-                  <Badge variant="outline" className="border-amber-500/60">
-                    {t("pages.batch2.desktopPolicy.notEffectiveBadge")}
-                  </Badge>
-                  {t("pages.batch2.desktopPolicy.notEffectiveTitle")}
-                </h3>
-                <p className="text-xs text-muted-foreground">
-                  {t("pages.batch2.desktopPolicy.notEffectiveHint")}
-                </p>
-              </div>
-
-              <Field>
-                <FieldLabel htmlFor="desktop-policy-mode">
-                  {t("pages.batch2.desktopPolicy.defaultApprovalMode")}
-                </FieldLabel>
-                <Select
-                  items={modeItems}
-                  value={form.defaultApprovalMode}
-                  onValueChange={(value) => {
-                    if (value) {
-                      setForm({
-                        ...form,
-                        defaultApprovalMode: value as DesktopApprovalMode,
-                      })
-                    }
-                  }}
+            <Field>
+              <FieldLabel htmlFor="desktop-policy-mode">
+                {t("pages.batch2.desktopPolicy.defaultApprovalMode")}
+              </FieldLabel>
+              <Select
+                items={modeItems}
+                value={form.defaultApprovalMode}
+                onValueChange={(value) => {
+                  if (value) {
+                    setForm({
+                      ...form,
+                      defaultApprovalMode: value as DesktopApprovalMode,
+                    })
+                  }
+                }}
+              >
+                <SelectTrigger
+                  id="desktop-policy-mode"
+                  className="w-full max-w-md"
                 >
-                  <SelectTrigger
-                    id="desktop-policy-mode"
-                    className="w-full max-w-md"
-                  >
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectGroup>
-                      {modeItems.map((item) => (
-                        <SelectItem key={item.value} value={item.value}>
-                          {item.label}
-                        </SelectItem>
-                      ))}
-                    </SelectGroup>
-                  </SelectContent>
-                </Select>
-                <FieldDescription>
-                  {t(
-                    `pages.batch2.desktopPolicy.approvalModeDescriptions.${form.defaultApprovalMode}`
-                  )}
-                </FieldDescription>
-              </Field>
-            </section>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectGroup>
+                    {modeItems.map((item) => (
+                      <SelectItem key={item.value} value={item.value}>
+                        {item.label}
+                      </SelectItem>
+                    ))}
+                  </SelectGroup>
+                </SelectContent>
+              </Select>
+              <FieldDescription>
+                {t(
+                  `pages.batch2.desktopPolicy.approvalModeDescriptions.${form.defaultApprovalMode}`
+                )}
+              </FieldDescription>
+            </Field>
 
             <FieldGroup className="gap-5">
               <Field>
@@ -341,47 +337,47 @@ export function DesktopPolicyPage() {
               </Field>
             </FieldGroup>
 
-            <Field>
-              <FieldLabel htmlFor="desktop-policy-monthly-limit">
-                {t("pages.batch2.desktopPolicy.monthlyTokenLimit")}
-              </FieldLabel>
-              <Input
-                id="desktop-policy-monthly-limit"
-                type="number"
-                min={1}
-                step={1}
-                value={form.monthlyTokenLimit}
-                onChange={(event) =>
-                  setForm({
-                    ...form,
-                    monthlyTokenLimit: event.target.value,
-                  })
-                }
-              />
-              <FieldDescription>
-                {t("pages.batch2.desktopPolicy.monthlyTokenLimitHint")}
-              </FieldDescription>
-            </Field>
-
-            <Field>
-              <FieldLabel>
-                {t("pages.batch2.desktopPolicy.alertThresholds")}
-              </FieldLabel>
-              {/* 阈值由「额度预警」页的规则表统一管理，这里只展示入口，避免两处配置同一件事。 */}
-              <p className="text-sm">
-                {policy.quota.alertThresholds.length
-                  ? `${policy.quota.alertThresholds.join("%, ")}%`
-                  : t("pages.batch2.desktopPolicy.notProvided")}
-              </p>
-              <FieldDescription>
-                <Link
-                  to={CONSOLE_ROUTES.quotaAlerts}
-                  className="underline underline-offset-4"
-                >
-                  {t("pages.batch2.desktopPolicy.alertThresholdsManage")}
-                </Link>
-              </FieldDescription>
-            </Field>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field>
+                <FieldLabel htmlFor="desktop-policy-monthly-limit">
+                  {t("pages.batch2.desktopPolicy.monthlyTokenLimit")}
+                </FieldLabel>
+                <Input
+                  id="desktop-policy-monthly-limit"
+                  type="number"
+                  min={1}
+                  step={1}
+                  value={form.monthlyTokenLimit}
+                  onChange={(event) =>
+                    setForm({
+                      ...form,
+                      monthlyTokenLimit: event.target.value,
+                    })
+                  }
+                />
+                <FieldDescription>
+                  {t("pages.batch2.desktopPolicy.monthlyTokenLimitHint")}
+                </FieldDescription>
+              </Field>
+              <Field>
+                <FieldLabel htmlFor="desktop-policy-alert-thresholds">
+                  {t("pages.batch2.desktopPolicy.alertThresholds")}
+                </FieldLabel>
+                <Input
+                  id="desktop-policy-alert-thresholds"
+                  value={form.alertThresholds}
+                  onChange={(event) =>
+                    setForm({
+                      ...form,
+                      alertThresholds: event.target.value,
+                    })
+                  }
+                />
+                <FieldDescription>
+                  {t("pages.batch2.desktopPolicy.alertThresholdsHint")}
+                </FieldDescription>
+              </Field>
+            </div>
 
             <Field>
               <FieldLabel htmlFor="desktop-policy-docs-url">

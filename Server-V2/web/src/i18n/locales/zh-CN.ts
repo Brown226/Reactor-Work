@@ -821,8 +821,7 @@ export const zhCN = {
     passwordHint: "密码至少 12 个字符。",
     passwordLogin: "密码登录",
     codeLogin: "验证码登录",
-    recoveryDescription:
-      "系统会按你填写的账号邮箱查找账号，并发送 6 位验证码。",
+    recoveryDescription: "系统会按你填写的账号邮箱查找账号，并发送 6 位验证码。",
     resendIn: "{{seconds}} 秒后重发",
     changeEmail: "更换邮箱",
     backToLogin: "返回登录",
@@ -840,23 +839,8 @@ export const zhCN = {
     footerServer: "服务端",
     footerHelp: "其他登录问题请联系系统管理员",
     otherLoginMethods: "其他登录方式",
-    marqueeScenes: [
-      "起草通知",
-      "整理周报",
-      "会议纪要",
-      "台账汇总",
-      "规范查询",
-      "报告审查",
-      "图纸说明",
-    ],
-    marqueeOutputs: [
-      "Word 文档",
-      "Excel 表格",
-      "PPT 演示",
-      "数据图表",
-      "检索结论",
-      "审查意见",
-    ],
+    marqueeScenes: ["起草通知", "整理周报", "会议纪要", "台账汇总", "规范查询", "报告审查", "图纸说明"],
+    marqueeOutputs: ["Word 文档", "Excel 表格", "PPT 演示", "数据图表", "检索结论", "审查意见"],
     marqueeCapabilities: ["模型", "技能", "专家", "工具", "连接器", "知识库"],
     marqueeSkills: [
       "docx",
@@ -912,12 +896,6 @@ export const zhCN = {
     overview: {
       title: "总览",
       description: "",
-      totalSessionsNote: "全部会话，点击查看会话分析",
-      totalMembersNote: "团队全部成员，点击查看成员使用",
-      modelCallsNote: "近 24 小时模型调用，点击查看模型明细",
-      inputTokensNote: "近 24 小时输入 Token",
-      outputTokensNote: "近 24 小时输出 Token",
-      totalMessagesNote: "全部会话累计消息数",
     },
     clientDevices: {
       title: "客户端接入记录",
@@ -1620,8 +1598,7 @@ export const zhCN = {
       },
       noTags: "没有标签",
       noAuthorization: "未授权任何用户",
-      noAuthorizationHint:
-        "未选择授权范围时模型保存后无人可用，请至少选择一个分组或用户。",
+      noAuthorizationHint: "未选择授权范围时模型保存后无人可用，请至少选择一个分组或用户。",
       directOn: "开启客户端直连",
       directOff: "关闭客户端直连",
       provider: "供应商",
@@ -1865,17 +1842,14 @@ export const zhCN = {
       learnedSummary: "已学习 {{learned}} 条，共 {{total}} 条",
       userReadOnlyHint: "用户知识库在管理后台中仅供查看。",
       editDocumentTags: "编辑标签",
-      editDocumentTagsDescription:
-        "为“{{content}}”设置标签，多个标签用逗号分隔。",
+      editDocumentTagsDescription: "为“{{content}}”设置标签，多个标签用逗号分隔。",
       documentTags: "文档标签",
       documentTagsPlaceholder: "例如：财务, 年度报告",
-      documentTagsHint:
-        "最多 20 个标签，每个不超过 64 个字符；留空表示清除标签。",
+      documentTagsHint: "最多 20 个标签，每个不超过 64 个字符；留空表示清除标签。",
       documentTagsSaved: "文档标签已更新。",
       batchCopy: "复制到其他库",
       batchCopyTitle: "复制到其他知识库",
-      batchCopyDescription:
-        "将选中的 {{count}} 项内容（含文件夹子树）复制到目标知识库。",
+      batchCopyDescription: "将选中的 {{count}} 项内容（含文件夹子树）复制到目标知识库。",
       batchCopyTarget: "目标知识库",
       batchCopyPlaceholder: "选择目标知识库",
       batchCopyDone: "已复制 {{count}} 项内容。",
@@ -1940,8 +1914,7 @@ export const zhCN = {
       packageParsing: "正在识别技能包…",
       packageSummary: "{{count}} 个文件 · 解压后 {{size}}",
       packTitle: "打包技能（含 {{count}} 个子技能）",
-      packHint:
-        "打包技能会作为单个 ZIP 下发，客户端解包后平铺为多个本地技能目录。",
+      packHint: "打包技能会作为单个 ZIP 下发，客户端解包后平铺为多个本地技能目录。",
       curationTitle: "市场策展",
       curationDescription:
         "管理员维护的推荐与展示信息；“精选”与用户收藏相互独立。",
@@ -1965,8 +1938,7 @@ export const zhCN = {
         missingName: "SKILL.md 的 frontmatter 中缺少 name。",
         invalidName: "技能名称只能包含字母、数字、点、下划线和连字符。",
         missingDescription: "SKILL.md 的 frontmatter 中缺少 description。",
-        packNestedTooDeep:
-          "打包技能的子技能必须位于顶层目录（子目录/SKILL.md）。",
+        packNestedTooDeep: "打包技能的子技能必须位于顶层目录（子目录/SKILL.md）。",
         packNameMismatch: "子技能的元信息 name 必须与其目录名一致。",
       },
       batchImport: {
