@@ -46,20 +46,13 @@ export const CONSOLE_ROUTES = {
   rolePermissions: `${CONSOLE_PATH}/settings/roles`,
 } as const
 
-export const DEFAULT_CONSOLE_PATH = CONSOLE_ROUTES.overview
+export const DEFAULT_CONSOLE_PATH = CONSOLE_ROUTES.platformOps
 
 export const CONSOLE_PAGES = [
   {
-    path: CONSOLE_ROUTES.overview,
-    sectionKey: "sections.monitoring",
-    sectionPath: CONSOLE_ROUTES.overview,
-    titleKey: "pages.overview.title",
-    descriptionKey: "pages.overview.description",
-  },
-  {
     path: CONSOLE_ROUTES.platformOps,
     sectionKey: "sections.monitoring",
-    sectionPath: CONSOLE_ROUTES.realtimeStatus,
+    sectionPath: CONSOLE_ROUTES.platformOps,
     titleKey: "pages.rolesOps.platform.title",
     descriptionKey: "pages.rolesOps.platform.description",
   },

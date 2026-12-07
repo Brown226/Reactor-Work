@@ -1,6 +1,12 @@
 import { useEffect, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { NavLink, Outlet, useLocation, useMatch, useNavigate } from "react-router-dom"
+import {
+  NavLink,
+  Outlet,
+  useLocation,
+  useMatch,
+  useNavigate,
+} from "react-router-dom"
 
 import { useAppToast } from "@/components/animated-toast-provider"
 import { AppSidebar } from "@/components/app-sidebar"
@@ -102,14 +108,20 @@ function DashboardContent() {
                   </BreadcrumbLink>
                 </BreadcrumbItem>
                 <BreadcrumbSeparator className="hidden md:block" />
-                <BreadcrumbItem className="hidden md:block">
-                  <BreadcrumbLink
-                    render={<NavLink to={currentPage.sectionPath} />}
-                  >
-                    {t(currentPage.sectionKey)}
-                  </BreadcrumbLink>
-                </BreadcrumbItem>
-                <BreadcrumbSeparator className="hidden md:block" />
+                {/* 顶层页面（sectionPath 指向自己）不重复渲染分组层，避免
+                    「平台运营 > 平台运营」这类同义层级。 */}
+                {currentPage.sectionPath !== currentPage.path && (
+                  <>
+                    <BreadcrumbItem className="hidden md:block">
+                      <BreadcrumbLink
+                        render={<NavLink to={currentPage.sectionPath} />}
+                      >
+                        {t(currentPage.sectionKey)}
+                      </BreadcrumbLink>
+                    </BreadcrumbItem>
+                    <BreadcrumbSeparator className="hidden md:block" />
+                  </>
+                )}
                 {location.pathname.startsWith(`${CONSOLE_ROUTES.kb}/`) && (
                   <>
                     <BreadcrumbItem className="hidden md:block">
@@ -123,7 +135,11 @@ function DashboardContent() {
                   </>
                 )}
                 <BreadcrumbItem>
-                  <BreadcrumbPage>{kbId ? kbName || t(currentPage.titleKey) : t(currentPage.titleKey)}</BreadcrumbPage>
+                  <BreadcrumbPage>
+                    {kbId
+                      ? kbName || t(currentPage.titleKey)
+                      : t(currentPage.titleKey)}
+                  </BreadcrumbPage>
                 </BreadcrumbItem>
               </BreadcrumbList>
             </Breadcrumb>

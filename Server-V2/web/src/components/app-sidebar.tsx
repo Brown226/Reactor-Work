@@ -44,12 +44,16 @@ export function AppSidebar({
   const { user } = useAuth()
   const license = useLicenseStatus()
   const navMain = [
-    // 总览：高频直达项，不进折叠组。
-    {
-      title: t("pages.overview.title"),
-      url: CONSOLE_ROUTES.overview,
-      icon: <HugeiconsIcon icon={ChartRingIcon} strokeWidth={2} />,
-    },
+    // 平台运营（仅 admin）：默认落地页，高频直达项，不进折叠组。
+    ...(user?.role === "admin"
+      ? [
+          {
+            title: t("pages.rolesOps.platform.title"),
+            url: CONSOLE_ROUTES.platformOps,
+            icon: <HugeiconsIcon icon={ChartRingIcon} strokeWidth={2} />,
+          },
+        ]
+      : []),
     {
       title: t("sections.monitoring"),
       url: CONSOLE_ROUTES.realtimeStatus,
@@ -61,10 +65,6 @@ export function AppSidebar({
         },
         ...(user?.role === "admin"
           ? [
-              {
-                title: t("pages.rolesOps.platform.title"),
-                url: CONSOLE_ROUTES.platformOps,
-              },
               {
                 title: t("pages.rolesOps.usage.title"),
                 url: CONSOLE_ROUTES.usage,

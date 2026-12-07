@@ -45,7 +45,6 @@ import { MembersAndGroupsPage } from "@/pages/admin/members-and-groups-page"
 import { ModelsPage } from "@/pages/admin/models-page"
 import { OperationLogsPage } from "@/pages/admin/operation-logs-page"
 import { OtherSettingsPage } from "@/pages/admin/other-settings-page"
-import { OverviewPage } from "@/pages/admin/overview-page"
 import { QuotaAlertsPage } from "@/pages/admin/quota-alerts-page"
 import { RealtimeStatusPage } from "@/pages/admin/realtime-status-page"
 import { PlatformOpsPage } from "@/pages/admin/platform-ops-page"
@@ -166,7 +165,14 @@ export function App() {
             />
             {/* Reactor：客户端分析已并入平台运营（明细 Tab），旧地址重定向。 */}
             <Route
-              path={CONSOLE_ROUTES.clientAnalysis.slice(CONSOLE_PATH.length + 1)}
+              path={CONSOLE_ROUTES.clientAnalysis.slice(
+                CONSOLE_PATH.length + 1
+              )}
+              element={<Navigate to={CONSOLE_ROUTES.platformOps} replace />}
+            />
+            {/* Reactor：总览已由平台运营取代，旧地址重定向，避免书签失效。 */}
+            <Route
+              path={CONSOLE_ROUTES.overview.slice(CONSOLE_PATH.length + 1)}
               element={<Navigate to={CONSOLE_ROUTES.platformOps} replace />}
             />
             {CONSOLE_PAGES.map((page) => (
@@ -174,9 +180,7 @@ export function App() {
                 key={page.path}
                 path={page.path.slice(CONSOLE_PATH.length + 1)}
                 element={
-                  page.path === CONSOLE_ROUTES.overview ? (
-                    <OverviewPage />
-                  ) : page.path === CONSOLE_ROUTES.platformOps ? (
+                  page.path === CONSOLE_ROUTES.platformOps ? (
                     <RequireAdminPage>
                       <PlatformOpsPage />
                     </RequireAdminPage>
