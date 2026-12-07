@@ -1,6 +1,7 @@
 import { Link, useSearchParams } from "react-router-dom"
 import type { MemberMessageDepth } from "@/lib/statistics"
 import { CONSOLE_ROUTES } from "@/lib/routes"
+import { formatTokens } from "@/lib/token-format"
 import { UserAvatar } from "@/components/user-avatar"
 import { AiChat02Icon, Award01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
@@ -15,8 +16,8 @@ export function MemberUsageDepthChart({ data, loading }: DepthProps) {
     <StatisticsTrendCard
       icon={AiChat02Icon}
       title="使用程度分布"
-      valueLabel="发送消息"
-      periodLabel="近 7 天"
+      valueLabel="消耗 Token"
+      periodLabel="近 90 天"
       points={
         data?.percentiles.length
           ? data.percentiles.map((count, rank) => ({ date: `P${rank}`, count }))
@@ -24,7 +25,7 @@ export function MemberUsageDepthChart({ data, loading }: DepthProps) {
       }
       color="var(--color-orange-500)"
       barClassName="fill-orange-500"
-      formatValue={(value) => `${value} 条`}
+      formatValue={formatTokens}
       loading={loading}
     />
   )
@@ -51,9 +52,9 @@ export function MemberMessageRanking({
           aria-hidden="true"
         />
         <CardTitle className="flex-1 text-sm font-medium text-muted-foreground">
-          深度使用 Top {rankingLimit}
+          Token 消耗 Top {rankingLimit}
         </CardTitle>
-        <span className="text-xs text-muted-foreground">近 7 天</span>
+        <span className="text-xs text-muted-foreground">近 90 天</span>
       </CardHeader>
       <CardContent className="min-h-0 flex-1 rounded-xl border border-border/60 bg-card p-4">
         {loading ? (
@@ -62,62 +63,59 @@ export function MemberMessageRanking({
           <p role="alert">成员加载失败</p>
         ) : null}
         <ol
-          aria-label="近 7 天成员消息数排名"
+          aria-label="近 90 天成员 Token 消耗排名"
           tabIndex={0}
           className="max-h-80 overflow-y-auto lg:grid lg:h-0 lg:max-h-none lg:flex-1 lg:auto-rows-fr"
         >
-          {topMembers.map(
-            ({ id, name, email, avatar_url, messages: count }) => {
-              const search = new URLSearchParams(params)
-              search.set("user_id", id)
-              const label = (
-                <>
-                  <UserAvatar src={avatar_url} />
-                  <span className="truncate">{name || email}</span>
-                </>
-              )
-              return (
-                <li
-                  key={id}
-                  className="flex items-center gap-3 border-b border-border/50 py-1.5 text-sm last:border-0"
-                >
-                  {linkToDetails ? (
-                    <Link
-                      to={{
-                        pathname: CONSOLE_ROUTES.memberAnalysis,
-                        search: search.toString(),
-                        hash: "#member-details",
-                      }}
-                      preventScrollReset
-                      onClick={(event) => {
-                        if (!(
-                          event.metaKey ||
-                          event.ctrlKey ||
-                          event.shiftKey ||
-                          event.altKey
-                        ))
-                          document
-                            .getElementById("member-details")
-                            ?.scrollIntoView({ block: "start" })
-                      }}
-                      className="flex min-w-0 flex-1 items-center gap-2 hover:text-blue-600 focus-visible:text-blue-600 dark:hover:text-blue-400 dark:focus-visible:text-blue-400"
-                    >
-                      {label}
-                    </Link>
-                  ) : (
-                    <span className="flex min-w-0 flex-1 items-center gap-2">
-                      {label}
-                    </span>
-                  )}
-                  <span className="tabular-nums">
-                    <span className="text-muted-foreground">共 </span>
-                    {count}
-                    <span className="text-muted-foreground"> 条消息</span>
+          {topMembers.map(({ id, name, email, avatar_url, tokens }) => {
+            const search = new URLSearchParams(params)
+            search.set("user_id", id)
+            const label = (
+              <>
+                <UserAvatar src={avatar_url} />
+                <span className="truncate">{name || email}</span>
+              </>
+            )
+            return (
+              <li
+                key={id}
+                className="flex items-center gap-3 border-b border-border/50 py-1.5 text-sm last:border-0"
+              >
+                {linkToDetails ? (
+                  <Link
+                    to={{
+                      pathname: CONSOLE_ROUTES.memberAnalysis,
+                      search: search.toString(),
+                      hash: "#member-details",
+                    }}
+                    preventScrollReset
+                    onClick={(event) => {
+                      if (!(
+                        event.metaKey ||
+                        event.ctrlKey ||
+                        event.shiftKey ||
+                        event.altKey
+                      ))
+                        document
+                          .getElementById("member-details")
+                          ?.scrollIntoView({ block: "start" })
+                    }}
+                    className="flex min-w-0 flex-1 items-center gap-2 hover:text-blue-600 focus-visible:text-blue-600 dark:hover:text-blue-400 dark:focus-visible:text-blue-400"
+                  >
+                    {label}
+                  </Link>
+                ) : (
+                  <span className="flex min-w-0 flex-1 items-center gap-2">
+                    {label}
                   </span>
-                </li>
-              )
-            }
-          )}
+                )}
+                <span className="tabular-nums">
+                  {formatTokens(tokens)}
+                  <span className="text-muted-foreground"> tokens</span>
+                </span>
+              </li>
+            )
+          })}
           {!loading &&
             !error &&
             Array.from(

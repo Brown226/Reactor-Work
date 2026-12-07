@@ -294,3 +294,12 @@
   便于边改边调，不用每次重打 admin 镜像。
   **注意**：`vite.config.ts` 的 `/api` 默认仍指向线上 `https://work.chaitin.net`，
   本地必须用该脚本或显式设置 `MONKEYAI_DEV_API_URL` / `MONKEYAI_DEV_BACKEND_URL`。
+- 2026-12-07：成员分析「深度使用」改为按 token 消耗。
+  `internal/stats/query.sql` 的 `ReportingMembersOverview` 在 `activity` CTE 增加
+  `tokens` 聚合（与 `sent_messages` 同一组过滤条件：仅根会话、已启用上报、非占位、
+  未删除/未清理、`started_at < now`），`member_counts` / `ordered_counts` / `leaders`
+  与 `top_members[].tokens` 全部改为按 token 计算与排序。前端
+  `member-usage-depth-examples.tsx` 与 `lib/statistics.ts` 同步改字段名，展示走
+  `formatTokens`。
+  **注意**：该卡与下方「平台用户明细」不是同一数据源——前者是 `session_turns`
+  （桌面端上报），后者是 `model_calls`（网关实测），数字天然不等，不要试图对齐。

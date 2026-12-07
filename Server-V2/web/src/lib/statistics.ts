@@ -86,7 +86,7 @@ export type MemberMessageDepth = {
     name: string
     email: string
     avatar_url: string | null
-    messages: number
+    tokens: number
   }[]
 }
 
