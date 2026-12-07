@@ -60,7 +60,6 @@ import {
 import { formatTokens } from "@/lib/token-format"
 import { CONSOLE_ROUTES } from "@/lib/routes"
 import { cn } from "@/lib/utils"
-import { ClientAnalysisPage } from "@/pages/admin/client-analysis-page"
 
 const RANGES: PlatformRange[] = ["24h", "7d", "30d"]
 const METRICS: PlatformMetric[] = ["requests", "tokens", "active"]
@@ -82,7 +81,7 @@ const PLATFORM_COLORS: Record<PlatformKey, string> = {
 }
 
 // Reactor：客户端明细已并入平台运营（原独立「客户端」分析页成为第四个明细 Tab）。
-type DetailTab = "sessions" | "models" | "users" | "clients"
+type DetailTab = "sessions" | "models" | "users"
 
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
@@ -723,48 +722,43 @@ export function PlatformOpsPage() {
                 <TabsTrigger value="users">
                   {t("pages.rolesOps.platform.usersTab")}
                 </TabsTrigger>
-                <TabsTrigger value="clients">
-                  {t("pages.sessionReporting.clients.title")}
-                </TabsTrigger>
               </TabsList>
-              {detailTab !== "clients" && (
-                <div className="flex items-center gap-2">
-                  <Select
-                    value={platformFilter}
-                    onValueChange={(value) => {
-                      setPage(1)
-                      setPlatformFilter(value as PlatformKey | "all")
-                    }}
-                  >
-                    <SelectTrigger className="w-32">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {PLATFORM_FILTERS.map((value) => (
-                        <SelectItem key={value} value={value}>
-                          {value === "all"
-                            ? t("pages.rolesOps.platform.allPlatforms")
-                            : t(`pages.rolesOps.platform.${value}`)}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  <Input
-                    className="w-56"
-                    value={search}
-                    onChange={(event) => {
-                      setSearch(event.target.value)
-                      setPage(1)
-                    }}
-                    placeholder={
-                      detailTab === "sessions"
-                        ? t("pages.rolesOps.platform.searchSessionUser")
-                        : t("pages.rolesOps.platform.searchUser")
-                    }
-                    disabled={detailTab === "models"}
-                  />
-                </div>
-              )}
+              <div className="flex items-center gap-2">
+                <Select
+                  value={platformFilter}
+                  onValueChange={(value) => {
+                    setPage(1)
+                    setPlatformFilter(value as PlatformKey | "all")
+                  }}
+                >
+                  <SelectTrigger className="w-32">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {PLATFORM_FILTERS.map((value) => (
+                      <SelectItem key={value} value={value}>
+                        {value === "all"
+                          ? t("pages.rolesOps.platform.allPlatforms")
+                          : t(`pages.rolesOps.platform.${value}`)}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <Input
+                  className="w-56"
+                  value={search}
+                  onChange={(event) => {
+                    setSearch(event.target.value)
+                    setPage(1)
+                  }}
+                  placeholder={
+                    detailTab === "sessions"
+                      ? t("pages.rolesOps.platform.searchSessionUser")
+                      : t("pages.rolesOps.platform.searchUser")
+                  }
+                  disabled={detailTab === "models"}
+                />
+              </div>
             </div>
             <TabsContent value="sessions">
               <div className="max-h-[28rem] overflow-auto">
@@ -986,23 +980,16 @@ export function PlatformOpsPage() {
                 </Table>
               </div>
             </TabsContent>
-            {/* Reactor：原独立「客户端」分析页并入平台运营，作为第四个明细 Tab；
-                该 Tab 自带头部筛选与列配置，不使用上方共享分页。 */}
-            <TabsContent value="clients" className="mt-2">
-              <ClientAnalysisPage />
-            </TabsContent>
           </Tabs>
-          {detailTab !== "clients" && (
-            <TablePagination
-              page={page}
-              pageSize={PAGE_SIZE}
-              itemCount={activeDetail?.items.length ?? 0}
-              total={total}
-              loading={detailLoading}
-              onPrevious={() => setPage((value) => Math.max(1, value - 1))}
-              onNext={() => setPage((value) => value + 1)}
-            />
-          )}
+          <TablePagination
+            page={page}
+            pageSize={PAGE_SIZE}
+            itemCount={activeDetail?.items.length ?? 0}
+            total={total}
+            loading={detailLoading}
+            onPrevious={() => setPage((value) => Math.max(1, value - 1))}
+            onNext={() => setPage((value) => value + 1)}
+          />
         </CardContent>
       </Card>
     </section>

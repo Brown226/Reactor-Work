@@ -17,7 +17,6 @@ export const CONSOLE_ROUTES = {
   memberAnalysis: `${CONSOLE_PATH}/statistics/members`,
   taskAnalysis: `${CONSOLE_PATH}/statistics/sessions`,
   resourceAnalysis: `${CONSOLE_PATH}/statistics/ai-behavior`,
-  clientAnalysis: `${CONSOLE_PATH}/statistics/clients`,
   models: `${CONSOLE_PATH}/resources/models`,
   kb: `${CONSOLE_PATH}/resources/kb`,
   kbCollaboration: `${CONSOLE_PATH}/resources/kb-collaboration`,

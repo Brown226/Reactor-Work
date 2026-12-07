@@ -163,13 +163,6 @@ export function App() {
               path="resources/knowledge-bases"
               element={<Navigate to={CONSOLE_ROUTES.kb} replace />}
             />
-            {/* Reactor：客户端分析已并入平台运营（明细 Tab），旧地址重定向。 */}
-            <Route
-              path={CONSOLE_ROUTES.clientAnalysis.slice(
-                CONSOLE_PATH.length + 1
-              )}
-              element={<Navigate to={CONSOLE_ROUTES.platformOps} replace />}
-            />
             {/* Reactor：总览已由平台运营取代，旧地址重定向，避免书签失效。 */}
             <Route
               path={CONSOLE_ROUTES.overview.slice(CONSOLE_PATH.length + 1)}
