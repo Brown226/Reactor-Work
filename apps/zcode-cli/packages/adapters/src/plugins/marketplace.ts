@@ -347,6 +347,40 @@ export async function ensureDefaultPluginMarketplaces(
   storageRoot: string,
 ): Promise<KnownMarketplaceRecord[]> {
   const known = loadKnownMarketplacesSync(storageRoot);
+  let changed = false;
+
+  const bundled = readBundledOfficialManifestSync(storageRoot);
+  if (bundled) {
+    const index = known.findIndex((record) => record.id === ZCODE_OFFICIAL_PLUGIN_MARKETPLACE);
+    const existing = index >= 0 ? known[index] : undefined;
+    const needsLocalRecord =
+      !existing ||
+      existing.source.source !== "file" ||
+      existing.pluginCount !== bundled.plugins.length;
+    if (needsLocalRecord) {
+      const record: KnownMarketplaceRecord = {
+        id: ZCODE_OFFICIAL_PLUGIN_MARKETPLACE,
+        source: {
+          source: "file",
+          path: join(
+            storageRoot,
+            "marketplaces",
+            ZCODE_OFFICIAL_PLUGIN_MARKETPLACE,
+            MARKETPLACE_FILE,
+          ),
+        },
+        name: ZCODE_OFFICIAL_PLUGIN_MARKETPLACE,
+        description: existing?.description ?? "Built-in Reactor plugins",
+        addedAt: existing?.addedAt ?? new Date().toISOString(),
+        ...(existing?.lastUpdated ? { lastUpdated: existing.lastUpdated } : {}),
+        pluginCount: bundled.plugins.length,
+      };
+      if (index >= 0) known[index] = record;
+      else known.push(record);
+      changed = true;
+    }
+  }
+
   const existingIds = new Set(known.map((record) => record.id));
   const now = new Date().toISOString();
   const missing = DEFAULT_PLUGIN_MARKETPLACES.filter(
@@ -362,11 +396,27 @@ export async function ensureDefaultPluginMarketplaces(
       pluginCount: marketplace.pluginCount,
     }),
   );
-  if (missing.length === 0) return known;
+  if (!changed && missing.length === 0) return known;
   const next = [...known, ...missing];
   // 热查询不持锁，首次登记也必须发布完整一代，不能让读者看见半份 JSON。
   await writeKnownMarketplaces(storageRoot, next);
   return next;
+}
+
+/** 读取本地 bundled seed 产出的合并目录；官方市场没有本地目录时返回 null。 */
+function readBundledOfficialManifestSync(
+  storageRoot: string,
+): PluginMarketplaceManifest | null {
+  const parsed = readJsonFileSync(
+    join(storageRoot, "marketplaces", ZCODE_OFFICIAL_PLUGIN_MARKETPLACE, MARKETPLACE_FILE),
+  );
+  if (!isRecord(parsed)) return null;
+  try {
+    const manifest = parseRequiredMarketplaceManifest(parsed);
+    return manifest.name === ZCODE_OFFICIAL_PLUGIN_MARKETPLACE ? manifest : null;
+  } catch {
+    return null;
+  }
 }
 
 export async function ensureMarketplaceManifestAvailable(input: {

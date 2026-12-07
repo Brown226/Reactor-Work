@@ -9,6 +9,9 @@ export interface DefaultPluginMarketplace {
 
 export const ZCODE_OFFICIAL_PLUGIN_MARKETPLACE_ID = "zcode-plugins-official";
 
+/** Server-V2 托管的企业插件市场 id；桌面端登录后自动接入。 */
+export const REACTOR_PLUGIN_MARKETPLACE_ID = "reactor-plugins";
+
 /**
  * Claude Code 官方市场（GitHub git 源）。它不是 ZCode 的强依赖：GitHub 不可达时刷新必然失败，
  * 该失败不应作为错误提示打扰用户，UI 侧按此 id 静默处理其刷新失败（任何原因）。
@@ -49,29 +52,15 @@ export const DEFAULT_ENABLED_OFFICIAL_PLUGIN_IDS: ReadonlySet<string> = new Set(
   "analytics@zcode-plugins-official",
 ]);
 
-export const DEFAULT_PLUGIN_MARKETPLACES: DefaultPluginMarketplace[] = [
-  {
-    // ZCode 官方唯一市场：本地 seed 分片与 CDN 分片在 Agent storage 内合并。
-    // CDN manifest 的 name 必须与该 canonical id 一致。
-    id: ZCODE_OFFICIAL_PLUGIN_MARKETPLACE_ID,
-    source: "https://cdn-zcode.z.ai/zcode/official-plugin/marketplace.json",
-    name: ZCODE_OFFICIAL_PLUGIN_MARKETPLACE_ID,
-    description: "Official ZCode plugins marketplace: built-in and community plugins for ZCode.",
-    pluginCount: 0,
-  },
-  {
-    id: CLAUDE_OFFICIAL_PLUGIN_MARKETPLACE_ID,
-    source: "anthropics/claude-plugins-official",
-    name: CLAUDE_OFFICIAL_PLUGIN_MARKETPLACE_ID,
-    description:
-      "Directory of popular Claude Code extensions including development tools, productivity plugins, and MCP integrations",
-    // 只内置官方 catalog 来源，不把远端 manifest 快照打包进仓库；首次刷新前数量未知。
-    pluginCount: 0,
-  },
-];
+// 内网部署：不再内置任何外网市场源。官方内置插件由本地 seed 目录提供，
+// 企业插件由 Server-V2 的 reactor-plugins 市场提供。
+export const DEFAULT_PLUGIN_MARKETPLACES: DefaultPluginMarketplace[] = [];
 
-// 商店「公开」分段只有一个 ZCode 官方市场 id，内置与 CDN 不再拆分身份。
-export const PUBLIC_STORE_MARKETPLACE_IDS = [ZCODE_OFFICIAL_PLUGIN_MARKETPLACE_ID] as const;
+// 商店「公开」分段：官方内置插件（本地） + 企业服务端插件。
+export const PUBLIC_STORE_MARKETPLACE_IDS = [
+  ZCODE_OFFICIAL_PLUGIN_MARKETPLACE_ID,
+  REACTOR_PLUGIN_MARKETPLACE_ID,
+] as const;
 
 export function isPublicStoreMarketplaceId(id: string): boolean {
   return (PUBLIC_STORE_MARKETPLACE_IDS as readonly string[]).includes(id);

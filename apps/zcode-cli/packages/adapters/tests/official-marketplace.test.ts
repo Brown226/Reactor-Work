@@ -1,5 +1,4 @@
 import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
-import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -247,7 +246,7 @@ describe("ZCode official marketplace partitions", () => {
     ).rejects.toThrow("Official marketplace manifest must be named zcode-plugins-official");
   });
 
-  it("refreshes the registered official source and returns the merged plugin count", async () => {
+  it("replaces a legacy CDN official source with the local bundled file source", async () => {
     const storageRoot = await makeStorageRoot();
     await writeBundledOfficialMarketplacePartition({
       manifest: {
@@ -256,57 +255,42 @@ describe("ZCode official marketplace partitions", () => {
       },
       storageRoot,
     });
-
-    const server = createServer((_request, response) => {
-      response.writeHead(200, { "content-type": "application/json" });
-      response.end(
-        JSON.stringify({
-          name: "zcode-plugins-official",
-          plugins: [{ name: "remote", source: { source: "url", type: "zip" } }],
-        }),
-      );
-    });
-    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-
-    try {
-      const address = server.address();
-      if (!address || typeof address === "string") throw new Error("test server address missing");
-      await writeFile(
-        join(storageRoot, "known_marketplaces.json"),
-        JSON.stringify({
-          version: 1,
-          marketplaces: [
-            {
-              id: "zcode-plugins-official",
-              source: { source: "url", url: `http://127.0.0.1:${address.port}/marketplace.json` },
-              name: "zcode-plugins-official",
-              addedAt: "2026-01-01T00:00:00.000Z",
-              pluginCount: 1,
+    await writeFile(
+      join(storageRoot, "known_marketplaces.json"),
+      JSON.stringify({
+        version: 1,
+        marketplaces: [
+          {
+            id: "zcode-plugins-official",
+            source: {
+              source: "url",
+              url: "https://cdn-zcode.z.ai/zcode/official-plugin/marketplace.json",
             },
-          ],
-        }),
-      );
+            name: "zcode-plugins-official",
+            addedAt: "2026-01-01T00:00:00.000Z",
+            pluginCount: 1,
+          },
+        ],
+      }),
+    );
 
-      const [updated] = await updateMarketplace({
-        marketplace: "zcode-plugins-official",
-        storageRoot,
-      });
-      expect(updated).toMatchObject({
-        id: "zcode-plugins-official",
-        pluginCount: 2,
-      });
+    const [updated] = await updateMarketplace({
+      marketplace: "zcode-plugins-official",
+      storageRoot,
+    });
+    // 内网构建：官方市场不再刷新 CDN，而是被本地 bundled file 源替换。
+    expect(updated).toMatchObject({
+      id: "zcode-plugins-official",
+      pluginCount: 1,
+      source: { source: "file" },
+    });
 
-      const merged = JSON.parse(
-        await readFile(
-          join(storageRoot, "marketplaces", "zcode-plugins-official", "marketplace.json"),
-          "utf8",
-        ),
-      ) as { plugins: Array<{ name: string }> };
-      expect(merged.plugins.map((plugin) => plugin.name)).toEqual(["remote", "bundled"]);
-    } finally {
-      await new Promise<void>((resolve, reject) => {
-        server.close((error) => (error ? reject(error) : resolve()));
-      });
-    }
+    const merged = JSON.parse(
+      await readFile(
+        join(storageRoot, "marketplaces", "zcode-plugins-official", "marketplace.json"),
+        "utf8",
+      ),
+    ) as { plugins: Array<{ name: string }> };
+    expect(merged.plugins.map((plugin) => plugin.name)).toEqual(["bundled"]);
   });
 });

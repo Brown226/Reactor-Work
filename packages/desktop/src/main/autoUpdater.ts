@@ -852,6 +852,11 @@ function applyManifestUpdateProvider(options: InitAutoUpdaterOptions): void {
     resolveEndpointOrigin: async () => {
       const trusted = await options.resolveTrustedEndpointOrigin?.();
       if (trusted?.trim()) return normalizeZCodeEndpointOrigin(trusted);
+      // 内网部署：正式包没有企业服务端时不做更新检查，绝不回落官方更新源。
+      // 开发构建仍允许走官方/自定义 feed，便于本地验证更新器本身。
+      if (app.isPackaged) {
+        throw new Error("未配置企业服务端，已跳过自动更新检查");
+      }
       const origin = await (
         options.resolveEndpointOrigin ?? (() => resolveRuntimeZCodeEndpointOrigin(process.env))
       )();

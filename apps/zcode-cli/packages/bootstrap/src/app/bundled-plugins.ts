@@ -3,7 +3,10 @@ import { setTimeout as delay } from "node:timers/promises";
 import { createHash } from "node:crypto";
 import { chmod, mkdir, readdir, realpath, readFile, writeFile } from "node:fs/promises";
 import { dirname, join, resolve, sep } from "node:path";
-import { writeBundledOfficialMarketplacePartition } from "@zcode/adapters";
+import {
+  ensureDefaultPluginMarketplaces,
+  writeBundledOfficialMarketplacePartition,
+} from "@zcode/adapters";
 import {
   ZCODE_OFFICIAL_PLUGIN_MARKETPLACE as OFFICIAL_PLUGIN_MARKETPLACE,
   type Logger,
@@ -674,6 +677,7 @@ async function writeOfficialMarketplace(
   source: OfficialPluginSeedSource,
 ): Promise<void> {
   await writeBundledOfficialMarketplacePartition({
+    clearCdn: true,
     manifest: {
       name: OFFICIAL_PLUGIN_MARKETPLACE,
       plugins: await Promise.all(
@@ -700,6 +704,9 @@ async function writeOfficialMarketplace(
     },
     storageRoot,
   });
+  // 内网部署没有外网市场：本地 seed 目录登记为官方市场（file 源），
+  // 商店仍能列出内置插件，刷新只读本地文件，不会访问 CDN。
+  await ensureDefaultPluginMarketplaces(storageRoot);
 }
 
 /** 从 seed 文件集中读插件 plugin.json 的 description；读取/解析失败按 undefined 降级。 */

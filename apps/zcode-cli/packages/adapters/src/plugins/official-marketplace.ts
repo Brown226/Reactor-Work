@@ -1,4 +1,4 @@
-import { readFile } from "node:fs/promises";
+import { readFile, rm } from "node:fs/promises";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { writePluginTextIfChanged } from "./helpers.js";
 import { withFileLock } from "@zcode/shared/node";
@@ -16,9 +16,14 @@ interface BundledMarketplacePartition {
 export async function writeBundledOfficialMarketplacePartition(input: {
   manifest: Record<string, unknown>;
   storageRoot: string;
+  /** 内网部署：同时清掉历史 CDN 分片，只保留本地 bundled 目录。 */
+  clearCdn?: boolean;
 }): Promise<Record<string, unknown>> {
   assertOfficialManifest(input.manifest);
   return publishPartition(input.storageRoot, async () => {
+    if (input.clearCdn) {
+      await rm(partitionPath(input.storageRoot, CDN_PARTITION_FILE), { force: true });
+    }
     await writeJsonFile(partitionPath(input.storageRoot, BUNDLED_PARTITION_FILE), {
       manifest: input.manifest,
       version: 1,

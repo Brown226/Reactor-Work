@@ -674,7 +674,7 @@ describe("ZCode plugins", () => {
     }
   });
 
-  it("includes the merged ZCode official marketplace and Claude marketplace for empty storage", async () => {
+  it("includes only the local bundled ZCode official marketplace for empty storage", async () => {
     const root = await mkdtemp(join(tmpdir(), "zcode-bootstrap-default-marketplace-"));
 
     try {
@@ -686,41 +686,24 @@ describe("ZCode plugins", () => {
         workingDirectory: root,
       });
 
-      expect(overview.marketplaces).toEqual(
-        expect.arrayContaining([
-          expect.objectContaining({
-            id: "zcode-plugins-official",
-            isOfficial: true,
-            name: "zcode-plugins-official",
-            pluginCount: 16,
-            source: {
-              source: "url",
-              url: "https://cdn-zcode.z.ai/zcode/official-plugin/marketplace.json",
-            },
-          }),
-          expect.objectContaining({
-            id: "claude-plugins-official",
-            isOfficial: true,
-            name: "claude-plugins-official",
-            pluginCount: 0,
-            source: {
-              repo: "anthropics/claude-plugins-official",
-              source: "github",
-            },
-          }),
-        ]),
+      // 内网构建不补种官方 CDN / Claude 市场；官方内置插件由本地 seed 的 file 源提供。
+      expect(overview.marketplaces).toHaveLength(1);
+      expect(overview.marketplaces[0]).toMatchObject({
+        id: "zcode-plugins-official",
+        isOfficial: true,
+        name: "zcode-plugins-official",
+        pluginCount: expect.any(Number),
+        source: {
+          source: "file",
+        },
+      });
+      const persisted = JSON.parse(
+        await readFile(join(pluginStorageRoot, "known_marketplaces.json"), "utf8"),
       );
-      expect(
-        JSON.parse(await readFile(join(pluginStorageRoot, "known_marketplaces.json"), "utf8")),
-      ).toMatchObject({
-        marketplaces: [
-          expect.objectContaining({
-            id: "zcode-plugins-official",
-          }),
-          expect.objectContaining({
-            id: "claude-plugins-official",
-          }),
-        ],
+      expect(persisted.marketplaces).toHaveLength(1);
+      expect(persisted.marketplaces[0]).toMatchObject({
+        id: "zcode-plugins-official",
+        source: { source: "file" },
       });
     } finally {
       await rm(root, { force: true, recursive: true });
@@ -2639,10 +2622,9 @@ describe("ZCode plugins", () => {
       expect(
         overview.marketplaces.find((marketplace) => marketplace.id === "zcode-plugins-official"),
       ).toMatchObject({
-        pluginCount: 16,
+        pluginCount: expect.any(Number),
         source: {
-          source: "url",
-          url: "https://cdn-zcode.z.ai/zcode/official-plugin/marketplace.json",
+          source: "file",
         },
       });
       expect(overview.diagnostics).toEqual(

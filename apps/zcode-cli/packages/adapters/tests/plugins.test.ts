@@ -1438,47 +1438,32 @@ describe("NodePluginAdapter", () => {
     }
   });
 
-  it("seeds Claude official marketplace without overwriting an existing record", async () => {
+  it("registers the local bundled official marketplace without external sources", async () => {
     const dir = await mkdtemp(join(tmpdir(), "zcode-plugin-default-marketplace-"));
     const storageRoot = join(dir, "storage");
 
     try {
-      await writeKnownMarketplaces(storageRoot, [
-        {
-          id: "claude-plugins-official",
-          source: { source: "directory", path: join(dir, "custom-claude") },
-          name: "claude-plugins-official",
-          description: "Custom Claude mirror",
-          addedAt: "2026-01-01T00:00:00.000Z",
-          lastUpdated: "2026-01-02T00:00:00.000Z",
-          pluginCount: 123,
-        },
-      ]);
+      await writeBundledOfficialMarketplacePartition({
+        manifest: { name: "zcode-plugins-official", plugins: [], version: 1 },
+        storageRoot,
+      });
 
       const known = await ensureDefaultPluginMarketplaces(storageRoot);
 
-      // 默认市场现在有两个：claude-plugins-official（已有记录不被覆盖）+ 唯一 ZCode
-      // 官方市场 zcode-plugins-official（缺失时补种）。
-      expect(known).toHaveLength(2);
-      const claude = known.find((record) => record.id === "claude-plugins-official");
-      expect(claude).toMatchObject({
-        description: "Custom Claude mirror",
-        lastUpdated: "2026-01-02T00:00:00.000Z",
-        pluginCount: 123,
-        source: { source: "directory", path: join(dir, "custom-claude") },
+      // 内网构建不再补种任何外网市场；官方市场由本地 bundled seed 以 file 源登记。
+      expect(known).toHaveLength(1);
+      expect(known[0]).toMatchObject({
+        id: "zcode-plugins-official",
+        pluginCount: 0,
+        source: { source: "file" },
       });
-      expect(
-        JSON.parse(await readFile(join(storageRoot, "known_marketplaces.json"), "utf8")),
-      ).toMatchObject({
-        marketplaces: [
-          {
-            description: "Custom Claude mirror",
-            pluginCount: 123,
-          },
-          {
-            id: "zcode-plugins-official",
-          },
-        ],
+      const persisted = JSON.parse(
+        await readFile(join(storageRoot, "known_marketplaces.json"), "utf8"),
+      );
+      expect(persisted.marketplaces).toHaveLength(1);
+      expect(persisted.marketplaces[0]).toMatchObject({
+        id: "zcode-plugins-official",
+        source: { source: "file" },
       });
     } finally {
       await rm(dir, { force: true, recursive: true });

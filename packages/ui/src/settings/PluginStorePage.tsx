@@ -47,7 +47,10 @@ import {
   resolvePluginDisplayName,
   type StorePluginItem,
 } from "@/settings/pluginStoreListing.js";
-import { ZCODE_OFFICIAL_PLUGIN_MARKETPLACE_ID } from "@zcode/shared";
+import {
+  REACTOR_PLUGIN_MARKETPLACE_ID,
+  ZCODE_OFFICIAL_PLUGIN_MARKETPLACE_ID,
+} from "@zcode/shared";
 import { PluginUninstallConfirmDialog } from "@/settings/PluginUninstallConfirmDialog.js";
 import { usePluginUninstall } from "@/settings/usePluginUninstall.js";
 import { claimMarketplaceAutoRefresh } from "@/settings/officialMarketplaceAutoRefresh.js";
@@ -184,7 +187,7 @@ export function PluginStorePage({
     if (!serverUrl) return;
     const source = `${serverUrl.replace(/\/+$/, "")}/api/v1/plugin-marketplace/marketplace.json`;
     if (attemptedServerMarketplacesRef.current.has(source)) return;
-    if (marketplaces.some((item) => item.id === "reactor-plugins")) return;
+    if (marketplaces.some((item) => item.id === REACTOR_PLUGIN_MARKETPLACE_ID)) return;
     attemptedServerMarketplacesRef.current.add(source);
     void addMarketplace(source, operationService).then((added) => {
       if (!added) attemptedServerMarketplacesRef.current.delete(source);

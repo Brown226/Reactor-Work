@@ -16,6 +16,7 @@ import {
   resolveLocalizedText,
   resolvePluginDisplayName,
   ZCODE_OFFICIAL_PLUGIN_MARKETPLACE_ID,
+  REACTOR_PLUGIN_MARKETPLACE_ID,
 } from "@zcode/shared";
 import { isExtensionEngineCompatible } from "@zcode/shared/extension-host";
 import { DEFAULT_MARKETPLACE_ID } from "@/settings/recommendedPlugins.js";
@@ -290,6 +291,7 @@ export interface PersonalMarketplaceGroup {
 
 const OFFICIAL_MARKETPLACE_ORDER = [
   ZCODE_OFFICIAL_PLUGIN_MARKETPLACE_ID,
+  REACTOR_PLUGIN_MARKETPLACE_ID,
   DEFAULT_MARKETPLACE_ID,
 ] as const;
 
