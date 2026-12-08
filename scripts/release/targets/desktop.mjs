@@ -4,16 +4,15 @@
  * 只支持 win x64——这是当前唯一受支持的桌面平台（macOS/Linux 不再出包）。
  *
  * 流程（顺序固定，每一步都是上一步的前提）：
- *   1. 重建 core → 重建 CLI bundle（--desktop-agent，minified 17.4MB）
- *   2. 把 bundle 同步进桌面内置 agent 目录（bundled-agents/win32-x64/glm/zcode.cjs）
- *   3. 构建桌面产物（build:no-runtime-assets）
- *   4. 打包（bundle win x64 --skip-prepare --skip-build）
- *   5. 拷贝 exe/blockmap/latest.yml 到交付目录并更新 MANIFEST
+ *   1. prepare:agent-bundle（core + CLI bundle + 官方插件 + koffi/sharp/npm 运行时）
+ *   2. 构建桌面产物（build:no-runtime-assets）
+ *   3. 打包（bundle win x64 --skip-prepare --skip-build）
+ *   4. 拷贝 exe/blockmap/latest.yml 到交付目录并更新 MANIFEST
  *
- * 两个必踩的坑（自动化掉，避免再打第二遍）：
- *   - CLI bundle 的 esbuild alias 指向 `@zcode/core` 的 dist，**改过 core 源码必须先重建 core**；
- *   - 桌面自带 agent bundle 有两份来源（bundled-agents 与 mock-cdn/releases/<版本>），
- *     只换其一会导致桌面端仍用旧 bundle；本脚本两份一起换。
+ * 为什么第 1 步必须是整包重建：`bundled-agents/<平台>/glm` 是 gitignored 的构建产物，
+ * `dev:desktop` 会清空它并只 stage node-repl-host。只拷 zcode.cjs 会留下缺 CUA 插件与
+ * koffi 的半成品，直到 electron-builder 的 afterPack 断言才失败（白等十几分钟）。
+ * prepare:agent-bundle 内部按序重建 core/CLI，本脚本不再单独重建。
  */
 import { copyFile, mkdir } from "node:fs/promises";
 import { existsSync } from "node:fs";
@@ -23,9 +22,13 @@ import { deliveryPaths, nodeMemoryEnv, paths, providerEnv } from "../lib/context
 import { run } from "../lib/exec.mjs";
 import { updateManifest } from "../lib/manifest.mjs";
 
-/** 重建 CLI bundle（桌面与 Web 镜像共用同一份产物）。 */
+/**
+ * 重建 CLI bundle（Web 镜像共用同一份产物）。
+ *
+ * 桌面目标不再单独调用——`prepare:agent-bundle` 内部已按序重建 core 与 CLI。
+ */
 export function buildCliBundle() {
-  console.log("\n== 1/5 重建 agent bundle（core → CLI） ==");
+  console.log("\n== 重建 CLI bundle（core → CLI） ==");
   run("pnpm", ["--dir", paths.corePackage, "build"], {
     label: "构建 @zcode/core（tsc）",
     env: providerEnv(),
@@ -38,36 +41,26 @@ export function buildCliBundle() {
 }
 
 /**
- * 把新 bundle 同步到桌面内置 agent 目录。
- * mock-cdn/releases/<版本>/glm/* 属于「远端 agent 资产」，Windows 包用不到，
- * 但为避免以后打其它平台时再踩坑，这里一并同步（存在才写）。
+ * 重建桌面内置 agent 目录（core → CLI → 官方插件 → koffi/sharp/npm 运行时）。
+ *
+ * 用整包重建替代「只重建 core + CLI 再拷 zcode.cjs」：后者依赖工作区里已有的
+ * `bundled-agents/<平台>/glm` 残留产物，干净机器或跑过 dev:desktop 的机器上会缺 CUA 插件。
  */
-export async function syncDesktopAgentBundle(version) {
-  console.log("\n== 2/5 同步桌面内置 agent bundle ==");
-  const targets = [join(paths.desktopAgentDir, "zcode.cjs")];
-  const mockCdn = join(paths.desktopPackage, "mock-cdn", "releases", version, "glm");
-  for (const platformDir of ["win32-x64", "darwin-arm64"]) {
-    const candidate = join(mockCdn, platformDir, "zcode.cjs");
-    if (existsSync(candidate)) targets.push(candidate);
-  }
-  for (const target of targets) {
-    await mkdir(join(target, ".."), { recursive: true });
-    await copyFile(paths.cliBundle, target);
-    console.log(`  已更新 ${target}`);
-  }
+export function stageDesktopAgentBundle() {
+  console.log("\n== 1/4 重建桌面内置 agent 目录 ==");
+  run("pnpm", ["--filter", "@zcode/desktop", "run", "prepare:agent-bundle"], {
+    label: "prepare:agent-bundle",
+    env: providerEnv(),
+  });
 }
 
 /** 构建桌面产物（main/host/preload + renderer）。 */
 export function buildDesktopArtifacts() {
-  console.log("\n== 3/5 构建桌面产物 ==");
-  run(
-    "pnpm",
-    ["--filter", "@zcode/desktop", "run", "build:no-runtime-assets"],
-    {
-      label: "build:no-runtime-assets",
-      env: providerEnv(nodeMemoryEnv()),
-    },
-  );
+  console.log("\n== 2/4 构建桌面产物 ==");
+  run("pnpm", ["--filter", "@zcode/desktop", "run", "build:no-runtime-assets"], {
+    label: "build:no-runtime-assets",
+    env: providerEnv(nodeMemoryEnv()),
+  });
 }
 
 /**
@@ -77,7 +70,7 @@ export function buildDesktopArtifacts() {
  * 对 Windows 包无用且极慢）；`--skip-build` 跳过重复 build（上面已单独构建）。
  */
 export function bundleDesktop() {
-  console.log("\n== 4/5 打包 Windows x64 ==");
+  console.log("\n== 3/4 打包 Windows x64 ==");
   run("node", ["scripts/bundle.mjs", "win", "x64", "--skip-prepare", "--skip-build"], {
     cwd: paths.desktopPackage,
     label: "bundle win x64",
@@ -87,7 +80,7 @@ export function bundleDesktop() {
 
 /** 把安装包拷进交付目录并更新清单。 */
 export async function publishDesktop({ version, deliveryRoot }) {
-  console.log("\n== 5/5 交付 ==");
+  console.log("\n== 4/4 交付 ==");
   const targetDir = deliveryPaths.desktop(deliveryRoot);
   await mkdir(targetDir, { recursive: true });
   const artifacts = [
@@ -112,8 +105,7 @@ export async function publishDesktop({ version, deliveryRoot }) {
 /** 桌面端完整打包。 */
 export async function packageDesktop(options) {
   const { version, deliveryRoot } = options;
-  buildCliBundle();
-  await syncDesktopAgentBundle(version);
+  stageDesktopAgentBundle();
   if (!options.skipBuild) {
     buildDesktopArtifacts();
     bundleDesktop();
