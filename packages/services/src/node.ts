@@ -83,6 +83,7 @@ import {
   toBearerAuthorization,
   type ZCodeAgentMcpServer,
   ZCODE_CLIENT_LANGUAGE_ENV,
+  stageAtLeast,
 } from "@zcode/shared";
 
 export {
@@ -168,7 +169,7 @@ export {
   validateDataBaseDirTarget,
   ZCODE_WINDOWS_APP_INSTALL_DIR_ENV,
 } from "./paths.js";
-import { getReactorServerApiMode } from "./serverApiMode.js";
+import { getReactorServerApiMode, writeReactorServerApiMode } from "./serverApiMode.js";
 export {
   getReactorServerApiMode,
   getZCodeServerApiMarkerFilePath,
@@ -596,8 +597,8 @@ import {
   REACTOR_SERVER_CREDENTIAL_KEYS,
 } from "./reactor-server/reactorServer.js";
 import type { BehaviorAuditFact, ModelCallUsageDelta } from "./reactor-server/auditEventMapping.js";
-export { REACTOR_SERVER_CREDENTIAL_KEYS } from "./reactor-server/reactorServer.js"
-export { SERVER_V2_CREDENTIAL_KEYS } from "./reactor-server/serverV2Contract.js"
+export { REACTOR_SERVER_CREDENTIAL_KEYS } from "./reactor-server/reactorServer.js";
+export { SERVER_V2_CREDENTIAL_KEYS } from "./reactor-server/serverV2Contract.js";
 export {
   createServerV2Client,
   ServerV2ApiError,
@@ -2452,8 +2453,16 @@ export function createLocalServices(options: {
    * 为什么必须重启才生效：两套实现的服务对象不同（旧链路持有 JWT 与网关令牌，
    * V2 持有 OAuth token 与 API Key），中途互换会让已登录会话处于半新半旧状态。
    * 登录成功后本来就会因数据命名空间切换而重启应用，这里正好搭同一次重启。
+   *
+   * 1.6 起产品只提供 V2 登录：机器上可能残留 1.5 及以前写入的 legacy marker。
+   * 若继续按 marker 装配旧服务，登录页走 OAuth、Host 却在等账号密码，会卡死在登录页。
+   * 因此 1.6 及以上无条件装配 V2；1.5 仍保留旧/新切换。
    */
-  const useLegacyReactorServer = getReactorServerApiMode() === "legacy";
+  const serverV2Only = stageAtLeast("1.6");
+  const useLegacyReactorServer = !serverV2Only && getReactorServerApiMode() === "legacy";
+  if (serverV2Only && getReactorServerApiMode() !== "v2") {
+    writeReactorServerApiMode("v2");
+  }
   reactorServerWiringLog.info(
     undefined,
     `企业服务端协议：${useLegacyReactorServer ? "legacy（旧 JWT）" : "v2（原生 OAuth）"}`,
@@ -3900,7 +3909,10 @@ function readTelemetryOAuthUserId(rawUserInfo: string | null): string {
 export function disposeServiceResources(services: ServiceCollection): void {
   const content = services.getOptional(ICloudContentService);
   if (content && hasDisposeAllAndWait(content)) void content.disposeAllAndWait().catch(() => {});
-  void sessionReporters.get(services)?.dispose().catch(() => undefined);
+  void sessionReporters
+    .get(services)
+    ?.dispose()
+    .catch(() => undefined);
   sessionReporters.delete(services);
   (
     services.getOptional(IGenUiService) as (IGenUiService & { dispose?(): void }) | undefined
@@ -3943,7 +3955,10 @@ export function disposeServiceResources(services: ServiceCollection): void {
 }
 
 export async function disposeServiceResourcesAndWait(services: ServiceCollection): Promise<void> {
-  await sessionReporters.get(services)?.dispose().catch(() => undefined);
+  await sessionReporters
+    .get(services)
+    ?.dispose()
+    .catch(() => undefined);
   sessionReporters.delete(services);
   (
     services.getOptional(IGenUiService) as (IGenUiService & { dispose?(): void }) | undefined
