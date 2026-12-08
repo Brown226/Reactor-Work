@@ -20,6 +20,7 @@ import { getCreatorInitial } from "@/lib/utils"
 import { ResourceNotice } from "@/components/resource-notice"
 import { ResourceCard } from "@/components/resource-card"
 import { ResourceCardMenuButton } from "@/components/resource-card-menu-button"
+import { ResourceGrantDialog } from "@/components/resource-grant-dialog"
 import { ResourceTagSummary } from "@/components/resource-tag-summary"
 import { ResourcePackageBadge } from "@/components/resource-package-badge"
 import { ResourceAuthorizationBadge } from "@/components/resource-authorization-badge"
@@ -32,6 +33,7 @@ import {
   PauseIcon,
   PlayIcon,
   PlusSignIcon,
+  UserGroupIcon,
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { useTranslation } from "react-i18next"
@@ -232,6 +234,8 @@ export function SkillsPage() {
   const [editingSkill, setEditingSkill] = useState<AgentSkill | null>(null)
   const [skillPendingDeletion, setSkillPendingDeletion] =
     useState<AgentSkill | null>(null)
+  // 可用范围弹窗：列表上直接改授权，不必进完整编辑流程。
+  const [grantTarget, setGrantTarget] = useState<AgentSkill | null>(null)
   const [tagsOpen, setTagsOpen] = useState(false)
   const [authorization, setAuthorization] = useState<AuthorizationSelection>({
     groupIds: [],
@@ -1100,6 +1104,15 @@ export function SkillsPage() {
                               {t("pages.skills.disable")}
                             </DropdownMenuItem>
                             <DropdownMenuItem
+                              onClick={() => setGrantTarget(skill)}
+                            >
+                              <HugeiconsIcon
+                                icon={UserGroupIcon}
+                                strokeWidth={2}
+                              />
+                              {t("resources.grantAction")}
+                            </DropdownMenuItem>
+                            <DropdownMenuItem
                               onClick={() => handleEditSkill(skill)}
                             >
                               <HugeiconsIcon
@@ -1161,6 +1174,18 @@ export function SkillsPage() {
           })}
         </div>
       </ResourceList>
+
+      <ResourceGrantDialog
+        key={grantTarget?.id ?? "none"}
+        open={grantTarget !== null}
+        onOpenChange={(open) => {
+          if (!open) setGrantTarget(null)
+        }}
+        kind="skill"
+        resource={grantTarget}
+        resourceName={grantTarget?.name ?? ""}
+        onSaved={() => void remote.reload()}
+      />
 
       <AlertDialog
         open={skillPendingDeletion !== null}

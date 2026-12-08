@@ -157,9 +157,14 @@ export const governanceEnUS = {
     },
   },
   interfaceMode: {
-    title: "Interface Mode Permission",
+    pageTitle: "Account capabilities",
+    pageDescription:
+      "Decide per account which capabilities are available. Anyone not listed runs as an office account; administrators are unrestricted.",
+    saveAll: "Save all",
+    saveAllHint: "All four policies are saved together.",
+    title: "Developer accounts",
     description:
-      "Control which roles, groups, or users can use coding mode in the desktop app.",
+      "Control which roles, groups, or users are developer accounts: they can use terminal, code, network, and deployment. Everyone else runs as an office account with office capabilities only.",
     scope: "Scope",
     scopes: {
       off: "Off",
@@ -169,11 +174,11 @@ export const governanceEnUS = {
       user: "By user",
     },
     scopeDescriptions: {
-      off: "Coding mode is unavailable to everyone except administrators.",
-      all: "All signed-in users can use coding mode.",
-      role: "Only selected roles can use coding mode.",
-      group: "Only users in selected groups can use coding mode.",
-      user: "Only selected users can use coding mode.",
+      off: "Everyone except administrators runs as an office account.",
+      all: "All signed-in users are developer accounts.",
+      role: "Only selected roles are developer accounts.",
+      group: "Only users in selected groups are developer accounts.",
+      user: "Only selected users are developer accounts.",
     },
     roles: "Allowed roles",
     roleOptions: {
@@ -183,7 +188,20 @@ export const governanceEnUS = {
     },
     groupIds: "Authorized groups",
     uids: "Authorized users",
-    adminAlways: "Administrators can always use coding mode",
+    adminAlways: "Administrators are always developer accounts",
+    browserUse: {
+      title: "Browser control",
+      description:
+        "Control which roles, groups, or users can use Browser Use on the desktop. It can drive a browser to any web page and run page scripts, so it is off by default; when off, the desktop hides the entry and force-disables the plugin.",
+      scopeDescriptions: {
+        off: "No users except administrators can use browser control.",
+        all: "All signed-in users can use browser control.",
+        role: "Only selected roles can use browser control.",
+        group: "Only users in selected groups can use browser control.",
+        user: "Only selected users can use browser control.",
+      },
+      adminAlways: "Administrators can always use browser control",
+    },
     computerUse: {
       title: "Computer Use permission",
       description:
@@ -197,11 +215,26 @@ export const governanceEnUS = {
       },
       adminAlways: "Administrators can always use Computer Use",
     },
+    webAccess: {
+      title: "Web sign-in permission",
+      description:
+        "Control which roles, groups, or users can sign in to the web app. When off, every enterprise account can sign in (the opposite of the desktop cards); once configured, only the selected audience can sign in.",
+      currentUnrestricted: "Unrestricted (all enterprise accounts)",
+      scopeDescriptions: {
+        off: "All enterprise accounts can sign in to the web app.",
+        all: "All signed-in users can use the web app (same as unrestricted).",
+        role: "Only selected roles can sign in to the web app.",
+        group: "Only users in selected groups can sign in to the web app.",
+        user: "Only selected users can sign in to the web app.",
+      },
+      adminAlways: "Administrators can always sign in to the web app",
+    },
     emptyScope: "Select at least one role, group, or user.",
-    saved: "Interface mode permission saved.",
-    savedAll: "Interface mode and Computer Use policies saved.",
+    saved: "Developer account list saved.",
+    savedAll: "Developer account, Computer Use, and web sign-in policies saved.",
     current: "Active policy",
-    currentOff: "Off (administrators excepted)",
+    currentValue: "Active policy: {{value}}",
+    currentOff: "Office account for everyone (administrators excepted)",
     currentAll: "Available to all users",
     currentRoles: "Roles: {{value}}",
     currentGroups: "Groups: {{count}}",

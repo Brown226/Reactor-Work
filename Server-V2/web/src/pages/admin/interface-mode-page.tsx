@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { useTranslation } from "react-i18next"
+import { Code2, Globe, Monitor, ShieldCheck } from "lucide-react"
 
 import { useAppToast } from "@/components/animated-toast-provider"
 import {
@@ -21,6 +22,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { useSubjects } from "@/lib/resources"
 import type { AuthorizationGroupNode } from "@/lib/authorization-groups"
 import {
@@ -32,6 +34,10 @@ import {
 
 const SCOPES: InterfaceModeScopeKind[] = ["off", "all", "role", "group", "user"]
 const ROLES = ["admin", "user", "group_admin"] as const
+
+/** 四个策略页签。顺序按「影响面从大到小」排：开发者 > 电脑控制 > 浏览器 > Web 登录。 */
+const POLICY_TABS = ["developer", "computerUse", "browserUse", "webAccess"] as const
+type PolicyTab = (typeof POLICY_TABS)[number]
 
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
@@ -78,9 +84,25 @@ function currentPolicyLabel(
   })
 }
 
+/**
+ * Web 登录受众的当前值文案。
+ *
+ * off 在这里表示「不限制」而不是「不开放」——与界面模式/电脑控制相反，
+ * 直接复用 currentPolicyLabel 会把它显示成「不开放（管理员除外）」，与事实相反。
+ */
+function currentWebAccessLabel(
+  audience: InterfaceModeAudience,
+  t: (key: string, options?: Record<string, unknown>) => string
+): string {
+  if (audience.scopeKind === "off") {
+    return t("pages.governance.interfaceMode.webAccess.currentUnrestricted")
+  }
+  return currentPolicyLabel(audience, t)
+}
+
 type ScopeEditorProps = {
   idPrefix: string
-  /** 范围说明文案前缀：编程界面与电脑控制各用各的措辞。 */
+  /** 范围说明文案前缀：每个策略各用各的措辞。 */
   descriptionPrefix: string
   value: InterfaceModeAudience
   onChange: (next: InterfaceModeAudience) => void
@@ -88,7 +110,7 @@ type ScopeEditorProps = {
   memberOptions: GroupSelectUser[]
 }
 
-/** 受众编辑器：授权范围 + 角色/分组/用户选择。界面模式与电脑控制共用。 */
+/** 受众编辑器：授权范围 + 角色/分组/用户选择。四个策略共用。 */
 function ScopeEditor({
   idPrefix,
   descriptionPrefix,
@@ -243,6 +265,20 @@ export function InterfaceModePage() {
     groupIds: [],
     uids: [],
   })
+  const [browserAudience, setBrowserAudience] = useState<InterfaceModeAudience>({
+    scopeKind: "off",
+    roles: [],
+    groupIds: [],
+    uids: [],
+  })
+  // Web 登录受众：off = 不限制（所有企业账号可登录），与上面三张卡的 off 语义相反。
+  const [webAudience, setWebAudience] = useState<InterfaceModeAudience>({
+    scopeKind: "off",
+    roles: [],
+    groupIds: [],
+    uids: [],
+  })
+  const [activeTab, setActiveTab] = useState<PolicyTab>("developer")
   const [revision, setRevision] = useState(0)
   const [response, setResponse] = useState<{
     key: string
@@ -277,6 +313,8 @@ export function InterfaceModePage() {
       uids: next.uids,
     })
     setCuaAudience(next.computerUse)
+    setBrowserAudience(next.browserUse)
+    setWebAudience(next.webAccess)
   }, [])
 
   useEffect(() => {
@@ -300,7 +338,12 @@ export function InterfaceModePage() {
   }, [applyPolicy, requestKey, revision, showToast])
 
   const save = async () => {
-    if (!isValidScope(audience) || !isValidScope(cuaAudience)) {
+    if (
+      !isValidScope(audience) ||
+      !isValidScope(cuaAudience) ||
+      !isValidScope(browserAudience) ||
+      !isValidScope(webAudience)
+    ) {
       showToast({
         status: "error",
         title: t("pages.governance.interfaceMode.emptyScope"),
@@ -315,6 +358,8 @@ export function InterfaceModePage() {
         groupIds: audience.scopeKind === "group" ? audience.groupIds : [],
         uids: audience.scopeKind === "user" ? audience.uids : [],
         computerUse: cuaAudience,
+        browserUse: browserAudience,
+        webAccess: webAudience,
         updatedAt: null,
         updatedBy: null,
       })
@@ -355,68 +400,173 @@ export function InterfaceModePage() {
     )
   }
 
+  // 页签元数据：标题、图标、当前生效值。四个策略共用同一张卡片，页签一屏看全。
+  const tabMeta: Record<
+    PolicyTab,
+    {
+      icon: typeof Code2
+      titleKey: string
+      descriptionKey: string
+      adminAlwaysKey: string
+      idPrefix: string
+      scopePrefix: string
+      value: InterfaceModeAudience
+      setValue: (next: InterfaceModeAudience) => void
+      currentLabel: string
+    }
+  > = {
+    developer: {
+      icon: Code2,
+      titleKey: "pages.governance.interfaceMode.title",
+      descriptionKey: "pages.governance.interfaceMode.description",
+      adminAlwaysKey: "pages.governance.interfaceMode.adminAlways",
+      idPrefix: "interface-mode",
+      scopePrefix: "pages.governance.interfaceMode.scopeDescriptions",
+      value: audience,
+      setValue: setAudience,
+      currentLabel: currentPolicyLabel(policy, t),
+    },
+    computerUse: {
+      icon: Monitor,
+      titleKey: "pages.governance.interfaceMode.computerUse.title",
+      descriptionKey:
+        "pages.governance.interfaceMode.computerUse.description",
+      adminAlwaysKey:
+        "pages.governance.interfaceMode.computerUse.adminAlways",
+      idPrefix: "computer-use",
+      scopePrefix:
+        "pages.governance.interfaceMode.computerUse.scopeDescriptions",
+      value: cuaAudience,
+      setValue: setCuaAudience,
+      currentLabel: currentPolicyLabel(policy.computerUse, t),
+    },
+    browserUse: {
+      icon: Globe,
+      titleKey: "pages.governance.interfaceMode.browserUse.title",
+      descriptionKey:
+        "pages.governance.interfaceMode.browserUse.description",
+      adminAlwaysKey: "pages.governance.interfaceMode.browserUse.adminAlways",
+      idPrefix: "browser-use",
+      scopePrefix:
+        "pages.governance.interfaceMode.browserUse.scopeDescriptions",
+      value: browserAudience,
+      setValue: setBrowserAudience,
+      currentLabel: currentPolicyLabel(policy.browserUse, t),
+    },
+    webAccess: {
+      icon: ShieldCheck,
+      titleKey: "pages.governance.interfaceMode.webAccess.title",
+      descriptionKey:
+        "pages.governance.interfaceMode.webAccess.description",
+      adminAlwaysKey: "pages.governance.interfaceMode.webAccess.adminAlways",
+      idPrefix: "web-access",
+      scopePrefix:
+        "pages.governance.interfaceMode.webAccess.scopeDescriptions",
+      value: webAudience,
+      setValue: setWebAudience,
+      currentLabel: currentWebAccessLabel(policy.webAccess, t),
+    },
+  }
+
   return (
     <section className="flex flex-1 flex-col gap-4 p-4 pt-px">
-      <Card className="max-w-4xl">
-        <CardHeader className="border-b">
-          <CardTitle>{t("pages.governance.interfaceMode.title")}</CardTitle>
-          <Badge variant="outline" className="w-fit">
-            {t("pages.governance.interfaceMode.adminAlways")}
-          </Badge>
-        </CardHeader>
-        <CardContent className="gap-6">
-          <ScopeEditor
-            idPrefix="interface-mode"
-            descriptionPrefix="pages.governance.interfaceMode.scopeDescriptions"
-            value={audience}
-            onChange={setAudience}
-            groupOptions={groupOptions}
-            memberOptions={memberOptions}
-          />
-          <div className="rounded-lg border bg-muted/40 p-3 text-sm text-muted-foreground">
-            <p>{t("pages.governance.interfaceMode.current")}</p>
-            <p className="mt-1 text-foreground">
-              {currentPolicyLabel(policy, t)}
-            </p>
-          </div>
-        </CardContent>
-      </Card>
-
-      <Card className="max-w-4xl">
-        <CardHeader className="border-b">
-          <CardTitle>
-            {t("pages.governance.interfaceMode.computerUse.title")}
-          </CardTitle>
-          <Badge variant="outline" className="w-fit">
-            {t("pages.governance.interfaceMode.computerUse.adminAlways")}
-          </Badge>
-        </CardHeader>
-        <CardContent className="gap-6">
+      {/* 卡片撑满可用高度。左右两栏：左编辑当前策略，右总览四类策略的当前值——
+          只有一栏时右半屏空着，切页签也看不到别的策略是什么状态。 */}
+      <Card className="flex flex-1 flex-col">
+        <CardHeader className="shrink-0 border-b">
+          <CardTitle>{t("pages.governance.interfaceMode.pageTitle")}</CardTitle>
           <p className="text-sm text-muted-foreground">
-            {t("pages.governance.interfaceMode.computerUse.description")}
+            {t("pages.governance.interfaceMode.pageDescription")}
           </p>
-          <ScopeEditor
-            idPrefix="computer-use"
-            descriptionPrefix="pages.governance.interfaceMode.computerUse.scopeDescriptions"
-            value={cuaAudience}
-            onChange={setCuaAudience}
-            groupOptions={groupOptions}
-            memberOptions={memberOptions}
-          />
-          <div className="rounded-lg border bg-muted/40 p-3 text-sm text-muted-foreground">
-            <p>{t("pages.governance.interfaceMode.current")}</p>
-            <p className="mt-1 text-foreground">
-              {currentPolicyLabel(policy.computerUse, t)}
-            </p>
+        </CardHeader>
+        <CardContent className="flex flex-1 flex-col gap-4">
+          <Tabs
+            className="flex flex-1 flex-col"
+            value={activeTab}
+            onValueChange={(value) => setActiveTab(value as PolicyTab)}
+          >
+            {/* 页签只放图标+标题：状态在下方「当前生效策略」里，页签内再放一份会挤压标题。 */}
+            <TabsList className="w-full shrink-0">
+              {POLICY_TABS.map((tab) => {
+                const meta = tabMeta[tab]
+                const Icon = meta.icon
+                return (
+                  <TabsTrigger
+                    key={tab}
+                    value={tab}
+                    className="min-w-0 gap-2 px-4"
+                  >
+                    <Icon className="size-4 shrink-0" />
+                    <span className="truncate">{t(meta.titleKey)}</span>
+                  </TabsTrigger>
+                )
+              })}
+            </TabsList>
+
+            {POLICY_TABS.map((tab) => {
+              const meta = tabMeta[tab]
+              const Icon = meta.icon
+              return (
+                <TabsContent
+                  key={tab}
+                  value={tab}
+                  className="min-h-[20rem] flex-1 pt-5"
+                >
+                  {/* 左栏只放表单，右栏是这项能力「控制什么」的说明面板。
+                      说明文字留在左栏会和表单抢视线，也不该和下拉框挤同一列。 */}
+                  <div className="grid gap-8 lg:grid-cols-[minmax(0,36rem)_minmax(0,1fr)]">
+                    <div className="flex flex-col gap-5">
+                      <ScopeEditor
+                        idPrefix={meta.idPrefix}
+                        descriptionPrefix={meta.scopePrefix}
+                        value={meta.value}
+                        onChange={meta.setValue}
+                        groupOptions={groupOptions}
+                        memberOptions={memberOptions}
+                      />
+                    </div>
+
+                    <aside className="flex flex-col gap-4 rounded-lg border bg-muted/30 p-4">
+                      <div className="flex items-start gap-3">
+                        <Icon className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+                        <div className="flex flex-col gap-1">
+                          <h3 className="text-sm font-medium">
+                            {t(meta.titleKey)}
+                          </h3>
+                          <p className="text-sm leading-relaxed text-muted-foreground">
+                            {t(meta.descriptionKey)}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="flex flex-col gap-1 border-t pt-3">
+                        <span className="text-sm text-muted-foreground">
+                          {t("pages.governance.interfaceMode.current")}
+                        </span>
+                        <span className="text-sm font-medium">
+                          {meta.currentLabel}
+                        </span>
+                      </div>
+                      <Badge variant="outline" className="w-fit font-normal">
+                        {t(meta.adminAlwaysKey)}
+                      </Badge>
+                    </aside>
+                  </div>
+                </TabsContent>
+              )
+            })}
+          </Tabs>
+
+          {/* 一次提交四份策略，按钮写明「保存全部」，避免误以为只存当前页签。 */}
+          <div className="flex shrink-0 items-center justify-end gap-3 border-t pt-4">
+            <span className="text-sm text-muted-foreground">
+              {t("pages.governance.interfaceMode.saveAllHint")}
+            </span>
+            <Button type="button" loading={saving} onClick={() => void save()}>
+              {t("pages.governance.interfaceMode.saveAll")}
+            </Button>
           </div>
         </CardContent>
       </Card>
-
-      <div className="flex max-w-4xl justify-end">
-        <Button type="button" loading={saving} onClick={() => void save()}>
-          {t("pages.governance.common.save")}
-        </Button>
-      </div>
     </section>
   )
 }

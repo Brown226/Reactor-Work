@@ -35,6 +35,7 @@ import {
   PlayIcon,
   PlusSignIcon,
   ToolboxIcon,
+  UserGroupIcon,
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { useTranslation } from "react-i18next"
@@ -42,6 +43,7 @@ import { ResourcePackageBadge } from "@/components/resource-package-badge"
 import { ResourceAuthorizationBadge } from "@/components/resource-authorization-badge"
 
 import { AuthorizationSelect } from "@/components/authorization-select"
+import { ResourceGrantDialog } from "@/components/resource-grant-dialog"
 import { ResourceEditorFooter } from "@/components/resource-editor-footer"
 import {
   ResourceAvatarField,
@@ -337,6 +339,8 @@ export function ToolsPage() {
   const [tagIds, setTagIds] = useState<string[]>([])
   const [authorizationOverride, setAuthorization] =
     useState<AuthorizationSelection | null>(null)
+  // 可用范围弹窗：列表上直接改授权。
+  const [grantTarget, setGrantTarget] = useState<McpServer | null>(null)
   const authorization: AuthorizationSelection = authorizationOverride ?? {
     groupIds: subjects.groups.slice(0, 1).map((group) => group.value),
     memberIds: [],
@@ -1680,6 +1684,15 @@ export function ToolsPage() {
                               </DropdownMenuItem>
                             )}
                             <DropdownMenuItem
+                              onClick={() => setGrantTarget(server)}
+                            >
+                              <HugeiconsIcon
+                                icon={UserGroupIcon}
+                                strokeWidth={2}
+                              />
+                              {t("resources.grantAction")}
+                            </DropdownMenuItem>
+                            <DropdownMenuItem
                               onClick={() => handleEditServer(server)}
                             >
                               <HugeiconsIcon
@@ -2044,6 +2057,18 @@ export function ToolsPage() {
           </ResourceEditorFooter>
         </DialogContent>
       </Dialog>
+
+      <ResourceGrantDialog
+        key={grantTarget?.id ?? "none"}
+        open={grantTarget !== null}
+        onOpenChange={(open) => {
+          if (!open) setGrantTarget(null)
+        }}
+        kind="connector"
+        resource={grantTarget}
+        resourceName={grantTarget?.name ?? ""}
+        onSaved={() => void remote.reload()}
+      />
 
       <AlertDialog
         open={serverPendingDeletion !== null}

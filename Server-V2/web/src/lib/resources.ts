@@ -14,6 +14,8 @@ export type Grant = {
   access_level?: "read_only" | "read_write"
   user_id?: string | null
   group_id?: string | null
+  /** 按角色授权：与 user_id / group_id / all_users 互斥。 */
+  role?: "admin" | "user" | "group_admin" | null
   group?: { id: string; name: string; parent_id?: string | null } | null
   user?: { id: string; name: string; email: string } | null
   usage_requirement: "optional" | "required"
@@ -129,6 +131,47 @@ export function selection(
     memberIds: gs.flatMap((g) => (g.user_id ? [g.user_id] : [])),
   }
 }
+
+/** 从 grants 里读出「范围类型」，供互斥编辑器判断当前模式。 */
+export function grantScopeKind(grants: Grant[] = []): GrantScopeKind {
+  if (grants.some((g) => g.all_users)) return "all"
+  if (grants.some((g) => g.role)) return "role"
+  if (grants.some((g) => g.group_id)) return "group"
+  if (grants.some((g) => g.user_id)) return "user"
+  return "off"
+}
+
+export type GrantScopeKind = "off" | "all" | "role" | "group" | "user"
+
+/** 按范围类型生成 grants（互斥：一次只产生一种）。 */
+export function grantsForScope(
+  kind: GrantScopeKind,
+  value: {
+    roles?: readonly ("admin" | "user" | "group_admin")[]
+    groupIds?: readonly string[]
+    memberIds?: readonly string[]
+  }
+): Grant[] {
+  const usage_requirement = "optional" as const
+  switch (kind) {
+    case "all":
+      return [{ all_users: true, usage_requirement }]
+    case "role":
+      return (value.roles ?? []).map((role) => ({ role, usage_requirement }))
+    case "group":
+      return (value.groupIds ?? []).map((group_id) => ({
+        group_id,
+        usage_requirement,
+      }))
+    case "user":
+      return (value.memberIds ?? []).map((user_id) => ({
+        user_id,
+        usage_requirement,
+      }))
+    default:
+      return []
+  }
+}
 export function grants(
   value: AuthorizationSelection,
   required = false
@@ -162,14 +205,22 @@ export function savePackageGrants(
   kind: "skill" | "rule" | "connector" | "expert" | "kb",
   resource: Pick<ResourceRow, "id" | "revision" | "grants">,
   authorization: AuthorizationSelection,
-  required = false
+  required = false,
+  /** 直接给出完整 grants（支持 role / all_users）；省略时按 authorization 推导。 */
+  explicit?: Grant[]
 ) {
   const key = (grant: Grant) =>
-    grant.group_id ? `group:${grant.group_id}` : `user:${grant.user_id}`
+    grant.role
+      ? `role:${grant.role}`
+      : grant.all_users
+        ? "all"
+        : grant.group_id
+          ? `group:${grant.group_id}`
+          : `user:${grant.user_id}`
   const requirements = new Map(
     resource.grants.map((grant) => [key(grant), grant.usage_requirement])
   )
-  const scope = grants(authorization, required).map((grant) => ({
+  const scope = (explicit ?? grants(authorization, required)).map((grant) => ({
     ...grant,
     usage_requirement: requirements.get(key(grant)) ?? grant.usage_requirement,
   }))

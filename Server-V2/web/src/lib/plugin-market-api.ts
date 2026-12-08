@@ -248,3 +248,82 @@ export async function deletePlugin(
     headers: { "If-Match": `"${plugin.revision}"` },
   })
 }
+
+// ── 插件可用性策略（内置插件与市场插件共用） ──────────────────
+
+export type PluginAudienceScopeKind = "off" | "all" | "role" | "group" | "user"
+
+export type PluginAudience = {
+  scopeKind: PluginAudienceScopeKind
+  roles: string[]
+  groupIds: string[]
+  uids: string[]
+}
+
+export type PluginPolicy = PluginAudience & { pluginId: string }
+
+type RawPluginPolicy = {
+  pluginId?: unknown
+  kind?: unknown
+  roles?: unknown
+  groupIds?: unknown
+  uids?: unknown
+}
+
+function asStrings(value: unknown): string[] {
+  return Array.isArray(value)
+    ? value.filter((item): item is string => typeof item === "string" && item.length > 0)
+    : []
+}
+
+function normalizePluginPolicy(raw: unknown): PluginPolicy {
+  const item = (raw ?? {}) as RawPluginPolicy
+  const kind: PluginAudienceScopeKind =
+    item.kind === "all" ||
+    item.kind === "role" ||
+    item.kind === "group" ||
+    item.kind === "user"
+      ? item.kind
+      : "off"
+  return {
+    pluginId: typeof item.pluginId === "string" ? item.pluginId : "",
+    scopeKind: kind,
+    roles: asStrings(item.roles),
+    groupIds: asStrings(item.groupIds),
+    uids: asStrings(item.uids),
+  }
+}
+
+/**
+ * 读取插件可用性策略。
+ *
+ * 没有策略行的插件对所有人可用；有行则按受众判定，scope_kind='off' 即下架。
+ */
+export async function listPluginPolicies(): Promise<PluginPolicy[]> {
+  const raw = await api<{ policies?: unknown }>(
+    `${ADMIN_API}/plugin-policies`
+  )
+  return Array.isArray(raw?.policies) ? raw.policies.map(normalizePluginPolicy) : []
+}
+
+/** 全量替换插件可用性策略：提交整份列表，删掉的行即恢复默认可用。 */
+export async function savePluginPolicies(
+  policies: PluginPolicy[]
+): Promise<PluginPolicy[]> {
+  const raw = await api<{ policies?: unknown }>(
+    `${ADMIN_API}/plugin-policies`,
+    {
+      method: "PUT",
+      body: JSON.stringify({
+        policies: policies.map((item) => ({
+          pluginId: item.pluginId,
+          kind: item.scopeKind,
+          roles: item.scopeKind === "role" ? item.roles : [],
+          groupIds: item.scopeKind === "group" ? item.groupIds : [],
+          uids: item.scopeKind === "user" ? item.uids : [],
+        })),
+      }),
+    }
+  )
+  return Array.isArray(raw?.policies) ? raw.policies.map(normalizePluginPolicy) : []
+}

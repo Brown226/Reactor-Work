@@ -150,8 +150,14 @@ export const governanceZhCN = {
     },
   },
   interfaceMode: {
-    title: "界面模式权限",
-    description: "控制哪些角色、分组或用户可以使用桌面端编程模式。",
+    pageTitle: "账号能力",
+    pageDescription:
+      "按账号决定能用到哪些能力。未列出的账号一律按办公账号运行；管理员不受限制。",
+    saveAll: "保存全部",
+    saveAllHint: "四类策略会一起保存。",
+    title: "开发者账号",
+    description:
+      "控制哪些角色、分组或用户是开发者账号：可使用终端、代码、网络与部署。未授权账号按办公账号运行，只使用办公能力。",
     scope: "授权范围",
     scopes: {
       off: "不开放",
@@ -161,11 +167,11 @@ export const governanceZhCN = {
       user: "按用户",
     },
     scopeDescriptions: {
-      off: "除管理员外，不向任何用户开放编程模式。",
-      all: "所有登录用户都可以使用编程模式。",
-      role: "仅选中的角色可以使用编程模式。",
-      group: "仅选中分组内的用户可以使用编程模式。",
-      user: "仅选中的用户可以使用编程模式。",
+      off: "除管理员外，所有账号都按办公账号运行。",
+      all: "所有登录用户都是开发者账号。",
+      role: "仅选中的角色是开发者账号。",
+      group: "仅选中分组内的用户是开发者账号。",
+      user: "仅选中的用户是开发者账号。",
     },
     roles: "允许的角色",
     roleOptions: {
@@ -175,7 +181,20 @@ export const governanceZhCN = {
     },
     groupIds: "授权分组",
     uids: "授权用户",
-    adminAlways: "管理员始终可以使用编程模式",
+    adminAlways: "管理员始终是开发者账号",
+    browserUse: {
+      title: "浏览器控制",
+      description:
+        "控制哪些角色、分组或用户可以使用桌面端浏览器控制（Browser Use）。该能力可驱动浏览器访问任意网页并执行页面脚本，默认关闭；关闭时桌面端隐藏入口并强制停用插件。",
+      scopeDescriptions: {
+        off: "除管理员外，不向任何用户开放浏览器控制。",
+        all: "所有登录用户都可以使用浏览器控制。",
+        role: "仅选中的角色可以使用浏览器控制。",
+        group: "仅选中分组内的用户可以使用浏览器控制。",
+        user: "仅选中的用户可以使用浏览器控制。",
+      },
+      adminAlways: "管理员始终可以使用浏览器控制",
+    },
     computerUse: {
       title: "电脑控制权限",
       description:
@@ -189,11 +208,26 @@ export const governanceZhCN = {
       },
       adminAlways: "管理员始终可以使用电脑控制",
     },
+    webAccess: {
+      title: "Web 端登录权限",
+      description:
+        "控制哪些角色、分组或用户可以通过浏览器登录 Web 端。不开放时所有企业账号都能登录（与桌面端相反）；配置后只有受众内账号可登录。",
+      currentUnrestricted: "不限制（所有企业账号可登录）",
+      scopeDescriptions: {
+        off: "所有企业账号都可以登录 Web 端。",
+        all: "所有登录用户都可以登录 Web 端（与不限制等效）。",
+        role: "仅选中的角色可以登录 Web 端。",
+        group: "仅选中分组内的用户可以登录 Web 端。",
+        user: "仅选中的用户可以登录 Web 端。",
+      },
+      adminAlways: "管理员始终可以登录 Web 端",
+    },
     emptyScope: "所选范围至少需要一个角色、分组或用户。",
-    saved: "界面模式权限已保存。",
-    savedAll: "界面模式与电脑控制权限已保存。",
+    saved: "开发者账号名单已保存。",
+    savedAll: "开发者账号、电脑控制与 Web 登录权限已保存。",
     current: "当前生效策略",
-    currentOff: "不开放（管理员除外）",
+    currentValue: "当前生效策略：{{value}}",
+    currentOff: "全部按办公账号（管理员除外）",
     currentAll: "全部用户可用",
     currentRoles: "按角色：{{value}}",
     currentGroups: "按分组：{{count}} 个",

@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from "react"
 import {
   Delete02Icon,
   Edit02Icon,
-  Link01Icon,
   PlusSignIcon,
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
@@ -24,6 +23,7 @@ import {
 } from "@/components/ui/alert-dialog"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { PluginPolicyDialog } from "@/components/plugin-policy-panel"
 import { Card, CardContent } from "@/components/ui/card"
 import {
   Dialog,
@@ -53,6 +53,7 @@ import {
   clearPluginIcon,
   deletePlugin,
   getPluginMarketplaceURL,
+  listPluginPolicies,
   listPlugins,
   setPluginPublished,
   updatePlugin,
@@ -60,6 +61,7 @@ import {
   uploadPluginIcon,
   type AdminPlugin,
   type PluginMarketplaceURL,
+  type PluginPolicy,
 } from "@/lib/plugin-market-api"
 import {
   inspectPluginPackage,
@@ -177,7 +179,6 @@ export function PluginMarketPage() {
   const [search, setSearch] = useState("")
   const [page, setPage] = useState(1)
   const [marketplace, setMarketplace] = useState<PluginMarketplaceURL | null>(null)
-  const [copied, setCopied] = useState(false)
 
   const [dialog, setDialog] = useState<DialogState | null>(null)
   const [form, setForm] = useState<PluginForm>(EMPTY_FORM)
@@ -191,6 +192,9 @@ export function PluginMarketPage() {
   const [busy, setBusy] = useState(false)
   const [publishingId, setPublishingId] = useState<string | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<AdminPlugin | null>(null)
+  // 插件可用性：按行打开弹窗，一次只配一个插件。
+  const [policyTarget, setPolicyTarget] = useState<AdminPlugin | null>(null)
+  const [policies, setPolicies] = useState<PluginPolicy[]>([])
   const fileInputRef = useRef<HTMLInputElement>(null)
   const iconInputRef = useRef<HTMLInputElement>(null)
 
@@ -239,6 +243,27 @@ export function PluginMarketPage() {
   }, [revision])
 
   const reload = () => setRevision((value) => value + 1)
+
+  // 插件可用性策略：只用于行内徽标展示，取不到不影响列表主流程。
+  useEffect(() => {
+    let cancelled = false
+    listPluginPolicies()
+      .then((next) => {
+        if (!cancelled) setPolicies(next)
+      })
+      .catch(() => {
+        if (!cancelled) setPolicies([])
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [revision])
+
+  /** 插件 id 的稳定形态是 name@marketplace；市场 id 由服务端下发。 */
+  const policyIdOf = (plugin: AdminPlugin) =>
+    marketplace?.marketplaceId
+      ? `${plugin.name}@${marketplace.marketplaceId}`
+      : plugin.name
 
   const openCreate = () => {
     setDialog({ mode: "create" })
@@ -439,59 +464,11 @@ export function PluginMarketPage() {
     }
   }
 
-  const copyMarketplaceURL = async () => {
-    if (!marketplace?.url) return
-    try {
-      await navigator.clipboard.writeText(marketplace.url)
-      setCopied(true)
-      showToast({
-        status: "success",
-        title: t("pages.batch3.pluginMarket.copied"),
-      })
-      setTimeout(() => setCopied(false), 2000)
-    } catch {
-      // 剪贴板被拒时把地址留在页面上，管理员仍可手动选中复制。
-      showToast({
-        status: "error",
-        title: t("pages.batch3.pluginMarket.marketplaceURLHint"),
-      })
-    }
-  }
-
   const editing = dialog?.mode === "edit"
   const editingPlugin = dialog?.mode === "edit" ? dialog.plugin : null
 
   return (
     <section className="flex min-h-0 flex-1 flex-col p-4 pt-px md:h-[calc(100vh-5rem)] md:flex-none md:overflow-hidden">
-      <div className="mb-4 rounded-lg border bg-muted/40 px-4 py-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <HugeiconsIcon icon={Link01Icon} className="size-4 text-muted-foreground" />
-          <p className="text-sm font-medium">
-            {t("pages.batch3.pluginMarket.marketplaceURLTitle")}
-          </p>
-          <code className="min-w-0 flex-1 truncate rounded bg-background px-2 py-1 font-mono text-xs">
-            {marketplace?.url || t("pages.batch3.pluginMarket.noURL")}
-          </code>
-          <Button
-            type="button"
-            size="xs"
-            variant="outline"
-            disabled={!marketplace?.url}
-            onClick={() => void copyMarketplaceURL()}
-          >
-            {copied
-              ? t("pages.batch3.pluginMarket.copied")
-              : t("pages.batch3.pluginMarket.copy")}
-          </Button>
-        </div>
-        <p className="mt-1 text-xs text-muted-foreground">
-          {t("pages.batch3.pluginMarket.marketplaceURLHint")}
-        </p>
-        {marketplace?.warning && (
-          <p className="mt-1 text-xs text-destructive">{marketplace.warning}</p>
-        )}
-      </div>
-
       <Card className="min-h-0 flex-1">
         <CardContent className="min-h-0 flex-1 gap-4 px-0">
           <div className="flex flex-wrap items-center gap-2 px-[var(--card-spacing)]">
@@ -613,15 +590,54 @@ export function PluginMarketPage() {
                           {numberFormatter.format(plugin.downloadCount)}
                         </TableCell>
                         <TableCell className="align-top">
-                          <Badge
-                            variant={
-                              plugin.published ? "successOutline" : "secondary"
-                            }
-                          >
-                            {plugin.published
-                              ? t("pages.batch3.pluginMarket.published")
-                              : t("pages.batch3.pluginMarket.unpublished")}
-                          </Badge>
+                          <div className="flex flex-wrap gap-1">
+                            <Badge
+                              variant={
+                                plugin.published ? "successOutline" : "secondary"
+                              }
+                            >
+                              {plugin.published
+                                ? t("pages.batch3.pluginMarket.published")
+                                : t("pages.batch3.pluginMarket.unpublished")}
+                            </Badge>
+                            {(() => {
+                              // 有策略行才显示可用范围徽标；没有 = 对所有人可用，不占位。
+                              const policy = policies.find(
+                                (item) => item.pluginId === policyIdOf(plugin)
+                              )
+                              if (!policy) return null
+                              const scopes = t(
+                                `pages.governance.interfaceMode.scopes.${policy.scopeKind}`
+                              )
+                              const detail =
+                                policy.scopeKind === "role"
+                                  ? `：${policy.roles
+                                      .map((role) =>
+                                        t(
+                                          `pages.governance.interfaceMode.roleOptions.${role}`,
+                                          { defaultValue: role }
+                                        )
+                                      )
+                                      .join(", ")}`
+                                  : policy.scopeKind === "group"
+                                    ? `：${policy.groupIds.length}`
+                                    : policy.scopeKind === "user"
+                                      ? `：${policy.uids.length}`
+                                      : ""
+                              return (
+                                <Badge
+                                  variant={
+                                    policy.scopeKind === "off"
+                                      ? "destructiveOutline"
+                                      : "outline"
+                                  }
+                                >
+                                  {scopes}
+                                  {detail}
+                                </Badge>
+                              )
+                            })()}
+                          </div>
                           <p className="mt-1 text-xs text-muted-foreground">
                             {plugin.updatedAt
                               ? dateFormatter.format(new Date(plugin.updatedAt))
@@ -653,6 +669,14 @@ export function PluginMarketPage() {
                                 data-icon="inline-start"
                               />
                               {t("pages.batch3.pluginMarket.edit")}
+                            </Button>
+                            <Button
+                              type="button"
+                              size="xs"
+                              variant="ghost"
+                              onClick={() => setPolicyTarget(plugin)}
+                            >
+                              {t("pages.batch3.pluginPolicy.action")}
                             </Button>
                             <Button
                               type="button"
@@ -916,6 +940,19 @@ export function PluginMarketPage() {
           )}
         </DialogContent>
       </Dialog>
+
+      {/* 插件可用性：按行打开，一次配一个插件。保存后刷新策略列表，行内徽标随之更新。 */}
+      {policyTarget && (
+        <PluginPolicyDialog
+          open
+          pluginId={policyIdOf(policyTarget)}
+          pluginLabel={policyTarget.displayName || policyTarget.name}
+          onOpenChange={(open) => {
+            if (!open) setPolicyTarget(null)
+          }}
+          onSaved={() => setRevision((value) => value + 1)}
+        />
+      )}
 
       <AlertDialog
         open={deleteTarget !== null}

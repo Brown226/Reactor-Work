@@ -32,11 +32,13 @@ import {
   PlayIcon,
   PlusSignIcon,
   UnfoldMoreIcon,
+  UserGroupIcon,
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { useTranslation } from "react-i18next"
 
 import { AuthorizationSelect } from "@/components/authorization-select"
+import { ResourceGrantDialog } from "@/components/resource-grant-dialog"
 import {
   ExpertAvatarField,
   type ExpertAvatarDraft,
@@ -427,6 +429,8 @@ export function ExpertsPage() {
 
   const [editorOpen, setEditorOpen] = useState(false)
   const [editingExpert, setEditingExpert] = useState<Expert | null>(null)
+  // 可用范围弹窗：列表上直接改授权。
+  const [grantTarget, setGrantTarget] = useState<Expert | null>(null)
   const [form, setForm] = useState<ExpertForm>(EMPTY_FORM)
   const [avatarDraft, setAvatarDraft] = useState<ExpertAvatarDraft>(null)
   const [authorizationChanged, setAuthorizationChanged] = useState(false)
@@ -813,6 +817,15 @@ export function ExpertsPage() {
                                   strokeWidth={2}
                                 />
                                 {t("pages.experts.disable")}
+                              </DropdownMenuItem>
+                              <DropdownMenuItem
+                                onClick={() => setGrantTarget(expert)}
+                              >
+                                <HugeiconsIcon
+                                  icon={UserGroupIcon}
+                                  strokeWidth={2}
+                                />
+                                {t("resources.grantAction")}
                               </DropdownMenuItem>
                               <DropdownMenuItem
                                 onClick={() => openEditDialog(expert)}
@@ -1363,6 +1376,18 @@ export function ExpertsPage() {
           </form>
         </DialogContent>
       </Dialog>
+
+      <ResourceGrantDialog
+        key={grantTarget?.id ?? "none"}
+        open={grantTarget !== null}
+        onOpenChange={(open) => {
+          if (!open) setGrantTarget(null)
+        }}
+        kind="expert"
+        resource={grantTarget}
+        resourceName={grantTarget?.name ?? ""}
+        onSaved={() => void remote.reload()}
+      />
 
       <AlertDialog
         open={pendingDeletion !== null}
