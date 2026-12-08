@@ -21,7 +21,6 @@ export const CLAUDE_OFFICIAL_PLUGIN_MARKETPLACE_ID = "claude-plugins-official";
 /** Settings 三类资源发现共用；Bootstrap 单测与官方 definition 的 defaultEnabled 机械对照。 */
 export const DEFAULT_ENABLED_OFFICIAL_PLUGIN_IDS: ReadonlySet<string> = new Set([
   "browser-use@zcode-plugins-official",
-  "image-search@zcode-plugins-official",
   "documents@zcode-plugins-official",
   "pdf@zcode-plugins-official",
   "presentations@zcode-plugins-official",
@@ -33,7 +32,6 @@ export const DEFAULT_ENABLED_OFFICIAL_PLUGIN_IDS: ReadonlySet<string> = new Set(
   "skill-creator@zcode-plugins-official",
   "plugin-creator@zcode-plugins-official",
   "zcode-guide@zcode-plugins-official",
-  "zcode-site@zcode-plugins-official",
   // 文件能力三件套：文档解析 / 扫描件 OCR / DWG 图纸（docs/已完成/已完成-file-tools拆三插件方案.md）。
   // 电脑控制和交互视图默认关闭，故 computer-use、visualize 不在此名单内。
   // 该集合必须与 official-plugin-definitions.ts 里标了 defaultEnabled 的插件逐一对应，
@@ -43,13 +41,14 @@ export const DEFAULT_ENABLED_OFFICIAL_PLUGIN_IDS: ReadonlySet<string> = new Set(
   "dwg-tools@zcode-plugins-official",
   // 审查技能：文件审查板块的 6 个技能随包内置，不再依赖企业服务端下发（官方插件 review-skills）。
   "review-skills@zcode-plugins-official",
-  "superpowers@zcode-plugins-official",
   "obsidian@zcode-plugins-official",
   "accounting-and-reporting@zcode-plugins-official",
   // research / analytics：eb9bcc5 借入上游脚本库时加进了 definitions 的 defaultEnabled，
   // 但漏改这份名单 —— 结果是 seed 默认开、设置页不认（bootstrap 单测当场抓到）。
   "research@zcode-plugins-official",
   "analytics@zcode-plugins-official",
+  // 随包 vendor 的内容型插件里唯一默认启用的一个（其余都带 mcp/ui/hook，按约定默认关闭）。
+  "zcode-mcp-app-dev@zcode-plugins-official",
 ]);
 
 // 内网部署：不再内置任何外网市场源。官方内置插件由本地 seed 目录提供，

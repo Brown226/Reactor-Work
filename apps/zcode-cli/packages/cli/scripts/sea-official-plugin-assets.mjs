@@ -70,15 +70,6 @@ export const officialSeaPlugins = [
   },
   {
     marketplace: "zcode-plugins-official",
-    name: "android-emulator",
-    packageName: "@zcode/android-emulator-plugin",
-    requiresRuntime: true,
-    requiredRuntimePaths: ["dist/mcp/server.js"],
-    rootPath: join("packages", "android-emulator-plugin"),
-    version: "0.1.1",
-  },
-  {
-    marketplace: "zcode-plugins-official",
     name: "documents",
     packageName: "@zcode/documents-plugin",
     // 0.2.0 起带查看面板：SEA 必须在嵌入前校验 office-runtime 构建出的 server 与面板资源。
@@ -92,16 +83,6 @@ export const officialSeaPlugins = [
     rootPath: join("packages", "documents-plugin"),
     // 修复原因：SEA manifest 必须与 package、plugin manifest 和官方 definition 同步，避免发布产物嵌入旧版本。
     version: "0.2.2",
-  },
-  {
-    marketplace: "zcode-plugins-official",
-    name: "image-search",
-    packageName: "@zcode/image-search-plugin",
-    requiresRuntime: false,
-    requiredSeedPaths: [".mcp.json"],
-    rootPath: join("packages", "image-search-plugin"),
-    // 修复原因：SEA manifest 必须与 package、plugin manifest 和官方 definition 同步，避免发布产物嵌入旧版本。
-    version: "0.1.1",
   },
   {
     marketplace: "zcode-plugins-official",
@@ -167,15 +148,6 @@ export const officialSeaPlugins = [
   },
   {
     marketplace: "zcode-plugins-official",
-    name: "ios-simulator",
-    packageName: "@zcode/ios-simulator-plugin",
-    requiresRuntime: true,
-    requiredRuntimePaths: ["dist/mcp/server.js"],
-    rootPath: join("packages", "ios-simulator-plugin"),
-    version: "0.1.0",
-  },
-  {
-    marketplace: "zcode-plugins-official",
     name: "restore-legacy-sessions",
     packageName: "@zcode/restore-legacy-sessions-plugin",
     requiresRuntime: false,
@@ -211,23 +183,6 @@ export const officialSeaPlugins = [
     requiredSeedPaths: ["skills/zcode-configuration-guide/SKILL.md"],
     rootPath: join("packages", "zcode-guide-plugin"),
     version: "0.3.0",
-  },
-  {
-    // skill + start.sh 模板 + 零依赖的 zcode-site CLI，加上 Sites 面板（dist/ 下的 MCP server 与页面，
-    // 由插件自己的 build 脚本构建）。版本与 package.json / plugin.json / official-plugin-definitions.ts 同步 bump。
-    marketplace: "zcode-plugins-official",
-    name: "zcode-site",
-    packageName: "@zcode/zcode-site-plugin",
-    requiresRuntime: true,
-    requiredRuntimePaths: ["dist/server.mjs", "dist/ui/panel.html"],
-    requiredSeedPaths: [
-      "scripts/zcode-site.mjs",
-      "scripts/stage.mjs",
-      "scripts/errors.mjs",
-      "skills/site-deploy/SKILL.md",
-    ],
-    rootPath: join("packages", "zcode-site-plugin"),
-    version: "0.5.0",
   },
   {
     // design：纯内容型（技能 + 设计资源 + SessionStart hook），requiresRuntime:false。
@@ -307,11 +262,11 @@ export const officialSeaPlugins = [
     version: "0.1.1",
   },
   {
-    // mimocode 内置包整包复制（书面许可）；脚本 stdlib-only，运行期按需联网。
+    // mimocode 内置包整包复制（书面许可）；arxiv 子技能需直连公网，内网不随包分发。
     marketplace: "zcode-plugins-official",
     name: "research",
     requiresRuntime: false,
-    requiredSeedPaths: ["skills/super-research/SKILL.md", "skills/arxiv/SKILL.md"],
+    requiredSeedPaths: ["skills/super-research/SKILL.md"],
     rootPath: join("packages", "research-plugin"),
     version: "0.1.0",
   },
@@ -390,6 +345,77 @@ export const officialSeaPlugins = [
     version: "0.1.0",
   },
   // superpowers 已从内置插件下线，改走 UI 推荐区按需安装；这里不再打入 SEA 资源清单。
+
+  // 依赖型插件（2026-12-08）：需要外部程序或原生二进制，一律随包内置而不是服务端分发。
+  {
+    marketplace: "zcode-plugins-official",
+    name: "typst-workbench",
+    requiresRuntime: false,
+    requiredSeedPaths: [
+      "dist/server.mjs",
+      "dist/ui/panel.html",
+      "skills/typst/SKILL.md",
+    ],
+    rootPath: join("packages", "typst-workbench-plugin"),
+    version: "0.2.0",
+  },
+  {
+    marketplace: "zcode-plugins-official",
+    name: "zotero",
+    requiresRuntime: false,
+    requiredSeedPaths: [
+      "dist/server.mjs",
+      "dist/ui/panel.html",
+      "skills/zotero/SKILL.md",
+    ],
+    rootPath: join("packages", "zotero-plugin"),
+    version: "0.2.1",
+  },
+  {
+    marketplace: "zcode-plugins-official",
+    name: "jupyter-notebook",
+    requiresRuntime: false,
+    requiredSeedPaths: [
+      "dist/server.mjs",
+      "dist/ui/panel.html",
+      "skills/jupyter-notebook/SKILL.md",
+    ],
+    rootPath: join("packages", "jupyter-notebook-plugin"),
+    version: "0.2.1",
+  },
+  {
+    marketplace: "zcode-plugins-official",
+    name: "video2code",
+    requiresRuntime: false,
+    requiredSeedPaths: [
+      ".mcp.json",
+      "skills/env-setup/SKILL.md",
+      "skills/url2video/SKILL.md",
+      "skills/video2code-3d/SKILL.md",
+      "skills/video2code/SKILL.md",
+      "skills/video2fullstack/SKILL.md",
+      "skills/web-replicate/SKILL.md",
+    ],
+    // mcp/ 下是 Python 脚本，不是构建产物，必须随包。
+    runtimeTopLevelPaths: ["mcp"],
+    rootPath: join("packages", "video2code-plugin"),
+    version: "0.6.1",
+  },
+  {
+    marketplace: "zcode-plugins-official",
+    name: "mimosa",
+    requiresRuntime: false,
+    requiredSeedPaths: [
+      ".mcp.json",
+      "payload/.mcp.json",
+      "payload/dist/mcp/server.js",
+      "payload/hooks/hooks.json",
+      "payload/skills/mimosa-security-scan/SKILL.md",
+    ],
+    runtimeTopLevelPaths: ["payload"],
+    rootPath: join("packages", "mimosa-plugin"),
+    version: "1.0.4",
+  },
 ];
 
 export const collectSeaOfficialPluginAssets = async ({

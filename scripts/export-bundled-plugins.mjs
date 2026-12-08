@@ -1,0 +1,250 @@
+#!/usr/bin/env node
+// 把「保留的官方插件」从仓库导出为标准可分发 ZIP。
+//
+// 用途：内网部署时插件不在安装包里，由管理员上传到服务端插件市场，客户端自行安装。
+// 因此每个 ZIP 必须能被 Server-V2 的 reactor/pluginmarket.Parse 接受，并且装上后
+// 真正可用（MCP runtime、assets、node_modules 都在）。
+//
+// 打包口径：
+//   - 清单 .zcode-plugin/plugin.json 与它声明的 skills/commands/agents/hooks/mcpServers/ui
+//     对应的目录整棵拷贝；
+//   - requiredSeedPaths 逐条校验存在性，缺一条就拒绝打包（残缺包比缺包更难排查）；
+//   - runtimeTopLevelPaths（node_modules / assets / payload / mcp / references）一并拷贝；
+//   - 排除源码与构建输入：src/ test/ tests/ e2e/ dist-types/ scripts/（除非 manifest 声明）、
+//     *.ts、tsconfig.json、package.json（保留清单为准）。
+//
+// 用法：
+//   node scripts/export-bundled-plugins.mjs --out <目录> [--only name1,name2]
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { join, relative, resolve, dirname } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { createHash } from "node:crypto";
+import { execFileSync } from "node:child_process";
+import { tmpdir } from "node:os";
+
+const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const CLI_ROOT = join(repoRoot, "apps", "zcode-cli");
+const PKGS = join(CLI_ROOT, "packages");
+
+// ── 参数 ──────────────────────────────────────────────────────────────────
+const args = process.argv.slice(2);
+const outIdx = args.indexOf("--out");
+if (outIdx < 0) {
+  console.error("用法: node scripts/export-bundled-plugins.mjs --out <目录> [--only a,b]");
+  process.exit(1);
+}
+const outDir = resolve(args[outIdx + 1]);
+const onlyIdx = args.indexOf("--only");
+const only = onlyIdx >= 0 ? new Set(args[onlyIdx + 1].split(",").map((s) => s.trim())) : null;
+const excludeIdx = args.indexOf("--exclude");
+const exclude =
+  excludeIdx >= 0 ? new Set(args[excludeIdx + 1].split(",").map((s) => s.trim())) : new Set();
+
+// 插件定义是单一事实来源，直接取运行时值，避免手抄漂移。
+// 本脚本用 tsx 运行（pnpm exec tsx），才能直接 import TS 源。
+const { OFFICIAL_PLUGIN_DEFINITIONS } = await import(
+  pathToFileURL(join(PKGS, "bootstrap", "src", "app", "official-plugin-definitions.ts")).href
+);
+
+/** 定义里的 rootCandidates 有两种基准：手写用 packages/x，vendor 用 x。两种都试。 */
+function resolveRoot(cands) {
+  for (const c of cands) {
+    for (const base of [CLI_ROOT, PKGS]) {
+      const p = join(base, c);
+      if (existsSync(p)) return p;
+    }
+  }
+  return null;
+}
+
+// 源码与构建输入：不进分发包。
+const EXCLUDE_DIRS = new Set([
+  "src",
+  "test",
+  "tests",
+  "e2e",
+  "dist-types",
+  ".git",
+  "__pycache__",
+  ".pytest_cache",
+]);
+const EXCLUDE_FILES = new Set([
+  "tsconfig.json",
+  "tsconfig.build.json",
+  "package.json",
+  "package-lock.json",
+  "pnpm-lock.yaml",
+  "UPSTREAM.md",
+  ".gitignore",
+  ".npmignore",
+  ".eslintrc",
+  ".eslintrc.json",
+]);
+
+/**
+ * 判断某个顶层条目是否要整棵拷贝。
+ *
+ * 顺序：manifest 声明优先 → runtimeTopLevelPaths → 白名单。
+ * scripts/ 是特例：只在 manifest 显式声明，或 requiredSeedPaths 里出现过时才拷
+ * （四件套的 zcode_libreoffice.py 在 scripts/ 下，必须进包）。
+ *
+ * node_modules 一律排除：各插件的 dist 是 esbuild 打包产物（已内联依赖），
+ * 仓库里的 node_modules 是 pnpm 符号链接农场，跨机器拷贝既会失效也会拖垮压缩。
+ * 唯一的例外是 computer-use —— 它的 manifest 靠 runtimeTopLevelPaths 显式声明
+ * node_modules（sharp 原生二进制必须随包），由调用方在 runtimeTop 里放行。
+ */
+function shouldCopyTopLevel(entry, ctx) {
+  if (entry === "node_modules") return ctx.runtimeTop.has("node_modules");
+  if (EXCLUDE_DIRS.has(entry) || EXCLUDE_FILES.has(entry)) {
+    return ctx.seedMentions.has(entry) || ctx.manifestDeclares.has(entry);
+  }
+  if (ctx.manifestDeclares.has(entry)) return true;
+  if (ctx.runtimeTop.has(entry)) return true;
+  if (ctx.seedMentions.has(entry)) return true;
+  return ["skills", "commands", "agents", "hooks", "docs", "dist", "assets", "mcp", "payload", "references", "scripts", "templates", "output-styles"].includes(entry);
+}
+
+function walkFiles(dir, base = dir) {
+  const out = [];
+  for (const entry of readdirSync(dir)) {
+    if (entry === ".git") continue;
+    const abs = join(dir, entry);
+    const st = statSync(abs);
+    if (st.isDirectory()) out.push(...walkFiles(abs, base));
+    else out.push(relative(base, abs).split("\\").join("/"));
+  }
+  return out;
+}
+
+function zipDir(srcDir, zipPath) {
+  // 不用 PowerShell 的 Compress-Archive：它写的是反斜杠路径（`.zcode-plugin\plugin.json`），
+  // 而服务端 reactor/pluginmarket.Parse 明确拒绝反斜杠条目（防路径穿越），26 个包会全部
+  // 上传失败。Python 的 zipfile 按 POSIX 规范写正斜杠，且本机已有 Python。
+  rmSync(zipPath, { force: true });
+  const script = `
+import os, sys, zipfile
+src, out = sys.argv[1], sys.argv[2]
+with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+    for root, _, files in os.walk(src):
+        for f in sorted(files):
+            full = os.path.join(root, f)
+            arc = os.path.relpath(full, src).replace(os.sep, "/")
+            z.write(full, arc)
+`;
+  execFileSync("python", ["-c", script, srcDir, zipPath], { stdio: "pipe" });
+}
+
+mkdirSync(outDir, { recursive: true });
+// 临时目录放系统 temp：放输出目录里会被后续 rmSync 卡住（Windows 删不掉深层符号链接），
+// 也会把中间产物暴露给使用导出目录的人。
+const work = join(tmpdir(), `reactor-plugin-export-${process.pid}`);
+rmSync(work, { recursive: true, force: true });
+mkdirSync(work, { recursive: true });
+
+const manifest = [];
+let ok = 0;
+const failures = [];
+
+for (const def of OFFICIAL_PLUGIN_DEFINITIONS) {
+  if (only && !only.has(def.name)) continue;
+  if (exclude.has(def.name)) continue;
+
+  const root = resolveRoot(def.rootCandidates);
+  if (!root) {
+    failures.push({ name: def.name, reason: "插件目录不存在" });
+    continue;
+  }
+
+  const manifestPath = join(root, ".zcode-plugin", "plugin.json");
+  if (!existsSync(manifestPath)) {
+    failures.push({ name: def.name, reason: "缺少 .zcode-plugin/plugin.json" });
+    continue;
+  }
+  const plugin = JSON.parse(readFileSync(manifestPath, "utf8"));
+
+  // requiredSeedPaths 逐条校验：缺一条就拒绝，避免导出残缺包。
+  const seeds = def.requiredSeedPaths ?? [];
+  const missing = seeds.filter((s) => !existsSync(join(root, s)));
+  if (missing.length) {
+    failures.push({ name: def.name, reason: `requiredSeedPaths 缺失: ${missing.join(", ")}` });
+    continue;
+  }
+
+  const seedMentions = new Set(seeds.map((s) => s.split("/")[0]));
+  const runtimeTop = new Set(def.runtimeTopLevelPaths ?? []);
+  const manifestDeclares = new Set(
+    ["skills", "commands", "agents", "hooks", "output-styles", "templates"].filter(
+      (k) => plugin[k],
+    ),
+  );
+  if (plugin.mcpServers) manifestDeclares.add(".mcp.json");
+  if (plugin.ui) manifestDeclares.add("dist");
+  const ctx = { seedMentions, runtimeTop, manifestDeclares };
+
+  // 组装到临时目录：<work>/<name>/...
+  const stage = join(work, def.name);
+  rmSync(stage, { recursive: true, force: true });
+  mkdirSync(stage, { recursive: true });
+
+  let copied = 0;
+  for (const entry of readdirSync(root)) {
+    if (!shouldCopyTopLevel(entry, ctx)) continue;
+    const from = join(root, entry);
+    if (statSync(from).isDirectory()) {
+      cpSync(from, join(stage, entry), { recursive: true });
+      copied += walkFiles(join(stage, entry)).length;
+    } else {
+      cpSync(from, join(stage, entry));
+      copied += 1;
+    }
+  }
+
+  // 清单必须存在且是最终版本。
+  cpSync(manifestPath, join(stage, ".zcode-plugin", "plugin.json"));
+  if (existsSync(join(root, ".mcp.json")) && !existsSync(join(stage, ".mcp.json"))) {
+    cpSync(join(root, ".mcp.json"), join(stage, ".mcp.json"));
+  }
+
+  const zipPath = join(outDir, `${def.name}-${def.version}.zip`);
+  zipDir(stage, zipPath);
+  const bytes = readFileSync(zipPath);
+  const sha = createHash("sha256").update(bytes).digest("hex");
+
+  manifest.push({
+    name: def.name,
+    version: def.version,
+    file: `${def.name}-${def.version}.zip`,
+    sizeBytes: bytes.length,
+    sha256: sha,
+    files: copied,
+    displayName: def.listing?.displayName ?? def.name,
+    displayNameZh: def.listing?.displayName_i18n?.["zh-CN"] ?? def.listing?.displayName ?? def.name,
+    category: def.listing?.category ?? null,
+    author: def.listing?.author?.name ?? null,
+  });
+  ok += 1;
+  console.log(`OK   ${def.name.padEnd(26)} ${def.version.padEnd(8)} ${String(copied).padStart(5)} files  ${(bytes.length / 1024).toFixed(0).padStart(6)} KB`);
+}
+
+rmSync(work, { recursive: true, force: true });
+
+writeFileSync(
+  join(outDir, "manifest.json"),
+  `${JSON.stringify(
+    {
+      generatedAt: new Date().toISOString(),
+      source: "Reactor-Work official-plugin-definitions",
+      count: manifest.length,
+      plugins: manifest.sort((a, b) => a.name.localeCompare(b.name)),
+    },
+    null,
+    2,
+  )}\n`,
+);
+
+console.log(`\n导出完成: ${ok} 个插件 -> ${outDir}`);
+if (failures.length) {
+  console.log(`\n失败 ${failures.length} 个:`);
+  for (const f of failures) console.log(`  FAIL ${f.name}: ${f.reason}`);
+  process.exit(1);
+}

@@ -108,14 +108,6 @@ const officeViewerRuntimePaths = ["dist/server.mjs", "dist/ui/assets.json", "dis
 const officialPluginPackages = [
   ...vendoredOfficialPluginPackages,
   {
-    packageName: "@zcode/android-emulator-plugin",
-    relativePath: "apps/zcode-cli/packages/android-emulator-plugin",
-    requiresRuntime: true,
-    requiredRuntimePaths: ["dist/mcp/server.js"],
-    runtimeBuildScript: "scripts/build-mcp.mjs",
-    stagedPath: "packages/android-emulator-plugin",
-  },
-  {
     packageName: "@zcode/documents-plugin",
     relativePath: "apps/zcode-cli/packages/documents-plugin",
     requiresRuntime: true,
@@ -127,13 +119,6 @@ const officialPluginPackages = [
     ],
     runtimeBuildScript: "../office-runtime/scripts/build.mjs",
     stagedPath: "packages/documents-plugin",
-  },
-  {
-    packageName: "@zcode/image-search-plugin",
-    relativePath: "apps/zcode-cli/packages/image-search-plugin",
-    requiresRuntime: false,
-    requiredSeedPaths: [".mcp.json"],
-    stagedPath: "packages/image-search-plugin",
   },
   {
     packageName: "@zcode/pdf-plugin",
@@ -218,14 +203,6 @@ const officialPluginPackages = [
     stagedPath: "packages/browser-use-plugin",
   },
   {
-    packageName: "@zcode/ios-simulator-plugin",
-    relativePath: "apps/zcode-cli/packages/ios-simulator-plugin",
-    requiresRuntime: true,
-    requiredRuntimePaths: ["dist/mcp/server.js"],
-    runtimeBuildScript: "scripts/build-mcp.mjs",
-    stagedPath: "packages/ios-simulator-plugin",
-  },
-  {
     // 修复原因：restore-legacy-sessions 已注册为官方插件，但 Electron 生产包只会拷贝
     // 这里列出的资源。漏掉它会导致用户生产包首次启动后 plugins list 里看不到该插件。
     packageName: "@zcode/restore-legacy-sessions-plugin",
@@ -253,16 +230,6 @@ const officialPluginPackages = [
     relativePath: "apps/zcode-cli/packages/zcode-guide-plugin",
     requiresRuntime: false,
     stagedPath: "packages/zcode-guide-plugin",
-  },
-  {
-    // ZCode Sites（默认开启）。漏 stage 会让生产桌面包里找不到它；Sites 面板的 MCP server 与页面由插件自己的
-    // build 脚本构建进 dist/。
-    packageName: "@zcode/zcode-site-plugin",
-    relativePath: "apps/zcode-cli/packages/zcode-site-plugin",
-    requiresRuntime: true,
-    requiredRuntimePaths: ["dist/server.mjs", "dist/ui/panel.html"],
-    runtimeBuildScript: "scripts/build.mjs",
-    stagedPath: "packages/zcode-site-plugin",
   },
   {
     // ── Reactor 自建插件（上游 v3.18.0 没有这些包）──────────────────────────
@@ -385,6 +352,83 @@ const officialPluginPackages = [
     stagedPath: "packages/design-plugin",
   },
   // superpowers 已从内置插件下线，改走 UI 推荐区按需安装；这里不再 stage 它的资源。
+
+  // ── 依赖型插件：随安装包内置，不走服务端分发 ──────────────────────────────
+  // 判定原则（2026-12-08）：开箱即用的纯技能插件走服务端市场下发（可下架、可按人开放）；
+  // 需要外部程序或原生二进制的一律随包内置 —— 服务端分发包拿不到用户机器上的 typst /
+  // Zotero / Python / ffmpeg，也不该指望用户自己装。
+  {
+    // 需要本机 typst 可执行文件；预览面板由 dist/ 提供。
+    packageName: "@zcode/typst-workbench-plugin",
+    relativePath: "apps/zcode-cli/packages/typst-workbench-plugin",
+    requiresRuntime: false,
+    requiredSeedPaths: [
+      "dist/server.mjs",
+      "dist/ui/panel.html",
+      "skills/typst/SKILL.md",
+    ],
+    requiredRuntimePaths: [],
+    stagedPath: "packages/typst-workbench-plugin",
+  },
+  {
+    // 需要本机 Zotero 客户端（127.0.0.1:23119）。
+    packageName: "@zcode/zotero-plugin",
+    relativePath: "apps/zcode-cli/packages/zotero-plugin",
+    requiresRuntime: false,
+    requiredSeedPaths: [
+      "dist/server.mjs",
+      "dist/ui/panel.html",
+      "skills/zotero/SKILL.md",
+    ],
+    requiredRuntimePaths: [],
+    stagedPath: "packages/zotero-plugin",
+  },
+  {
+    // 需要本机 Python + jupyter-server + ipykernel。
+    packageName: "@zcode/jupyter-notebook-plugin",
+    relativePath: "apps/zcode-cli/packages/jupyter-notebook-plugin",
+    requiresRuntime: false,
+    requiredSeedPaths: [
+      "dist/server.mjs",
+      "dist/ui/panel.html",
+      "skills/jupyter-notebook/SKILL.md",
+    ],
+    requiredRuntimePaths: [],
+    stagedPath: "packages/jupyter-notebook-plugin",
+  },
+  {
+    // 需要 Python + ffmpeg；mcp/ 下是 Python 脚本，不是构建产物。
+    packageName: "@zcode/video2code-plugin",
+    relativePath: "apps/zcode-cli/packages/video2code-plugin",
+    requiresRuntime: false,
+    requiredSeedPaths: [
+      ".mcp.json",
+      "skills/env-setup/SKILL.md",
+      "skills/url2video/SKILL.md",
+      "skills/video2code-3d/SKILL.md",
+      "skills/video2code/SKILL.md",
+      "skills/video2fullstack/SKILL.md",
+      "skills/web-replicate/SKILL.md",
+    ],
+    requiredRuntimePaths: [],
+    stagedPath: "packages/video2code-plugin",
+  },
+  {
+    // payload/ 下是加密的 .mimosa 产物与运行时解密器，必须整棵 stage，
+    // 否则首启 seed 出来的插件缺 dist/cli.js 与 hooks 依赖。
+    packageName: "@zcode/mimosa-plugin",
+    relativePath: "apps/zcode-cli/packages/mimosa-plugin",
+    requiresRuntime: false,
+    requiredSeedPaths: [
+      ".mcp.json",
+      "payload/.mcp.json",
+      "payload/dist/mcp/server.js",
+      "payload/hooks/hooks.json",
+      "payload/skills/mimosa-security-scan/SKILL.md",
+    ],
+    requiredRuntimePaths: [],
+    stagedPath: "packages/mimosa-plugin",
+  },
 ];
 // 随 CLI 内置的技能包（不是插件）：bootstrap 的 resolveBundledSkillRoots 沿官方插件同款候选目录
 // 在 zcode.cjs 旁找 packages/bundled-skills 并原地读取。漏 stage 它，桌面包的 /workflow 会展开成

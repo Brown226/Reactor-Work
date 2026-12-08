@@ -60,14 +60,6 @@ const cliWorkspaceBuilds = [
 // 入口的插件打进 archive。凡 plugin.json 声明了 mcpServers 的官方插件都必须登记在此。
 const requiredDevPluginRuntimeBuilds = [
   {
-    packageName: "@zcode/android-emulator-plugin",
-    artifactPath: "android-emulator-plugin/dist/mcp/server.js",
-  },
-  {
-    packageName: "@zcode/ios-simulator-plugin",
-    artifactPath: "ios-simulator-plugin/dist/mcp/server.js",
-  },
-  {
     // node_repl 宿主：Browser Use 与 Computer Use 共用，产物归属独立包。
     packageName: "@zcode/node-repl-host",
     artifactPath: "node-repl-host/dist/mcp/server.js",
@@ -82,8 +74,6 @@ const requiredDevPluginRuntimeBuilds = [
     packageName: `@zcode/${name}-plugin`,
     artifactPath: `${name}-plugin/dist/server.mjs`,
   })),
-  // Sites 面板的 MCP server 由插件自己构建；不构建时面板入口可见但 MCP 启动失败。
-  { packageName: "@zcode/zcode-site-plugin", artifactPath: "zcode-site-plugin/dist/server.mjs" },
 ];
 const defaultBuildFilters = [
   ...cliWorkspaceBuilds.map(({ packageName }) => packageName),

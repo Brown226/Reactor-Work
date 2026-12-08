@@ -500,8 +500,6 @@ export async function resolveOfficialPluginRoots(input: {
 
   const fallbackRoots: string[] = [];
   for (const definition of failedSeeds) {
-    // Android 0.1.0 可从工作区执行假工具；安全更新失败时不能重新激活旧缓存。
-    if (definition.name === "android-emulator") continue;
     // CUA 的 frame contract 随 wrapper 与 producer 原子升级。加载旧版本
     // cache 会把旧 block 布局接到新 consumer 上；当前 cache 不可用时宁可不注册 CUA。
     if (`${definition.name}@${OFFICIAL_PLUGIN_MARKETPLACE}` === ZCODE_CUA_OFFICIAL_PLUGIN_ID) {
