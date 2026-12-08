@@ -266,7 +266,7 @@ FOR UPDATE;
 
 -- name: ListGrants :many
 SELECT
-    jsonb_build_object('id', rag.id, 'access_level', rag.access_level, 'created_at', rag.created_at, 'updated_at', rag.updated_at, 'user_id', rag.user_id, 'group_id', rag.group_id, 'all_users', rag.all_users, 'usage_requirement', rag.usage_requirement,
+    jsonb_build_object('id', rag.id, 'access_level', rag.access_level, 'created_at', rag.created_at, 'updated_at', rag.updated_at, 'user_id', rag.user_id, 'group_id', rag.group_id, 'all_users', rag.all_users, 'role', rag.role, 'usage_requirement', rag.usage_requirement,
         'user', CASE WHEN u.id IS NOT NULL THEN jsonb_build_object('id', u.id, 'name', u.name, 'email', u.email) END,
         'group', CASE
             WHEN rag.all_users THEN jsonb_build_object('id', '00000000-0000-0000-0000-000000000000',
@@ -280,6 +280,7 @@ WHERE
     rag.resource_type = $1
     AND rag.resource_id = $2
 ORDER BY
+    rag.role,
     rag.group_id,
     rag.user_id;
 
@@ -339,10 +340,10 @@ SELECT
             AND deleted_at IS NULL);
 
 -- name: CreateGrant :execresult
-INSERT INTO resource_access_grants (resource_type, resource_id, user_id, group_id, all_users, access_level, usage_requirement,
+INSERT INTO resource_access_grants (resource_type, resource_id, user_id, group_id, all_users, role, access_level, usage_requirement,
     granted_by_user_id)
     VALUES (sqlc.arg(resource_type), sqlc.arg(resource_id), NULLIF (sqlc.arg(user_id)::text,
-	'')::UUID,NULLIF(sqlc.arg(group_id)::text,'')::uuid, sqlc.arg(all_users), 'read_only', sqlc.arg(usage_requirement), sqlc.arg(granted_by_user_id));
+	'')::UUID,NULLIF(sqlc.arg(group_id)::text,'')::uuid, sqlc.arg(all_users), NULLIF (sqlc.arg(role)::text, ''), 'read_only', sqlc.arg(usage_requirement), sqlc.arg(granted_by_user_id));
 
 -- name: ListOwners :many
 SELECT

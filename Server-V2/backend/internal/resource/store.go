@@ -209,6 +209,7 @@ func SaveGrants(ctx context.Context, tx pgx.Tx, kind, id, actor string, raw any,
 		UserID   string `json:"user_id"`
 		GroupID  string `json:"group_id"`
 		AllUsers bool   `json:"all_users"`
+		Role     string `json:"role"`
 		Usage    string `json:"usage_requirement"`
 	}
 	if err := json.Unmarshal(b, &grants); err != nil {
@@ -222,12 +223,23 @@ func SaveGrants(ctx context.Context, tx pgx.Tx, kind, id, actor string, raw any,
 		if g.GroupID == rootgroup.ID && !g.AllUsers && g.UserID == "" {
 			g.AllUsers, g.GroupID = true, ""
 		}
-		if g.AllUsers {
-			if personal || g.UserID != "" || g.GroupID != "" {
-				return Invalid("全员授权仅用于系统资源，且不能同时指定用户或分组")
+		// 一条授权只能是一种范围：role / user / group / all_users 四选一。
+		scopes := 0
+		for _, present := range []bool{g.Role != "", g.UserID != "", g.GroupID != "", g.AllUsers} {
+			if present {
+				scopes++
 			}
-		} else if (g.UserID == "") == (g.GroupID == "") {
-			return Invalid("每条授权必须指定一个用户、分组或全体用户")
+		}
+		if scopes != 1 {
+			return Invalid("每条授权必须且只能指定一个范围：角色、用户、分组或全体用户")
+		}
+		if g.Role != "" && g.Role != "admin" && g.Role != "user" && g.Role != "group_admin" {
+			return Invalid("角色仅支持 admin / user / group_admin")
+		}
+		if g.AllUsers {
+			if personal {
+				return Invalid("全员授权仅用于系统资源")
+			}
 		}
 		if g.Usage == "" {
 			g.Usage = "optional"
@@ -236,7 +248,8 @@ func SaveGrants(ctx context.Context, tx pgx.Tx, kind, id, actor string, raw any,
 			return Invalid("仅系统规则可以强制应用")
 		}
 
-		if !g.AllUsers {
+		// role / all_users 不是「主体」，跳过存在性校验。
+		if !g.AllUsers && g.Role == "" {
 			exists, err := sqlc.New(tx).SubjectExists(ctx, sqlc.SubjectExistsParams{UserID: g.UserID, GroupID: g.GroupID})
 			if err != nil {
 				return err
@@ -251,6 +264,7 @@ func SaveGrants(ctx context.Context, tx pgx.Tx, kind, id, actor string, raw any,
 			UserID:           g.UserID,
 			GroupID:          g.GroupID,
 			AllUsers:         g.AllUsers,
+			Role:             g.Role,
 			UsageRequirement: g.Usage,
 			GrantedByUserID:  actor,
 		}); err != nil {

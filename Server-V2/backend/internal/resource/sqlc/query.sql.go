@@ -70,10 +70,10 @@ func (q *Queries) CreateAllShares(ctx context.Context, arg CreateAllSharesParams
 }
 
 const createGrant = `-- name: CreateGrant :execresult
-INSERT INTO resource_access_grants (resource_type, resource_id, user_id, group_id, all_users, access_level, usage_requirement,
+INSERT INTO resource_access_grants (resource_type, resource_id, user_id, group_id, all_users, role, access_level, usage_requirement,
     granted_by_user_id)
     VALUES ($1, $2, NULLIF ($3::text,
-	'')::UUID,NULLIF($4::text,'')::uuid, $5, 'read_only', $6, $7)
+	'')::UUID,NULLIF($4::text,'')::uuid, $5, NULLIF ($6::text, ''), 'read_only', $7, $8)
 `
 
 type CreateGrantParams struct {
@@ -82,6 +82,7 @@ type CreateGrantParams struct {
 	UserID           string
 	GroupID          string
 	AllUsers         bool
+	Role             string
 	UsageRequirement string
 	GrantedByUserID  string
 }
@@ -93,6 +94,7 @@ func (q *Queries) CreateGrant(ctx context.Context, arg CreateGrantParams) (pgcon
 		arg.UserID,
 		arg.GroupID,
 		arg.AllUsers,
+		arg.Role,
 		arg.UsageRequirement,
 		arg.GrantedByUserID,
 	)
@@ -416,7 +418,7 @@ func (q *Queries) HasExpertSkillAccess(ctx context.Context, arg HasExpertSkillAc
 
 const listGrants = `-- name: ListGrants :many
 SELECT
-    jsonb_build_object('id', rag.id, 'access_level', rag.access_level, 'created_at', rag.created_at, 'updated_at', rag.updated_at, 'user_id', rag.user_id, 'group_id', rag.group_id, 'all_users', rag.all_users, 'usage_requirement', rag.usage_requirement,
+    jsonb_build_object('id', rag.id, 'access_level', rag.access_level, 'created_at', rag.created_at, 'updated_at', rag.updated_at, 'user_id', rag.user_id, 'group_id', rag.group_id, 'all_users', rag.all_users, 'role', rag.role, 'usage_requirement', rag.usage_requirement,
         'user', CASE WHEN u.id IS NOT NULL THEN jsonb_build_object('id', u.id, 'name', u.name, 'email', u.email) END,
         'group', CASE
             WHEN rag.all_users THEN jsonb_build_object('id', '00000000-0000-0000-0000-000000000000',
@@ -430,6 +432,7 @@ WHERE
     rag.resource_type = $1
     AND rag.resource_id = $2
 ORDER BY
+    rag.role,
     rag.group_id,
     rag.user_id
 `

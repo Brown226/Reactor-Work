@@ -48,6 +48,19 @@ func visibleResourceSQL(alias string) string {
 									FROM group_users gu
 									WHERE gu.user_id = $1::uuid AND gu.removed_at IS NULL
 								)
+								-- 按角色授权：组管理员由「是否某分组的 supervisor」推导，
+								-- 与 identity.effectiveRole 同口径。
+								OR g.role = (
+									SELECT CASE
+										WHEN u.role = 'admin' THEN 'admin'
+										WHEN EXISTS (
+											SELECT 1 FROM group_users gu2
+											WHERE gu2.user_id = u.id AND gu2.is_supervisor AND gu2.removed_at IS NULL
+										) THEN 'group_admin'
+										ELSE 'user'
+									END
+									FROM users u WHERE u.id = $1::uuid
+								)
 							)
 					))
 				)
