@@ -3021,3 +3021,53 @@ CREATE TABLE credit_requests (
         review_note IS NULL OR char_length(review_note) <= 500
     )
 );
+
+ALTER TABLE interface_mode_policy
+    ADD COLUMN cua_scope_kind text NOT NULL DEFAULT 'off'
+        CHECK (cua_scope_kind IN ('off', 'all', 'role', 'group', 'user')),
+    ADD COLUMN cua_scope_roles text[] NOT NULL DEFAULT '{}',
+    ADD COLUMN cua_scope_group_ids text[] NOT NULL DEFAULT '{}',
+    ADD COLUMN cua_scope_uids text[] NOT NULL DEFAULT '{}';
+
+ALTER TABLE interface_mode_policy
+    ADD COLUMN web_scope_kind text NOT NULL DEFAULT 'off'
+        CHECK (web_scope_kind IN ('off', 'all', 'role', 'group', 'user')),
+    ADD COLUMN web_scope_roles text[] NOT NULL DEFAULT '{}',
+    ADD COLUMN web_scope_group_ids text[] NOT NULL DEFAULT '{}',
+    ADD COLUMN web_scope_uids text[] NOT NULL DEFAULT '{}';
+
+ALTER TABLE interface_mode_policy
+    ADD COLUMN browser_scope_kind text NOT NULL DEFAULT 'off'
+        CHECK (browser_scope_kind IN ('off', 'all', 'role', 'group', 'user')),
+    ADD COLUMN browser_scope_roles text[] NOT NULL DEFAULT '{}',
+    ADD COLUMN browser_scope_group_ids text[] NOT NULL DEFAULT '{}',
+    ADD COLUMN browser_scope_uids text[] NOT NULL DEFAULT '{}';
+
+CREATE TABLE reactor_plugin_policy (
+    plugin_id text PRIMARY KEY,
+    scope_kind text NOT NULL DEFAULT 'off'
+        CHECK (scope_kind IN ('off', 'all', 'role', 'group', 'user')),
+    scope_roles text[] NOT NULL DEFAULT '{}',
+    scope_group_ids text[] NOT NULL DEFAULT '{}',
+    scope_uids text[] NOT NULL DEFAULT '{}',
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    updated_by text,
+    CONSTRAINT reactor_plugin_policy_id_check CHECK (btrim(plugin_id) <> '')
+);
+
+ALTER TABLE resource_access_grants
+    ADD COLUMN role text;
+
+ALTER TABLE resource_access_grants
+    ADD CONSTRAINT resource_access_grants_role_check
+    CHECK (role IS NULL OR role IN ('admin', 'user', 'group_admin'));
+
+ALTER TABLE resource_access_grants
+    ADD CONSTRAINT resource_access_grants_single_scope_check
+    CHECK (
+        (CASE WHEN role IS NOT NULL THEN 1 ELSE 0 END)
+      + (CASE WHEN user_id IS NOT NULL THEN 1 ELSE 0 END)
+      + (CASE WHEN group_id IS NOT NULL THEN 1 ELSE 0 END)
+      + (CASE WHEN all_users THEN 1 ELSE 0 END)
+      = 1
+    );
