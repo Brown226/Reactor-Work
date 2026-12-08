@@ -13,7 +13,7 @@ import {
 import { getRecommendedPromptPool } from "@/v4/featureSuggestedPrompts.js";
 
 /**
- * 办公档草稿页的「文件审查」快捷入口，位于 composer 上方（问候语/模式切换之后）。
+ * 草稿页的「文件审查」快捷入口，位于 composer 上方（问候语之后），对所有账号可见。
  *
  * 点击只做一件事：用 `requestComposerTextInsert` 把草稿**替换**为卡片预填的提示词
  * （与推荐池纯 prompt 路径同语义——预填不发送、替换而非追加）。

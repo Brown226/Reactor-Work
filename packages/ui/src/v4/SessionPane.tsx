@@ -21,7 +21,7 @@ import { getLocalTtftObserver } from "@/v4/telemetry/local-ttft/contract.js";
 import { BotGroupDeliveryProvider } from "@/v4/BotGroupDeliveryAction.js";
 /* oxlint-disable eslint(max-lines) -- SessionPane 是单 pane 竖切的命令编排收口（订阅/发送/停止/fork/edit/retry/queue/slash 全集），与旧 ChatView 同粒度；HEAD 已超限（693 行计数），拆散命令组会打散 dispatchCommand/snapshotRef 的闭包纪律。 */
 import { useOptionalProjectDirectoryActions } from "@/project-sidebar/index.js";
-import { useIsFocusedMode, useIsOfficeMode } from "@/hooks/useInterfaceMode.js";
+import { useIsFocusedMode } from "@/hooks/useInterfaceMode.js";
 import {
   useCallback,
   useEffect,
@@ -228,7 +228,6 @@ import {
 import { ConversationFileRewindDialog } from "@/v4/ConversationFileRewindDialog.js";
 import { useConversationPanePresentation } from "@/side-pane-full-view/index.js";
 import { ConversationDraftEmptyState } from "@/v4/ConversationDraftEmptyState.js";
-import { DraftInterfaceModeToggle } from "@/v4/DraftInterfaceModeToggle.js";
 import { DraftReviewQuickActions } from "@/v4/DraftReviewQuickActions.js";
 import { ConversationDraftSuggestedPromptsContainer } from "@/v4/ConversationDraftSuggestedPromptsContainer.js";
 import { ConversationSecurityDisclaimer } from "@/v4/ConversationSecurityDisclaimer.js";
@@ -5736,8 +5735,7 @@ export function SessionPane({
   }, [blockingInteractionId, selectionSideChat, sessionId]);
   // 状态面板里的 git 模型属编程向信息，办公与审查两档都要收敛掉，故用收敛判据。
   const isFocusedMode = useIsFocusedMode();
-  // 主动任务推荐与固定审查类型卡片都属于办公档：推荐池按开关显示，审查卡始终展示。
-  const isOfficeMode = useIsOfficeMode();
+  // 主动任务推荐与固定审查类型卡片对所有账号展示：推荐池按开关显示，审查卡始终展示。
   const statusPanelModel = useMemo(
     () =>
       buildConversationStatusPanelModel({
@@ -6654,15 +6652,14 @@ export function SessionPane({
         />
       ) : null}
       {/* 「主动任务推荐」开关只决定推荐池内容（开=主动推荐池，关=场景推荐池），不再决定推荐区是否出现；
-          办公档的审查类型卡片始终叠加，编程档保留原有小型场景入口。 */}
+          审查类型卡片始终叠加，不再按账号能力区分。 */}
       {/* 完整视图浮窗只露出输入框，草稿推荐提示不进入浮窗。 */}
       {isDraft && !isFloatingPresentation ? (
         <ConversationDraftSuggestedPromptsContainer
-          className={isOfficeMode ? "mt-4" : "mt-6"}
+          className="mt-4"
           // 仅显式关闭（false）才回落场景池；从未设置（undefined，如跳过引导的老用户）
-          // 视为默认开启，否则办公档首页只剩场景 chips，原生的插件推荐选项消失
-          // —— 这也是最早「办公档空白首页」的根源。
-          proactive={isOfficeMode && sharedSettings?.proactiveSuggestionsEnabled !== false}
+          // 视为默认开启，否则首页只剩场景 chips，原生的插件推荐选项消失。
+          proactive={sharedSettings?.proactiveSuggestionsEnabled !== false}
           onOpenAutomations={
             onOpenAutomationsMain && !compactForRemoteControl
               ? (automationTab) => onOpenAutomationsMain(undefined, automationTab)
@@ -6989,17 +6986,16 @@ export function SessionPane({
                           {intl.formatMessage({ id: "remote.conversation.placeholder" })}
                         </div>
                       ) : isDraft ? (
-                        // 竖排：问候语在上，界面模式切换贴近输入卡；两者同属空态，随空态一起居中。
+                        // 竖排：问候语在上，审查快捷行贴近输入卡；两者同属空态，随空态一起居中。
                         <div className="flex w-full flex-col items-center">
                           <div data-testid={TID_CHAT_EMPTY} className="w-full">
                             <ConversationDraftEmptyState
                               compactForRemoteControl={compactForRemoteControl}
                             />
                           </div>
-                          <DraftInterfaceModeToggle />
-                          {/* 审查快捷行放在 composer 上方（办公档专属）：推荐池仍留在 composer 下方，
-                              审查卡不再与推荐列表混在同一个滚动块里。 */}
-                          {isOfficeMode && !isFloatingPresentation ? (
+                          {/* 审查快捷行放在 composer 上方（对所有账号可见）：推荐池仍留在 composer
+                              下方，审查卡不与推荐列表混在同一个滚动块里。 */}
+                          {!isFloatingPresentation ? (
                             <DraftReviewQuickActions
                               className="mt-4"
                               workspacePath={workspacePath}

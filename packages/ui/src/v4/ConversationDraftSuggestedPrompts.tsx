@@ -247,7 +247,7 @@ export function ConversationDraftSuggestedPrompts({
 
   if (items.length === 0) return null;
 
-  // 办公档推荐池走列表分支（主动池 3 条 / 关闭后的场景池按 chips）；编程档保留 chips 分支。
+  // 推荐池走列表分支（主动池 3 条 / 关闭后的场景池按 chips），不再按账号能力区分。
   // 审查类型卡片已拆到 composer 上方的 DraftReviewQuickActions，不在此组件内渲染。
   if (layout === "list") {
     return (

@@ -6,7 +6,6 @@ import {
   subscribeRecommendedPrompts,
   unregisterRecommendedPromptPane,
 } from "@/v4/featureSuggestedPromptRotation.js";
-import { useZCodeStoreWithDefault } from "@/store/StoreProvider.js";
 import { useSettings } from "@/hooks/useSettingService.js";
 /* oxlint-disable eslint(max-lines) -- 推荐 Prompt 同时收口 latest-wins、取消、可信解析、操作反馈和 Composer 收尾，拆分会打散这条状态机。 */
 import {
@@ -93,11 +92,8 @@ export function ConversationDraftSuggestedPromptsContainer({
 
   const { update } = useSettings();
   const recommendationPaneId = useId();
-  // 推荐池按界面档位分池；审查能力已并入办公档，不再有独立的审查档推荐池。
-  const recommendationMode = useZCodeStoreWithDefault(
-    (state) => state.interfaceMode,
-    "coding" as const,
-  );
+  // 办公推荐池对所有账号可见；界面档位已取消，开发者需要编程向提示时可用斜杠技能。
+  const recommendationMode = "office" as const;
   const recommendationRevision = useSyncExternalStore(
     subscribeRecommendedPrompts,
     getRecommendedPromptsRevision,
@@ -735,7 +731,7 @@ export function ConversationDraftSuggestedPromptsContainer({
   return (
     <div
       data-v4-draft-suggested-prompts-slot="true"
-      // 固定 32px 槽位只适用于较小的场景 chips 行（编程档 / 办公档关闭推荐后）；
+      // 固定 32px 槽位只适用于较小的场景 chips 行（关闭推荐后）；
       // 主动推荐列表必须由内容撑高，否则多行会溢出并覆盖下方内容。
       className={cn(!proactive && "h-8", className)}
     >

@@ -12,7 +12,6 @@ import { filterMentionItemsWithOptions } from "@/mentions/mentionSearch.js";
 import { buildPluginMentionMarkdown } from "@/mentions/mentionMarkdown.js";
 import { usePluginReferenceCatalog } from "@/hooks/usePluginReferenceCatalog.js";
 import { usePluginStoreOrder } from "@/hooks/usePluginStoreOrder.js";
-import { useIsOfficeMode } from "@/hooks/useInterfaceMode.js";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 
 export interface PluginMentionLabels {
@@ -111,8 +110,8 @@ export function usePluginsMentionProvider(
 ): MentionCategoryResult {
   const { intl, locale } = useZCodeIntl();
   const { order } = usePluginStoreOrder(enabled);
-  const isOfficeMode = useIsOfficeMode();
-  const modeOrder = isOfficeMode ? order?.work : order?.code;
+  // 办公内容对所有账号可见：插件统一按办公顺序展示。
+  const modeOrder = order?.work;
   const catalog = usePluginReferenceCatalog(workspacePath, workspaceIdentity, sessionId, enabled);
 
   const allItems = useMemo(

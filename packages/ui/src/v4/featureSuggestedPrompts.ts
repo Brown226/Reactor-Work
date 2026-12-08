@@ -1,7 +1,6 @@
 /* eslint-disable max-lines -- 推荐语料按表格逐条维护，集中放置便于对照审核。 */
 import finderIcon from "@/assets/feature-prompt-icons/finder.png";
 import terminalIcon from "@/assets/feature-prompt-icons/terminal.png";
-import feishuIcon from "@/assets/feature-prompt-icons/feishu.png";
 import documentsIcon from "@/assets/plugin-icons/documents.png";
 import pdfIcon from "@/assets/plugin-icons/pdf.png";
 import presentationsIcon from "@/assets/plugin-icons/presentations.png";
@@ -121,23 +120,6 @@ export const featureSuggestedPrompts: FeatureRecommendedPrompt[] = [
     },
   },
   {
-    id: "feature-recvvsPdvcA0k8",
-    mode: "office",
-    iconUrl: feishuIcon,
-    label: {
-      cn: "每天自动回顾昨天的工作并整理今天要做的事",
-      en: "Review yesterday’s work and plan today automatically",
-    },
-    prompt: {
-      cn: "帮我设置一个每个工作日上午 9 点运行的定时任务：使用 [@飞书 CLI](plugin://lark-cli@zcode-plugins-official) 读取我昨天的飞书日程、任务和我可访问的工作记录，生成简短的昨日日报，并整理今天最值得先做的三件事。只写有记录依据的内容；如果插件未启用或缺少访问权限，先告诉我需要完成什么配置。",
-      en: "Set up a scheduled task for 9 a.m. every workday. Use [@Lark CLI](plugin://lark-cli@zcode-plugins-official) to read my accessible calendar events, tasks, and work records from yesterday. Give me a brief daily report and the three most important things to do today. Only include claims supported by those records; tell me what to connect if access is missing.",
-    },
-    plugin: {
-      stableId: "lark-cli@zcode-plugins-official",
-      label: { cn: "飞书 CLI", en: "Lark CLI" },
-    },
-  },
-  {
     id: "feature-recvvsS2usyGu7",
     mode: "office",
     iconUrl: `${ASSETS}/zcode-cua/icon.png`,
@@ -184,23 +166,6 @@ export const featureSuggestedPrompts: FeatureRecommendedPrompt[] = [
     plugin: {
       stableId: "pdf@zcode-plugins-official",
       label: { cn: "PDF", en: "PDF" },
-    },
-  },
-  {
-    id: "feature-recvvsPdvciNsr",
-    mode: "office",
-    iconUrl: feishuIcon,
-    label: {
-      cn: "每周自动汇总进展并准备下周的重点工作",
-      en: "Summarize this week and prepare next week’s priorities",
-    },
-    prompt: {
-      cn: "帮我设置一个每周五下午 5 点运行的定时任务：使用 [@飞书 CLI](plugin://lark-cli@zcode-plugins-official) 读取我本周可访问的飞书日程、任务和工作记录，整理已完成、仍在推进和需要我决定的事项，再列出下周建议优先处理的三件事。没有记录依据的进展不要补写；如果插件或权限未就绪，先提示我配置。",
-      en: "Set up a scheduled task for 5 p.m. every Friday. Use [@Lark CLI](plugin://lark-cli@zcode-plugins-official) to review my accessible calendar, tasks, and work records for the week. Summarize what was completed, what is ongoing, and what needs my decision, then suggest three priorities for next week. Do not invent progress that the records do not support.",
-    },
-    plugin: {
-      stableId: "lark-cli@zcode-plugins-official",
-      label: { cn: "飞书 CLI", en: "Lark CLI" },
     },
   },
   {
@@ -408,8 +373,7 @@ export const featureSuggestedPrompts: FeatureRecommendedPrompt[] = [
   {
     id: "feature-coding-branch-review",
     mode: "coding",
-    iconUrl: `${ASSETS}/gitlab/icon.png`,
-    iconStyle: "plugin",
+    iconUrl: terminalIcon,
     label: {
       cn: "帮我检查当前分支提交前的问题",
       en: "Check this branch before I submit it",
@@ -435,8 +399,7 @@ export const featureSuggestedPrompts: FeatureRecommendedPrompt[] = [
   {
     id: "feature-coding-mr-summary",
     mode: "coding",
-    iconUrl: `${ASSETS}/gitlab/icon.png`,
-    iconStyle: "plugin",
+    iconUrl: terminalIcon,
     label: {
       cn: "帮我整理当前分支的 MR 描述",
       en: "Draft a merge request description for this branch",
@@ -462,8 +425,7 @@ export const featureSuggestedPrompts: FeatureRecommendedPrompt[] = [
   {
     id: "feature-recvvsWf8gXmsB",
     mode: "coding",
-    iconUrl: `${ASSETS}/github/icon.png`,
-    iconStyle: "plugin",
+    iconUrl: terminalIcon,
     label: {
       cn: "帮我设置一个闲时任务，全面验证仓库的测试覆盖",
       en: "Run a thorough test coverage review of a repository",
@@ -476,8 +438,7 @@ export const featureSuggestedPrompts: FeatureRecommendedPrompt[] = [
   {
     id: "feature-recvvsWf8g0Cg0",
     mode: "coding",
-    iconUrl: `${ASSETS}/github/icon.png`,
-    iconStyle: "plugin",
+    iconUrl: terminalIcon,
     label: {
       cn: "帮我设置一个闲时任务，读透仓库并画出功能地图",
       en: "Read a repository deeply and map its features",
@@ -490,8 +451,7 @@ export const featureSuggestedPrompts: FeatureRecommendedPrompt[] = [
   {
     id: "feature-recvvsWf8grDkJ",
     mode: "coding",
-    iconUrl: `${ASSETS}/github/icon.png`,
-    iconStyle: "plugin",
+    iconUrl: terminalIcon,
     label: {
       cn: "帮我设置一个闲时任务，深查仓库潜在问题",
       en: "Find significant issues across a repository",
@@ -522,8 +482,7 @@ export const featureSuggestedPrompts: FeatureRecommendedPrompt[] = [
   {
     id: "feature-coding-scheduled-ci",
     mode: "coding",
-    iconUrl: `${ASSETS}/gitlab/icon.png`,
-    iconStyle: "plugin",
+    iconUrl: terminalIcon,
     label: {
       cn: "每天检查当前仓库有没有新的 CI 失败",
       en: "Check this repository for new CI failures daily",
@@ -536,8 +495,7 @@ export const featureSuggestedPrompts: FeatureRecommendedPrompt[] = [
   {
     id: "feature-coding-scheduled-weekly-changes",
     mode: "coding",
-    iconUrl: `${ASSETS}/gitlab/icon.png`,
-    iconStyle: "plugin",
+    iconUrl: terminalIcon,
     label: {
       cn: "每周汇总当前仓库的改动和待处理风险",
       en: "Summarize this repository’s changes and risks weekly",
@@ -550,8 +508,7 @@ export const featureSuggestedPrompts: FeatureRecommendedPrompt[] = [
   {
     id: "feature-coding-idle-external-failures",
     mode: "coding",
-    iconUrl: `${ASSETS}/github/icon.png`,
-    iconStyle: "plugin",
+    iconUrl: terminalIcon,
     label: {
       cn: "帮我设置闲时任务，深查外部服务失败路径",
       en: "Deeply review external-service failure paths in idle time",

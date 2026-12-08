@@ -20,7 +20,6 @@ import { requestPluginStoreOpen } from "@/lib/pluginStoreNavigation.js";
 import { buildPluginMentionMarkdown } from "@/mentions/mentionMarkdown.js";
 import { Button } from "@/components/ui/button.js";
 import { usePluginStoreOrder } from "@/hooks/usePluginStoreOrder.js";
-import { useIsOfficeMode } from "@/hooks/useInterfaceMode.js";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 import type { ComposerMentionPrefill } from "@/store/zcodeSessionStoreTypes.js";
 
@@ -57,7 +56,6 @@ export function WorkspacePluginPreview({
   remoteSessionId,
 }: WorkspacePluginPreviewProps) {
   const { intl, locale } = useZCodeIntl();
-  const isOfficeMode = useIsOfficeMode();
   const { order } = usePluginStoreOrder();
   const [open, setOpen] = useState(false);
   const [retryRevision, setRetryRevision] = useState(0);
@@ -85,7 +83,8 @@ export function WorkspacePluginPreview({
       ? lastCatalog.entries
       : entries;
   const visibleEntries = useMemo(() => {
-    const modeOrder = isOfficeMode ? order?.work : order?.code;
+    // 办公内容对所有账号可见：插件统一按办公顺序展示，开发者仍可用搜索定位。
+    const modeOrder = order?.work;
     const referenceableEntries = previewEntries.filter(isWorkspacePluginReferenceable);
     const publicEntries = sortPluginStoreEntries(
       referenceableEntries.filter((entry) => isPublicStoreMarketplaceId(entry.marketplace)),
@@ -112,7 +111,7 @@ export function WorkspacePluginPreview({
       ),
       ...referenceableEntries.filter((entry) => !isPublicStoreMarketplaceId(entry.marketplace)),
     ];
-  }, [previewEntries, isOfficeMode, locale, order]);
+  }, [previewEntries, locale, order]);
   const browse = (pluginId?: string) => {
     setOpen(false);
     requestPluginStoreOpen(pluginId);

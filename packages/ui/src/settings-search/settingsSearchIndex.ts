@@ -31,12 +31,6 @@ export const SETTINGS_SEARCH_ITEMS = [
     visibility: "all",
   },
   {
-    id: "settings.interfaceMode",
-    section: "general",
-    description: "settings.interfaceMode.description",
-    visibility: "all",
-  },
-  {
     id: "settings.terminalProfile",
     section: "general",
     description: "settings.terminalProfileDescription",

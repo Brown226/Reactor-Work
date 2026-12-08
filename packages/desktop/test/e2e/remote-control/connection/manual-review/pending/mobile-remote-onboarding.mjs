@@ -175,7 +175,7 @@ try {
       if (completed)
         await owner.appendRecord("browser-onboarding", {
           occupation: "developer",
-          interfaceMode: "coding",
+          interfaceMode: null,
           memoryEnabled: false,
           proactiveSuggestionsEnabled: false,
           completedAt: "2026-10-09T00:00:00.000Z",

@@ -25,7 +25,7 @@ export async function seedRemoteOnboardingFixture(options: {
     entries: [options.userId, null].map((userId) => ({
       userId,
       occupation: "developer",
-      interfaceMode: "coding",
+      interfaceMode: null,
       memoryEnabled: false,
       proactiveSuggestionsEnabled: false,
       completedAt: new Date().toISOString(),

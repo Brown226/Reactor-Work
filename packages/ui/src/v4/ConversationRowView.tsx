@@ -1763,7 +1763,7 @@ const TimelineMarkerRowView = memo(function TimelineMarkerRowView({
   context: ConversationRowRenderContext;
 }) {
   const isFocusedMode = useIsFocusedMode();
-  // 本地三档界面模式（常规/办公/审查）：「办公 + 审查」都属于收纳编程向 UI 的收敛档，
+  // 账号能力：办公账号收纳编程向 UI（界面档位已取消，判据改由 developmentAllowed 提供），
   // 分隔线的自动上下文优化文案沿用本地判据 useIsFocusedMode，不复用上游的办公档单档判断。
   // "已创建 worktree"是可展开的输出块，不是分隔线（docs/git/worktree.md §3.3）。
   // 它依赖 App 侧 managed-worktrees 能力，留在宿主这里，不进分享只读页共用的分隔线组件。

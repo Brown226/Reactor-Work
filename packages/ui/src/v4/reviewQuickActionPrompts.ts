@@ -1,7 +1,7 @@
 import type { DraftSuggestedPromptItem } from "@/v4/draftSuggestedPromptItems.js";
 
 /**
- * 办公档草稿区的审查类型快捷按钮。
+ * 草稿区的审查类型快捷按钮（对所有账号可见）。
  *
  * 与办公/编程推荐池同源同机制（点击即预填提示词，不自动发送），但多一条硬绑定：
  * 每张卡片对应内置插件 `review-skills` 里的**一个技能**，正文以 `$<skill-name>` 技能引用开头，

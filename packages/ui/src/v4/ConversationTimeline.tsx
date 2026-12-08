@@ -2056,7 +2056,7 @@ function ConversationTimelineImpl({
             responsiveCenteredEmptyLayout
               ? // Bugfix 根因：动态修改原生窗口下限会把内容换行反馈到窗口拖动，产生阻尼。
                 // 固定尺寸契约（2026-11-28）：容器锁定为滚动视口的正好一屏（h-full），
-                // 不再随内容向上生长——办公档推荐列表 + 审查卡比原场景 chips 高得多，
+                // 不再随内容向上生长——推荐列表 + 审查卡比原场景 chips 高得多，
                 // 旧的 min-h-full 会让 29dvh 顶留白原样保留、内容整体向下溢出一屏，
                 // 页面出现上下滚动且审查区被裁掉。改为 h-full 后空间不足时先压缩
                 // 顶部留白（basis 29dvh，底线 52px）再压缩底部占位（min 16px），

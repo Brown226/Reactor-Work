@@ -626,6 +626,10 @@ export class ConversationTelemetryFactNormalizer {
             : {}),
           ...(rawPayload.background === true ? { background: true } : {}),
           ...(resolved ? { decision: resolved.decision } : {}),
+          // 组织策略拦截要能在审计侧识别成 policy_block，而不是靠中文 reason 匹配。
+          ...(denied && optionalString(rawPayload.ruleId)
+            ? { ruleId: optionalString(rawPayload.ruleId) }
+            : {}),
         });
       }
       case SessionEventType.ModelComplete: {

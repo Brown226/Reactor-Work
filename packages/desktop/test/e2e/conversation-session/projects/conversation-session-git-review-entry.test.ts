@@ -239,7 +239,12 @@ async function waitForGitReview() {
         clickTrace: bridge.__gitReviewClickTrace,
         navigation: bridge.__zcodeTabStoreE2E?.getState().tabs,
         activePath: bridge.__zcodeTabStoreE2E?.getState().activeWorkspacePath,
-        interfaceMode: localStorage.getItem("zcode-interface-mode"),
+        developmentAllowed:
+          (
+            window as Window & {
+              __zCodeStoreE2E?: { getState(): { developmentAllowed?: unknown } };
+            }
+          ).__zCodeStoreE2E?.getState().developmentAllowed ?? null,
         sidePaneTabs: [...document.querySelectorAll("[data-side-pane-tab-id]")].map((el) => ({
           id: el.getAttribute("data-side-pane-tab-id"),
           state: el.getAttribute("data-state"),

@@ -1145,6 +1145,11 @@ export interface PermissionDeniedPayload {
   toolName: string;
   reason: string;
   inputSummary?: unknown;
+  /**
+   * 拒绝它的规则号（如 `policy.commandBlacklist`、`policy.developmentCapability`）。
+   * 审计侧据此把组织策略拦截记成 `policy_block`，而不是靠匹配中文 reason 文本。
+   */
+  ruleId?: string;
 }
 
 export type UserInputAutoResolutionState =

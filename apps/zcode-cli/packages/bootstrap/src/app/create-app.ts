@@ -150,6 +150,22 @@ import {
   startAppStartup,
 } from "./startup-marks.js";
 
+/**
+ * 收集插件声明的 MCP 服务名（官方内置、市场、私有源上传都在目录里）。
+ *
+ * 办公账号的能力门禁据此区分「插件提供的 MCP」（放行）与「用户自配 MCP」（拒绝）。
+ * 目录来自插件发现结果，管理员装的插件自动进入集合，不需要维护名单。
+ */
+function collectPluginMcpServerNames(
+  catalog: { plugins: readonly { mcpServerNames: readonly string[] }[] } | undefined,
+): ReadonlySet<string> {
+  const names = new Set<string>();
+  for (const plugin of catalog?.plugins ?? []) {
+    for (const serverName of plugin.mcpServerNames) names.add(serverName);
+  }
+  return names;
+}
+
 function decodePromptAttachmentDataUrl(
   content: string,
   fallbackMime: string,
@@ -574,6 +590,8 @@ export async function createZCodeApp(options: ZCodeAppOptions): Promise<ZCodeApp
       allowMediumRiskInAutoMode: configResult.config.permission.allowMediumRiskInAuto,
       // 同步只读：checkPermission 在权限热路径上，策略文件按 mtime 重读（见 desktopPolicySource.ts）。
       desktopPolicy: createDesktopPolicySource(),
+      // 插件提供的 MCP 服务名：办公账号门禁据此放行插件 MCP、只拒绝用户自配。
+      pluginMcpServerNames: collectPluginMcpServerNames(pluginReferenceCatalog),
     });
     const inputHistoryStore = options.inputHistoryStore ?? asInputHistoryStore(sessionStore);
     const artifactStore =

@@ -211,10 +211,11 @@ export interface ToolCallBlockRenderContext {
   nestedToolRenderer: ComponentType<Parameters<typeof ToolCallBlock>[0]>;
   isOfficeMode?: boolean;
   /**
-   * [本地定制] 收敛判据：收纳编程向 UI 的界面档。
+   * 精简判据：办公账号（无开发能力）隐藏命令文本、diff 与执行详情。
    *
-   * 审查档已并入办公档，本地 useIsFocusedMode() 当前与 isOfficeMode 同值；
-   * 仍单列该字段，是为了让「隐藏编程向入口」与「办公场景行为」保持不同语义。见 lib/interfaceMode.ts。
+   * 界面档位已取消，本地 `useIsFocusedMode()` 现在与 `isOfficeMode` 同源
+   * （都由账号的 `developmentAllowed` 决定）；保留双名是为了让「隐藏开发向 UI」
+   * 与「办公场景文案」保持不同语义。
    */
   isFocusedMode?: boolean;
   toolCallNode: TaskChatToolCallTreeNode;

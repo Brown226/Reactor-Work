@@ -660,9 +660,6 @@ const enUS: Record<string, string> = {
   "startPlan.recommendation.switch": "Switch plan",
   "startPlan.recommendation.decline": "Not now",
   "startPlan.recommendation.dismiss": "Don’t show again",
-  "occupationOnboarding.stepMode": "UI mode",
-  "occupationOnboarding.modeTitle": "Choose your UI mode",
-  "occupationOnboarding.modeDescription": "How would you like Reactor to show its work?",
   "occupationOnboarding.coding": "Coding mode",
   "occupationOnboarding.codingDescription":
     "I want to see code, command output, and change details throughout the development process.",
@@ -3706,11 +3703,6 @@ const enUS: Record<string, string> = {
   "settings.themeCardTitle": "Theme",
   "settings.themeCardDescription": "Use light, dark, or follow the system setting",
   "chat.empty.greeting.office": "What's on your plate today? Leave it to me.",
-  "settings.interfaceMode": "Interface mode",
-  "settings.interfaceMode.office": "Office mode",
-  "settings.interfaceMode.coding": "Coding mode",
-  "settings.interfaceMode.description":
-    "Office mode focuses on summaries and results, and includes file review. Coding mode shows commands, output, and code changes.",
   "chat.draft.review.heading": "File review",
   "chat.toolCall.execute.conciseCompleted": "Ran a command",
   "chat.contextOptimization.started": "Optimizing conversation",
@@ -3774,7 +3766,6 @@ const enUS: Record<string, string> = {
   "settings.shortcuts.command.toggleTerminal": "Toggle Terminal",
   "settings.shortcuts.command.previousConversation": "Previous Task",
   "settings.shortcuts.command.nextConversation": "Next Task",
-  "settings.shortcuts.command.toggleInterfaceMode": "Toggle coding/office mode",
   "settings.shortcuts.command.openOnboarding": "Toggle onboarding",
   "settings.shortcuts.command.navigateBack": "Navigate Back",
   "settings.shortcuts.command.navigateForward": "Navigate Forward",
@@ -4283,6 +4274,9 @@ const enUS: Record<string, string> = {
     "These copies allow recovery if an upgrade or migration goes wrong; deleting them cannot be undone.",
   "settings.browser.title": "Browser Use",
   "settings.browser.control.title": "Enable built-in browser control",
+  "settings.browser.policyBlocked.title": "Browser control is not available",
+  "settings.browser.policyBlocked.description":
+    "This capability is managed by your administrator and is not enabled for this account.",
   "settings.browser.control.description":
     "Enable the official Browser Use plugin so new sessions can access and control web pages in the built-in browser.",
   "settings.browser.control.enabledToast": "Built-in browser control enabled",
@@ -9563,6 +9557,12 @@ const enUS: Record<string, string> = {
   "settings.account.tab.profile": "Account",
   "settings.account.tab.wallet": "Wallet",
   "settings.account.tab.ariaLabel": "Account information category",
+  "settings.account.capability.label": "Account type",
+  "settings.account.capability.developer": "Developer account",
+  "settings.account.capability.office": "Office account",
+  "settings.account.capability.unknown": "Syncing",
+  "settings.account.capability.hint":
+    "Capabilities are managed by your administrator. Developer accounts can use terminal, code, network, and deployment; office accounts use office capabilities only.",
   "settings.account.wallet.title": "Credits",
   "settings.wallet.unit": "credits",
   "settings.wallet.frozen": "Frozen",

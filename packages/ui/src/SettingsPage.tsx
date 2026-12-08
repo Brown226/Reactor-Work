@@ -1,4 +1,3 @@
-import { useSetInterfaceModeWithTelemetry } from "@/lib/appTelemetry.js";
 import { DataSyncSection } from "@/data-sync/index.js";
 import { getWorkspaceSourceServerId } from "@/conversation-workspace-target/sourceIdentity.js";
 /* oxlint-disable eslint(max-lines) */
@@ -458,8 +457,6 @@ export function SettingsPage({
   const [settingsBreadcrumbItems, setSettingsBreadcrumbItems] = useState<
     readonly SettingsBreadcrumbItem[]
   >([]);
-  const interfaceMode = useZCodeStore((state) => state.interfaceMode);
-  const setInterfaceMode = useSetInterfaceModeWithTelemetry(platform, "app.setting");
   const theme = useZCodeStore((state) => state.theme);
   const setTheme = useZCodeStore((state) => state.setTheme);
   const codePreviewSettings = useZCodeStore((state) => state.codePreviewSettings);
@@ -1797,8 +1794,6 @@ export function SettingsPage({
                         <GeneralSectionContent
                           localePreference={localePreference}
                           launchAtLogin={launchAtLogin}
-                          interfaceMode={interfaceMode}
-                          setInterfaceMode={setInterfaceMode}
                           isDesktop={isDesktop}
                           isWindowsDesktop={isWindowsDesktop}
                           isLinuxDesktop={isLinuxDesktop}

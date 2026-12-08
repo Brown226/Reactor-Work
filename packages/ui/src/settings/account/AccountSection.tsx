@@ -17,14 +17,17 @@ import {
 } from "@zcode/shared/test-ids";
 import { useReactorServer } from "@/hooks/useReactorServer.js";
 import { useServices } from "@/hooks/useServices.js";
+import { useDevelopmentAllowed } from "@/hooks/useInterfaceMode.js";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 import { runUserActionAsync } from "@/lib/userActionTelemetry.js";
 import { ReactorServerLoginForm } from "@/login/ReactorServerLoginForm.js";
 import { AccountProfilePanel } from "@/settings/account/AccountProfilePanel.js";
+import { SettingsBadge, SettingsGroupCard, SettingsRow } from "@/settings/SettingsPageParts.js";
 
 export function AccountSection() {
   const { intl } = useZCodeIntl();
   const { reactorServerService } = useServices();
+  const developmentAllowed = useDevelopmentAllowed();
   const {
     status,
     loading,
@@ -107,6 +110,25 @@ export function AccountSection() {
         onChangePassword={(oldPassword, newPassword) => changePassword(oldPassword, newPassword)}
         openChangePasswordPage={openChangePasswordPage}
       />
+
+      <SettingsGroupCard>
+        <SettingsRow
+          label={intl.formatMessage({ id: "settings.account.capability.label" })}
+          description={intl.formatMessage({ id: "settings.account.capability.hint" })}
+          control={
+            <SettingsBadge>
+              {intl.formatMessage({
+                id:
+                  developmentAllowed === true
+                    ? "settings.account.capability.developer"
+                    : developmentAllowed === false
+                      ? "settings.account.capability.office"
+                      : "settings.account.capability.unknown",
+              })}
+            </SettingsBadge>
+          }
+        />
+      </SettingsGroupCard>
     </div>
   );
 }

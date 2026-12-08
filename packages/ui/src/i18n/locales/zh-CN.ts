@@ -601,9 +601,6 @@ const zhCN: Record<string, string> = {
   "startPlan.recommendation.switch": "切换套餐",
   "startPlan.recommendation.decline": "不了",
   "startPlan.recommendation.dismiss": "不再提示",
-  "occupationOnboarding.stepMode": "UI 模式",
-  "occupationOnboarding.modeTitle": "选择适合你的 UI 模式",
-  "occupationOnboarding.modeDescription": "你希望 Reactor 如何呈现工作过程？",
   "occupationOnboarding.coding": "编程模式",
   "occupationOnboarding.codingDescription":
     "我需要查看代码、命令输出和修改细节，掌握完整的开发过程。",
@@ -3462,11 +3459,6 @@ const zhCN: Record<string, string> = {
   "settings.themeCardTitle": "主题",
   "settings.themeCardDescription": "使用浅色、深色，或匹配系统设置",
   "chat.empty.greeting.office": "今天有什么工作，交给我吧",
-  "settings.interfaceMode": "界面模式",
-  "settings.interfaceMode.office": "办公模式",
-  "settings.interfaceMode.coding": "编程模式",
-  "settings.interfaceMode.description":
-    "办公模式侧重操作摘要与结果，并包含文件审查能力；编程模式显示命令、输出和代码变更详情。",
   "chat.draft.review.heading": "文件审查",
   "chat.toolCall.execute.conciseCompleted": "已运行命令",
   "chat.contextOptimization.started": "正在优化对话",
@@ -3528,7 +3520,6 @@ const zhCN: Record<string, string> = {
   "settings.shortcuts.command.toggleTerminal": "切换终端",
   "settings.shortcuts.command.previousConversation": "上一个任务",
   "settings.shortcuts.command.nextConversation": "下一个任务",
-  "settings.shortcuts.command.toggleInterfaceMode": "切换编程/办公模式",
   "settings.shortcuts.command.openOnboarding": "显示/隐藏新用户引导",
   "settings.shortcuts.command.navigateBack": "后退",
   "settings.shortcuts.command.navigateForward": "前进",
@@ -4007,6 +3998,9 @@ const zhCN: Record<string, string> = {
     "这些副本用于升级或迁移出错时恢复数据，删除后将无法回退。",
   "settings.browser.title": "浏览器控制",
   "settings.browser.control.title": "开启内置浏览器控制",
+  "settings.browser.policyBlocked.title": "浏览器控制未开放",
+  "settings.browser.policyBlocked.description":
+    "该能力由管理员统一配置，当前账号未开放。如需使用请联系管理员。",
   "settings.browser.control.description":
     "启用 Browser Use 官方插件，让新会话可以通过内置浏览器访问和操作网页。",
   "settings.browser.control.enabledToast": "已开启内置浏览器控制",
@@ -9039,6 +9033,12 @@ const zhCN: Record<string, string> = {
   "settings.account.tab.profile": "账户",
   "settings.account.tab.wallet": "钱包",
   "settings.account.tab.ariaLabel": "账户信息分类",
+  "settings.account.capability.label": "账号类型",
+  "settings.account.capability.developer": "开发者账号",
+  "settings.account.capability.office": "办公账号",
+  "settings.account.capability.unknown": "正在同步",
+  "settings.account.capability.hint":
+    "能力由管理员配置。开发者账号可使用终端、代码、网络与部署；办公账号只使用办公能力。",
   "settings.account.wallet.title": "额度",
   "settings.wallet.unit": "积分",
   "settings.wallet.frozen": "冻结额度",

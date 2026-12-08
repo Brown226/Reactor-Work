@@ -35,7 +35,7 @@ const segmentedTabsSizeClassName: Record<SegmentedTabsSize, { list: string; trig
 /**
  * 全应用共用的紧凑分段切换（胶囊）。
  *
- * 原为设置详情页专用（settings/SettingsSegmentedTabs.tsx），草稿首页的界面模式切换也要用
+ * 原为设置详情页专用（settings/SettingsSegmentedTabs.tsx），主面板这类大尺寸分段也要用
  * 同款视觉，因此上移为通用原语：同一层级只允许存在一套分段切换外观。
  */
 export function SegmentedTabs<TValue extends string>({

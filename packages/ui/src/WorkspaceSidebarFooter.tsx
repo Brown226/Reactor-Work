@@ -371,7 +371,7 @@ export const WorkspaceSidebarFooter = memo(function WorkspaceSidebarFooterCompon
             {/* 收口重复缩放子菜单时误留了语言之后的那份，导致菜单顺序变成
                 语言→缩放→主题；账户菜单分组顺序固定为 语言→主题→缩放→用量→登录/登出，
                 这里把唯一一份（读生效表）挪回用量摘要之前，不要再补第二份缩放子菜单。
-                界面模式子菜单已删除：主面板草稿区的分段切换是该状态的唯一入口（docs/已完成/已完成-interface-mode.md）。 */}
+                界面模式子菜单已删除：窗口按账号能力自适应，不再提供用户可切换的界面档。 */}
             {isDesktop ? (
               <DropdownMenuSub>
                 <DropdownMenuSubTrigger>

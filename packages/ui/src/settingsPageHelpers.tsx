@@ -48,7 +48,6 @@ import { logger } from "@/logger.js";
 import { ProactiveSuggestionsSetting } from "@/settings/ProactiveSuggestionsSetting.js";
 import { PluginAutoRecommendationSetting } from "@/settings/PluginAutoRecommendationSetting.js";
 import { DynamicWorkflowModeSetting } from "@/settings/DynamicWorkflowModeSetting.js";
-import type { InterfaceMode } from "@/lib/interfaceMode.js";
 import {
   createSettingsPageConfig,
   resolveSettingsSectionForPlatform,
@@ -187,9 +186,6 @@ export function GeneralSectionContent({
   onOpenOnboardingDialog,
 }: {
   localePreference: LocalePreference;
-  /** 本地已移除设置页的界面模式下拉（三档切换在主面板草稿区）；仍接收调用方传参以保持接口稳定。 */
-  interfaceMode?: InterfaceMode;
-  setInterfaceMode?: (mode: InterfaceMode) => void;
   notificationEnabled: boolean;
   notificationSoundEnabled: boolean;
   closeToTrayOnWindows: boolean;
@@ -392,7 +388,7 @@ export function GeneralSectionContent({
         />
       </SettingsGroupCard>
 
-      {/* 界面模式选择已移除：主面板草稿区的分段切换是唯一入口（docs/已完成/已完成-interface-mode.md）。 */}
+      {/* 界面模式选择已移除：窗口按账号能力自适应，设置页不再暴露档位。 */}
       {hasServices ? (
         <SettingsGroupCard>
           <ProactiveSuggestionsSetting />

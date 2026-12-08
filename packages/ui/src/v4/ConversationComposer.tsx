@@ -1640,7 +1640,7 @@ function ConversationComposerImpl({
             : undefined,
           extraDetail: buildV4ConversationPromptTelemetryExtraDetail({
             // 与首次发送 seed 一起冻结，排队确认和执行中切换界面都不能改写本轮归属。
-            uiMode: toTelemetryUiMode(uiStore?.getState().interfaceMode),
+            uiMode: toTelemetryUiMode(uiStore?.getState().developmentAllowed),
             askMode: telemetryConfig?.mode,
             modelName: telemetryConfig?.model,
             configProvider: telemetryConfig?.provider,

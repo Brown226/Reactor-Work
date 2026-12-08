@@ -50,7 +50,7 @@ import { ProjectComposerMenu, ProjectDirectoryProvider } from "@/project-sidebar
 import { DesktopTopOverlay } from "@/DesktopTopOverlay.js";
 import { DesktopWindowFrame } from "@/DesktopWindowFrame.js";
 import { WorkspacePluginPreview } from "@/workspace-plugin-preview/index.js";
-import { useIsFocusedMode, useIsOfficeMode } from "@/hooks/useInterfaceMode.js";
+import { useIsFocusedMode } from "@/hooks/useInterfaceMode.js";
 import { GitBranchSwitcher } from "@/GitBranchSwitcher.js";
 import {
   ManagedWorktreeCreationView,
@@ -481,10 +481,9 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
   taskFindDialogProps,
 }: WorkspaceShellLayoutProps) {
   const { intl } = useZCodeIntl();
-  // 收敛判据用于抑制编程向入口（分支切换器）；插件预览是办公档独有的推荐位。
-  // 审查能力已并入办公档，草稿区在插件预览之外并列展示固定的审查类型卡片。
+  // 收敛判据用于抑制开发向入口（分支切换器）；插件预览对办公账号和开发者账号都展示。
+  // 审查能力已并入办公内容，草稿区在插件预览之外并列展示固定的审查类型卡片。
   const isFocusedMode = useIsFocusedMode();
-  const isOfficeMode = useIsOfficeMode();
   const baseServices = useBaseWorkspaceServices();
   const tabStoreApi = useTabStoreApi();
   useLayoutEffect(
@@ -1987,7 +1986,7 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
   // worktree 复选框只对本地桌面的 Git 项目草稿开放（docs/git/worktree.md §3.1）。
   const worktreeEligible =
     activeWorkspacePurpose === "project" &&
-    !isOfficeMode &&
+    !isFocusedMode &&
     !isWebRemoteControlShell &&
     !workspaceIdentity &&
     !workspaceRemoteSessionId &&
@@ -2074,7 +2073,8 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
           onConnectRemote={onConnectRemote}
           onCancelRemote={onCancelRemoteProject}
         >
-          {isOfficeMode && !isWebRemoteControlShell ? (
+          {/* 办公内容对所有账号可见：插件预览不再按档位隐藏。 */}
+          {!isWebRemoteControlShell ? (
             <WorkspacePluginPreview
               onOpen={handleOpenPluginStore}
               onSelectPlugin={handleSelectComposerPlugin}
@@ -2082,41 +2082,47 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
               workspaceIdentity={workspaceIdentity}
               remoteSessionId={workspaceRemoteSessionId ?? undefined}
             />
-          ) : !isFocusedMode &&
-            activeWorkspacePurpose === "project" &&
-            draftWorktree &&
-            draftProjectId ? (
+          ) : null}
+          {/* 开发者账号额外保留 Git 分支/worktree；窄窗口隐藏胶囊，右侧 Git 面板仍可操作。 */}
+          {!isFocusedMode &&
+          activeWorkspacePurpose === "project" &&
+          draftWorktree &&
+          draftProjectId ? (
             // worktree 模式：分支只决定新 worktree 的起点，不切换主目录（§3.2）。
-            <WorktreeBranchPicker
-              projectId={draftProjectId}
-              selectedRef={draftWorktree.ref}
-              // Bug 原因：这里曾用 branchName ?? "HEAD"，GitBranchSwitcher 用 resolveGitBranchTriggerLabel；
-              // 游离 HEAD 时一个显示"HEAD"、一个显示"游离 HEAD"，勾选 worktree 时胶囊文字和宽度跳变（WT-34）。
-              currentBranchLabel={resolveGitBranchTriggerLabel({
-                headRefType: gitState.summary.headRefType,
-                currentBranchName: gitState.summary.branchName ?? null,
-                detachedLabel: intl.formatMessage({ id: "git.head.detached" }),
-                fallbackLabel: intl.formatMessage({ id: "git.branchSwitcher.label" }),
-              })}
-              onSelect={draftWorktreeCallbacks.onSelect}
-              // Bug 原因：两个分支胶囊的外层间距不同（px-1 pt-2 与 px-0 pt-0），勾选 worktree 时
-              // composer 头部变高 4px、复选框右移 8px，看起来抖动。两者使用同一外层间距。
-              className="px-0 pt-0"
-            />
+            <span className="hidden min-w-0 lg:inline-flex">
+              <WorktreeBranchPicker
+                projectId={draftProjectId}
+                selectedRef={draftWorktree.ref}
+                // Bug 原因：这里曾用 branchName ?? "HEAD"，GitBranchSwitcher 用 resolveGitBranchTriggerLabel；
+                // 游离 HEAD 时一个显示"HEAD"、一个显示"游离 HEAD"，勾选 worktree 时胶囊文字和宽度跳变（WT-34）。
+                currentBranchLabel={resolveGitBranchTriggerLabel({
+                  headRefType: gitState.summary.headRefType,
+                  currentBranchName: gitState.summary.branchName ?? null,
+                  detachedLabel: intl.formatMessage({ id: "git.head.detached" }),
+                  fallbackLabel: intl.formatMessage({ id: "git.branchSwitcher.label" }),
+                })}
+                onSelect={draftWorktreeCallbacks.onSelect}
+                // Bug 原因：两个分支胶囊的外层间距不同（px-1 pt-2 与 px-0 pt-0），勾选 worktree 时
+                // composer 头部变高 4px、复选框右移 8px，看起来抖动。两者使用同一外层间距。
+                className="px-0 pt-0"
+              />
+            </span>
           ) : !isFocusedMode && activeWorkspacePurpose === "project" ? (
-            <GitBranchSwitcher
-              workspacePath={workspaceAbsPath}
-              gitSummary={gitState.summary}
-              dirtyFileCount={gitDirtyFileCount}
-              onRefreshGit={handleRefreshGit}
-              compactForRemoteControl={isWebRemoteControlShell}
-              className="px-0 pt-0"
-              popoverClassName="w-72"
-              branchListClassName="max-h-48"
-              // Bugfix（旧注释保真）：输入框区域在底部，Radix 碰撞避让会把分支菜单翻到下方。
-              // 这里锁定上方弹出，避免菜单遮挡输入区并保持操作方向稳定。
-              avoidPopoverCollisions={false}
-            />
+            <span className="hidden min-w-0 lg:inline-flex">
+              <GitBranchSwitcher
+                workspacePath={workspaceAbsPath}
+                gitSummary={gitState.summary}
+                dirtyFileCount={gitDirtyFileCount}
+                onRefreshGit={handleRefreshGit}
+                compactForRemoteControl={isWebRemoteControlShell}
+                className="px-0 pt-0"
+                popoverClassName="w-72"
+                branchListClassName="max-h-48"
+                // Bugfix（旧注释保真）：输入框区域在底部，Radix 碰撞避让会把分支菜单翻到下方。
+                // 这里锁定上方弹出，避免菜单遮挡输入区并保持操作方向稳定。
+                avoidPopoverCollisions={false}
+              />
+            </span>
           ) : null}
         </ProjectComposerMenu>
         {/* worktree 复选框固定贴在头部最右端（docs/git/worktree.md §3.2）：渲染在项目菜单之后，
@@ -2133,7 +2139,6 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
     ),
     [
       isFocusedMode,
-      isOfficeMode,
       workspaceRemoteSessionId,
       handleOpenPluginStore,
       handleSelectComposerPlugin,
