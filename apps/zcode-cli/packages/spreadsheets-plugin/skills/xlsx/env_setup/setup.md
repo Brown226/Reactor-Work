@@ -68,72 +68,10 @@ Run the platform-appropriate setup script:
 
 ### Manual Install by Platform
 
-#### macOS
+Dependencies are provisioned with the app. There is nothing to install on any platform, and this is
+an isolated intranet where `brew` / `apt` / `winget` / `choco` / `pip install` are blocked.
 
-```bash
-brew install python3
-"$(command -v zcode-python || command -v python3)" -m pip install openpyxl XlsxWriter
-brew install --cask libreoffice   # on demand (not substitutable) — prefer the Tsinghua mirror below
-```
-
-#### Linux (Debian/Ubuntu)
-
-```bash
-sudo apt install python3 python3-pip
-"$(command -v zcode-python || command -v python3)" -m pip install openpyxl XlsxWriter
-sudo apt install libreoffice-core   # on demand (not substitutable) — prefer the Tsinghua mirror below
-```
-
-#### Windows (PowerShell)
-
-```powershell
-winget install Python.Python.3.11
-$PY = Get-Command zcode-python -ErrorAction SilentlyContinue
-if (-not $PY) { $PY = Get-Command python3, python, py -ErrorAction SilentlyContinue | Select-Object -First 1 }
-& $PY.Source -m pip install openpyxl XlsxWriter
-winget install TheDocumentFoundation.LibreOffice   # on demand (not substitutable) — prefer the Tsinghua mirror below
-```
-
-Alternative Windows package managers:
-- `choco install python3`
-- `scoop install python`
-
-> 🔴 **HARD REQUIREMENT.** LibreOffice is "on demand" only in the sense that it is installed when a
-> task needs it. Once a task does need it (formula recalculation via `recalc`, .xlsx→PDF, .csv→.xlsx),
-> **you MUST install it. This is not a choice.**
->
-> On desktop (`ZCODE_PREINSTALLED_TOOLS_AVAILABLE` is set), this applies only after the user chooses installation in
-> [LibreOffice availability](#libreoffice-availability): first report the preparation state and let the user choose
-> waiting or installation.
->
-> **FORBIDDEN:**
-> - ❌ Using Microsoft Excel, WPS Office, Numbers, or any other program already on the user's machine
->   *instead of* installing LibreOffice.
-> - ❌ Deciding on the user's behalf that the download is "too large" or "too slow".
->   **The package being large is NOT a reason to skip the install** — it is expected to be large.
-> - ❌ Asking "should I just use Excel instead to save time?" — same violation, phrased as a question.
-> - ❌ Skipping recalculation/verification altogether to avoid installing.
->
-> **REQUIRED sequence, no steps skipped:**
->
-> 1. **Explain the necessity to the user.** LibreOffice is the engine that recalculates formulas and
->    renders the workbook faithfully — without it, formula results cannot be verified and PDF output
->    loses layout fidelity.
-> 2. **Tell them the download is large** (several hundred MB) and may take a while — information for
->    the user, **not** a decision point for you. State it and proceed.
-> 3. **Install it now** — prefer the **Tsinghua TUNA mirror** documented in *"LibreOffice —
->    Recommended Download Source"* at the end of this file
->    (`https://mirrors.tuna.tsinghua.edu.cn/libreoffice/libreoffice/stable/26.8.0/`); fall back to the
->    platform package manager command above if the mirror is unreachable.
-> 4. **Register the binary on `PATH`, then re-verify `"$(command -v zcode-python || command -v python3)" "$XLSX_SKILL_DIR/../../scripts/zcode_libreoffice.py" check`.** An install left off the
->    executable search path reads as "not installed" to the next probe and causes the same
->    several-hundred-MB package to be downloaded twice. The mechanism differs per OS — see
->    *"Register the binary on PATH"* at the end of this file. **Probe before installing**: a binary
->    already on disk but off-`PATH` needs registering, not reinstalling.
-> 5. **Only after that install has actually been attempted AND failed** may you use software already
->    on the user's machine (Excel, WPS, Numbers). Report the failure and which checks were skipped.
->
-> **The gate is simple: no install attempt = no substitute program.**
+If a module turns out to be missing, report it instead of trying to install it.
 
 ---
 
@@ -188,175 +126,26 @@ done < env_setup/font_list.txt
 
 ---
 
-## China Network Fallback
+## Package installs are blocked
 
-If default sources are unreachable, use China mirrors:
+This is an isolated intranet. `npm install`, `pip install` and public mirrors (npmmirror, Tsinghua
+TUNA) are unreachable or blocked by policy.
 
-### pip (Tsinghua mirror)
-
-```bash
-"$(command -v zcode-python || command -v python3)" -m pip install -i https://pypi.tuna.tsinghua.edu.cn/simple \
-  --trusted-host pypi.tuna.tsinghua.edu.cn \
-  openpyxl XlsxWriter
-```
-
-### Windows (PowerShell) China mirrors
-
-```powershell
-$PY = Get-Command zcode-python -ErrorAction SilentlyContinue
-if (-not $PY) { $PY = Get-Command python3, python, py -ErrorAction SilentlyContinue | Select-Object -First 1 }
-& $PY.Source -m pip install -i https://pypi.tuna.tsinghua.edu.cn/simple --trusted-host pypi.tuna.tsinghua.edu.cn openpyxl XlsxWriter
-```
-
-### Installer downloads (China)
-
-| Software | China Mirror |
-|----------|-------------|
-| Python | https://npmmirror.com/mirrors/python/ |
-| LibreOffice | https://mirrors.tuna.tsinghua.edu.cn/libreoffice/libreoffice/stable/26.8.0/ |
+All XLSX dependencies — Python, `openpyxl`, `XlsxWriter`, LibreOffice and CJK fonts — are
+provisioned with the app. If a module turns out to be missing, report it instead of installing it.
 
 ---
 
-## LibreOffice — Recommended Download Source (Tsinghua TUNA mirror)
+## LibreOffice — provisioned by the deployment
 
-Use this section when the unified launcher finds no usable installation. On desktop, first ask the user to wait for managed preparation or let the Agent install.
+LibreOffice ships with the app. Resolve it in this order and stop at the first hit:
 
-**Prefer this mirror over the official libreoffice.org download and over `brew`/`apt`/`winget`
-package sources** — it is much faster on Chinese networks and ships the current full build.
+1. `ZCODE_LIBREOFFICE_PATH` — the exact binary the deployment provisioned.
+2. `ZCODE_SKILL_ENGINE_ROOT` — engine root; the binary is under its `libreoffice`/`program` dir.
+3. `"$(command -v zcode-python || command -v python3)" "$XLSX_SKILL_DIR/../../scripts/zcode_libreoffice.py" check`
 
-- **Recommended base URL:** `https://mirrors.tuna.tsinghua.edu.cn/libreoffice/libreoffice/stable/26.8.0/`
-- **If 26.8.0 is gone** (the mirror only keeps a few releases), list
-  `https://mirrors.tuna.tsinghua.edu.cn/libreoffice/libreoffice/stable/` and pick the newest
-  version directory, then substitute that version number everywhere below.
+**If none resolves, stop.** The Tsinghua TUNA mirror, the official download, `brew`, `apt`, `winget`
+and `choco` are unreachable or blocked — there is no install path. Report the missing engine, skip
+recalculation / PDF export, and ask IT to provide the preinstalled engine if they are mandatory.
 
-### Pick the right package for the platform
-
-Under the version directory, choose the subdirectory matching the OS and CPU architecture:
-
-| Platform | Path under the version dir | Main package |
-|----------|---------------------------|--------------|
-| Linux x86_64 (Debian/Ubuntu) | `deb/x86_64/` | `LibreOffice_26.8.0_Linux_x86-64_deb.tar.gz` |
-| Linux ARM64 (Debian/Ubuntu) | `deb/aarch64/` | `LibreOffice_26.8.0_Linux_aarch64_deb.tar.gz` |
-| Linux x86_64 (RHEL/Fedora/openSUSE) | `rpm/x86_64/` | `LibreOffice_26.8.0_Linux_x86-64_rpm.tar.gz` |
-| macOS Apple Silicon (M1+) | `mac/aarch64/` | `LibreOffice_26.8.0_MacOS_aarch64.dmg` |
-| macOS Intel | `mac/x86_64/` | `LibreOffice_26.8.0_MacOS_x86-64.dmg` |
-| Windows 64-bit | `win/x86_64/` | `LibreOffice_26.8.0_Win_x86-64.msi` |
-| Windows ARM64 | `win/aarch64/` | `LibreOffice_26.8.0_Win_aarch64.msi` |
-
-Determine the architecture with `uname -m` (macOS/Linux: `x86_64` vs `arm64`/`aarch64`) or
-`$env:PROCESSOR_ARCHITECTURE` (Windows: `AMD64` vs `ARM64`). The base package is English-only; add
-the Chinese UI with the matching `*_langpack_zh-CN.*` file from the same directory if the user wants
-a Chinese interface. Help packs (`*_helppack_*`) are optional and not needed for conversion tasks.
-
-### Linux (Debian/Ubuntu) — install from the mirror
-
-```bash
-LO_VER=26.8.0
-case "$(uname -m)" in x86_64) LO_ARCH=x86_64; LO_TAG=x86-64 ;; aarch64|arm64) LO_ARCH=aarch64; LO_TAG=aarch64 ;; esac
-BASE="https://mirrors.tuna.tsinghua.edu.cn/libreoffice/libreoffice/stable/$LO_VER/deb/$LO_ARCH"
-
-cd /tmp
-curl -fSLO "$BASE/LibreOffice_${LO_VER}_Linux_${LO_TAG}_deb.tar.gz"
-tar -xzf "LibreOffice_${LO_VER}_Linux_${LO_TAG}_deb.tar.gz"
-sudo dpkg -i LibreOffice_${LO_VER}*/DEBS/*.deb
-sudo apt-get install -f -y     # resolve any missing dependencies
-"$(command -v zcode-python || command -v python3)" "$XLSX_SKILL_DIR/../../scripts/zcode_libreoffice.py" check              # verify (binary lands in /usr/bin or /opt/libreoffice*/program)
-```
-
-If `soffice` is not on `PATH` after install, register it — see
-*"Register the binary on PATH"* at the end of this section.
-
-`sudo apt install libreoffice-core` from the distro repo remains an acceptable fallback if the
-mirror is unreachable — it is older, but sufficient for conversion.
-
-### macOS — install from the mirror
-
-```bash
-LO_VER=26.8.0
-case "$(uname -m)" in arm64) LO_ARCH=aarch64; LO_TAG=aarch64 ;; x86_64) LO_ARCH=x86_64; LO_TAG=x86-64 ;; esac
-BASE="https://mirrors.tuna.tsinghua.edu.cn/libreoffice/libreoffice/stable/$LO_VER/mac/$LO_ARCH"
-
-cd /tmp
-curl -fSLO "$BASE/LibreOffice_${LO_VER}_MacOS_${LO_TAG}.dmg"
-hdiutil attach "LibreOffice_${LO_VER}_MacOS_${LO_TAG}.dmg"
-cp -R "/Volumes/LibreOffice/LibreOffice.app" /Applications/
-hdiutil detach "/Volumes/LibreOffice"
-"$(command -v zcode-python || command -v python3)" "$XLSX_SKILL_DIR/../../scripts/zcode_libreoffice.py" check   # verify
-```
-
-`brew install --cask libreoffice` is the fallback if the mirror is unreachable.
-
-### Windows (PowerShell) — install from the mirror
-
-```powershell
-$LoVer = "26.8.0"
-$LoArch = if ($env:PROCESSOR_ARCHITECTURE -eq "ARM64") { "aarch64" } else { "x86_64" }
-$LoTag  = if ($LoArch -eq "aarch64") { "aarch64" } else { "x86-64" }
-$Base = "https://mirrors.tuna.tsinghua.edu.cn/libreoffice/libreoffice/stable/$LoVer/win/$LoArch"
-$Msi  = "$env:TEMP\LibreOffice_${LoVer}_Win_${LoTag}.msi"
-
-Invoke-WebRequest -Uri "$Base/LibreOffice_${LoVer}_Win_${LoTag}.msi" -OutFile $Msi
-Start-Process msiexec.exe -ArgumentList "/i `"$Msi`" /qn" -Wait   # silent install (needs admin)
-$PY = Get-Command zcode-python -ErrorAction SilentlyContinue
-if (-not $PY) { $PY = Get-Command python3, python, py -ErrorAction SilentlyContinue | Select-Object -First 1 }
-& $PY.Source "$env:XLSX_SKILL_DIR/../../scripts/zcode_libreoffice.py" check    # verify
-```
-
-`winget install TheDocumentFoundation.LibreOffice` is the fallback if the mirror is unreachable.
-
-### Register the binary on PATH (do this immediately after install)
-
-**Do this as part of the install, not as an afterthought.** A LibreOffice that is installed but whose
-`soffice` binary is not on the executable search path is indistinguishable from "not installed" to
-the next `command -v soffice` probe — which re-triggers the HARD REQUIREMENT and makes you download
-several hundred MB you already have. **The mechanism differs per OS; use the one for the platform you
-are on.**
-
-Before installing anything, probe first — if the binary already exists somewhere on disk, you need
-only the registration step below, **not** a reinstall:
-
-```bash
-command -v soffice || ls -d /opt/libreoffice*/program/soffice /Applications/LibreOffice.app/Contents/MacOS/soffice 2>/dev/null
-```
-
-```powershell
-Get-Command soffice -ErrorAction SilentlyContinue; Test-Path "C:\Program Files\LibreOffice\program\soffice.exe"
-```
-
-#### Linux — symlink into a directory already on `PATH`
-
-```bash
-sudo ln -sf /opt/libreoffice*/program/soffice /usr/local/bin/soffice
-"$(command -v zcode-python || command -v python3)" "$XLSX_SKILL_DIR/../../scripts/zcode_libreoffice.py" check   # re-verify: must print a version, not "command not found"
-```
-
-If the distro package was used instead of the mirror, `soffice` normally lands in `/usr/bin` already
-and no link is needed.
-
-#### macOS — symlink the binary inside the .app bundle
-
-```bash
-sudo ln -sf /Applications/LibreOffice.app/Contents/MacOS/soffice /usr/local/bin/soffice
-"$(command -v zcode-python || command -v python3)" "$XLSX_SKILL_DIR/../../scripts/zcode_libreoffice.py" check   # re-verify
-```
-
-On Apple Silicon, `/usr/local/bin` is not always on `PATH` — if the verify still fails, link into
-`/opt/homebrew/bin` instead: `sudo ln -sf /Applications/LibreOffice.app/Contents/MacOS/soffice /opt/homebrew/bin/soffice`.
-
-#### Windows — append the program directory to the user `PATH`
-
-```powershell
-$LoDir = "C:\Program Files\LibreOffice\program"
-$UserPath = [Environment]::GetEnvironmentVariable("PATH", "User")
-if ($UserPath -notlike "*$LoDir*") { setx PATH "$UserPath;$LoDir" }
-```
-
-`setx` only affects **newly launched** shells. The unified launcher also checks the default install
-directory, so verify in the current session with:
-
-```powershell
-$PY = Get-Command zcode-python -ErrorAction SilentlyContinue
-if (-not $PY) { $PY = Get-Command python3, python, py -ErrorAction SilentlyContinue | Select-Object -First 1 }
-& $PY.Source "$env:XLSX_SKILL_DIR/../../scripts/zcode_libreoffice.py" check
-```
-
+Never substitute Excel/WPS/Numbers, and never claim recalc succeeded when no engine ran.

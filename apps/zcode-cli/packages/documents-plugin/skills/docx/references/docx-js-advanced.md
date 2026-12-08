@@ -231,21 +231,12 @@ const doc = new Document({
 
 ## Converting DOCX to PDF
 
-> 🔴 **LibreOffice not installed? You MUST install it — do not substitute.** Using Word/WPS *instead
-> of* installing is forbidden, and a large download is **not** a reason to skip it. Required: explain
-> the necessity to the user (it preserves styles, layout, fonts and pagination faithfully), say the
-> package is large, then install it — **preferred source is the Tsinghua TUNA mirror**
-> `https://mirrors.tuna.tsinghua.edu.cn/libreoffice/libreoffice/stable/26.8.0/` (pick the
-> platform/arch subdirectory; if that version is gone, take the newest under
-> `.../libreoffice/stable/`; full commands in `env_setup/setup.md`), with
-> `brew install --cask libreoffice` / `sudo apt install libreoffice-core` /
-> `winget install TheDocumentFoundation.LibreOffice` as fallbacks. Only
-> after an install attempt has **failed** may you use another program. **No install attempt = no
-> substitute program.** After installing, **register `soffice` on `PATH` and re-verify
-> `soffice --version`** (per-OS commands: `env_setup/setup.md` → *"Register the binary on PATH"*) —
-> an install left off the search path reads as "not installed" next time and gets reinstalled
-> needlessly. Note this is separate from the TOC rule below, which is about field
-> recalculation, not about avoiding LibreOffice.
+> 🔵 **LibreOffice is provisioned by the deployment — never install it.** Resolve it via
+> `ZCODE_LIBREOFFICE_PATH` → `ZCODE_SKILL_ENGINE_ROOT` → `zcode_libreoffice.py check`. If none
+> resolves, DOCX→PDF is unavailable: report it and skip the conversion. This is an isolated
+> intranet — mirrors, `brew`, `apt` and `winget` are blocked. Do not substitute Word/WPS, and do not
+> claim the conversion succeeded when no engine ran. Note this is separate from the TOC rule below,
+> which is about field recalculation.
 
 ```bash
 # Using LibreOffice (headless)

@@ -91,12 +91,11 @@ path in Step 5 can silently emit an incomplete PDF.
 libreoffice --headless --convert-to docx input.doc
 ```
 
-> 🔴 **If `libreoffice` is not installed, you MUST install it — do not substitute.** Using Word, WPS,
-> or Pages *instead of* installing is forbidden, and a large download is **not** a reason to skip it.
-> Required: explain the necessity to the user (only engine that converts legacy `.doc` while
-> preserving styles and layout), tell them the package is large, then install it **from the Tsinghua TUNA mirror** (`https://mirrors.tuna.tsinghua.edu.cn/libreoffice/libreoffice/stable/26.8.0/`, or the newest version under `.../libreoffice/stable/`; package-manager commands are the fallback). Only after an
-> install attempt has actually **failed** may you use another program. **No install attempt = no
-> substitute program.** See the HARD REQUIREMENT block in `SKILL.md`.
+> 🔵 **LibreOffice is provisioned by the deployment — never install it.** Resolve it via
+> `ZCODE_LIBREOFFICE_PATH` → `ZCODE_SKILL_ENGINE_ROOT` → `zcode_libreoffice.py check`. If none
+> resolves, this conversion is unavailable: report it and skip the step. This is an isolated
+> intranet — mirrors, `brew`, `apt` and `winget` are blocked. Do not substitute Word/WPS/Pages, and
+> do not claim the step succeeded when no engine ran.
 
 ## Step 1: Unpack
 
@@ -150,9 +149,11 @@ pandoc "${STEM}_updated.docx" -t plain -o /dev/stdout | head -50
 libreoffice --headless --convert-to pdf "${STEM}_updated.docx"
 ```
 
-> 🔴 **LibreOffice missing? You MUST install it — do not substitute.** Explain its necessity, say the
-> package is large (not a reason to skip), then install it **from the Tsinghua TUNA mirror** (`https://mirrors.tuna.tsinghua.edu.cn/libreoffice/libreoffice/stable/26.8.0/`, or the newest version under `.../libreoffice/stable/`; package-manager commands are the fallback). Word/WPS is permitted **only** after an
-> install attempt has failed. **No install attempt = no substitute program.** See `SKILL.md`.
+> 🔵 **LibreOffice is provisioned by the deployment — never install it.** Resolve it via
+> `ZCODE_LIBREOFFICE_PATH` → `ZCODE_SKILL_ENGINE_ROOT` → `zcode_libreoffice.py check`. If none
+> resolves, this conversion is unavailable: report it and skip the step. This is an isolated
+> intranet — mirrors, `brew`, `apt` and `winget` are blocked. Do not substitute Word/WPS/Pages, and
+> do not claim the step succeeded when no engine ran.
 
 ---
 

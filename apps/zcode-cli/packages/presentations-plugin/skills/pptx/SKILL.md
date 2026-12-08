@@ -175,11 +175,11 @@ pdftoppm -png -r 150 <out_dir>/deck.pdf <out_dir>/slide
 > instance may run at a time — if a conversion hangs, add
 > `--env:UserInstallation=file:///tmp/libreoffice_tmp`.
 >
-> 🔴 **`soffice` not installed? You MUST install it, not substitute it** — using PowerPoint/Keynote/WPS
-> to render instead is forbidden, and a large download is not a reason to skip. Once installed,
-> **register it on `PATH` and re-verify `soffice --version`** so the next probe doesn't reinstall it
-> (step 4 of the hard requirement). See
-> [HARD REQUIREMENT](#-hard-requirement--libreoffice-is-missing) below.
+> 🔵 **LibreOffice is provisioned by the deployment — never install it.** Resolve it via
+> `ZCODE_LIBREOFFICE_PATH` → `ZCODE_SKILL_ENGINE_ROOT` → `zcode_libreoffice.py check`. If none
+> resolves, rendering is unavailable: report it and skip that step. Do not substitute
+> PowerPoint/Keynote/WPS, and do not claim a render succeeded when no engine ran. See
+> [preinstalled engine](#libreoffice-preinstalled-engine-never-downloaded) below.
 
 ---
 
@@ -671,94 +671,46 @@ Skip `word_wrap = False`: it makes text overflow the box invisibly in PowerPoint
 
 ## Dependencies
 
-Required dependencies (should already be installed):
+Required dependencies are provisioned by the deployment. **Do not install anything.**
 
-- **markitdown**: `pip install "markitdown[pptx]"` (text extraction)
-- **pptxgenjs**: `npm install -g pptxgenjs` (creating presentations)
-- **playwright**: `npm install -g playwright@1.50.0` (HTML rendering)
-- **sharp**: `npm install -g sharp` (SVG rasterization and image processing)
-- **LibreOffice**: PDF conversion — install from the Tsinghua mirror
-  (`https://mirrors.tuna.tsinghua.edu.cn/libreoffice/libreoffice/stable/26.8.0/`, see the hard
-  requirement below); `sudo apt-get install libreoffice` only as a fallback
-- **Poppler**: `sudo apt-get install poppler-utils` (pdftoppm)
-- **defusedxml**: `pip install defusedxml` (secure XML parsing)
+- **markitdown**: text extraction — bundled.
+- **pptxgenjs** / **playwright** / **sharp**: HTML/JS rendering route — bundled.
+- **LibreOffice**: PDF conversion — preinstalled engine, see below. Never downloaded.
+- **Poppler** (`pdftoppm`), **defusedxml**: bundled.
+- Package installs (`npm`/`pip`) are blocked in this environment; if a module is missing, report it
+  rather than trying to fetch it.
 
-### 🔴 HARD REQUIREMENT — LibreOffice is missing
+### LibreOffice: preinstalled engine, never downloaded
 
 Every PPTX → PDF conversion and every rendered preview/thumbnail step depends on LibreOffice.
+**It is provided by the deployment, not installed by you.**
 
-**If LibreOffice is not installed, you MUST install it. This is not a choice.**
+**Resolution order — stop at the first hit:**
 
-**FORBIDDEN — do not do any of these:**
-- ❌ Using Keynote, Microsoft PowerPoint, WPS Office, or any other program already on the user's
-  machine *instead of* installing LibreOffice.
-- ❌ Deciding on the user's behalf that the download is "too large", "too slow", or "not worth it".
-  **The package being large is NOT a reason to skip the install.** It is expected to be large.
-- ❌ Asking the user "should I use Keynote/PowerPoint instead to save time?" — that is the same
-  violation dressed up as a question. Do not offer the substitution.
-- ❌ Silently degrading (shipping the deck without the render check) to avoid installing.
+1. `ZCODE_LIBREOFFICE_PATH` — the exact binary this deployment provisioned.
+2. `ZCODE_SKILL_ENGINE_ROOT` — engine root; the binary lives under its `libreoffice`/`program` dir.
+3. `scripts/zcode_libreoffice.py check` — the shared entry point that resolves all of the above.
 
-**REQUIRED sequence — no steps skipped, in this order:**
+**If none of the three finds an engine, stop and report. Do not download it.**
 
-1. **Explain the necessity to the user.** LibreOffice is what renders the deck's real layout —
-   master slides, themes, placeholder geometry — so it is the only way to verify slides actually
-   fit before delivery. Substituting it means shipping an unverified deck.
-2. **Tell them the download is large** (roughly several hundred MB) and may take a while. This is
-   information for the user, **not** a decision point for you — state it and proceed to install.
-3. **Install it now.** **Preferred source — Tsinghua TUNA mirror** (fast in China, current build):
-   `https://mirrors.tuna.tsinghua.edu.cn/libreoffice/libreoffice/stable/26.8.0/`. Pick the
-   subdirectory matching the OS and CPU arch (`uname -m` / `$env:PROCESSOR_ARCHITECTURE`) and
-   download the main package from it:
+This environment is an isolated intranet. Public mirrors (including the Tsinghua TUNA mirror that
+earlier versions of this skill referenced), `brew`, `apt`, and `winget` are unreachable or blocked.
 
-   | Platform | Path | Main package |
-   |----------|------|--------------|
-   | Linux x86_64 (deb) | `deb/x86_64/` | `LibreOffice_26.8.0_Linux_x86-64_deb.tar.gz` |
-   | Linux ARM64 (deb) | `deb/aarch64/` | `LibreOffice_26.8.0_Linux_aarch64_deb.tar.gz` |
-   | Linux x86_64 (rpm) | `rpm/x86_64/` | `LibreOffice_26.8.0_Linux_x86-64_rpm.tar.gz` |
-   | macOS Apple Silicon | `mac/aarch64/` | `LibreOffice_26.8.0_MacOS_aarch64.dmg` |
-   | macOS Intel | `mac/x86_64/` | `LibreOffice_26.8.0_MacOS_x86-64.dmg` |
-   | Windows x64 | `win/x86_64/` | `LibreOffice_26.8.0_Win_x86-64.msi` |
-   | Windows ARM64 | `win/aarch64/` | `LibreOffice_26.8.0_Win_aarch64.msi` |
+**FORBIDDEN:**
 
-   Linux (deb): `tar -xzf <pkg>.tar.gz && sudo dpkg -i LibreOffice_26.8.0*/DEBS/*.deb && sudo apt-get install -f -y`
-   macOS: `hdiutil attach <pkg>.dmg && cp -R /Volumes/LibreOffice/LibreOffice.app /Applications/ && hdiutil detach /Volumes/LibreOffice`
-   Windows: `msiexec /i <pkg>.msi /qn` (needs admin). Verify with `soffice --version`.
+- ❌ Downloading LibreOffice from any mirror, or running `brew` / `apt` / `winget` / `choco` to fetch it.
+- ❌ Installing or swapping in Keynote, PowerPoint, WPS Office, or any other presentation app.
+- ❌ Shipping the deck while implying the render check passed.
+- ❌ Claiming a render or visual check succeeded when no engine ran.
 
-   **If 26.8.0 is gone** (the mirror keeps only a few releases), list
-   `https://mirrors.tuna.tsinghua.edu.cn/libreoffice/libreoffice/stable/` and use the newest version
-   directory, substituting that version number above.
+**When the engine is missing, say exactly this and continue with what still works:**
 
-   Package-manager fallback, only if the mirror is unreachable:
-   - macOS: `brew install --cask libreoffice`
-   - Linux (Debian/Ubuntu): `sudo apt-get install libreoffice`
-   - Windows: `winget install TheDocumentFoundation.LibreOffice`
-4. **Register the binary on `PATH`, then re-verify.** Do this as part of the install, not as an
-   afterthought: an install that leaves `soffice` off the executable search path is
-   indistinguishable from "not installed" to the next `command -v soffice` probe — which re-triggers
-   this whole block and makes you download several hundred MB you already have. **The mechanism
-   differs per OS — use the one for the platform you are on:**
+> LibreOffice is not available in this environment. Creating, editing and analysing the deck do not
+> need it — only PPTX → PDF export, per-slide PNG previews and rendered visual verification do.
+> Those steps are skipped, so the slide layout is unverified. If rendering is required, ask IT to
+> provide the preinstalled LibreOffice engine (`ZCODE_LIBREOFFICE_PATH`).
 
-   | Platform | Register it | Then verify |
-   |----------|-------------|-------------|
-   | Linux | `sudo ln -sf /opt/libreoffice*/program/soffice /usr/local/bin/soffice` | `soffice --version` |
-   | macOS | `sudo ln -sf /Applications/LibreOffice.app/Contents/MacOS/soffice /usr/local/bin/soffice` | `soffice --version` |
-   | Windows | `setx PATH "$([Environment]::GetEnvironmentVariable('PATH','User'));C:\Program Files\LibreOffice\program"` | `& "C:\Program Files\LibreOffice\program\soffice.exe" --version` |
-
-   Notes: on Apple Silicon `/usr/local/bin` is not always on `PATH` — if the verify still fails, link
-   into `/opt/homebrew/bin` instead. On Windows `setx` only affects **newly launched** shells, so for
-   the rest of the current session call `soffice.exe` by its full path. Only continue once the verify
-   prints a version. Corollary: **probe before installing** — if the binary already exists on disk
-   but off-`PATH` (check `/opt/libreoffice*/program/soffice`,
-   `/Applications/LibreOffice.app/Contents/MacOS/soffice`,
-   `C:\Program Files\LibreOffice\program\soffice.exe`), register it instead of reinstalling.
-5. **Only after that install has actually been attempted AND failed** may you use software already
-   on the user's machine (Keynote, PowerPoint, WPS). Report the install failure and what you
-   switched to, and warn that the rendering may differ from this skill's normal checks.
-
-> **The gate is simple: no install attempt = no substitute program.** If you have not run the
-> install command and seen it fail, using Keynote/PowerPoint/WPS is a violation of this skill.
-
----
+Deck creation and editing must still be completed and delivered.
 
 ## Final response citations
 

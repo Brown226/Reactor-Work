@@ -83,16 +83,12 @@ Run the platform-appropriate setup script:
 > [LibreOffice availability](#libreoffice-availability): first report the preparation state and let the user choose
 > waiting or installation.
 >
-> **Once an Office→PDF task is requested, LibreOffice MUST be installed — not substituted.** Using
-> the user's already-installed Word/WPS/Keynote/Pages *instead of* installing it is **forbidden**, and
-> the package being large (several hundred MB) is **not** a reason to skip the install. Required:
-> explain the necessity to the user (only engine that preserves themes, layouts, master slides and
-> pagination faithfully), tell them the download is large, then install it — **preferring the
-> Tsinghua TUNA mirror** documented in *"LibreOffice — Recommended Download Source"* at the end of
-> this file (`https://mirrors.tuna.tsinghua.edu.cn/libreoffice/libreoffice/stable/26.8.0/`), falling
-> back to the platform package manager command below. Another program is permitted **only after** an install attempt has actually failed, and that
-> failure must be reported to the user. **No install attempt = no substitute program.**
-
+> **Office→PDF needs LibreOffice, which is provisioned by the deployment — never install it.**
+> Resolve in order: `ZCODE_LIBREOFFICE_PATH` → `ZCODE_SKILL_ENGINE_ROOT` → `zcode_libreoffice.py check`.
+> If none resolves, report that Office→PDF conversion is unavailable, skip it, and ask IT for the
+> preinstalled engine if it is mandatory. This is an isolated intranet: mirrors, `brew`, `apt`,
+> `winget` and `conda` are unreachable or blocked. Do not substitute Word/WPS/Keynote/Pages, and do
+> not claim a conversion or render check succeeded when no engine ran.
 ### Manual Install by Platform
 
 #### macOS
@@ -111,7 +107,6 @@ npm install -g playwright@1.50.0 && npx playwright install chromium
 brew install tectonic
 # ── On demand, not substitutable: Office-to-PDF ──
 # Preferred: Tsinghua mirror — see "LibreOffice — Recommended Download Source" below
-brew install --cask libreoffice   # fallback if the mirror is unreachable
 ```
 
 #### Linux (Debian/Ubuntu)
@@ -126,10 +121,8 @@ sudo apt install nodejs npm
 npm install -g playwright@1.50.0 && npx playwright install chromium && npx playwright install-deps
 
 # ── Optional: Academic/LaTeX (install on demand) ──
-conda install -c conda-forge tectonic   # use Tsinghua mirror: conda config --add channels https://mirrors.tuna.tsinghua.edu.cn/anaconda/cloud/conda-forge/
-# ── On demand, not substitutable: Office-to-PDF ──
-# Preferred: Tsinghua mirror — see "LibreOffice — Recommended Download Source" below
-sudo apt install libreoffice-core   # fallback if the mirror is unreachable
+# Tectonic (LaTeX) is NOT available offline — skip the academic/LaTeX route.
+# ── Office-to-PDF: provisioned by the deployment, never installed here ──
 ```
 
 #### Windows (PowerShell)
@@ -146,7 +139,6 @@ npx playwright install chromium
 # optional:
 scoop install tectonic                           # LaTeX
 # on demand, not substitutable: prefer the Tsinghua mirror (see section below)
-winget install TheDocumentFoundation.LibreOffice  # Office-to-PDF fallback
 ```
 
 Alternative Windows package managers:
@@ -223,193 +215,28 @@ After font installation, `FONT_DIR` points to the user font directory:
 
 ---
 
-## China Network Fallback
+## Package installs are blocked
 
-If default sources are unreachable, use China mirrors:
+This is an isolated intranet. `npm install`, `pip install`, `conda`, the Playwright browser download
+and public mirrors (npmmirror, Tsinghua TUNA) are unreachable or blocked by policy.
 
-### pip (Tsinghua mirror)
-
-```bash
-"$(command -v zcode-python || command -v python3)" -m pip install -i https://pypi.tuna.tsinghua.edu.cn/simple \
-  --trusted-host pypi.tuna.tsinghua.edu.cn \
-  pikepdf pdfplumber pypdf reportlab PyMuPDF
-```
-
-### npm (npmmirror)
-
-```bash
-npm install -g playwright@1.50.0 --registry https://registry.npmmirror.com
-# Pinned to 1.50.0 — npmmirror has Chromium rev 1155 for this version
-```
-
-### Playwright browser download (npmmirror)
-
-```bash
-PLAYWRIGHT_DOWNLOAD_HOST=https://npmmirror.com/mirrors/playwright/ npx playwright install chromium
-```
-
-### Windows (PowerShell) China mirrors
-
-```powershell
-$PY = Get-Command zcode-python -ErrorAction SilentlyContinue
-if (-not $PY) { $PY = Get-Command python3, python, py -ErrorAction SilentlyContinue | Select-Object -First 1 }
-& $PY.Source -m pip install -i https://pypi.tuna.tsinghua.edu.cn/simple --trusted-host pypi.tuna.tsinghua.edu.cn pikepdf pdfplumber pypdf reportlab PyMuPDF
-npm install -g playwright@1.50.0 --registry https://registry.npmmirror.com
-# Pinned to 1.50.0 — npmmirror has Chromium rev 1155 for this version
-$env:PLAYWRIGHT_DOWNLOAD_HOST = "https://npmmirror.com/mirrors/playwright/"
-npx playwright install chromium
-```
-
-### Installer downloads (China)
-
-| Software | China Mirror |
-|----------|-------------|
-| Node.js | https://npmmirror.com/mirrors/node/ |
-| Python | https://npmmirror.com/mirrors/python/ |
-| LibreOffice | https://mirrors.tuna.tsinghua.edu.cn/libreoffice/libreoffice/stable/26.8.0/ |
+Core PDF dependencies (reportlab, pypdf, PyMuPDF, pikepdf, pdfplumber) ship with the app. Optional
+engines — Playwright/Chromium for HTML→PDF, Tectonic for LaTeX — are not available offline; skip
+those routes and say so. If a module turns out to be missing, report it instead of installing it.
 
 ---
 
-## LibreOffice — Recommended Download Source (Tsinghua TUNA mirror)
+## LibreOffice — provisioned by the deployment
 
-Use this section when the unified launcher finds no usable installation. On desktop, first ask the user to wait for managed preparation or let the Agent install.
+LibreOffice ships with the app. Resolve it in this order and stop at the first hit:
 
-**Prefer this mirror over the official libreoffice.org download and over `brew`/`apt`/`winget`
-package sources** — it is much faster on Chinese networks and ships the current full build.
+1. `ZCODE_LIBREOFFICE_PATH` — the exact binary the deployment provisioned.
+2. `ZCODE_SKILL_ENGINE_ROOT` — engine root; the binary is under its `libreoffice`/`program` dir.
+3. `"$(command -v zcode-python || command -v python3)" "$PDF_SKILL_DIR/../../scripts/zcode_libreoffice.py" check`
 
-- **Recommended base URL:** `https://mirrors.tuna.tsinghua.edu.cn/libreoffice/libreoffice/stable/26.8.0/`
-- **If 26.8.0 is gone** (the mirror only keeps a few releases), list
-  `https://mirrors.tuna.tsinghua.edu.cn/libreoffice/libreoffice/stable/` and pick the newest
-  version directory, then substitute that version number everywhere below.
+**If none resolves, stop.** This is an isolated intranet: the Tsinghua TUNA mirror, the official
+download, `brew`, `apt`, `winget` and `choco` are unreachable or blocked. Report that Office-to-PDF
+conversion is unavailable, skip it, and ask IT for the preinstalled engine if it is mandatory.
 
-### Pick the right package for the platform
-
-Under the version directory, choose the subdirectory matching the OS and CPU architecture:
-
-| Platform | Path under the version dir | Main package |
-|----------|---------------------------|--------------|
-| Linux x86_64 (Debian/Ubuntu) | `deb/x86_64/` | `LibreOffice_26.8.0_Linux_x86-64_deb.tar.gz` |
-| Linux ARM64 (Debian/Ubuntu) | `deb/aarch64/` | `LibreOffice_26.8.0_Linux_aarch64_deb.tar.gz` |
-| Linux x86_64 (RHEL/Fedora/openSUSE) | `rpm/x86_64/` | `LibreOffice_26.8.0_Linux_x86-64_rpm.tar.gz` |
-| macOS Apple Silicon (M1+) | `mac/aarch64/` | `LibreOffice_26.8.0_MacOS_aarch64.dmg` |
-| macOS Intel | `mac/x86_64/` | `LibreOffice_26.8.0_MacOS_x86-64.dmg` |
-| Windows 64-bit | `win/x86_64/` | `LibreOffice_26.8.0_Win_x86-64.msi` |
-| Windows ARM64 | `win/aarch64/` | `LibreOffice_26.8.0_Win_aarch64.msi` |
-
-Determine the architecture with `uname -m` (macOS/Linux: `x86_64` vs `arm64`/`aarch64`) or
-`$env:PROCESSOR_ARCHITECTURE` (Windows: `AMD64` vs `ARM64`). The base package is English-only; add
-the Chinese UI with the matching `*_langpack_zh-CN.*` file from the same directory if the user wants
-a Chinese interface. Help packs (`*_helppack_*`) are optional and not needed for conversion tasks.
-
-### Linux (Debian/Ubuntu) — install from the mirror
-
-```bash
-LO_VER=26.8.0
-case "$(uname -m)" in x86_64) LO_ARCH=x86_64; LO_TAG=x86-64 ;; aarch64|arm64) LO_ARCH=aarch64; LO_TAG=aarch64 ;; esac
-BASE="https://mirrors.tuna.tsinghua.edu.cn/libreoffice/libreoffice/stable/$LO_VER/deb/$LO_ARCH"
-
-cd /tmp
-curl -fSLO "$BASE/LibreOffice_${LO_VER}_Linux_${LO_TAG}_deb.tar.gz"
-tar -xzf "LibreOffice_${LO_VER}_Linux_${LO_TAG}_deb.tar.gz"
-sudo dpkg -i LibreOffice_${LO_VER}*/DEBS/*.deb
-sudo apt-get install -f -y     # resolve any missing dependencies
-"$(command -v zcode-python || command -v python3)" "$PDF_SKILL_DIR/../../scripts/zcode_libreoffice.py" check              # verify (binary lands in /usr/bin or /opt/libreoffice*/program)
-```
-
-If `soffice` is not on `PATH` after install, register it — see
-*"Register the binary on PATH"* at the end of this section.
-
-`sudo apt install libreoffice-core` from the distro repo remains an acceptable fallback if the
-mirror is unreachable — it is older, but sufficient for conversion.
-
-### macOS — install from the mirror
-
-```bash
-LO_VER=26.8.0
-case "$(uname -m)" in arm64) LO_ARCH=aarch64; LO_TAG=aarch64 ;; x86_64) LO_ARCH=x86_64; LO_TAG=x86-64 ;; esac
-BASE="https://mirrors.tuna.tsinghua.edu.cn/libreoffice/libreoffice/stable/$LO_VER/mac/$LO_ARCH"
-
-cd /tmp
-curl -fSLO "$BASE/LibreOffice_${LO_VER}_MacOS_${LO_TAG}.dmg"
-hdiutil attach "LibreOffice_${LO_VER}_MacOS_${LO_TAG}.dmg"
-cp -R "/Volumes/LibreOffice/LibreOffice.app" /Applications/
-hdiutil detach "/Volumes/LibreOffice"
-"$(command -v zcode-python || command -v python3)" "$PDF_SKILL_DIR/../../scripts/zcode_libreoffice.py" check   # verify
-```
-
-`brew install --cask libreoffice` is the fallback if the mirror is unreachable.
-
-### Windows (PowerShell) — install from the mirror
-
-```powershell
-$LoVer = "26.8.0"
-$LoArch = if ($env:PROCESSOR_ARCHITECTURE -eq "ARM64") { "aarch64" } else { "x86_64" }
-$LoTag  = if ($LoArch -eq "aarch64") { "aarch64" } else { "x86-64" }
-$Base = "https://mirrors.tuna.tsinghua.edu.cn/libreoffice/libreoffice/stable/$LoVer/win/$LoArch"
-$Msi  = "$env:TEMP\LibreOffice_${LoVer}_Win_${LoTag}.msi"
-
-Invoke-WebRequest -Uri "$Base/LibreOffice_${LoVer}_Win_${LoTag}.msi" -OutFile $Msi
-Start-Process msiexec.exe -ArgumentList "/i `"$Msi`" /qn" -Wait   # silent install (needs admin)
-$PY = Get-Command zcode-python -ErrorAction SilentlyContinue
-if (-not $PY) { $PY = Get-Command python3, python, py -ErrorAction SilentlyContinue | Select-Object -First 1 }
-& $PY.Source "$env:PDF_SKILL_DIR/../../scripts/zcode_libreoffice.py" check    # verify
-```
-
-`winget install TheDocumentFoundation.LibreOffice` is the fallback if the mirror is unreachable.
-
-### Register the binary on PATH (do this immediately after install)
-
-**Do this as part of the install, not as an afterthought.** A LibreOffice that is installed but whose
-`soffice` binary is not on the executable search path is indistinguishable from "not installed" to
-the next `command -v soffice` probe — which re-triggers the HARD REQUIREMENT and makes you download
-several hundred MB you already have. **The mechanism differs per OS; use the one for the platform you
-are on.**
-
-Before installing anything, probe first — if the binary already exists somewhere on disk, you need
-only the registration step below, **not** a reinstall:
-
-```bash
-command -v soffice || ls -d /opt/libreoffice*/program/soffice /Applications/LibreOffice.app/Contents/MacOS/soffice 2>/dev/null
-```
-
-```powershell
-Get-Command soffice -ErrorAction SilentlyContinue; Test-Path "C:\Program Files\LibreOffice\program\soffice.exe"
-```
-
-#### Linux — symlink into a directory already on `PATH`
-
-```bash
-sudo ln -sf /opt/libreoffice*/program/soffice /usr/local/bin/soffice
-"$(command -v zcode-python || command -v python3)" "$PDF_SKILL_DIR/../../scripts/zcode_libreoffice.py" check   # re-verify: must print a version, not "command not found"
-```
-
-If the distro package was used instead of the mirror, `soffice` normally lands in `/usr/bin` already
-and no link is needed.
-
-#### macOS — symlink the binary inside the .app bundle
-
-```bash
-sudo ln -sf /Applications/LibreOffice.app/Contents/MacOS/soffice /usr/local/bin/soffice
-"$(command -v zcode-python || command -v python3)" "$PDF_SKILL_DIR/../../scripts/zcode_libreoffice.py" check   # re-verify
-```
-
-On Apple Silicon, `/usr/local/bin` is not always on `PATH` — if the verify still fails, link into
-`/opt/homebrew/bin` instead: `sudo ln -sf /Applications/LibreOffice.app/Contents/MacOS/soffice /opt/homebrew/bin/soffice`.
-
-#### Windows — append the program directory to the user `PATH`
-
-```powershell
-$LoDir = "C:\Program Files\LibreOffice\program"
-$UserPath = [Environment]::GetEnvironmentVariable("PATH", "User")
-if ($UserPath -notlike "*$LoDir*") { setx PATH "$UserPath;$LoDir" }
-```
-
-`setx` only affects **newly launched** shells. The unified launcher also checks the default install
-directory, so verify in the current session with:
-
-```powershell
-$PY = Get-Command zcode-python -ErrorAction SilentlyContinue
-if (-not $PY) { $PY = Get-Command python3, python, py -ErrorAction SilentlyContinue | Select-Object -First 1 }
-& $PY.Source "$env:PDF_SKILL_DIR/../../scripts/zcode_libreoffice.py" check
-```
-
+Never substitute Word/WPS/Keynote/Pages, and never claim a conversion or render check succeeded when
+no engine ran.

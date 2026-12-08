@@ -233,18 +233,13 @@ def _libreoffice_recalc(filename: str, timeout: int = 30) -> Dict[str, Any]:
     soffice_bin = _find_soffice()
     if not soffice_bin:
         return {"error": (
-            "LibreOffice not found — you MUST install it, not substitute it. "
-            "FORBIDDEN: using Excel / WPS / Numbers / any program already on this machine INSTEAD "
-            "of installing LibreOffice. FORBIDDEN: deciding the download is too large to bother "
-            "with — being large is NOT a reason to skip it. FORBIDDEN: skipping recalculation. "
-            "REQUIRED, in order: (1) explain to the user that LibreOffice is what actually "
-            "recalculates the formulas so errors surface; (2) tell them the package is large "
-            "(several hundred MB) and may take a while — information for them, not a decision "
-            "point for you; "
-            "(3) install it NOW — PREFERRED source is the Tsinghua TUNA mirror 'https://mirrors.tuna.tsinghua.edu.cn/libreoffice/libreoffice/stable/26.8.0/': pick the subdirectory for this platform/arch (deb/x86_64, deb/aarch64, rpm/x86_64, mac/aarch64, mac/x86_64, win/x86_64, win/aarch64) and install the main package from it; if 26.8.0 is gone, use the newest version under '.../libreoffice/stable/'. Package-manager FALLBACK only if the mirror is unreachable: macOS 'brew install --cask libreoffice'; Debian/Ubuntu 'sudo apt install libreoffice-core'; Windows 'winget install TheDocumentFoundation.LibreOffice'. "
-            "ONLY after that install has been attempted AND failed may you use another program — "
-            "report the failure and which checks were skipped. "
-            "No install attempt = no substitute program."
+            "LibreOffice is not available in this environment. "
+            "This is an isolated intranet: do NOT download it, and do NOT run brew/apt/winget/choco. "
+            "Do NOT substitute Excel / WPS / Numbers — they are not wired into this conversion path. "
+            "Resolve order: ZCODE_LIBREOFFICE_PATH -> ZCODE_SKILL_ENGINE_ROOT -> zcode_libreoffice.py check. "
+            "If none resolves: report that formula recalculation and PDF/CSV conversion are unavailable, "
+            "deliver the workbook without recalculating, and state that formula results are unverified. "
+            "Never claim recalc succeeded when no engine ran."
         )}
 
     lo_cmd: List[str] = [

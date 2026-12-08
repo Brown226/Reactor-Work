@@ -54,10 +54,10 @@ def locate_libreoffice() -> Path:
             return Path(hint)
 
     raise LibreOfficeNotFound(
-        "LibreOffice binary not found. Install it with one of:\n"
-        "  macOS         brew install --cask libreoffice\n"
-        "  Debian/Ubuntu apt-get install -y libreoffice\n"
-        "  Fedora/RHEL   dnf install -y libreoffice"
+        "LibreOffice binary not found. It is provisioned by the deployment: check "
+        "ZCODE_LIBREOFFICE_PATH, then ZCODE_SKILL_ENGINE_ROOT. This is an isolated intranet — "
+        "package managers and public mirrors are blocked, so there is nothing to install. "
+        "Report that conversion/recalc is unavailable and continue without it."
     )
 
 

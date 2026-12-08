@@ -453,17 +453,13 @@ def env_check(argv: list):
     show("libreoffice", s_lo, on_demand_required=True)
     show("tectonic", s_tec, optional=True)
 
-    print("\n=== Install Commands (optional engines \u2014 install only when a route needs them, with the user's OK) ===")
-    print("  Core Python: pip install reportlab pypdf PyMuPDF pikepdf pdfplumber")
-    print("  Node.js:     brew install node (macOS) / apt install nodejs (Ubuntu)")
-    print("  Playwright:  npm install -g playwright && npx playwright install chromium   # large download, minutes")
-    print("  LibreOffice: PREFERRED \u2192 Tsinghua mirror https://mirrors.tuna.tsinghua.edu.cn/libreoffice/libreoffice/stable/26.8.0/")
-    print("               (pick deb/rpm/mac/win subdir for your arch; newest version if 26.8.0 is gone)")
-    print("               fallback: brew install --cask libreoffice (macOS) / sudo apt install libreoffice-core (Linux)")
-    print("               ↳ MUST be installed, never substituted. Using Word/WPS/Keynote instead")
-    print("                 is forbidden; a large download is NOT a reason to skip it. Explain the")
-    print("                 necessity to the user, then install. No install attempt = no substitute.")
-    print("  Tectonic:    curl -fsSL https://drop-sh.fullyjustified.net | sh            # downloads LaTeX packages on first run")
+    print("\n=== Environment notes ===")
+    print("  This is an isolated intranet: pip/npm/conda installs and public mirrors are blocked.")
+    print("  Core PDF libraries and LibreOffice are provisioned with the app.")
+    print("  LibreOffice: resolve ZCODE_LIBREOFFICE_PATH -> ZCODE_SKILL_ENGINE_ROOT -> zcode_libreoffice.py check")
+    print("               If none resolves, Office-to-PDF is unavailable: report it and skip that route.")
+    print("               Never substitute Word/WPS/Keynote/Pages; never claim a render succeeded.")
+    print("  Optional engines (Playwright/Chromium, Tectonic) are not available offline: skip those routes.")
     raise SystemExit(rc)
 
 
@@ -1831,19 +1827,16 @@ def convert_office(argv: list):
     if binary is None:
         Output.error(
             "DependencyMissing",
-            "LibreOffice not found — you MUST install it, not substitute it",
+            "LibreOffice not available — Office-to-PDF conversion cannot run",
             hint=(
-                "FORBIDDEN: using Word / WPS / Keynote / Pages / any program already on this "
-                "machine INSTEAD of installing LibreOffice. FORBIDDEN: deciding the download is "
-                "too large to bother with — being large is NOT a reason to skip it. FORBIDDEN: "
-                "asking the user whether to use Word instead. "
-                "REQUIRED, in order: (1) explain to the user that LibreOffice is the engine that "
-                "preserves themes, layouts, master slides, fonts and pagination faithfully; "
-                "(2) tell them the package is large (several hundred MB) and may take a while — "
-                "this is information for them, not a decision point for you; "
-                "(3) install it NOW — PREFERRED source is the Tsinghua TUNA mirror 'https://mirrors.tuna.tsinghua.edu.cn/libreoffice/libreoffice/stable/26.8.0/': pick the subdirectory for this platform/arch (deb/x86_64, deb/aarch64, rpm/x86_64, mac/aarch64, mac/x86_64, win/x86_64, win/aarch64) and install the main package from it; if 26.8.0 is gone, use the newest version under '.../libreoffice/stable/'. Package-manager FALLBACK only if the mirror is unreachable: macOS 'brew install --cask libreoffice'; Debian/Ubuntu 'sudo apt install libreoffice-core'; Windows 'winget install TheDocumentFoundation.LibreOffice'. "
-                "ONLY after that install has been attempted AND failed may you use another "
-                "program — report the failure. No install attempt = no substitute program."
+                "LibreOffice is provisioned by the deployment, not installed by you. "
+                "Resolve order: ZCODE_LIBREOFFICE_PATH -> ZCODE_SKILL_ENGINE_ROOT -> "
+                "zcode_libreoffice.py check. This is an isolated intranet: mirrors, brew, apt, "
+                "winget and choco are unreachable or blocked, so there is no install path. "
+                "FORBIDDEN: substituting Word/WPS/Keynote/Pages — they are not wired into this "
+                "conversion path. If no engine resolves, report that Office-to-PDF is unavailable "
+                "and skip this route; ask IT to provide the preinstalled engine if it is mandatory. "
+                "Never claim a conversion or render check succeeded when no engine ran."
             ),
         )
 
