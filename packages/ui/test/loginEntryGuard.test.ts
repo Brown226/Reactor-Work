@@ -11,6 +11,17 @@ function shouldOpenLoginEntry(params: { hasEnterpriseSession: boolean }): boolea
   return !params.hasEnterpriseSession;
 }
 
+/**
+ * 启动期模型视图读取失败时的门禁：只有身份也未确认才回登录页。
+ * 身份已确认但 provider 配置读不出来时，回登录页会与"登录成功→重启"叠加成循环。
+ */
+function shouldOpenLoginOnModelSelectionError(params: {
+  hasEnterpriseSession: boolean;
+  hasModelSelectionError: boolean;
+}): boolean {
+  return params.hasModelSelectionError && !params.hasEnterpriseSession;
+}
+
 function viewWithModel(): ModelSelectionView {
   return {
     providers: [
@@ -59,4 +70,25 @@ test("provider registry 读取失败按未登录处理（fail-closed）", () => 
   const modelSelectionError = new Error("registry read failed");
   const shouldOpen = Boolean(modelSelectionError) || shouldOpenLoginEntry({ hasEnterpriseSession });
   assert.equal(shouldOpen, true, "读取失败必须打开登录页，不能 fail-open");
+});
+
+test("已登录时模型视图读取失败不能把人踢回登录页（登录循环回归点）", () => {
+  // v1.1.1 现场形态：登录成功 → 重启 → provider 配置仍读不出来 → 启动门禁又打开登录页。
+  // 身份已由 getStatus 确认时，模型读取错误只应展示配置错误，不应覆盖登录态。
+  assert.equal(
+    shouldOpenLoginOnModelSelectionError({
+      hasEnterpriseSession: true,
+      hasModelSelectionError: true,
+    }),
+    false,
+    "已登录时模型读取失败必须保留工作区",
+  );
+  assert.equal(
+    shouldOpenLoginOnModelSelectionError({
+      hasEnterpriseSession: false,
+      hasModelSelectionError: true,
+    }),
+    true,
+    "身份未确认时仍要 fail-closed 到登录页",
+  );
 });

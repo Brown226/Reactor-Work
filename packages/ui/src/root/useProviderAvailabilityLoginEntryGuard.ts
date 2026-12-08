@@ -107,11 +107,25 @@ export function useProviderAvailabilityLoginEntryGuard({
     }
 
     if (modelSelectionError) {
-      // fail-closed：读取失败不能证明"已登录"，按未登录打开登录页。
-      // 之前的实现只结束启动等待、不打开登录入口，会让未登录用户直接进工作区。
-      logger.error("[Root] provider 可用性读取失败，按未登录处理并打开登录页", modelSelectionError);
+      // 模型视图读取失败不能证明"未登录"：企业登录态由独立的 getStatus 确认。
+      // 已登录时仍强制打开登录页，登录成功重启后会被同一个 provider 配置错误踢回来，
+      // 形成"登录→重启→登录页"的循环（v1.1.1 现场故障形态）。此时保留工作区，
+      // 由模型配置错误横幅引导修复；只有身份也未确认时才 fail-closed 到登录页。
       startupCheckCompletedRef.current = true;
-      setLoginEntryOpen(true);
+      if (!hasEnterpriseSession) {
+        logger.error(
+          "[Root] provider 可用性读取失败，按未登录处理并打开登录页",
+          modelSelectionError,
+        );
+        setLoginEntryOpen(true);
+      } else {
+        // 身份有效时只关闭「启动门禁」自己打开的登录页，不碰手动登录/会话过期等其它来源。
+        setLoginEntryOpen(false);
+        logger.warn(
+          "[Root] provider 可用性读取失败，但企业登录态有效，保留工作区",
+          modelSelectionError,
+        );
+      }
       setStartupCheckCompleted(true);
       return;
     }
@@ -136,6 +150,7 @@ export function useProviderAvailabilityLoginEntryGuard({
     isRestoringOAuthSession,
     isResolvingEnterpriseSession,
     modelSelectionError,
+    hasEnterpriseSession,
     providerAvailabilityHydrated,
     setLoginEntryOpen,
     syncLoginEntryWithProviderAvailability,
