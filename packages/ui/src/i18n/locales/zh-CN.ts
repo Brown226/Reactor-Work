@@ -8546,6 +8546,9 @@ const zhCN: Record<string, string> = {
   "settings.computerUse.title": "电脑控制",
   "settings.computerUse.toggleLabel": "启用电脑控制",
   "settings.computerUse.toggleDescription": "开启后将启用电脑控制及其 MCP 与技能。",
+  "settings.computerUse.policyBlocked.title": "电脑控制已由组织禁用",
+  "settings.computerUse.policyBlocked.description":
+    "你的账号不在管理员开放的电脑控制范围内。如需使用，请联系管理员。",
   "settings.computerUse.composerEntry.label": "在输入框显示电脑操作按钮",
   "settings.computerUse.composerEntry.description": "关闭后输入框不再显示电脑操作按钮。",
   "settings.computerUse.composerEntry.requiresEnabled":
@@ -9060,15 +9063,15 @@ const zhCN: Record<string, string> = {
   "settings.account.wallet.quota": "本期额度",
   "settings.account.wallet.period": "本期至 {date} 结束",
   "settings.account.wallet.refresh": "刷新",
-  "settings.account.wallet.hint": "额度由管理员分配，按周期自动重置；用完后再调用模型会被网关拒绝。",
+  "settings.account.wallet.hint":
+    "额度由管理员分配，按周期自动重置；用完后再调用模型会被网关拒绝。",
   "settings.account.wallet.unsupported": "当前服务端不支持额度查询。",
   "settings.account.wallet.grantsTitle": "额度发放记录",
   "settings.account.wallet.grantsEmpty": "暂无额度发放记录。",
   "settings.account.wallet.chargesTitle": "额度消耗明细",
   "settings.account.wallet.chargesEmpty": "暂无消耗记录。",
   "settings.account.wallet.requestTitle": "申请额度",
-  "settings.account.wallet.requestHint":
-    "额度不足时可提交申请，由管理员审批；通过后积分立即到账。",
+  "settings.account.wallet.requestHint": "额度不足时可提交申请，由管理员审批；通过后积分立即到账。",
   "settings.account.wallet.requestAmount": "申请积分",
   "settings.account.wallet.requestAmountPlaceholder": "例如 5000",
   "settings.account.wallet.requestReason": "申请原因",

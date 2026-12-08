@@ -16,13 +16,21 @@ func (s *Service) getPolicy(ctx context.Context) (Policy, error) {
 		roles     []string
 		groupIDs  []string
 		uids      []string
+		cuaKind   string
+		cuaRoles  []string
+		cuaGroups []string
+		cuaUIDs   []string
 		updatedAt = policy.UpdatedAt
 		updatedBy *string
 	)
 	err := s.pool.QueryRow(ctx, `
-		SELECT scope_kind, scope_roles, scope_group_ids, scope_uids, updated_at, updated_by
+		SELECT scope_kind, scope_roles, scope_group_ids, scope_uids,
+			cua_scope_kind, cua_scope_roles, cua_scope_group_ids, cua_scope_uids,
+			updated_at, updated_by
 		FROM interface_mode_policy WHERE id = 1`).Scan(
-		&kind, &roles, &groupIDs, &uids, &updatedAt, &updatedBy,
+		&kind, &roles, &groupIDs, &uids,
+		&cuaKind, &cuaRoles, &cuaGroups, &cuaUIDs,
+		&updatedAt, &updatedBy,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return policy, nil
@@ -48,6 +56,18 @@ func (s *Service) getPolicy(ctx context.Context) (Policy, error) {
 	if policy.UIDs == nil {
 		policy.UIDs = []string{}
 	}
+	// 电脑控制受众：未知/脏数据按 off 兜底（默认禁止），不能放大权限。
+	switch cuaKind {
+	case scopeOff, scopeAll, scopeRole, scopeGroup, scopeUser:
+		policy.ComputerUse = ComputerUsePolicy{
+			Kind:     cuaKind,
+			Roles:    nonNilStrings(cuaRoles),
+			GroupIDs: nonNilStrings(cuaGroups),
+			UIDs:     nonNilStrings(cuaUIDs),
+		}
+	default:
+		policy.ComputerUse = defaultPolicy().ComputerUse
+	}
 	policy.UpdatedAt = updatedAt
 	policy.UpdatedBy = updatedBy
 	return policy, nil
@@ -58,19 +78,39 @@ func (s *Service) putPolicy(ctx context.Context, policy Policy, actor string) er
 	if actor = strings.TrimSpace(actor); actor != "" {
 		updatedBy = &actor
 	}
+	// 零值 ComputerUse（内部调用/旧测试直接构造 Policy）按 off 写入，避免 CHECK 约束失败。
+	cua := policy.ComputerUse
+	if cua.Kind == "" {
+		cua = defaultPolicy().ComputerUse
+	}
 	_, err := s.pool.Exec(ctx, `
 		INSERT INTO interface_mode_policy
-			(id, scope_kind, scope_roles, scope_group_ids, scope_uids, updated_at, updated_by)
-		VALUES (1, $1, $2, $3, $4, now(), $5)
+			(id, scope_kind, scope_roles, scope_group_ids, scope_uids,
+			 cua_scope_kind, cua_scope_roles, cua_scope_group_ids, cua_scope_uids,
+			 updated_at, updated_by)
+		VALUES (1, $1, $2, $3, $4, $5, $6, $7, $8, now(), $9)
 		ON CONFLICT (id) DO UPDATE SET
 			scope_kind = EXCLUDED.scope_kind,
 			scope_roles = EXCLUDED.scope_roles,
 			scope_group_ids = EXCLUDED.scope_group_ids,
 			scope_uids = EXCLUDED.scope_uids,
+			cua_scope_kind = EXCLUDED.cua_scope_kind,
+			cua_scope_roles = EXCLUDED.cua_scope_roles,
+			cua_scope_group_ids = EXCLUDED.cua_scope_group_ids,
+			cua_scope_uids = EXCLUDED.cua_scope_uids,
 			updated_at = now(),
 			updated_by = EXCLUDED.updated_by`,
-		policy.Kind, policy.Roles, policy.GroupIDs, policy.UIDs, updatedBy)
+		policy.Kind, policy.Roles, policy.GroupIDs, policy.UIDs,
+		cua.Kind, cua.Roles, cua.GroupIDs, cua.UIDs,
+		updatedBy)
 	return err
+}
+
+func nonNilStrings(values []string) []string {
+	if values == nil {
+		return []string{}
+	}
+	return values
 }
 
 func (s *Service) groupsExist(ctx context.Context, ids []string) (bool, error) {

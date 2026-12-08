@@ -33,6 +33,7 @@ import {
   type CuaPermissionReturnRecoveryClaim,
 } from "@/lib/cuaPermissionAction.js";
 import { usePluginManagementStore } from "@/store/pluginManagementStore.js";
+import { useZCodeStore } from "@/store/StoreProvider.js";
 import { SettingsBadge, SettingsGroupCard, SettingsRow } from "@/settings/SettingsPageParts.js";
 import { StatusDot, type StatusDotTone } from "@/settings/StatusDot.js";
 import { supportsLocalMacCuaPermissionOnboarding } from "@/lib/cuaPlatform.js";
@@ -71,6 +72,8 @@ export function ComputerUseSection({
   const { intl } = useZCodeIntl();
   const services = useServices();
   const platform = usePlatform();
+  // 组织策略未开放时整块只读：不渲染任何可能拉起 Helper 的控件（默认禁止）。
+  const computerUseAllowed = useZCodeStore((state) => state.computerUseAllowed);
   const pluginManagementService = services.pluginManagementService;
   // cuaPermissionService 在 main 是可选字段（远端 host 无 CUA）；下方各 handler 在缺失时早退。
   const cuaPermissionService = services.cuaPermissionService;
@@ -93,8 +96,10 @@ export function ComputerUseSection({
     remoteTarget,
     workspaceIdentity,
   });
-  // CUA 权限是 macOS 本机属性：仅完整 macOS 设置需要 Helper workspace 路径。
-  const path = supportsLocalMacWorkspace ? (localWorkspacePath ?? workspacePath) : null;
+  // CUA 权限是 macOS 本机属性：仅完整 macOS 设置且组织允许时才需要 Helper workspace 路径。
+  // 策略关闭时传 null，避免挂载即查询拉起 Helper。
+  const path =
+    supportsLocalMacWorkspace && computerUseAllowed ? (localWorkspacePath ?? workspacePath) : null;
   // 展示只跟 settled：fresh 每次查询开始都会落回 false，跟着它渲染会让授权按钮的文案
   // 在「验证中…」与终态之间切换、宽度随之跳变。
   const { status, settled, refresh } = useCuaPermissionStatus(path ?? null, workspaceIdentity);
@@ -696,6 +701,20 @@ export function ComputerUseSection({
                 : "settings.computerUse.unsupported.remoteDescription"
               : "settings.computerUse.unsupported.remoteDescription",
           })}
+        </p>
+      </div>
+    );
+  }
+
+  if (!computerUseAllowed) {
+    // 组织策略关闭：保留入口说明原因，但不渲染任何会触发本地 CUA 写操作或拉起 Helper 的控件。
+    return (
+      <div className="rounded-lg border border-warning/40 bg-warning/10 p-4 text-ui-base text-warning">
+        <p className="font-medium">
+          {intl.formatMessage({ id: "settings.computerUse.policyBlocked.title" })}
+        </p>
+        <p className="mt-1 text-ui-sm text-foreground-subtle">
+          {intl.formatMessage({ id: "settings.computerUse.policyBlocked.description" })}
         </p>
       </div>
     );

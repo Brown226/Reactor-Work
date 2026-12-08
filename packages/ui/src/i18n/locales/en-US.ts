@@ -9027,6 +9027,9 @@ const enUS: Record<string, string> = {
   "settings.computerUse.toggleLabel": "Enable Computer Use",
   "settings.computerUse.toggleDescription":
     "Turning this on enables Computer Use — its MCP server and skills.",
+  "settings.computerUse.policyBlocked.title": "Computer Use is disabled by your organization",
+  "settings.computerUse.policyBlocked.description":
+    "Your account is not included in the organization's Computer Use policy. Contact your administrator if you need access.",
   "settings.computerUse.composerEntry.label": "Show Computer Use button in the composer",
   "settings.computerUse.composerEntry.description": "When off, the composer button is hidden.",
   "settings.computerUse.composerEntry.requiresEnabled":
@@ -9597,7 +9600,8 @@ const enUS: Record<string, string> = {
   "settings.account.wallet.requestAmount": "Requested credits",
   "settings.account.wallet.requestAmountPlaceholder": "e.g. 5000",
   "settings.account.wallet.requestReason": "Reason",
-  "settings.account.wallet.requestReasonPlaceholder": "Explain what you need it for, up to 500 characters",
+  "settings.account.wallet.requestReasonPlaceholder":
+    "Explain what you need it for, up to 500 characters",
   "settings.account.wallet.requestSubmit": "Submit request",
   "settings.account.wallet.requestCreated": "Request submitted. Waiting for administrator review.",
   "settings.account.wallet.requestInvalidAmount": "Enter credits greater than 0.",

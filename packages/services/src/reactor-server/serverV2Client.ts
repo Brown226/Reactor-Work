@@ -142,6 +142,8 @@ export interface ServerV2DesktopPolicy {
   };
   readonly productDocsUrl: string | null;
   readonly allowedInterfaceModes: readonly string[];
+  /** 当前用户是否被允许使用电脑控制；缺省 false（老服务端/未配置 = 禁止）。 */
+  readonly computerUseAllowed?: boolean;
   readonly managedMcp?: { readonly servers: readonly Record<string, unknown>[] };
   readonly policyVersion?: string;
 }
@@ -493,10 +495,7 @@ export function createServerV2Client(options: ServerV2ClientOptions) {
         { accessToken },
       ),
 
-    submitBillingCreditRequest: (
-      accessToken: string,
-      body: { amount: string; reason: string },
-    ) =>
+    submitBillingCreditRequest: (accessToken: string, body: { amount: string; reason: string }) =>
       request<ServerV2CreditRequest>("/api/v1/billing/credit-requests", {
         method: "POST",
         body,

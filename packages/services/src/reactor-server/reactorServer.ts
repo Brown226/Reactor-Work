@@ -246,6 +246,11 @@ export interface IReactorServerService {
   refreshPolicy(): Promise<ReactorServerPolicyView>;
   /** 只读：当前生效的组织策略视图（不发起网络）。 */
   getPolicy(): Promise<ReactorServerPolicyView>;
+  /**
+   * 同步读取当前生效策略；执行期同步门控（电脑控制）使用，不发起网络。
+   * 未读盘/无策略 = null，调用方按 fail-closed 处理。
+   */
+  getPolicySnapshot?(): ReactorDesktopPolicy | null;
   /** 设置页用量简报（服务端月度累计 + 策略额度 + 本地积压）。 */
   getUsageOverview(): Promise<ReactorServerUsageOverview>;
   /**

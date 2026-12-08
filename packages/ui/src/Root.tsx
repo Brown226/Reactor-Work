@@ -290,6 +290,9 @@ function RootInner({
   const theme = useZCodeStore((state) => state.theme);
   const user = useZCodeStore((state) => state.user);
   const applyServerInterfaceModes = useZCodeStore((state) => state.applyServerInterfaceModes);
+  const applyServerComputerUseAllowed = useZCodeStore(
+    (state) => state.applyServerComputerUseAllowed,
+  );
   const isRestoringOAuthSession = useZCodeStore((state) => state.isRestoringOAuthSession);
   useWebRemoteControlAuthSync(platform, services.oauthService, user?.id, isRestoringOAuthSession);
   const setUser = useZCodeStore((state) => state.setUser);
@@ -743,6 +746,8 @@ function RootInner({
       // 登出/未登录：清回「未就绪」（UI 按白名单关闭默认过滤，不主动改当前档）。
       interfaceModeSyncedRef.current = false;
       applyServerInterfaceModes(null);
+      // 未登录 = 无组织策略：电脑控制按默认禁止（fail-closed）。
+      applyServerComputerUseAllowed(false);
       return;
     }
     if (interfaceModeSyncedRef.current) return;
@@ -750,10 +755,14 @@ function RootInner({
     // 本地定制的企业服务端在 accessor 里是可选服务（Web host 不提供），这里取一次非空局部常量。
     const reactorServer = services.reactorServerService;
     if (!reactorServer) return;
-    const applyView = (
-      view: Awaited<ReturnType<typeof reactorServer.getPolicy>>,
-    ): void => {
-      if (view.policy) applyServerInterfaceModes(view.policy.allowedInterfaceModes);
+    const applyView = (view: Awaited<ReturnType<typeof reactorServer.getPolicy>>): void => {
+      if (view.policy) {
+        applyServerInterfaceModes(view.policy.allowedInterfaceModes);
+        applyServerComputerUseAllowed(view.policy.computerUseAllowed);
+      } else {
+        // 没有可用策略（老服务端/缓存缺失）：电脑控制保持禁止，不放大能力。
+        applyServerComputerUseAllowed(false);
+      }
     };
     void reactorServer
       .getPolicy()
@@ -767,12 +776,12 @@ function RootInner({
         logger.warn("[Root] 拉取界面模式权限失败，沿用已有过滤", { error });
       });
   }, [
+    applyServerComputerUseAllowed,
     applyServerInterfaceModes,
     enterpriseSession.loading,
     enterpriseSession.status,
     services.reactorServerService,
   ]);
-
 
   useBotBroadcastEffects(services, tabStoreApi);
 
@@ -1026,7 +1035,10 @@ function RootInner({
         const normalizedRoot = normalize(spaceRootAbsPath);
         const normalizedWorkspace = normalize(workspacePath);
         // 空间根校验失败说明桥被误用（工作区指向了空间之外），宁可失败也不能越权写。
-        if (normalizedWorkspace !== normalizedRoot && !normalizedWorkspace.startsWith(`${normalizedRoot}/`)) {
+        if (
+          normalizedWorkspace !== normalizedRoot &&
+          !normalizedWorkspace.startsWith(`${normalizedRoot}/`)
+        ) {
           throw new Error("工作区不在用户空间内，附件无法自动归档");
         }
         const relativeBase =

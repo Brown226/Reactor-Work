@@ -24,6 +24,11 @@ import type { ReactorServerPolicyView } from "./reactorServer.js";
 export interface ReactorPolicyCache {
   /** 当前生效策略（内存 → 磁盘 → null）。null = 无策略 = 不限制。 */
   getPolicy(): Promise<ReactorDesktopPolicy | null>;
+  /**
+   * 同步读取当前生效策略；仅供执行期同步门控（如电脑控制）使用。
+   * 尚未读盘/无策略 = null —— 调用方必须按 fail-closed 处理。
+   */
+  peekPolicy(): ReactorDesktopPolicy | null;
   /** 设置页/探针用的只读视图（来源、陈旧标记、错误）。 */
   getView(): Promise<ReactorServerPolicyView>;
   /** 服务端拉取成功后写入（原子重写 + 刷新内存）。 */
@@ -72,8 +77,12 @@ export function createReactorPolicyCache(options: {
     };
   };
 
+  // 启动即预热：执行期门控（电脑控制）用同步 peek 读取，不能等到第一次异步查询才有值。
+  void load();
+
   return {
     getPolicy: load,
+    peekPolicy: () => (policy === undefined ? null : policy),
     getView,
 
     async save(incoming) {

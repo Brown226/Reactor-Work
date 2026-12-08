@@ -184,8 +184,22 @@ export const governanceEnUS = {
     groupIds: "Authorized groups",
     uids: "Authorized users",
     adminAlways: "Administrators can always use coding mode",
+    computerUse: {
+      title: "Computer Use permission",
+      description:
+        "Control which roles, groups, or users can use Computer Use on the desktop. When off, the desktop hides the entry and blocks execution.",
+      scopeDescriptions: {
+        off: "No users except administrators can use Computer Use.",
+        all: "All signed-in users can use Computer Use.",
+        role: "Only selected roles can use Computer Use.",
+        group: "Only users in selected groups can use Computer Use.",
+        user: "Only selected users can use Computer Use.",
+      },
+      adminAlways: "Administrators can always use Computer Use",
+    },
     emptyScope: "Select at least one role, group, or user.",
     saved: "Interface mode permission saved.",
+    savedAll: "Interface mode and Computer Use policies saved.",
     current: "Active policy",
     currentOff: "Off (administrators excepted)",
     currentAll: "Available to all users",

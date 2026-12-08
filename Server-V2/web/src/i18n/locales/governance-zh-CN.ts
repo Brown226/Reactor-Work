@@ -71,7 +71,8 @@ export const governanceZhCN = {
     downloadTemplate: "下载模板",
     importExcel: "导入 Excel",
     exportExcel: "导出 Excel",
-    excelImportResult: "新增 {{inserted}} 条，跳过 {{skipped}} 条，无效 {{invalid}} 条。",
+    excelImportResult:
+      "新增 {{inserted}} 条，跳过 {{skipped}} 条，无效 {{invalid}} 条。",
   },
   terminology: {
     title: "术语白名单",
@@ -175,8 +176,22 @@ export const governanceZhCN = {
     groupIds: "授权分组",
     uids: "授权用户",
     adminAlways: "管理员始终可以使用编程模式",
+    computerUse: {
+      title: "电脑控制权限",
+      description:
+        "控制哪些角色、分组或用户可以使用桌面端电脑控制（Computer Use）。关闭后桌面端会隐藏入口并阻断执行。",
+      scopeDescriptions: {
+        off: "除管理员外，不向任何用户开放电脑控制。",
+        all: "所有登录用户都可以使用电脑控制。",
+        role: "仅选中的角色可以使用电脑控制。",
+        group: "仅选中分组内的用户可以使用电脑控制。",
+        user: "仅选中的用户可以使用电脑控制。",
+      },
+      adminAlways: "管理员始终可以使用电脑控制",
+    },
     emptyScope: "所选范围至少需要一个角色、分组或用户。",
     saved: "界面模式权限已保存。",
+    savedAll: "界面模式与电脑控制权限已保存。",
     current: "当前生效策略",
     currentOff: "不开放（管理员除外）",
     currentAll: "全部用户可用",

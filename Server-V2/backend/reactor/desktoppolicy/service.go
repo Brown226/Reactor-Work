@@ -18,6 +18,7 @@ import (
 // InterfaceModeResolver 由界面模式模块实现。接口定义在使用方，避免策略模块解释受众规则。
 type InterfaceModeResolver interface {
 	AllowedModesFor(context.Context, identity.User) ([]string, bool, error)
+	ComputerUseAllowedFor(context.Context, identity.User) (bool, error)
 }
 
 // Service 实现 extension.Module。
@@ -96,4 +97,17 @@ func (s *Service) allowedModesFor(ctx context.Context, user identity.User) ([]st
 		return []string{}, nil
 	}
 	return append([]string(nil), modes...), nil
+}
+
+// computerUseAllowedFor 读取电脑控制受众。缺解析器时 fail-closed（默认禁止），
+// 与「未配置 = 禁止」的产品口径一致，不能因为装配缺失把能力放大。
+func (s *Service) computerUseAllowedFor(ctx context.Context, user identity.User) (bool, error) {
+	if s.interfaceMode == nil {
+		s.warnFallback.Do(func() {
+			slog.WarnContext(ctx, "桌面策略未注入界面模式解析器，电脑控制按默认禁止处理",
+				"module", "reactor.desktoppolicy", "operation", "ComputerUseAllowedFor")
+		})
+		return false, nil
+	}
+	return s.interfaceMode.ComputerUseAllowedFor(ctx, user)
 }

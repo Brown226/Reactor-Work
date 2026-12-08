@@ -3903,12 +3903,14 @@ const koKR: Record<string, string> = {
   "settings.modelProviderTitle": "모델 설정",
   "settings.mcpTitle": "MCP 서버",
   "settings.engineering.title": "엔지니어링 소프트웨어",
-  "settings.engineering.description": "이 컴퓨터의 엔지니어링 소프트웨어 설치 상태와 Python 종속성을 확인합니다. 이 페이지는 읽기 전용 진단이며, 소프트웨어를 실행하거나 설정을 변경하지 않습니다.",
+  "settings.engineering.description":
+    "이 컴퓨터의 엔지니어링 소프트웨어 설치 상태와 Python 종속성을 확인합니다. 이 페이지는 읽기 전용 진단이며, 소프트웨어를 실행하거나 설정을 변경하지 않습니다.",
   "settings.engineering.refresh": "다시 확인",
   "settings.engineering.summaryHealthy": "모든 환경 검사를 통과했습니다",
   "settings.engineering.summaryUnhealthy": "처리가 필요한 항목이 있습니다",
   "settings.engineering.summaryPending": "아직 검사를 실행하지 않았습니다",
-  "settings.engineering.desktopOnly": "환경 진단은 로컬 프로세스 탐지에 의존하므로 데스크톱에서만 사용할 수 있습니다.",
+  "settings.engineering.desktopOnly":
+    "환경 진단은 로컬 프로세스 탐지에 의존하므로 데스크톱에서만 사용할 수 있습니다.",
   "settings.engineering.notWired": "데스크톱 환경 진단 인터페이스가 아직 연결되지 않았습니다.",
   "settings.engineering.capabilities": "기능 개요",
   "settings.engineering.diagnostics": "환경 검사",
@@ -8477,6 +8479,9 @@ const koKR: Record<string, string> = {
   "settings.computerUse.toggleLabel": "Computer Use 사용",
   "settings.computerUse.toggleDescription":
     "켜면 Computer Use와 해당 MCP 서버 및 스킬이 사용 설정됩니다.",
+  "settings.computerUse.policyBlocked.title": "Computer Use가 조직에서 사용 중지되었습니다",
+  "settings.computerUse.policyBlocked.description":
+    "이 계정은 관리자가 허용한 Computer Use 대상이 아닙니다. 필요하면 관리자에게 문의하세요.",
   "settings.computerUse.composerEntry.label": "입력창에 Computer Use 버튼 표시",
   "settings.computerUse.composerEntry.description": "끄면 입력창의 버튼이 숨겨집니다.",
   "settings.computerUse.composerEntry.requiresEnabled":

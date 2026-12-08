@@ -207,12 +207,31 @@ func TestDerivePolicyVersionIncludesManagedMcp(t *testing.T) {
 }
 
 type interfaceModeStub struct {
-	modes []string
-	err   error
+	modes      []string
+	cuaAllowed bool
+	err        error
 }
 
 func (stub interfaceModeStub) AllowedModesFor(context.Context, identity.User) ([]string, bool, error) {
 	return stub.modes, slices.Contains(stub.modes, "coding"), stub.err
+}
+
+func (stub interfaceModeStub) ComputerUseAllowedFor(context.Context, identity.User) (bool, error) {
+	return stub.cuaAllowed, stub.err
+}
+
+func TestComputerUseAllowedFor(t *testing.T) {
+	service := New()
+	// 未注入解析器：fail-closed（默认禁止）。
+	allowed, err := service.computerUseAllowedFor(context.Background(), identity.User{ID: "user"})
+	if err != nil || allowed {
+		t.Fatalf("未注入应按禁止处理: allowed=%v err=%v", allowed, err)
+	}
+	service.WithInterfaceMode(interfaceModeStub{modes: []string{"office"}, cuaAllowed: true})
+	allowed, err = service.computerUseAllowedFor(context.Background(), identity.User{ID: "user"})
+	if err != nil || !allowed {
+		t.Fatalf("解析器结果=%v err=%v", allowed, err)
+	}
 }
 
 func TestAllowedModesFor(t *testing.T) {

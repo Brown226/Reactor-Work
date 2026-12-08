@@ -133,11 +133,7 @@ function normalizeCategories(raw: unknown): GovernanceCategory[] {
   })
 }
 
-export type StandardStatus =
-  | "current"
-  | "upcoming"
-  | "abolished"
-  | "unknown"
+export type StandardStatus = "current" | "upcoming" | "abolished" | "unknown"
 
 export type Standard = {
   id: number
@@ -347,9 +343,7 @@ function normalizeTerminology(raw: unknown): Terminology {
   }
 }
 
-function terminologyPayload(
-  input: Partial<TerminologyInput>
-): UnknownRecord {
+function terminologyPayload(input: Partial<TerminologyInput>): UnknownRecord {
   const payload: UnknownRecord = {}
   if (input.term !== undefined) payload.term = input.term
   if (input.category !== undefined) payload.category = input.category
@@ -525,10 +519,7 @@ function normalizeRuleItem(raw: unknown, libraryId: number): RuleItem {
   const item = isRecord(raw) ? raw : {}
   return {
     id: asNumber(first(item, "id")),
-    libraryId: asNumber(
-      first(item, "libraryId", "library_id"),
-      libraryId
-    ),
+    libraryId: asNumber(first(item, "libraryId", "library_id"), libraryId),
     ruleCode: asNullableText(first(item, "ruleCode", "rule_code")),
     ruleName: asNullableText(first(item, "ruleName", "rule_name")),
     category: asNullableText(first(item, "category")),
@@ -546,13 +537,10 @@ function normalizeRuleItem(raw: unknown, libraryId: number): RuleItem {
   }
 }
 
-function ruleLibraryPayload(
-  input: Partial<RuleLibraryInput>
-): UnknownRecord {
+function ruleLibraryPayload(input: Partial<RuleLibraryInput>): UnknownRecord {
   const payload: UnknownRecord = {}
   if (input.name !== undefined) payload.name = input.name
-  if (input.description !== undefined)
-    payload.description = input.description
+  if (input.description !== undefined) payload.description = input.description
   if (input.sourceFileName !== undefined)
     payload.sourceFileName = input.sourceFileName
   if (input.status !== undefined) payload.status = input.status
@@ -566,8 +554,7 @@ function ruleItemPayload(input: Partial<RuleItemInput>): UnknownRecord {
   if (input.ruleName !== undefined) payload.ruleName = input.ruleName
   if (input.category !== undefined) payload.category = input.category
   if (input.clauseText !== undefined) payload.clauseText = input.clauseText
-  if (input.checkPrompt !== undefined)
-    payload.checkPrompt = input.checkPrompt
+  if (input.checkPrompt !== undefined) payload.checkPrompt = input.checkPrompt
   if (input.severity !== undefined) payload.severity = input.severity
   if (input.mandatory !== undefined) payload.mandatory = input.mandatory
   if (input.sourceLocation !== undefined)
@@ -637,13 +624,10 @@ export const ruleLibrariesApi = {
 
     create: async (libraryId: number, input: RuleItemInput) =>
       normalizeRuleItem(
-        await api<unknown>(
-          `${ADMIN_API}/rule-libraries/${libraryId}/items`,
-          {
-            method: "POST",
-            body: JSON.stringify(ruleItemPayload(input)),
-          }
-        ),
+        await api<unknown>(`${ADMIN_API}/rule-libraries/${libraryId}/items`, {
+          method: "POST",
+          body: JSON.stringify(ruleItemPayload(input)),
+        }),
         libraryId
       ),
 
@@ -664,10 +648,9 @@ export const ruleLibrariesApi = {
       ),
 
     delete: (libraryId: number, itemId: number) =>
-      api<unknown>(
-        `${ADMIN_API}/rule-libraries/${libraryId}/items/${itemId}`,
-        { method: "DELETE" }
-      ),
+      api<unknown>(`${ADMIN_API}/rule-libraries/${libraryId}/items/${itemId}`, {
+        method: "DELETE",
+      }),
 
     bulkDelete: (libraryId: number, ids: number[]) =>
       api<unknown>(
@@ -679,28 +662,25 @@ export const ruleLibrariesApi = {
       ),
 
     import: (libraryId: number, items: RuleItemInput[]) =>
-      api<unknown>(
-        `${ADMIN_API}/rule-libraries/${libraryId}/items/import`,
-        {
-          method: "POST",
-          body: JSON.stringify({ items: items.map(ruleItemPayload) }),
-        }
-      ),
+      api<unknown>(`${ADMIN_API}/rule-libraries/${libraryId}/items/import`, {
+        method: "POST",
+        body: JSON.stringify({ items: items.map(ruleItemPayload) }),
+      }),
   },
 }
 
-export type InterfaceModeScopeKind =
-  | "off"
-  | "all"
-  | "role"
-  | "group"
-  | "user"
+export type InterfaceModeScopeKind = "off" | "all" | "role" | "group" | "user"
 
-export type InterfaceModePolicy = {
+export type InterfaceModeAudience = {
   scopeKind: InterfaceModeScopeKind
   roles: string[]
   groupIds: string[]
   uids: string[]
+}
+
+export type InterfaceModePolicy = InterfaceModeAudience & {
+  /** 电脑控制受众；与界面模式受众相互独立，缺省 off（默认禁止）。 */
+  computerUse: InterfaceModeAudience
   updatedAt: string | null
   updatedBy: string | null
 }
@@ -716,9 +696,8 @@ function normalizeInterfaceModeScopeKind(
     : "off"
 }
 
-function normalizeInterfaceModePolicy(raw: unknown): InterfaceModePolicy {
-  const wrapped = isRecord(raw) ? raw.policy : undefined
-  const item = isRecord(wrapped) ? wrapped : isRecord(raw) ? raw : {}
+function normalizeInterfaceModeAudience(raw: unknown): InterfaceModeAudience {
+  const item = isRecord(raw) ? raw : {}
   return {
     scopeKind: normalizeInterfaceModeScopeKind(
       first(item, "scopeKind", "scope_kind", "kind")
@@ -728,6 +707,15 @@ function normalizeInterfaceModePolicy(raw: unknown): InterfaceModePolicy {
       first(item, "groupIds", "scopeGroupIds", "scope_group_ids", "deptIds")
     ),
     uids: asStringArray(first(item, "uids", "scopeUids", "scope_uids")),
+  }
+}
+
+function normalizeInterfaceModePolicy(raw: unknown): InterfaceModePolicy {
+  const wrapped = isRecord(raw) ? raw.policy : undefined
+  const item = isRecord(wrapped) ? wrapped : isRecord(raw) ? raw : {}
+  return {
+    ...normalizeInterfaceModeAudience(item),
+    computerUse: normalizeInterfaceModeAudience(item.computerUse),
     updatedAt: asNullableText(first(item, "updatedAt", "updated_at")),
     updatedBy: asNullableText(first(item, "updatedBy", "updated_by")),
   }
@@ -745,9 +733,23 @@ export const interfaceModeApi = {
       body: JSON.stringify({
         scope_kind: policy.scopeKind,
         scope_roles: policy.scopeKind === "role" ? policy.roles : [],
-        scope_group_ids:
-          policy.scopeKind === "group" ? policy.groupIds : [],
+        scope_group_ids: policy.scopeKind === "group" ? policy.groupIds : [],
         scope_uids: policy.scopeKind === "user" ? policy.uids : [],
+        computerUse: {
+          kind: policy.computerUse.scopeKind,
+          roles:
+            policy.computerUse.scopeKind === "role"
+              ? policy.computerUse.roles
+              : [],
+          groupIds:
+            policy.computerUse.scopeKind === "group"
+              ? policy.computerUse.groupIds
+              : [],
+          uids:
+            policy.computerUse.scopeKind === "user"
+              ? policy.computerUse.uids
+              : [],
+        },
       }),
     })
     if (raw === undefined || raw === null) return policy
@@ -777,9 +779,7 @@ function normalizeSyncLog(raw: unknown): SyncLog {
     updated: asNumber(first(item, "updated", "changed")),
     disabled: asNumber(first(item, "disabled")),
     startedAt: asText(first(item, "startedAt", "started_at", "runAt")),
-    finishedAt: asNullableText(
-      first(item, "finishedAt", "finished_at")
-    ),
+    finishedAt: asNullableText(first(item, "finishedAt", "finished_at")),
     message: asText(first(item, "message")),
   }
 }

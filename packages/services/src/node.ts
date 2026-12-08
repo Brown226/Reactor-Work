@@ -1998,12 +1998,14 @@ export function createLocalServices(options: {
     // 保留 main 原有 gate 行为（避免回归）：dev/internal 特性开启时（ZCODE_CUA_DEV_MODE=1 或
     // ZCODE_CUA_PRODUCT_HELPER=1）即视为启用，不依赖 config.json 显式 enable——main 的 bootstrap
     // 用 isZCodeCuaInternalFeatureEnabled 门控 bundled plugin，与 feat 的 workspace enablement 不同。
-    // 生产路径（dev mode off）回落到官方插件 workspace enablement 判定（与 feat 一致）。
+    // 生产路径（dev mode off）必须同时满足「服务端策略允许」与「官方插件在 workspace 启用」：
+    // 组织策略关闭时，即使本地插件开着也不注入 broker/不建 Helper，从执行侧阻断电脑控制。
     isZCodeCuaInternalFeatureEnabled(process.env) ||
-    isOfficialCuaPluginEnabledForWorkspace({
-      env: process.env,
-      workingDirectory: context?.workspacePath,
-    });
+    (reactorServerService.getPolicySnapshot?.()?.computerUseAllowed === true &&
+      isOfficialCuaPluginEnabledForWorkspace({
+        env: process.env,
+        workingDirectory: context?.workspacePath,
+      }));
   const defaultCuaProductHelperLifecycle =
     new CuaHelperLifecycleManager<ManagedDefaultCuaProductHelper>(async (managed) => {
       await managed.helper.host.stop();

@@ -4001,13 +4001,16 @@ const jaJP: Record<string, string> = {
   "settings.modelProviderTitle": "モデル設定",
   "settings.mcpTitle": "MCP サーバー",
   "settings.engineering.title": "エンジニアリングソフト",
-  "settings.engineering.description": "本機のエンジニアリングソフトのインストール状態と Python 依存関係を確認します。このページは読み取り専用の診断で、ソフトの起動や設定変更は行いません。",
+  "settings.engineering.description":
+    "本機のエンジニアリングソフトのインストール状態と Python 依存関係を確認します。このページは読み取り専用の診断で、ソフトの起動や設定変更は行いません。",
   "settings.engineering.refresh": "再チェック",
   "settings.engineering.summaryHealthy": "環境チェックはすべて合格しました",
   "settings.engineering.summaryUnhealthy": "対応が必要な項目があります",
   "settings.engineering.summaryPending": "まだチェックを実行していません",
-  "settings.engineering.desktopOnly": "環境診断は本機のプロセス検出に依存するため、デスクトップ版でのみ利用できます。",
-  "settings.engineering.notWired": "デスクトップ版の環境診断インターフェースはまだ接続されていません。",
+  "settings.engineering.desktopOnly":
+    "環境診断は本機のプロセス検出に依存するため、デスクトップ版でのみ利用できます。",
+  "settings.engineering.notWired":
+    "デスクトップ版の環境診断インターフェースはまだ接続されていません。",
   "settings.engineering.capabilities": "機能一覧",
   "settings.engineering.diagnostics": "環境チェック",
   "settings.engineering.installed": "インストール済み",
@@ -8677,6 +8680,9 @@ const jaJP: Record<string, string> = {
   "settings.computerUse.toggleLabel": "Computer Use を有効にする",
   "settings.computerUse.toggleDescription":
     "オンにすると、Computer Use（その MCP サーバーとスキル）が有効になります。",
+  "settings.computerUse.policyBlocked.title": "Computer Use は組織により無効化されています",
+  "settings.computerUse.policyBlocked.description":
+    "このアカウントは管理者が許可した Computer Use の対象外です。必要な場合は管理者にお問い合わせください。",
   "settings.computerUse.composerEntry.label": "入力欄に Computer Use ボタンを表示",
   "settings.computerUse.composerEntry.description":
     "オフにすると、入力欄のボタンは非表示になります。",

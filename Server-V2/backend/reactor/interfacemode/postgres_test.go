@@ -46,12 +46,18 @@ func newInterfaceModeTestPool(t *testing.T) *pgxpool.Pool {
 		}
 		root.Close()
 	})
-	data, err := os.ReadFile("../../migrations/000067_reactor_interface_mode.up.sql")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := pool.Exec(ctx, string(data)); err != nil {
-		t.Fatal(err)
+	// 建表 + 后续加列迁移：测试库必须与真实迁移链一致。
+	for _, migration := range []string{
+		"000067_reactor_interface_mode.up.sql",
+		"000107_reactor_interface_mode_computer_use.up.sql",
+	} {
+		data, err := os.ReadFile("../../migrations/" + migration)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := pool.Exec(ctx, string(data)); err != nil {
+			t.Fatal(err)
+		}
 	}
 	return pool
 }

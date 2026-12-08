@@ -81,6 +81,72 @@ func TestNormalizePolicy(t *testing.T) {
 	}
 }
 
+func TestComputerUseNormalize(t *testing.T) {
+	// 缺 computerUse = 默认 off（默认禁止），不能继承界面模式的受众。
+	policy, err := normalizePolicy(policyInput{Kind: scopeAll})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if policy.ComputerUse.Kind != scopeOff || !slices.Equal(policy.ComputerUse.Roles, []string{}) {
+		t.Fatalf("缺省电脑控制应 off: %+v", policy.ComputerUse)
+	}
+
+	policy, err = normalizePolicy(policyInput{
+		Kind: scopeOff,
+		ComputerUse: &computerUseInput{
+			Kind:     scopeGroup,
+			Roles:    []string{"admin"},
+			GroupIDs: []string{testGroupID},
+			UIDs:     []string{testUserID},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if policy.ComputerUse.Kind != scopeGroup ||
+		!slices.Equal(policy.ComputerUse.GroupIDs, []string{testGroupID}) ||
+		len(policy.ComputerUse.Roles) != 0 ||
+		len(policy.ComputerUse.UIDs) != 0 {
+		t.Fatalf("电脑控制受众异常: %+v", policy.ComputerUse)
+	}
+
+	if _, err := normalizePolicy(policyInput{
+		Kind:        scopeOff,
+		ComputerUse: &computerUseInput{Kind: scopeUser},
+	}); err == nil {
+		t.Fatal("电脑控制按用户开放但未选用户应拒绝")
+	}
+}
+
+func TestComputerUseAllowed(t *testing.T) {
+	cases := []struct {
+		name   string
+		policy Policy
+		viewer Viewer
+		want   bool
+	}{
+		{"管理员 off 恒可用", Policy{ComputerUse: ComputerUsePolicy{Kind: scopeOff}}, Viewer{Role: RoleAdmin}, true},
+		{"普通用户 off", Policy{ComputerUse: ComputerUsePolicy{Kind: scopeOff}}, Viewer{Role: RoleUser}, false},
+		{"all", Policy{ComputerUse: ComputerUsePolicy{Kind: scopeAll}}, Viewer{Role: RoleUser}, true},
+		{"role 命中", Policy{ComputerUse: ComputerUsePolicy{Kind: scopeRole, Roles: []string{RoleUser}}}, Viewer{Role: RoleUser}, true},
+		{"role 未命中", Policy{ComputerUse: ComputerUsePolicy{Kind: scopeRole, Roles: []string{RoleGroupAdmin}}}, Viewer{Role: RoleUser}, false},
+		{"group 命中", Policy{ComputerUse: ComputerUsePolicy{Kind: scopeGroup, GroupIDs: []string{testGroupID}}}, Viewer{Role: RoleUser, GroupIDs: []string{testGroupID}}, true},
+		{"group 未命中", Policy{ComputerUse: ComputerUsePolicy{Kind: scopeGroup, GroupIDs: []string{testGroupID}}}, Viewer{Role: RoleUser}, false},
+		{"user 命中", Policy{ComputerUse: ComputerUsePolicy{Kind: scopeUser, UIDs: []string{testUserID}}}, Viewer{UserID: testUserID, Role: RoleUser}, true},
+		{"user 未命中", Policy{ComputerUse: ComputerUsePolicy{Kind: scopeUser, UIDs: []string{testUserID}}}, Viewer{UserID: "33333333-3333-3333-3333-333333333333", Role: RoleUser}, false},
+		{"脏 kind fail closed", Policy{ComputerUse: ComputerUsePolicy{Kind: "dept"}}, Viewer{Role: RoleUser}, false},
+		// 界面模式受众与电脑控制受众互不影响。
+		{"界面模式 all 不放大电脑控制", Policy{Kind: scopeAll, ComputerUse: ComputerUsePolicy{Kind: scopeOff}}, Viewer{Role: RoleUser}, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := ComputerUseAllowed(tc.policy, tc.viewer); got != tc.want {
+				t.Fatalf("ComputerUseAllowed=%v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestCodingAllowed(t *testing.T) {
 	cases := []struct {
 		name   string

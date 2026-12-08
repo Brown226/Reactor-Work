@@ -20,6 +20,7 @@ import {
 } from "@/lib/cuaPlatform.js";
 import { setPendingSettingsSectionIntent } from "@/lib/settingsNavigation.js";
 import { usePluginManagementStore } from "@/store/pluginManagementStore.js";
+import { useZCodeStore } from "@/store/StoreProvider.js";
 import { useZCodeSessionStore } from "@/store/zcodeSessionStore.js";
 import { getVisibleTaskMetas, getWorkspaceState } from "@/store/zcodeSessionStoreSelectors.js";
 import { useOptionalTabStore } from "@/store/TabStoreProvider.js";
@@ -81,7 +82,10 @@ export function useCuaComposerEntry({
   const pluginEnabled = cuaPlugin?.enabled === true;
 
   const pluginManagementService = services.pluginManagementService;
-  const platformSupported = (macLocalDesktop || windowsLocalDesktop) && isLocalWorkspace;
+  // 组织策略未开放电脑控制时，入口不渲染、也不初始化插件列表（默认禁止）。
+  const computerUseAllowed = useZCodeStore((state) => state.computerUseAllowed);
+  const platformSupported =
+    (macLocalDesktop || windowsLocalDesktop) && isLocalWorkspace && computerUseAllowed;
   // 插件列表是按钮状态的必要输入。store 是全局单例且 initialize 内部按 workspaceKey 做了
   // in-flight 去重 + 缓存复用，因此与设置页共用同一条初始化路径不会放大 plugins/list 请求。
   const initializedKeyRef = useRef<string | null>(null);
@@ -135,8 +139,8 @@ export function useCuaComposerEntry({
   const view = useMemo(
     () =>
       resolveCuaComposerEntryView({
-        macLocalDesktop: macLocalDesktop && isLocalWorkspace,
-        windowsLocalDesktop: windowsLocalDesktop && isLocalWorkspace,
+        macLocalDesktop: macLocalDesktop && isLocalWorkspace && computerUseAllowed,
+        windowsLocalDesktop: windowsLocalDesktop && isLocalWorkspace && computerUseAllowed,
         hiddenBySettings,
         permissionServiceAvailable: Boolean(services.cuaPermissionService),
         pluginEnabled,
@@ -148,6 +152,7 @@ export function useCuaComposerEntry({
       }),
     [
       cuaPlugin,
+      computerUseAllowed,
       hiddenBySettings,
       lastFailedPluginId,
       isLocalWorkspace,

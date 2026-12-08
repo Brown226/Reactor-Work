@@ -104,6 +104,14 @@ export interface ReactorDesktopPolicy {
    */
   allowedInterfaceModes: ReactorInterfaceMode[];
   /**
+   * 当前用户是否被允许使用电脑控制（Computer Use）。**由服务端按 viewer 计算**，
+   * 与 `allowedInterfaceModes` 同一次下发，但受众相互独立（由界面模式页单独配置）。
+   *
+   * 缺省 false：未配置 / 老服务端 / 未登录一律按禁止处理（默认收紧），
+   * 端侧据此隐藏输入框入口、禁用设置开关，并在 Host 侧阻断 Helper 与 broker 注入。
+   */
+  computerUseAllowed: boolean;
+  /**
    * 托管 MCP（治理平面 P0）：企业登记的 MCP 服务与逐工具三档策略。
    * 与服务端 `server/packages/shared/src/audit.ts` 的 `ManagedMcpPolicy` 手工同步。
    *
@@ -277,6 +285,8 @@ export const DEFAULT_REACTOR_DESKTOP_POLICY: ReactorDesktopPolicy = {
   productDocsUrl: null,
   // 白名单默认关闭：未配置受众时不含编程档（与产品规则一致，见 docs/已完成/已完成-编程模式权限-方案-v1.md）。
   allowedInterfaceModes: [...DEFAULT_ALLOWED_INTERFACE_MODES],
+  // 电脑控制默认禁止：未配置/解析失败不放大能力（领导要求默认收紧）。
+  computerUseAllowed: false,
   // 托管 MCP 默认空面：无下发 = 无托管（未登录/老服务端不放大）。fresh 数组防共享可变引用。
   managedMcp: { servers: [] },
 };
@@ -314,6 +324,8 @@ export function normalizeReactorDesktopPolicy(raw: unknown): ReactorDesktopPolic
     productDocsUrl: normalizeProductDocsUrl(record.productDocsUrl),
     // 可用界面模式：解析不出就回落白名单关闭默认（不含编程档）——绝不因缺字段放大可见性。
     allowedInterfaceModes: normalizeInterfaceModes(record.allowedInterfaceModes),
+    // 电脑控制：只有显式 true 才允许；缺字段/类型不对一律禁止，绝不放大能力。
+    computerUseAllowed: record.computerUseAllowed === true,
     // 托管 MCP：解析不出 = 无托管（空面）。绝不因老服务端/解析失败放大托管面。
     managedMcp: normalizeManagedMcp(record.managedMcp),
     // 策略版本：透传（非法/缺失 = 不联动，行为与现状一致）。

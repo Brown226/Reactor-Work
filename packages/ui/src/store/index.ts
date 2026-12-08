@@ -152,6 +152,14 @@ export interface ZCodeState {
   /** 写入服务端下发的可用档，并把当前档兜底到可用项（未授权编程的用户自动落办公档）。 */
   applyServerInterfaceModes: (modes: readonly InterfaceMode[] | unknown) => void;
 
+  /**
+   * 服务端下发的电脑控制开关（`policy.computerUseAllowed`）。
+   * false = 隐藏输入框入口、禁用设置开关；Host 侧同时阻断执行。
+   */
+  computerUseAllowed: boolean;
+  /** 写入服务端下发的电脑控制开关；非 true 一律按禁止处理。 */
+  applyServerComputerUseAllowed: (allowed: unknown) => void;
+
   /** 当前主题 */
   theme: Theme;
   setTheme: (theme: Theme) => void;
@@ -364,6 +372,11 @@ export function createZCodeStore(
     }),
     interfaceMode: normalizeInterfaceMode(readSafeLocalStorage(INTERFACE_MODE_STORAGE_KEY)),
     availableInterfaceModes: null,
+    // 默认禁止：策略未下发/未登录时不放大电脑控制能力。
+    computerUseAllowed: false,
+    applyServerComputerUseAllowed: (allowed) => {
+      set({ computerUseAllowed: allowed === true });
+    },
     setInterfaceMode: (mode) => {
       const requested = normalizeInterfaceMode(mode);
       const available = get().availableInterfaceModes;

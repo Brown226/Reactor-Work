@@ -3977,13 +3977,16 @@ const ruRU: Record<string, string> = {
   "settings.modelProviderTitle": "Настройки моделей",
   "settings.mcpTitle": "MCP-серверы",
   "settings.engineering.title": "Инженерное ПО",
-  "settings.engineering.description": "Проверяет состояние установки инженерного ПО и зависимости Python на этом компьютере. Страница выполняет только диагностику чтения и не запускает ПО и не изменяет настройки.",
+  "settings.engineering.description":
+    "Проверяет состояние установки инженерного ПО и зависимости Python на этом компьютере. Страница выполняет только диагностику чтения и не запускает ПО и не изменяет настройки.",
   "settings.engineering.refresh": "Проверить снова",
   "settings.engineering.summaryHealthy": "Все проверки окружения пройдены",
   "settings.engineering.summaryUnhealthy": "Есть пункты, требующие внимания",
   "settings.engineering.summaryPending": "Проверки ещё не запускались",
-  "settings.engineering.desktopOnly": "Диагностика окружения использует локальное обнаружение процессов и доступна только в настольной версии.",
-  "settings.engineering.notWired": "Интерфейс диагностики окружения для настольной версии ещё не подключён.",
+  "settings.engineering.desktopOnly":
+    "Диагностика окружения использует локальное обнаружение процессов и доступна только в настольной версии.",
+  "settings.engineering.notWired":
+    "Интерфейс диагностики окружения для настольной версии ещё не подключён.",
   "settings.engineering.capabilities": "Возможности",
   "settings.engineering.diagnostics": "Проверка среды",
   "settings.engineering.installed": "Установлено",
@@ -5094,7 +5097,8 @@ const ruRU: Record<string, string> = {
   "sidebar.usage.plan.toolCalls": "Вызовы инструментов",
   "sidebar.usage.plan.mcp": "Reactor MCP",
   "sidebar.usage.plan.zcodeMcp": "Reactor MCP",
-  "sidebar.usage.plan.zcodeMcpDescription": "Суммарная дневная квота встроенных MCP-плагинов Reactor",
+  "sidebar.usage.plan.zcodeMcpDescription":
+    "Суммарная дневная квота встроенных MCP-плагинов Reactor",
   "chat.planUsage.title": "Использование тарифа",
   "chat.planUsage.titleWithPlan": "Использование тарифа {plan}",
   "chat.planUsage.providerFallback": "Текущий провайдер",
@@ -8634,6 +8638,9 @@ const ruRU: Record<string, string> = {
   "settings.computerUse.title": "Computer Use",
   "settings.computerUse.toggleLabel": "Включить Computer Use",
   "settings.computerUse.toggleDescription": "Включает Computer Use — его MCP-сервер и навыки.",
+  "settings.computerUse.policyBlocked.title": "Computer Use отключён организацией",
+  "settings.computerUse.policyBlocked.description":
+    "Ваша учётная запись не входит в список пользователей, которым разрешён Computer Use. Обратитесь к администратору.",
   "settings.computerUse.composerEntry.label": "Показывать кнопку Computer Use в поле ввода",
   "settings.computerUse.composerEntry.description": "Если выключено, кнопка в поле ввода скрыта.",
   "settings.computerUse.composerEntry.requiresEnabled":

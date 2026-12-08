@@ -1396,6 +1396,7 @@ export function createReactorServerService(
     getUsageReportStatus: p4.getUsageReportStatus,
     refreshPolicy: p4.refreshPolicy,
     getPolicy: () => p4.policyCache.getView(),
+    getPolicySnapshot: () => p4.policyCache.peekPolicy(),
     getUsageOverview: p4.getUsageOverview,
     // 旧 JWT 服务端没有积分账单接口：方法缺失即视为「不支持」，UI 不渲染钱包分区，
     // 而不是把「没有账单能力」显示成「余额 0」。

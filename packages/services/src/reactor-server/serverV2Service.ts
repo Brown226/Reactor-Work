@@ -1376,6 +1376,7 @@ export function createServerV2Service(
     getUsageReportStatus: (): Promise<ReactorServerAuditStatus> => usageReporting.getStatus(),
     refreshPolicy,
     getPolicy: () => policyCache.getView(),
+    getPolicySnapshot: () => policyCache.peekPolicy(),
     getUsageOverview,
     getManagedMcpRelayAuth: async () => {
       // V2 当前没有旧桌面端 MCP relay 的短期凭据与数据面；不能伪造 token/serverUrl。

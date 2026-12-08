@@ -29,9 +29,15 @@ func (s *Service) agentInterfaceMode(w http.ResponseWriter, r *http.Request) {
 		resource.Fail(r.Context(), w, err)
 		return
 	}
+	computerUseAllowed, err := s.ComputerUseAllowedFor(r.Context(), user)
+	if err != nil {
+		resource.Fail(r.Context(), w, err)
+		return
+	}
 	resource.JSON(r.Context(), w, http.StatusOK, map[string]any{
-		"allowed_modes":  modes,
-		"coding_allowed": allowed,
+		"allowed_modes":        modes,
+		"coding_allowed":       allowed,
+		"computer_use_allowed": computerUseAllowed,
 	})
 }
 
@@ -48,4 +54,17 @@ func (s *Service) AllowedModesFor(ctx context.Context, user identity.User) ([]st
 	}
 	allowed := CodingAllowed(policy, viewer)
 	return allowedModes(allowed), allowed, nil
+}
+
+// ComputerUseAllowedFor 是电脑控制对外的稳定读取入口（与界面模式受众独立）。
+func (s *Service) ComputerUseAllowedFor(ctx context.Context, user identity.User) (bool, error) {
+	policy, err := s.getPolicy(ctx)
+	if err != nil {
+		return false, err
+	}
+	viewer, err := s.viewerFor(ctx, user)
+	if err != nil {
+		return false, err
+	}
+	return ComputerUseAllowed(policy, viewer), nil
 }
