@@ -89,8 +89,6 @@ for (const [width, locale, theme] of [
       assert.equal(await toggle.isChecked(), false);
       assert.equal(await page.getByTestId("last-action").textContent(), "");
       const menu = card.getByTestId("plugin-store-item-menu");
-      await page.getByTestId("work").focus();
-      await page.getByTestId("work").hover();
       assert.equal(await menu.evaluate((el) => getComputedStyle(el).opacity), "0");
       await card.hover();
       await menu.click();
@@ -242,7 +240,7 @@ for (const [width, locale, theme] of [
         "p4",
         "p5",
       ]);
-      await page.getByTestId("work").click();
+      // 界面档位已取消：商店固定使用办公顺序（work 配置）。
       assert.deepEqual(await cards(sections().nth(1)), ["other"]);
       assert.deepEqual(await cards(productSection()), [
         "p5",
@@ -256,18 +254,11 @@ for (const [width, locale, theme] of [
       ]);
       assert.deepEqual(await cards(sections().nth(0)), ["p1", "p0"]);
       assert.equal(requests, 1);
-      assert.equal(
-        await page.evaluate(() => localStorage.getItem("zcode-interface-mode")),
-        "office",
-      );
       // 个人与当前来源搜索继续按各自原来的名称顺序。
       await page.getByTestId("plugin-store-segment-personal").click();
       assert.deepEqual(await cards(page), ["personal-a", "personal-b"]);
-      await page.getByTestId("code").click();
-      assert.deepEqual(await cards(page), ["personal-a", "personal-b"]);
       await page.getByTestId("plugin-store-search").fill("p");
       const searchOrder = await cards(page);
-      await page.getByTestId("work").click();
       assert.deepEqual(await cards(page), searchOrder);
       await page.getByTestId("plugin-store-search").fill("");
       await page.getByTestId("plugin-store-segment-public").click();
@@ -345,15 +336,12 @@ for (const [width, locale, theme] of [
       await page.goto(`${origin}fixture?locale=${locale}&theme=${theme}&retired=1`);
       await page.getByTestId("plugin-store-list").waitFor();
       const retired = page.locator(`[data-plugin-id="restore-legacy-sessions@${official}"]`);
-      for (const mode of ["code", "work"]) {
-        await page.getByTestId(mode).click();
-        assert.equal(await retired.count(), 0);
-        assert.equal(await page.getByTestId("plugin-store-installed-strip").count(), 0);
-        await page.getByTestId("plugin-store-search").fill("restore-legacy-sessions");
-        assert.equal(await retired.count(), 0);
-        assert.equal(await page.getByTestId("plugin-store-card").count(), 0);
-        await page.getByTestId("plugin-store-search").fill("");
-      }
+      assert.equal(await retired.count(), 0);
+      assert.equal(await page.getByTestId("plugin-store-installed-strip").count(), 0);
+      await page.getByTestId("plugin-store-search").fill("restore-legacy-sessions");
+      assert.equal(await retired.count(), 0);
+      assert.equal(await page.getByTestId("plugin-store-card").count(), 0);
+      await page.getByTestId("plugin-store-search").fill("");
       await page.getByTestId("plugin-store-segment-personal").click();
       assert.equal(
         await page
@@ -440,17 +428,12 @@ for (const width of [1200, 390]) {
           const expected = ["pdf", "presentations", "spreadsheets", "documents"].map(
             (name) => `${name}@${official}`,
           );
-          for (const mode of ["code", "work"]) {
-            await page.getByTestId(mode).click();
-            for (const testId of ["plugin-store-card"]) {
-              const ids = await page
-                .getByTestId(testId)
-                .evaluateAll((elements) =>
-                  elements.slice(0, 4).map((element) => element.getAttribute("data-plugin-id")),
-                );
-              assert.deepEqual(ids, expected);
-            }
-          }
+          const ids = await page
+            .getByTestId("plugin-store-card")
+            .evaluateAll((elements) =>
+              elements.slice(0, 4).map((element) => element.getAttribute("data-plugin-id")),
+            );
+          assert.deepEqual(ids, expected);
           await mkdir(artifacts, { recursive: true });
           await page.screenshot({
             path: join(artifacts, `document-order-${width}-${locale}-${theme}.png`),

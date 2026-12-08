@@ -63,7 +63,13 @@ export function extractPrebuiltArchive({ archivePath, archiveExt, extractDir, cw
   // 修复原因（2026-11-30）：跨盘符时 relative() 抛错，只能退回盘符绝对路径，而 GNU tar
   // （Git Bash）会把 "E:" 当成远程主机，报 Cannot connect to E:。此处先把归档复制进 tarCwd，
   // 再用无盘符的相对文件名解压，GNU tar / bsdtar / Linux/macOS 行为一致。
-  if (process.platform === "win32" && /^[A-Za-z]:\//.test(archiveArg)) {
+  // 修复原因（2026-12-08）：Node 以 Windows 绝对路径设置 cwd 时，MSYS tar 按 POSIX 深度
+  // 解析 ".."；TEMP 挂载成 /tmp 后跨过挂载点会落到错误位置（Cannot open）。归档在 cwd
+  // 之外（含 ".."）时同样先复制进 tarCwd，用纯文件名解压。
+  if (
+    process.platform === "win32" &&
+    (/^[A-Za-z]:\//.test(archiveArg) || archiveArg.split("/").includes(".."))
+  ) {
     const localArchiveName = "prebuilt-archive.tgz";
     copyFileSync(archivePath, join(tarCwd, localArchiveName));
     archiveArg = localArchiveName;

@@ -21,7 +21,6 @@ const broadcast: IBroadcastService = {
   tryClaim: async () => false,
 };
 const store = createZCodeStore(broadcast);
-store.getState().setInterfaceMode("coding");
 store.getState().setTheme(params.get("theme") === "light" ? "light" : "dark");
 const official = "zcode-plugins-official";
 function item(name: string, category: string, marketplace = official): StorePluginItem {
@@ -151,12 +150,7 @@ function Fixture() {
       : items;
   return (
     <main className="@container/plugin-store min-h-screen bg-background p-4 text-foreground">
-      <button data-testid="code" onClick={() => store.getState().setInterfaceMode("coding")}>
-        Code
-      </button>
-      <button data-testid="work" onClick={() => store.getState().setInterfaceMode("general")}>
-        Work
-      </button>
+      {/* 界面档位已取消：插件商店固定使用办公顺序，测试不再切换模式。 */}
       <button data-testid="refresh" onClick={() => void refresh(true)}>
         Refresh
       </button>
