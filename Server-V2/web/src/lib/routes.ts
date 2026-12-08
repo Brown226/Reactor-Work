@@ -1,6 +1,5 @@
 export const LOGIN_PATH = "/login"
 export const PASSWORD_CHANGE_PATH = "/change-password"
-export const CLIENT_ROUTE = "/client/*"
 export const CONSOLE_PATH = "/admin"
 
 export const CONSOLE_ROUTES = {

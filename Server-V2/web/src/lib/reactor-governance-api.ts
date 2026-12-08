@@ -681,6 +681,13 @@ export type InterfaceModeAudience = {
 export type InterfaceModePolicy = InterfaceModeAudience & {
   /** 电脑控制受众；与界面模式受众相互独立，缺省 off（默认禁止）。 */
   computerUse: InterfaceModeAudience
+  /** 浏览器控制受众；与其它受众独立，缺省 off（默认禁止）。 */
+  browserUse: InterfaceModeAudience
+  /**
+   * Web 登录受众；缺省 off。注意 off 在这里表示**不限制**（所有企业账号可登录），
+   * 与 computerUse 的 off=禁止语义相反。
+   */
+  webAccess: InterfaceModeAudience
   updatedAt: string | null
   updatedBy: string | null
 }
@@ -716,6 +723,8 @@ function normalizeInterfaceModePolicy(raw: unknown): InterfaceModePolicy {
   return {
     ...normalizeInterfaceModeAudience(item),
     computerUse: normalizeInterfaceModeAudience(item.computerUse),
+    browserUse: normalizeInterfaceModeAudience(item.browserUse),
+    webAccess: normalizeInterfaceModeAudience(item.webAccess),
     updatedAt: asNullableText(first(item, "updatedAt", "updated_at")),
     updatedBy: asNullableText(first(item, "updatedBy", "updated_by")),
   }
@@ -749,6 +758,25 @@ export const interfaceModeApi = {
             policy.computerUse.scopeKind === "user"
               ? policy.computerUse.uids
               : [],
+        },
+        browserUse: {
+          kind: policy.browserUse.scopeKind,
+          roles: policy.browserUse.scopeKind === "role" ? policy.browserUse.roles : [],
+          groupIds:
+            policy.browserUse.scopeKind === "group"
+              ? policy.browserUse.groupIds
+              : [],
+          uids:
+            policy.browserUse.scopeKind === "user" ? policy.browserUse.uids : [],
+        },
+        webAccess: {
+          kind: policy.webAccess.scopeKind,
+          roles: policy.webAccess.scopeKind === "role" ? policy.webAccess.roles : [],
+          groupIds:
+            policy.webAccess.scopeKind === "group"
+              ? policy.webAccess.groupIds
+              : [],
+          uids: policy.webAccess.scopeKind === "user" ? policy.webAccess.uids : [],
         },
       }),
     })

@@ -578,6 +578,28 @@ export const enUS = {
     headerKeepValue: "Leave blank to keep current value",
     authorizationEmpty: "No access grants",
     authorizationTooltip: "Available to {{scope}}",
+    grantAction: "Availability",
+    grantScope: "Availability",
+    grantRoles: "Allowed roles",
+    grantGroups: "Authorized groups",
+    grantMembers: "Authorized members",
+    grantEmptyScope: "Select at least one role, group, or member.",
+    grantOffWarning: "Off: no account except administrators can see this resource (equivalent to unpublishing).",
+    grantAllSummary: "Visible to all accounts.",
+    grantRoleSummary: "By role: {{names}}",
+    grantGroupSummary: "By group: {{names}}",
+    grantMemberSummary: "By member: {{names}}",
+    grantScopeDescriptions: {
+      off: "No account except administrators can see it (equivalent to unpublishing).",
+      all: "Visible to all accounts.",
+      role: "Only selected roles can see it.",
+      group: "Only accounts in selected groups can see it.",
+      user: "Only selected accounts can see it.",
+    },
+    grantTitle: "Set availability",
+    grantEmptyWarning: "With no scope selected, nobody can use this resource (equivalent to unpublishing).",
+    grantScopeSummary: "Granted to {{groups}} group(s) and {{members}} member(s). Groups: {{groupNames}}; members: {{memberNames}}",
+    grantSaved: "Availability saved",
     resourcePackage: "Package",
     packageImportedTooltips: {
       skill: "This skill was imported from a resource package.",
@@ -744,18 +766,6 @@ export const enUS = {
   },
   app: {
     documentTitle: "MonkeyAI Admin",
-    chooseAppHint:
-      "Open the web client to work, or the admin console to manage your team.",
-    chooseApp: "Choose an app",
-    workspaceTitle: "My workspace",
-    workspaceDescription:
-      "Use {{productName}} directly in your browser without downloading the client.",
-    teamConsoleTitle: "Team admin console",
-    teamConsoleDescription: "Manage AI resources for {{teamName}}.",
-    enterApp: "Open",
-    openWorkspace: "Open my workspace",
-    openTeamConsole: "Open team admin console",
-    webClient: "Web client",
     adminConsole: "Admin Console",
   },
   version: {
@@ -856,6 +866,10 @@ export const enUS = {
     system: "System",
   },
   login: {
+    adminOnlyTitle: "This console is for administrators only",
+    adminOnlyDescription:
+      "The business workspace is a separately deployed web app (port 3030 by default). Use the address your administrator provided. This console serves administrators and group administrators only.",
+    adminOnlySignOut: "Sign out",
     sessionFailed: "Could not check your sign-in status. Please try again.",
     codeSent:
       "If this email is linked to an account, a verification code will be sent. Please check your inbox.",

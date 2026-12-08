@@ -7,17 +7,14 @@ import {
   Route,
   Routes,
   useLocation,
-  useMatch,
 } from "react-router-dom"
 
-import { ClientPage } from "@/pages/client/client-page"
 import { SkillTagsProvider } from "@/components/skill-tags-provider"
 import { useBranding } from "@/hooks/use-branding"
 import { Dashboard } from "@/components/dashboard"
 import { LicenseGuard } from "@/components/license-guard"
 import { useAuth } from "@/hooks/use-auth"
 import {
-  CLIENT_ROUTE,
   CONSOLE_PAGES,
   CONSOLE_PATH,
   CONSOLE_ROUTES,
@@ -69,21 +66,22 @@ const KbDocumentPage = lazy(() => import("@/pages/admin/kb-document-page"))
 const KbDetailPage = lazy(() => import("@/pages/admin/kb-detail-page"))
 const KbChatPage = lazy(() => import("@/pages/admin/kb-chat-page"))
 
-function RequireAuth({ client = false }: { client?: boolean }) {
+function RequireAuth() {
   const { isLoading, user } = useAuth()
   const location = useLocation()
   if (isLoading) return <PageLoading />
   if (!user) return <Navigate to={LOGIN_PATH} replace />
   if (user.must_change_password && location.pathname !== PASSWORD_CHANGE_PATH)
     return <Navigate to={PASSWORD_CHANGE_PATH} replace />
-  if (client) return <Outlet />
   if (user.role === "group_admin")
     return (
       <SkillTagsProvider>
         <Outlet />
       </SkillTagsProvider>
     )
-  if (user.role !== "admin") return <Navigate to="/client" replace />
+  // 管理台只服务 admin / group_admin；普通用户（含被直接访问 /admin 的情况）
+  // 回到登录页，那里有「该入口仅供管理员使用」的明确提示。
+  if (user.role !== "admin") return <Navigate to={LOGIN_PATH} replace />
 
   return (
     <LicenseGuard>
@@ -124,16 +122,13 @@ export function App() {
   const { i18n, t } = useTranslation()
   const location = useLocation()
 
-  const isClient = useMatch(CLIENT_ROUTE) !== null
   const { branding } = useBranding()
 
   useEffect(() => {
-    if (isClient) {
-      document.title = branding.product_name
-    } else if (location.pathname !== LOGIN_PATH && location.pathname !== "/") {
+    if (location.pathname !== LOGIN_PATH && location.pathname !== "/") {
       document.title = t("app.documentTitle")
     }
-  }, [branding.product_name, isClient, location.pathname, t])
+  }, [location.pathname, t])
 
   return (
     <DirectionProvider direction={i18n.dir()}>
@@ -150,9 +145,6 @@ export function App() {
         />
         <Route path="/device" element={<DeviceAuthorizationPage />} />
         <Route path="/client-login" element={<ClientLoginPage />} />
-        <Route element={<RequireAuth client />}>
-          <Route path={CLIENT_ROUTE} element={<ClientPage />} />
-        </Route>
         <Route element={<RequireAuth />}>
           <Route path={CONSOLE_PATH} element={<Dashboard />}>
             <Route

@@ -106,7 +106,7 @@ export function PasswordChangeRequiredPage() {
         onSaved={() => {
           updateUser({ ...user, must_change_password: false })
           navigate(
-            user.role === "user" ? "/client" : DEFAULT_CONSOLE_PATH,
+            DEFAULT_CONSOLE_PATH,
             { replace: true }
           )
         }}

@@ -1,51 +1,59 @@
-# 通用模式与编程模式（M1）
+# 统一窗口与账号能力
 
 ## 目标与范围
 
-通用模式减少非编程任务中的技术信息；编程模式保留完整的开发入口。本阶段只改变展示和入口，不改变模型、系统提示词、工具权限、Agent 执行能力或历史数据。M2 的产物展示与回复风格、M3 的文件管理器不在本次范围。
+窗口不再有用户可切换的「编程 / 办公」档位：一套界面按**账号能力**自适应。办公内容（插件预览、审查卡、办公推荐、快捷方式）对**所有账号**可见；终端、Git/变更、命令详情、diff 等开发面板只对**开发者账号**显示。
 
-文件名统一打开文件内容不在本次范围：当前文件名在携带 patch 时仍打开单文件 Diff，否则打开文件；它不是工作区“审查”标签。不要把隐藏审查新建入口误写成禁用所有 Diff。
+能力由服务端按 viewer 计算并随 `/desktop/policy` 下发为 `developmentAllowed`；本机没有第二份档位状态，也没有 localStorage 偏好。
+
+展示层之外，CLI 执行侧同步加硬门禁：办公账号不能使用 `WebFetch`、`js`/`mcp__node_repl__js*`，
+不能在 Bash 里执行联网、部署与装包命令（`git push/clone`、`curl/wget/ssh/scp/rsync`、`docker push`、
+`kubectl/helm/terraform`、`vercel/netlify/wrangler`、`npm/pnpm/yarn publish|install`、`pip install` 等），
+MCP 只放行官方办公与工程连接器白名单（用户自配 MCP 一律拒绝；`jupyter-notebook` 因能执行任意
+Python 也不在白名单）。本地 Bash、文件写入、`WebSearch`、动态工作流与工程软件连接器
+（`mcp__engineering__*`）保留。
+
+四件套依赖（python-docx / openpyxl / python-pptx 等）随内置 Python 打包，办公账号不需要联网装包。
+门禁实现与已知局限见 `docs/已完成/已完成-编程模式权限-方案-v1.md` §7。
+
+文件名统一打开文件内容不在本次范围：当前文件名在携带 patch 时仍打开单文件 Diff，否则打开文件；它不是工作区「审查」标签。
 
 ## 产品行为
 
-设置页与头像菜单中的切换选项统一按“编程模式 → 通用模式”排列；未保存偏好时默认编程模式，已有用户选择继续保留。
+| 场景 | 办公账号 | 开发者账号 |
+| --- | --- | --- |
+| 插件预览（输入框上方） | 显示 | 显示 |
+| 审查快捷卡、办公推荐池 | 显示 | 显示 |
+| Git 分支 / worktree 胶囊 | 不渲染 | 显示（窄窗口隐藏胶囊，右侧 Git 面板仍可操作） |
+| 命令执行、执行分组 | 保留摘要与状态；隐藏命令、输出、展开 | 按原有规则展示 |
+| 文件编辑、修改分组 | 保留文件摘要与入口；隐藏展开、内联 Diff、增删行数 | 保留修改详情 |
+| 对话状态、轮次变更 | 隐藏 Git 环境区与轮次变更汇总 | 保留 |
+| 终端、Git/变更新建入口 | 隐藏 | 保留 |
+| 已打开的面板 | 终端/Git 标签不渲染 | 正常显示 |
+| 顶部外部打开方式 | 仅文件管理器 | 已安装编辑器、终端及文件管理器 |
 
-| 场景               | 通用模式                                                                     | 编程模式                         |
-| ------------------ | ---------------------------------------------------------------------------- | -------------------------------- |
-| 命令执行、执行分组 | 保留摘要、运行/失败状态；隐藏命令、输出、展开及原始错误悬浮提示              | 按原有规则展示和展开详情         |
-| 文件编辑、修改分组 | 保留文件摘要和文件入口；隐藏展开、内联 Diff、增删行数                        | 保留修改详情                     |
-| 对话状态、轮次变更 | 隐藏 Git 环境区和轮次变更汇总                                                | 保留 Git 与变更信息              |
-| 思考               | 保留原始思考内容，包括代码块；沿用原有折叠与展开行为                         | 保留原始展示文本                 |
-| 正式回复代码       | 固定换行，隐藏换行开关，保留复制                                             | 尊重并保留用户原有换行偏好       |
-| 自动上下文压缩     | 使用“优化对话”措辞                                                           | 保留上下文压缩措辞               |
-| 顶部外部打开方式   | 仅文件管理器                                                                 | 已安装的编辑器、终端及文件管理器 |
-| 审查、终端新建     | 隐藏启动卡片、新增菜单、命令面板和最近关闭中的相关入口；隐藏底部终端新建按钮 | 保留原入口                       |
-| 已打开的面板       | 审查、终端标签及底部终端继续显示、切换、使用和关闭，当前活动标签不变         | 同左                             |
+已授权用户的既有面板不会被关闭；能力变化只影响入口可见性与详情展开。
 
-外部打开方式的模式过滤仅覆盖顶部“打开”按钮，并遵循既有 SSH/WSL/Docker 可用性限制。模式变化不覆盖已保存的外部应用偏好。回答里的文件链接右键菜单与左侧栏文件树右键菜单均保留完整的可用外部应用，不按通用/编程模式过滤。
-
-Read/Search/Browser/MCP 等其他工具未统一简化。手动压缩措辞保持原状。切换模式不删除或改写原始工具结果、思考文本和代码换行设置。
-
-## 状态归属与迁移
+## 状态归属
 
 ```text
-设置页 / 头像菜单
-    -> ZCodeStore.setInterfaceMode
-        -> localStorage: zcode-interface-mode
-        -> state:interfaceMode 广播 -> 其他窗口 setter（抑制回声）
-        -> 共享 UI 的展示 / 新建入口
+服务端 /desktop/policy（按 viewer 计算 developmentAllowed）
+    -> Host reactorPolicyCache（desktop-policy.json，唯一写入者）
+        -> Root 应用策略：store.developmentAllowed
+            -> useIsOfficeAccount() / useIsFocusedMode()（展示投影，只读）
+            -> UI：开发面板可见性、工具详情收敛
 
-useAppPanels / taskSidePaneMemory -> 已打开标签、选中项、折叠状态（模式不改写）
-Terminal / TerminalSession      -> 终端会话、PTY（模式不关闭）
-CLI/runtime -> 原始事件与任务状态（模式不参与）
+useAppPanels / taskSidePaneMemory -> 已打开标签、选中项、折叠状态（能力不改写）
+Terminal / TerminalSession      -> 终端会话、PTY
+CLI/runtime -> 原始事件与任务状态（本阶段不参与）
 ```
 
-- 值为 `general` / `coding`。未设置或未知值默认 `coding`，旧 `concise` 迁移为 `general`，旧 `professional` 归一为 `coding`。
-- Desktop 与 Web 共用 UI；Desktop 的偏好通过现有广播同步，Web 可使用现有 no-op 广播。不会引入新的服务端偏好或任务配置。
-- workspace 身份仍使用 `workspaceIdentity?.trim() || workspacePath`。模式切换不改变远程连接、owner 或任务作用域。
-- Desktop continuous 与手机 Web replayable 链路保持原有边界，不新增恢复消息或 runtime 状态。
-- 独立 Dev 实例设置服务遵循显式 `ZCODE_DESKTOP_HOME_DIR`；未设置时保留 HOME / USERPROFILE / homedir 回退，避免外观操作写到其他实例。
+- `developmentAllowed` 三态：`null` = 策略未就绪（展示层按办公账号处理）；`true` = 开发者账号；`false` = 办公账号。
+- 本地独立使用（未登录 / 无企业服务端）：Root 置 `true`，避免本地开发能力被误锁；企业登录后以服务端策略为准，策略缺失按 `false`。
+- 管理员恒为开发者账号（服务端 `CodingAllowed` 对 `platform_admin` 恒 true）。
+- 旧 localStorage `zcode-interface-mode` 不再读取，也不再写入；残留值无副作用。
+- workspace 身份仍使用 `workspaceIdentity?.trim() || workspacePath`；能力变化不改变远程连接、owner 或任务作用域。
 
-## 提交前覆盖
+## 验收
 
-验收用例与覆盖状态见 [通用/编程模式验证](../testing/general-coding-mode-verification.md)。目前只声明实际执行过的验证；pending E2E 不等于已进入 CI 或 Docker suite。
+见 [账号能力与统一窗口验证](../testing/general-coding-mode-verification.md)。桌面用例：`packages/desktop/test/e2e/ui-shell/navigation/account-capability-window.test.ts`。
