@@ -222,7 +222,7 @@ func (s *Service) deviceAuthorization(w http.ResponseWriter, r *http.Request) {
 	}
 	formatted := userCode[:4] + "-" + userCode[4:]
 	w.Header().Set("Cache-Control", "no-store")
-	writeJSON(r.Context(), w, 200, DeviceResponse{DeviceCode: deviceCode, UserCode: formatted, VerificationURI: s.publicURL + "/device", VerificationURIComplete: s.publicURL + "/device?user_code=" + url.QueryEscape(formatted), ExpiresIn: 600, Interval: 5})
+	writeJSON(r.Context(), w, 200, DeviceResponse{DeviceCode: deviceCode, UserCode: formatted, VerificationURI: s.consoleURL + "/device", VerificationURIComplete: s.consoleURL + "/device?user_code=" + url.QueryEscape(formatted), ExpiresIn: 600, Interval: 5})
 }
 
 func (s *Service) deviceRequest(w http.ResponseWriter, r *http.Request) {
@@ -309,7 +309,7 @@ func (s *Service) deviceDecision(w http.ResponseWriter, r *http.Request) {
 		writeError(r.Context(), w, 400, "invalid_request", "设备授权决定无效")
 		return
 	}
-	if err := verifyConsent(r, in.RequestID, s.publicURL); err != nil {
+	if err := verifyConsent(r, in.RequestID, s.publicURL, s.consoleURL); err != nil {
 		writeError(r.Context(), w, 403, "consent_required", err.Error())
 		return
 	}

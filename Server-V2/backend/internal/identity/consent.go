@@ -26,9 +26,23 @@ func consentToken(r *http.Request, requestID string) string {
 	return base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
 }
 
-func verifyConsent(r *http.Request, requestID, publicURL string) error {
-	if origin := r.Header.Get("Origin"); origin != "" && !sameOrigin(origin, publicURL) {
-		return errors.New("授权确认来源无效")
+// verifyConsent 校验来源与 CSRF。
+//
+// allowedOrigins 传多个基址：生产是 publicURL（nginx 统一入口），单机开发时
+// 前端页面在 Vite 端口（consoleURL），两个 Origin 都必须放行，否则同意页点确认
+// 会被判为「授权确认来源无效」。
+func verifyConsent(r *http.Request, requestID string, allowedOrigins ...string) error {
+	if origin := r.Header.Get("Origin"); origin != "" {
+		matched := false
+		for _, base := range allowedOrigins {
+			if base != "" && sameOrigin(origin, base) {
+				matched = true
+				break
+			}
+		}
+		if !matched {
+			return errors.New("授权确认来源无效")
+		}
 	}
 	csrf := consentToken(r, requestID)
 	if csrf == "" || !hmac.Equal([]byte(csrf), []byte(r.Header.Get("X-CSRF-Token"))) {
@@ -72,8 +86,8 @@ func effectivePort(u *url.URL) string {
 	return ""
 }
 
-func readApproval(w http.ResponseWriter, r *http.Request, request AuthorizationRequest, publicURL string) (*[]string, error) {
-	if err := verifyConsent(r, request.ID, publicURL); err != nil {
+func readApproval(w http.ResponseWriter, r *http.Request, request AuthorizationRequest, allowedOrigins ...string) (*[]string, error) {
+	if err := verifyConsent(r, request.ID, allowedOrigins...); err != nil {
 		return nil, err
 	}
 	var in struct {

@@ -164,6 +164,11 @@ type Service struct {
 	publicLicense    PublicLicenseReader
 	client           *http.Client
 	publicURL        string
+	// consoleURL 是前端页面（/client-login、/device）的基址。生产由 nginx 把前后端
+	// 统一在一个入口，等于 publicURL；单机开发前端跑在 Vite（如 :5177），必须单独指定，
+	// 否则 OAuth 同意页跳转到后端端口，浏览器只会看到「资源不存在」。
+	// 缺省回退 publicURL，既有部署行为不变。
+	consoleURL       string
 	redirectOrigins  []string
 	secureCookie     bool
 	now              func() time.Time
@@ -183,6 +188,7 @@ func NewService(db *pgxpool.Pool, settings SettingReader, publicURL string) *Ser
 		settings:     settings,
 		client:       &http.Client{Timeout: 15 * time.Second},
 		publicURL:    strings.TrimRight(publicURL, "/"),
+		consoleURL:   strings.TrimRight(publicURL, "/"),
 		secureCookie: strings.HasPrefix(publicURL, "https://"),
 		now:          time.Now,
 		sessionTTL:   7 * 24 * time.Hour,
@@ -192,6 +198,14 @@ func NewService(db *pgxpool.Pool, settings SettingReader, publicURL string) *Ser
 		refreshTTL:   30 * 24 * time.Hour,
 		writer:       member.EmptyUserWriter{},
 	}
+}
+
+// WithConsoleURL 覆盖前端页面基址；空值保持回退 publicURL。
+func (s *Service) WithConsoleURL(url string) *Service {
+	if v := strings.TrimRight(strings.TrimSpace(url), "/"); v != "" {
+		s.consoleURL = v
+	}
+	return s
 }
 
 func (s *Service) WithGrantRevoker(revoke func(string)) *Service {

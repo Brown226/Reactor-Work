@@ -106,7 +106,7 @@ func (s *Service) profileGroups(ctx context.Context, userID string) ([]profileGr
 }
 
 func (s *Service) profileMutation(w http.ResponseWriter, r *http.Request) bool {
-	if err := verifyConsent(r, profileCSRF, s.publicURL); err != nil {
+	if err := verifyConsent(r, profileCSRF, s.publicURL, s.consoleURL); err != nil {
 		writeError(r.Context(), w, http.StatusForbidden, "invalid_csrf", "操作已失效，请刷新页面后重试")
 		return false
 	}

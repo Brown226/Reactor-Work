@@ -190,6 +190,19 @@ func newApp(ctx context.Context, cfg config.Config, logger *slog.Logger, factory
 	}, nil
 }
 
+// gatewayPublicURL 返回模型网关的对外基址（不含 /v1）。
+//
+// 生产由 nginx 统一入口把 /v1 分流到 proxy，此时 GatewayPublicURL 未配置，
+// 回退 PublicURL 保持既有行为。单机开发把 control 与 proxy 起在不同端口，
+// 必须显式配置 MONKEYAI_GATEWAY_PUBLIC_URL，否则下发的 model_gateway.base_url
+// 指向 control，客户端模型请求会打到不转发模型的那个进程上。
+func gatewayPublicURL(cfg config.Config) string {
+	if v := strings.TrimSpace(cfg.GatewayPublicURL); v != "" {
+		return v
+	}
+	return cfg.PublicURL
+}
+
 func debugHandler(runtime *relay.Service) http.Handler {
 	mux := http.NewServeMux()
 	mux.Handle("/", http.DefaultServeMux)
@@ -237,7 +250,7 @@ func newApplicationHandlerWithMembers(ctx context.Context, logger *slog.Logger, 
 		user, ok := identity.UserFromContext(ctx)
 		return ok && user.Role == "admin"
 	})
-	identities := identity.NewService(pool, settings, cfg.PublicURL).WithEmailSender(settings).WithLicense(capabilities)
+	identities := identity.NewService(pool, settings, cfg.PublicURL).WithConsoleURL(cfg.ConsolePublicURL).WithEmailSender(settings).WithLicense(capabilities)
 	identities.WithRedirectOrigins(cfg.OAuthRedirectOrigins)
 	executions := endpoint.NewExecution(pool, identities)
 	sessions.WithHostAuthorizer(executions)
@@ -275,7 +288,7 @@ func newApplicationHandlerWithMembers(ctx context.Context, logger *slog.Logger, 
 		}
 		charges.WithUsageReconciler(modelUsageReconciler{models: modelRepo, proxies: settings, responses: proxy.NewResponseReconciler().WithTransport(netpolicy.Wrap(proxy.DirectTransport(), settings.ModelBlockedCIDRs))})
 	}
-	models := model.NewService(modelRepo).WithNetworkSettings(settings.ModelBlockedCIDRs).WithProxyResolver(settings).WithKeyAuthenticator(keys).WithGatewayURL(strings.TrimRight(cfg.PublicURL, "/") + "/v1").WithCreditGate(modelCreditGate{service: charges})
+	models := model.NewService(modelRepo).WithNetworkSettings(settings.ModelBlockedCIDRs).WithProxyResolver(settings).WithKeyAuthenticator(keys).WithGatewayURL(strings.TrimRight(gatewayPublicURL(cfg), "/") + "/v1").WithCreditGate(modelCreditGate{service: charges})
 	storage, err := resource.NewS3(ctx)
 	if err != nil {
 		return nil, err

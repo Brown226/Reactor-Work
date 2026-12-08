@@ -324,7 +324,7 @@ func (s *Service) completeClientRequest(w http.ResponseWriter, r *http.Request) 
 		writeError(r.Context(), w, http.StatusNotFound, "request_not_found", "授权请求不存在")
 		return
 	}
-	approval, err := readApproval(w, r, request, s.publicURL)
+	approval, err := readApproval(w, r, request, s.publicURL, s.consoleURL)
 	if err != nil {
 		writeError(r.Context(), w, http.StatusForbidden, "consent_required", err.Error())
 		return
@@ -493,7 +493,7 @@ func (s *Service) clientLoginURL(requestID, errorCode string) string {
 	if errorCode != "" {
 		query.Set("error", errorCode)
 	}
-	return s.publicURL + "/client-login?" + query.Encode()
+	return s.consoleURL + "/client-login?" + query.Encode()
 }
 
 func logUpstreamFailure(ctx context.Context, operation, connectionID string, err error) {

@@ -75,6 +75,15 @@ type Config struct {
 	RuntimePreviewOriginTemplate string
 	RuntimeFilesOrigin           string
 	PublicURL                    string
+	// GatewayPublicURL 是模型网关的对外地址（不含 /v1）。生产由 nginx 统一入口，
+	// 通常等于 PublicURL；单机开发时 control 与 proxy 分离在不同端口，必须单独指定，
+	// 否则下发的 model_gateway.base_url 会指向 control 端口，客户端模型请求必然失败。
+	// 缺省回退 PublicURL，保持既有部署行为不变。
+	GatewayPublicURL             string
+	// ConsolePublicURL 是前端页面的对外基址（OAuth 同意页 /client-login、设备授权 /device）。
+	// 生产由 nginx 统一入口，等于 PublicURL；单机开发前端跑在 Vite 端口，必须单独指定。
+	// 缺省回退 PublicURL。
+	ConsolePublicURL             string
 	EndpointMaxConnections       int
 	GatewayUserAgents            []string
 	InitialAdminName             string
@@ -168,6 +177,8 @@ func Load(args []string) (Config, error) {
 		ShutdownTimeout:              shutdownTimeout,
 		URL:                          os.Getenv("MONKEYAI_DATABASE_URL"),
 		PublicURL:                    envOr("MONKEYAI_PUBLIC_URL", "http://localhost:8080"),
+		GatewayPublicURL:             os.Getenv("MONKEYAI_GATEWAY_PUBLIC_URL"),
+		ConsolePublicURL:             os.Getenv("MONKEYAI_CONSOLE_PUBLIC_URL"),
 		InitialAdminName:             envOr("MONKEYAI_INITIAL_ADMIN_NAME", "MonkeyAI Admin"),
 		// Reactor：内置默认管理员为账号 admin / 密码 Admin@12345（账号模式登录），
 		// 邮箱仅作内部标识；均可用环境变量覆盖。
