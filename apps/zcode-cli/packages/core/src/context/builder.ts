@@ -21,6 +21,7 @@ import { buildCurrentDateSection } from "./sections/current-date.js";
 import { buildMemorySection } from "./sections/memory.js";
 import { ACTIVE_PROJECT_MEMORY_RETRIEVAL_BRANCH } from "../memory/project-memory-retrieval-branch.js";
 import { buildDesktopContextSection } from "./sections/desktop.js";
+import { buildAccountScopeSection } from "./sections/account-scope.js";
 import {
   buildContextManagementSection,
   buildDynamicBehaviorSection,
@@ -132,6 +133,13 @@ export class ContextBuilder {
     // 提供 custom prompt 后仍会混入 Session Guidance 等动态 system 段。
     // 工作流子代理跳过其中面向「与用户对话」的三段（desktop、Dynamic Behavior、session
     // guidance——契约里已把 Report outcomes faithfully 搬过去），保留 memory 与其后各段。
+    //
+    // 例外：办公账号的能力边界段不受 custom prompt 影响——它是账号安全边界，不是产品
+    // 文案。自定义 prompt 会把整段替换掉，边界必须仍然在场。
+    if (!hasCustomSystemPrompt && !isWorkflowActor && this.config.accountScope === "office") {
+      sections.push(buildAccountScopeSection());
+    }
+
     if (!hasCustomSystemPrompt) {
       if (!isWorkflowActor && this.config.presentationSurface === "zcode_desktop") {
         sections.push(buildDesktopContextSection(Boolean(this.config.genUiOutputDirectory)));

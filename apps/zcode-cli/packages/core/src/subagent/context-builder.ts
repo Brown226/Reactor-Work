@@ -7,6 +7,7 @@ import {
   type EnvInfo,
 } from "../context/index.js";
 import { buildCliPrefixSection } from "../context/sections/cli-prefix.js";
+import { buildAccountScopeSection } from "../context/sections/account-scope.js";
 import { buildCurrentDateSection } from "../context/sections/current-date.js";
 import { buildEnvironmentSections } from "../context/sections/env-info.js";
 import { buildRequestUserContextSection } from "../context/sections/request-user-context.js";
@@ -21,6 +22,8 @@ export interface SubagentContextBuilderConfig {
   model?: Model;
   skills?: ContextBuilderConfig["skills"];
   userInstructions?: ContextBuilderConfig["userInstructions"];
+  /** 账号能力：子代理同样执行工具，办公账号要继承同一段边界说明。 */
+  accountScope?: ContextBuilderConfig["accountScope"];
 }
 
 const EPHEMERAL_CACHE_CONTROL = { type: "ephemeral" as const };
@@ -105,6 +108,15 @@ function buildSubagentContextSections(config: SubagentContextBuilderConfig): Con
       // 启动方消息段排在 Notes 之前。
       content: `\n\n${SUBAGENT_LAUNCHER_MESSAGES_NOTE}\n\n${buildSubagentCommonNotes()}`,
     }),
+  );
+
+  // 办公账号的能力边界：子代理也会执行 Bash 与工具，边界必须继承，
+  // 否则模型可以用子代理绕过父会话的约束。
+  if (config.accountScope === "office") {
+    sections.push(buildAccountScopeSection());
+  }
+
+  sections.push(
     // 固定的 token 预算行紧跟 Notes，是子 agent system 的最后一段。
     createSubagentSection({
       name: "Total Tokens",

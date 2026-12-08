@@ -160,6 +160,8 @@ export function createContextBuilderFromSnapshot(
       model: options.model,
       skills: this.skillLoadOutcome,
       userInstructions: this.config.subagentContext.userInstructions,
+      // 子代理同样执行工具：办公账号的边界说明必须继承。
+      accountScope: this.permissionService.getAccountScope(),
     });
   }
 
@@ -188,6 +190,8 @@ export function createContextBuilderFromSnapshot(
     outputStyle: this.config.outputStyle,
     compact: this.config.compact,
     guidanceToolNames: this.getTools(options.model).map((tool) => tool.name),
+    // 办公账号的能力边界段：与门禁读同一份策略快照。
+    accountScope: this.permissionService.getAccountScope(),
   };
 
   return createContextBuilder(contextConfig).setToolRegistry(this.registry);

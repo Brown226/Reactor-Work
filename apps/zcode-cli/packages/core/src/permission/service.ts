@@ -26,6 +26,7 @@ import {
   type ReactorDesktopPolicySource,
 } from "@zcode/shared";
 import { resolvePlanModeTransitionPermission } from "./plan-mode-policy.js";
+import { matchDevelopmentCapabilityGate } from "./development-gate.js";
 import { webFetchRuleSubjects, wildcardToRegExp } from "./rule-matching.js";
 import { isPreapprovedWorkflowDraftWrite } from "./workflow-draft-path.js";
 import { applyPermissionUpdates } from "../tool/executor/permission-rules.js";
@@ -122,6 +123,11 @@ export class PermissionService {
 
   constructor(private config: PermissionConfig = defaultPermissionConfig) {}
 
+  /** 当前账号能力，供上下文层注入边界说明（与门禁共用同一份策略快照）。 */
+  getAccountScope(): "office" | "developer" {
+    return resolveAccountScope(this.config.desktopPolicy);
+  }
+
   grantSessionPermission(updates: PermissionUpdate[]): void {
     this.sessionRules = applyPermissionUpdates(this.sessionRules, updates);
   }
@@ -157,6 +163,15 @@ export class PermissionService {
         COMMAND_BLACKLIST_RULE_ID,
         `组织策略禁止的命令：${blacklistEntry}`,
       );
+    }
+
+    // 开发能力门禁：办公账号不能联网/部署/执行任意代码。与命令黑名单同地位——
+    // 放在一切模式语义之前，yolo 与会话级 always-allow 都不能绕。
+    const developmentGate = matchDevelopmentCapabilityGate(policy, context.toolName, context.input, {
+      pluginMcpServers: this.config.pluginMcpServerNames,
+    });
+    if (developmentGate) {
+      return this.deny(context, capability, developmentGate.ruleId, developmentGate.reason);
     }
 
     // 托管 MCP 组织策略（治理平面 P0）：block 是组织硬边界，与命令黑名单同地位——
@@ -962,6 +977,27 @@ export interface PermissionConfig {
    * 托管 MCP 三档与命令黑名单类组织边界不生效（P4 §4.3「未登录 → 不强制」口径）。
    */
   desktopPolicy?: ReactorDesktopPolicySource;
+  /**
+   * 插件声明的 MCP 服务名（官方内置 / 市场 / 私有源上传都算）。
+   *
+   * 办公账号的能力门禁据此区分「插件提供的 MCP」（放行）与「用户自配 MCP」（拒绝）——
+   * 前者是管理员安装的受控单元，后者是绕过「禁 Bash」的直接通道。
+   */
+  pluginMcpServerNames?: ReadonlySet<string>;
+}
+
+/**
+ * 当前账号能力（供上下文注入能力边界段使用）。
+ *
+ * 与门禁读的是同一份策略快照；`office` 时模型会在系统提示里被告知不要做开发/部署。
+ * 无策略（本地独立使用 / 未登录）按开发者处理，与门禁口径一致。
+ */
+export function resolveAccountScope(
+  source: ReactorDesktopPolicySource | undefined,
+): "office" | "developer" {
+  const policy = source?.current() ?? null;
+  if (!policy) return "developer";
+  return policy.developmentAllowed === true ? "developer" : "office";
 }
 
 export const defaultPermissionConfig: PermissionConfig = {

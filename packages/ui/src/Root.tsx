@@ -96,6 +96,7 @@ import { consumeZcodeJwtInvalidRestartMarker } from "@/root/zcodeJwtInvalidResta
 import { useDesktopNativeThemeSync } from "@/root/useDesktopNativeThemeSync.js";
 import { useRootPlatformEffects } from "@/root/useRootPlatformEffects.js";
 import { useRootWorkspaceActions } from "@/root/useRootWorkspaceActions.js";
+import { useEnforcePolicyPluginGate } from "@/hooks/useEnforcePolicyPluginGate.js";
 import { useBotBroadcastEffects } from "@/root/useBotBroadcastEffects.js";
 import { registerBaseWorkspaceServices } from "@/store/remoteWorkspaceSessionStore.js";
 import type { RootProps } from "@/root/types.js";
@@ -289,10 +290,16 @@ function RootInner({
   });
   const theme = useZCodeStore((state) => state.theme);
   const user = useZCodeStore((state) => state.user);
-  const applyServerInterfaceModes = useZCodeStore((state) => state.applyServerInterfaceModes);
+  const applyServerDevelopmentAllowed = useZCodeStore(
+    (state) => state.applyServerDevelopmentAllowed,
+  );
   const applyServerComputerUseAllowed = useZCodeStore(
     (state) => state.applyServerComputerUseAllowed,
   );
+  const applyServerBrowserUseAllowed = useZCodeStore(
+    (state) => state.applyServerBrowserUseAllowed,
+  );
+  const applyServerBlockedPlugins = useZCodeStore((state) => state.applyServerBlockedPlugins);
   const isRestoringOAuthSession = useZCodeStore((state) => state.isRestoringOAuthSession);
   useWebRemoteControlAuthSync(platform, services.oauthService, user?.id, isRestoringOAuthSession);
   const setUser = useZCodeStore((state) => state.setUser);
@@ -732,36 +739,50 @@ function RootInner({
     [enterpriseSession.refresh],
   );
 
-  // 编程模式受众：登录态转为已登录时同步服务端下发的「可用界面模式」到 store
-  //（未授权编程的用户据此隐藏编程档入口、并把已存的 coding 兜底到办公档）。
-  // 见 docs/已完成/已完成-编程模式权限-方案-v1.md。
+  // 账号能力：登录态转为已登录时同步服务端下发的开发能力（终端、代码、网络与部署）。
+  // 未登录/本地独立使用按开发者处理；企业登录后以服务端策略为准，缺策略按办公账号
+  // （fail-closed）。界面档位已取消，窗口只按这个能力投影。
   //
   // 顺序：先读**缓存**（getPolicy 不发网络）立即对齐 —— 桌面端登录会重启应用，重启后
-  // 缓存里就是上一份策略，先应用它可让入口与当前档在首帧就一致、避免闪一下少一档；
-  // 再 refreshPolicy() 拉最新（内部单飞，与登录时的既有拉取合并；失败保留上一份，不清空）。
-  const interfaceModeSyncedRef = useRef(false);
+  // 缓存里就是上一份策略，先应用它可让首帧就与账号能力一致；再 refreshPolicy() 拉最新
+  // （内部单飞，与登录时的既有拉取合并；失败保留上一份，不清空）。
+  const policySyncedRef = useRef(false);
   useEffect(() => {
     if (enterpriseSession.loading) return;
     if (!enterpriseSession.status?.loggedIn) {
-      // 登出/未登录：清回「未就绪」（UI 按白名单关闭默认过滤，不主动改当前档）。
-      interfaceModeSyncedRef.current = false;
-      applyServerInterfaceModes(null);
-      // 未登录 = 无组织策略：电脑控制按默认禁止（fail-closed）。
+      // 登出/未登录：本地独立使用，放行开发能力；企业登录后策略会覆盖。
+      policySyncedRef.current = false;
+      applyServerDevelopmentAllowed(true);
+      // 未登录 = 无组织策略：电脑控制与浏览器控制按默认禁止（fail-closed）。
       applyServerComputerUseAllowed(false);
+      applyServerBrowserUseAllowed(false);
+      applyServerBlockedPlugins([]);
       return;
     }
-    if (interfaceModeSyncedRef.current) return;
-    interfaceModeSyncedRef.current = true;
+    if (policySyncedRef.current) return;
+    policySyncedRef.current = true;
     // 本地定制的企业服务端在 accessor 里是可选服务（Web host 不提供），这里取一次非空局部常量。
     const reactorServer = services.reactorServerService;
-    if (!reactorServer) return;
+    if (!reactorServer) {
+      // 没有企业服务端 = 本地独立使用，保持开发者能力。
+      applyServerDevelopmentAllowed(true);
+      applyServerComputerUseAllowed(false);
+      applyServerBrowserUseAllowed(false);
+      applyServerBlockedPlugins([]);
+      return;
+    }
     const applyView = (view: Awaited<ReturnType<typeof reactorServer.getPolicy>>): void => {
       if (view.policy) {
-        applyServerInterfaceModes(view.policy.allowedInterfaceModes);
+        applyServerDevelopmentAllowed(view.policy.developmentAllowed);
         applyServerComputerUseAllowed(view.policy.computerUseAllowed);
+        applyServerBrowserUseAllowed(view.policy.browserUseAllowed);
+        applyServerBlockedPlugins(view.policy.blockedPlugins);
       } else {
-        // 没有可用策略（老服务端/缓存缺失）：电脑控制保持禁止，不放大能力。
+        // 没有可用策略（老服务端/缓存缺失）：开发能力按办公账号处理，电脑控制保持禁止。
+        applyServerDevelopmentAllowed(false);
         applyServerComputerUseAllowed(false);
+        applyServerBrowserUseAllowed(false);
+        applyServerBlockedPlugins([]);
       }
     };
     void reactorServer
@@ -773,15 +794,21 @@ function RootInner({
       .then(applyView)
       .catch((error) => {
         // 拉取失败：保留已应用的值（不清空、不阻断登录）。
-        logger.warn("[Root] 拉取界面模式权限失败，沿用已有过滤", { error });
+        logger.warn("[Root] 拉取账号能力策略失败，沿用已有值", { error });
       });
   }, [
+    applyServerBrowserUseAllowed,
+    applyServerBlockedPlugins,
     applyServerComputerUseAllowed,
-    applyServerInterfaceModes,
+    applyServerDevelopmentAllowed,
     enterpriseSession.loading,
     enterpriseSession.status,
     services.reactorServerService,
   ]);
+
+  // 组织策略优先于用户偏好：策略关闭时强制停用对应插件。
+  // 只隐藏入口不够——本地已开的开关会让 MCP 与 skill 继续可用，所以这里主动关掉。
+  useEnforcePolicyPluginGate(services);
 
   useBotBroadcastEffects(services, tabStoreApi);
 

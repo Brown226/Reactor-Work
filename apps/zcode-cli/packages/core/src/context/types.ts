@@ -47,7 +47,8 @@ export type ContextSource =
   | "session_guidance" // 当前可用内置能力指导
   | "context_management" // 长上下文管理提示
   | "total_tokens" // 固定的 token 预算行
-  | "desktop_context"; // ZCode Desktop 渲染与交互协议
+  | "desktop_context" // ZCode Desktop 渲染与交互协议
+  | "account_scope"; // 账号能力边界（办公账号不做开发/部署）
 
 export type ContextInjectionTarget = "system" | "meta_user";
 
@@ -157,6 +158,14 @@ export interface ContextBuilderConfig {
   outputStyle?: OutputStylePromptConfig;
   compact?: AutoCompactPolicyConfig;
   guidanceToolNames?: readonly string[];
+  /**
+   * 账号能力（来自 `developmentAllowed`）：`office` 时注入能力边界段，让模型不做开发/部署。
+   *
+   * 这是提示词层的软约束，硬边界在 `PermissionService` 的
+   * `policy.developmentCapability` 门禁；两者都要在，缺一不可。
+   * 缺省（undefined）= 不注入，行为与改造前一致。
+   */
+  accountScope?: "office" | "developer";
 }
 
 /**

@@ -1,23 +1,36 @@
 import { useZCodeStoreWithDefault } from "@/store/StoreProvider.js";
 
 /**
- * 当前是否办公档。
+ * 当前账号的开发能力。
  *
- * 审查档已并入办公档，本判据现在与 `useIsFocusedMode()` 等价；保留它是因为各消费点
- * 的语义是「办公场景行为」（插件排序、主动推荐、办公问候语），直接换成收敛判据会
- * 抹掉这层意图。新增「收起编程界面」的分支请用 `useIsFocusedMode()`。
+ * `null` = 策略未就绪：展示层按办公账号处理（fail-closed）；本地独立使用由 Root 置 true。
+ * 这是窗口唯一的能力来源，不再有用户可切换的「编程 / 办公」档位。
  */
-export function useIsOfficeMode(): boolean {
-  return useZCodeStoreWithDefault((state) => state.interfaceMode === "office", false);
+export function useDevelopmentAllowed(): boolean | null {
+  return useZCodeStoreWithDefault((state) => state.developmentAllowed, null);
+}
+
+/** 当前是否办公账号（没有开发能力）。策略未就绪时按办公账号处理。 */
+export function useIsOfficeAccount(): boolean {
+  return useDevelopmentAllowed() !== true;
 }
 
 /**
- * 收敛判据：收纳编程向 UI 的界面档。
+ * 收敛判据：办公账号隐藏终端 / Git / 命令详情 / diff 等开发向 UI。
  *
- * 审查档并入办公档后只剩办公档，本 hook 与 `useIsOfficeMode()` 取值相同；
- * 「隐藏编程向入口」的分支继续统一用本 hook，避免把办公场景独有的推荐排序
- * 误当成收敛判据。
+ * 保留旧名字是为了避免一次性改 20+ 个消费点；语义已从「用户选择的界面档」收敛为
+ * 「账号是否具备开发能力」。新增分支请直接用 `useIsOfficeAccount()`。
  */
 export function useIsFocusedMode(): boolean {
-  return useZCodeStoreWithDefault((state) => state.interfaceMode === "office", false);
+  return useIsOfficeAccount();
+}
+
+/**
+ * 兼容旧调用点：办公账号的展示行为。
+ *
+ * 注意：办公内容（插件预览、审查卡、推荐池）现在对**所有账号**可见，不再由本 hook
+ * 控制；只有问候语等确实按账号区分的文案才继续使用它。
+ */
+export function useIsOfficeMode(): boolean {
+  return useIsOfficeAccount();
 }

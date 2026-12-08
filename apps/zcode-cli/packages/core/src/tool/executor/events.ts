@@ -208,6 +208,7 @@ export async function emitPermissionDenied(
   toolCall: ExecutableToolCall,
   reason: string | undefined,
   traceContext: TraceContext,
+  ruleId?: string,
 ): Promise<void> {
   await deps.emitEvent({
     id: crypto.randomUUID() as any,
@@ -222,6 +223,7 @@ export async function emitPermissionDenied(
       toolName: toolCall.name,
       reason: reason ?? `Permission denied for ${toolCall.name}`,
       inputSummary: summarizeInput(toolCall.input),
+      ...(ruleId ? { ruleId } : {}),
     },
   });
 }

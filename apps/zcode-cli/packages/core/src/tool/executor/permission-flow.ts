@@ -222,7 +222,7 @@ export async function resolveToolPermission(
     }
     if (decision.decision === "deny") {
       telemetry?.setPermissionDecision("denied");
-      await emitPermissionDenied(deps, toolCall, decision.reason, traceContext);
+      await emitPermissionDenied(deps, toolCall, decision.reason, traceContext, decision.ruleId);
       deps.logger?.warn("Tool permission denied", {
         ...traceContextToLogContext(traceContext),
         decision: decision.decision,

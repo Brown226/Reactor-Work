@@ -142,8 +142,14 @@ export interface ServerV2DesktopPolicy {
   };
   readonly productDocsUrl: string | null;
   readonly allowedInterfaceModes: readonly string[];
+  /** 当前账号是否具备开发能力（终端、代码、网络与部署）；缺省 false（老服务端/未配置 = 办公账号）。 */
+  readonly developmentAllowed?: boolean;
   /** 当前用户是否被允许使用电脑控制；缺省 false（老服务端/未配置 = 禁止）。 */
   readonly computerUseAllowed?: boolean;
+  /** 当前用户是否被允许使用浏览器控制；缺省 false（老服务端/未配置 = 禁止）。 */
+  readonly browserUseAllowed?: boolean;
+  /** 当前用户不可用的插件 id 列表；缺省空 = 不限制。 */
+  readonly blockedPlugins?: readonly string[];
   readonly managedMcp?: { readonly servers: readonly Record<string, unknown>[] };
   readonly policyVersion?: string;
 }

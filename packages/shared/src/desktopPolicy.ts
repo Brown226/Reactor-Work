@@ -104,6 +104,15 @@ export interface ReactorDesktopPolicy {
    */
   allowedInterfaceModes: ReactorInterfaceMode[];
   /**
+   * 当前账号是否具备开发能力（终端、代码、网络与部署）。**由服务端按 viewer 计算**，
+   * 与 `allowedInterfaceModes` 同源于编程模式受众，但语义是能力授权而非界面档位：
+   * 端侧据此决定是否渲染终端/Git/命令详情等开发面板，后续执行侧也以此收紧工具面。
+   *
+   * 缺省 false：未配置 / 老服务端 / 未登录一律按办公账号处理（默认收紧）。
+   * 本地独立使用（无企业策略）由 UI 层按部署形态放行，不在这里放大。
+   */
+  developmentAllowed: boolean;
+  /**
    * 当前用户是否被允许使用电脑控制（Computer Use）。**由服务端按 viewer 计算**，
    * 与 `allowedInterfaceModes` 同一次下发，但受众相互独立（由界面模式页单独配置）。
    *
@@ -111,6 +120,20 @@ export interface ReactorDesktopPolicy {
    * 端侧据此隐藏输入框入口、禁用设置开关，并在 Host 侧阻断 Helper 与 broker 注入。
    */
   computerUseAllowed: boolean;
+  /**
+   * 当前用户是否被允许使用浏览器控制（browser-use 插件）。**由服务端按 viewer 计算**。
+   *
+   * 缺省 false：浏览器自动化能访问任意网页并执行页面脚本，等同一条不受控的外网通道，
+   * 未配置 / 老服务端 / 未登录一律按禁止处理。端侧据此隐藏入口并强制停用插件。
+   */
+  browserUseAllowed: boolean;
+  /**
+   * 当前用户不可用的插件 id 列表（服务端权威）。**按 viewer 计算**。
+   *
+   * 空数组 = 不限制（默认）。客户端据此强制停用对应插件：内置插件与市场插件共用这一份，
+   * 管理员下架或按人开放都走这里，不需要给每个插件单独加开关。
+   */
+  blockedPlugins: string[];
   /**
    * 托管 MCP（治理平面 P0）：企业登记的 MCP 服务与逐工具三档策略。
    * 与服务端 `server/packages/shared/src/audit.ts` 的 `ManagedMcpPolicy` 手工同步。
@@ -285,8 +308,14 @@ export const DEFAULT_REACTOR_DESKTOP_POLICY: ReactorDesktopPolicy = {
   productDocsUrl: null,
   // 白名单默认关闭：未配置受众时不含编程档（与产品规则一致，见 docs/已完成/已完成-编程模式权限-方案-v1.md）。
   allowedInterfaceModes: [...DEFAULT_ALLOWED_INTERFACE_MODES],
+  // 开发者账号默认关闭：未配置/解析失败不放大开发能力。
+  developmentAllowed: false,
   // 电脑控制默认禁止：未配置/解析失败不放大能力（领导要求默认收紧）。
   computerUseAllowed: false,
+  // 浏览器控制默认禁止：等同外网通道，未配置一律关闭。
+  browserUseAllowed: false,
+  // 插件默认全部可用：未配置/老服务端不放大限制，与升级前行为一致。
+  blockedPlugins: [],
   // 托管 MCP 默认空面：无下发 = 无托管（未登录/老服务端不放大）。fresh 数组防共享可变引用。
   managedMcp: { servers: [] },
 };
@@ -324,8 +353,14 @@ export function normalizeReactorDesktopPolicy(raw: unknown): ReactorDesktopPolic
     productDocsUrl: normalizeProductDocsUrl(record.productDocsUrl),
     // 可用界面模式：解析不出就回落白名单关闭默认（不含编程档）——绝不因缺字段放大可见性。
     allowedInterfaceModes: normalizeInterfaceModes(record.allowedInterfaceModes),
+    // 开发能力：只有显式 true 才允许；缺字段/类型不对一律按办公账号处理，绝不放大。
+    developmentAllowed: record.developmentAllowed === true,
     // 电脑控制：只有显式 true 才允许；缺字段/类型不对一律禁止，绝不放大能力。
     computerUseAllowed: record.computerUseAllowed === true,
+    // 浏览器控制：同口径，只有显式 true 才允许。
+    browserUseAllowed: record.browserUseAllowed === true,
+    // 不可用插件：只收非空字符串，去重保序。解析不出 = 不限制（不因坏数据关掉所有插件）。
+    blockedPlugins: normalizeStringList(record.blockedPlugins),
     // 托管 MCP：解析不出 = 无托管（空面）。绝不因老服务端/解析失败放大托管面。
     managedMcp: normalizeManagedMcp(record.managedMcp),
     // 策略版本：透传（非法/缺失 = 不联动，行为与现状一致）。

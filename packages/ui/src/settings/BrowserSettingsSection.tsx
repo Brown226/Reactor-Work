@@ -25,6 +25,7 @@ import { startUserAction } from "@/lib/userActionTelemetry.js";
 import { SettingsGroupCard, SettingsRow } from "@/settings/SettingsPageParts.js";
 import { FileTreeHtmlOpenSetting } from "@/settings/FileTreeHtmlOpenSetting.js";
 import { usePluginManagementStore } from "@/store/pluginManagementStore.js";
+import { useZCodeStore } from "@/store/StoreProvider.js";
 import { useSkillStore } from "@/store/skillStore.js";
 import { clearBrowserRecentVisits } from "@/store/browserRecentVisitsStore.js";
 import { formatImportSummary } from "./browserImportSummary.js";
@@ -97,6 +98,8 @@ export function BrowserSettingsSection({
   );
   const loading = usePluginManagementStore((state) => state.loading);
   const pluginError = usePluginManagementStore((state) => state.error);
+  // 组织策略：浏览器控制默认禁止，只有服务端显式放行才渲染控件。
+  const browserUseAllowed = useZCodeStore((state) => state.browserUseAllowed);
   const togglingPluginId = usePluginManagementStore((state) => state.togglingPluginId);
   const initializePlugins = usePluginManagementStore((state) => state.initialize);
   const setPluginEnabled = usePluginManagementStore((state) => state.setEnabled);
@@ -245,6 +248,21 @@ export function BrowserSettingsSection({
   const pluginTogglePending = togglingPluginId === OFFICIAL_BROWSER_USE_PLUGIN_ID;
   const pluginUnavailable = !workspacePath || loading || !browserUsePlugin;
   const operationDisabled = !nativeActionsAvailable;
+
+  // 组织策略关闭：整块只读，不渲染任何会启动浏览器自动化的控件。
+  // browser-use 能访问任意网页并执行页面脚本，等同一条不受控的外网通道。
+  if (!browserUseAllowed) {
+    return (
+      <div className="rounded-lg border border-warning/40 bg-warning/10 p-4 text-ui-base text-warning">
+        <p className="font-medium">
+          {intl.formatMessage({ id: "settings.browser.policyBlocked.title" })}
+        </p>
+        <p className="mt-1 text-ui-sm text-foreground-subtle">
+          {intl.formatMessage({ id: "settings.browser.policyBlocked.description" })}
+        </p>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-5">

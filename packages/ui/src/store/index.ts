@@ -40,14 +40,6 @@ import type { Theme } from "../useTheme.js";
 import { applyTheme, normalizeThemePreference, resolveTheme } from "../useTheme.js";
 
 import {
-  INTERFACE_MODE_STORAGE_KEY,
-  normalizeAvailableInterfaceModes,
-  normalizeInterfaceMode,
-  resolveAvailableInterfaceMode,
-  type InterfaceMode,
-} from "@/lib/interfaceMode.js";
-import { logger } from "@/logger.js";
-import {
   createBackgroundThemeStoreActions,
   type BackgroundImageRuntime,
 } from "@/store/backgroundThemeState.js";
@@ -139,18 +131,16 @@ function loadPerformanceMode(): boolean {
 // ============================================================================
 
 export interface ZCodeState {
-  /** 展示详情偏好，不改变 Agent 权限或执行能力。 */
-  interfaceMode: InterfaceMode;
-  setInterfaceMode: (mode: InterfaceMode) => void;
   /**
-   * 服务端下发的「可用界面模式」集合（`policy.allowedInterfaceModes`）。
-   * `null` = **尚未拿到**（登录前 / 拉取中）：此时切换器按白名单关闭默认过滤，
-   * 但**不兜底**已经选定的档（避免已授权用户在策略回来前被误踢出编程档）。
-   * 见 docs/已完成/已完成-编程模式权限-方案-v1.md。
+   * 当前账号是否具备开发能力（`policy.developmentAllowed`）。
+   *
+   * null = 策略未就绪（登录前 / 拉取中）：展示层按办公账号处理（fail-closed），
+   * 本地独立使用由 Root 在确认无企业策略后置 true。它只决定开发面板/入口可见性，
+   * 不再是用户可切换的界面档位。
    */
-  availableInterfaceModes: InterfaceMode[] | null;
-  /** 写入服务端下发的可用档，并把当前档兜底到可用项（未授权编程的用户自动落办公档）。 */
-  applyServerInterfaceModes: (modes: readonly InterfaceMode[] | unknown) => void;
+  developmentAllowed: boolean | null;
+  /** 写入服务端下发的开发能力；非 true 一律按办公账号处理。 */
+  applyServerDevelopmentAllowed: (allowed: unknown) => void;
 
   /**
    * 服务端下发的电脑控制开关（`policy.computerUseAllowed`）。
@@ -159,6 +149,22 @@ export interface ZCodeState {
   computerUseAllowed: boolean;
   /** 写入服务端下发的电脑控制开关；非 true 一律按禁止处理。 */
   applyServerComputerUseAllowed: (allowed: unknown) => void;
+
+  /**
+   * 服务端下发的浏览器控制开关（`policy.browserUseAllowed`）。
+   * false = 隐藏设置入口、强制停用 browser-use 插件。
+   */
+  browserUseAllowed: boolean;
+  /** 写入服务端下发的浏览器控制开关；非 true 一律按禁止处理。 */
+  applyServerBrowserUseAllowed: (allowed: unknown) => void;
+
+  /**
+   * 服务端下发的不可用插件 id 列表（`policy.blockedPlugins`）。
+   * 空数组 = 不限制；客户端据此强制停用，内置与市场插件共用。
+   */
+  blockedPlugins: string[];
+  /** 写入不可用插件列表；非数组按不限制处理。 */
+  applyServerBlockedPlugins: (plugins: unknown) => void;
 
   /** 当前主题 */
   theme: Theme;
@@ -299,7 +305,6 @@ const BROADCAST_FIELDS = new Set([
   "locale",
   "uiFontSizePx",
   "fontSmoothingEnabled",
-  "interfaceMode",
   "notificationEnabled",
   "hideProjectDeviceNames",
 ]);
@@ -309,7 +314,6 @@ type BroadcastField =
   | "locale"
   | "uiFontSizePx"
   | "fontSmoothingEnabled"
-  | "interfaceMode"
   | "hideProjectDeviceNames"
   // 任务通知开关跨窗口同步：角标是应用级表面，A 窗口关通知而 B 窗口仍上报未读时，
   // 主进程 max 聚合会让任务栏/托盘继续亮，设置与提醒状态错位。
@@ -370,49 +374,29 @@ export function createZCodeStore(
       },
       write: (patch) => set(patch),
     }),
-    interfaceMode: normalizeInterfaceMode(readSafeLocalStorage(INTERFACE_MODE_STORAGE_KEY)),
-    availableInterfaceModes: null,
+    // 策略未就绪：展示层按办公账号处理，Root 拉到策略后写入；本地独立使用由 Root 置 true。
+    developmentAllowed: null,
+    applyServerDevelopmentAllowed: (allowed) => {
+      set({ developmentAllowed: allowed === true });
+    },
     // 默认禁止：策略未下发/未登录时不放大电脑控制能力。
     computerUseAllowed: false,
     applyServerComputerUseAllowed: (allowed) => {
       set({ computerUseAllowed: allowed === true });
     },
-    setInterfaceMode: (mode) => {
-      const requested = normalizeInterfaceMode(mode);
-      const available = get().availableInterfaceModes;
-      // 已知可用档时，拒绝切到不可用档（防呆；入口已隐藏，这里兜住其它调用路径）。
-      const interfaceMode = available
-        ? resolveAvailableInterfaceMode(requested, available)
-        : requested;
-      if (get().interfaceMode !== interfaceMode) {
-        logger.debug("[InterfaceMode] 切换界面模式", {
-          interfaceMode,
-          source: applyingBroadcast ? "broadcast" : "local",
-        });
-      }
-      writeSafeLocalStorage(INTERFACE_MODE_STORAGE_KEY, interfaceMode);
-      set({ interfaceMode });
+    // 默认禁止：浏览器自动化等同外网通道，策略未下发不放大能力。
+    browserUseAllowed: false,
+    applyServerBrowserUseAllowed: (allowed) => {
+      set({ browserUseAllowed: allowed === true });
     },
-    applyServerInterfaceModes: (modes) => {
-      // null/undefined = 未就绪（登出 / 拉取失败）：只清集合回 null，**不动当前档**
-      // —— 这两种时刻都不是「已确认未授权」，兜底会把已授权用户误踢出编程档。
-      if (modes === null || modes === undefined) {
-        set({ availableInterfaceModes: null });
-        return;
-      }
-      const available = normalizeAvailableInterfaceModes(modes);
-      const next = resolveAvailableInterfaceMode(get().interfaceMode, available);
-      // 当前档不在可用集合内（例如受限用户本地存着 coding）：兜底写回 localStorage，
-      // 否则下次启动又会从旧值读回 coding —— 白名单在重启后失效。
-      if (next !== get().interfaceMode) {
-        logger.debug("[InterfaceMode] 可用模式受限，兜底当前档", {
-          from: get().interfaceMode,
-          to: next,
-          available,
-        });
-        writeSafeLocalStorage(INTERFACE_MODE_STORAGE_KEY, next);
-      }
-      set({ availableInterfaceModes: available, interfaceMode: next });
+    // 默认不限制：未配置/老服务端不放大限制，与升级前行为一致。
+    blockedPlugins: [],
+    applyServerBlockedPlugins: (plugins) => {
+      set({
+        blockedPlugins: Array.isArray(plugins)
+          ? plugins.filter((item): item is string => typeof item === "string" && item.length > 0)
+          : [],
+      });
     },
     // 默认主题统一收敛到 Zai dark，避免首次启动时 store 与其他主题入口表现不一致。
     // 仍然优先尊重 localStorage 中已保存的用户选择，不覆盖已有偏好。
@@ -667,14 +651,6 @@ export function createZCodeStore(
         state.setTheme(msg.payload as Theme);
       } else if (field === "locale" && typeof msg.payload === "string") {
         state.setLocale(msg.payload);
-      } else if (
-        field === "interfaceMode" &&
-        (msg.payload === "office" || msg.payload === "coding")
-      ) {
-        state.setInterfaceMode(normalizeInterfaceMode(msg.payload));
-      } else if (field === "interfaceMode" && msg.payload === "review") {
-        // 旧版本窗口仍可能广播 "review"：并入办公档后按 office 处理，避免跨窗口档位错位。
-        state.setInterfaceMode("office");
       } else if (field === "fontSmoothingEnabled" && typeof msg.payload === "boolean") {
         state.setFontSmoothingEnabled(msg.payload);
       } else if (field === "uiFontSizePx" && typeof msg.payload === "number") {

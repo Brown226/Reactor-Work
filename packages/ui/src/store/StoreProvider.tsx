@@ -13,7 +13,15 @@ import {
 } from "react";
 import { useStore } from "zustand";
 import type { IBroadcastService } from "@zcode/services";
+import { shouldExposeE2EStoreBridge } from "@/lib/e2eStoreBridge.js";
 import { createZCodeStore, type ZCodeStore, type ZCodeState } from "./index.js";
+
+declare global {
+  interface Window {
+    /** E2E 注入账号能力用：界面档位删除后，测试不能再靠 localStorage 切模式。 */
+    __zCodeStoreE2E?: ZCodeStore;
+  }
+}
 
 // 导出 Context 供测试直接注入已构造的 store 实例（如跨窗口广播抑制用例）。
 export const StoreContext = createContext<ZCodeStore | null>(null);
@@ -33,6 +41,9 @@ export function StoreProvider({
     storeRef.current = createZCodeStore(broadcastService, {
       initialIsRestoringOAuthSession,
     });
+    if (shouldExposeE2EStoreBridge()) {
+      window.__zCodeStoreE2E = storeRef.current;
+    }
   }
 
   return <StoreContext.Provider value={storeRef.current}>{children}</StoreContext.Provider>;

@@ -1,7 +1,6 @@
 import browserUseIconUrl from "@/assets/plugin-icons/browser-use.png";
 import designIconUrl from "@/assets/plugin-icons/design.png";
 import documentsIconUrl from "@/assets/plugin-icons/documents.png";
-import imageSearchIconUrl from "@/assets/plugin-icons/image-search.png";
 import obsidianIconUrl from "@/assets/plugin-icons/obsidian.png";
 import pdfIconUrl from "@/assets/plugin-icons/pdf.png";
 import pluginCreatorIconUrl from "@/assets/plugin-icons/plugin-creator.png";
@@ -17,7 +16,6 @@ const OFFICIAL_PLUGIN_ICON_BY_ID: Readonly<Record<string, string>> = {
   "browser-use@zcode-plugins-official": browserUseIconUrl,
   "design@zcode-plugins-official": designIconUrl,
   "documents@zcode-plugins-official": documentsIconUrl,
-  "image-search@zcode-plugins-official": imageSearchIconUrl,
   "obsidian@zcode-plugins-official": obsidianIconUrl,
   "pdf@zcode-plugins-official": pdfIconUrl,
   "plugin-creator@zcode-plugins-official": pluginCreatorIconUrl,

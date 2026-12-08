@@ -325,6 +325,7 @@ async function createHarness(options: HarnessOptions = {}) {
           quota: { monthlyTokenLimit: 1000, alertThresholds: [80, 100] },
           productDocsUrl: null,
           allowedInterfaceModes: ["office"],
+          developmentAllowed: true,
           managedMcp: { servers: [] },
           policyVersion: "policy-1",
         },

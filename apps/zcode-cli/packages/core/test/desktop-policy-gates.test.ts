@@ -36,6 +36,9 @@ function defaultPolicy(overrides: Partial<ReactorDesktopPolicy> = {}): ReactorDe
     quota: { monthlyTokenLimit: null, alertThresholds: [80, 100] },
     // 白名单默认关闭（不含编程档）与空托管面：与 shared 的 DEFAULT 同口径（spec §1）。
     allowedInterfaceModes: ["office", "review"],
+    // 本文件测命令黑名单与托管 MCP，不测账号能力：按开发者账号构造，
+    // 避免 `policy.developmentCapability` 门禁把托管 MCP 用例误拦。
+    developmentAllowed: true,
     managedMcp: { servers: [] },
     ...overrides,
   };

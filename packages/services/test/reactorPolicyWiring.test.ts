@@ -174,6 +174,7 @@ function defaultServerPolicy(): unknown {
     commandBlacklist: ["rm -rf"],
     egressAllowlist: ["example.com"],
     quota: { monthlyTokenLimit: 1000, alertThresholds: [80, 100] },
+    developmentAllowed: true,
   };
 }
 
@@ -213,11 +214,13 @@ test("已登录：拉取成功 → 落盘 + 视图 source=server", async (t) => 
   assert.equal(view.stale, false);
   assert.equal(view.policy?.defaultApprovalMode, "edit");
   assert.deepEqual(view.policy?.commandBlacklist, ["rm -rf"]);
+  assert.equal(view.policy?.developmentAllowed, true, "开发能力字段应随策略落盘");
   // 落盘格式可被 CLI 侧解析器读回（同一契约）。
   const parsed = parseReactorDesktopPolicyFile(
     JSON.parse(await readFile(resolveReactorDesktopPolicyPath(dir), "utf8")) as unknown,
   );
   assert.equal(parsed?.policy.defaultApprovalMode, "edit");
+  assert.equal(parsed?.policy.developmentAllowed, true);
   assert.ok(parsed?.fetchedAt);
 });
 
