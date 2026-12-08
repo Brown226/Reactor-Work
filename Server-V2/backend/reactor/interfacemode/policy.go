@@ -21,8 +21,11 @@ const (
 )
 
 var (
-	allInterfaceModes     = []string{"office", "coding", "review"}
-	focusedInterfaceModes = []string{"office", "review"}
+	// 界面档只有 office / coding。审查档已并入办公档：客户端
+	// `normalizeInterfaceModes` 会把旧服务端下发的 `review` 收敛为 `office`，
+	// 服务端继续下发只会制造两套口径。存量策略没有 review 受众，去掉不影响判定。
+	allInterfaceModes     = []string{"office", "coding"}
+	focusedInterfaceModes = []string{"office"}
 )
 
 // ComputerUsePolicy 是电脑控制（Computer Use）受众策略。
@@ -36,6 +39,30 @@ type ComputerUsePolicy struct {
 	UIDs     []string `json:"uids"`
 }
 
+// WebAccessPolicy 是 Web 端登录受众策略。
+//
+// 与界面模式、电脑控制共用单行存储，受众相互独立：能登录 Web 不等于有开发能力，
+// 也不该跟管理员角色绑定——运维台、特定岗位都要能单独授到人。
+// 默认 off（未配置 = 不限制，保持存量部署「所有企业账号可登录」的行为）。
+type WebAccessPolicy struct {
+	Kind     string   `json:"kind"`
+	Roles    []string `json:"roles"`
+	GroupIDs []string `json:"groupIds"`
+	UIDs     []string `json:"uids"`
+}
+
+// BrowserUsePolicy 是浏览器控制（Browser Use）受众策略。
+//
+// 与界面模式、电脑控制共用单行存储，受众相互独立。默认 off（未配置 = 禁止）：
+// browser-use 能驱动浏览器访问任意网页并执行页面脚本，等价于一条不受控的外网通道，
+// 是安全评审点名要求严格管控的能力，绝不能因升级自动放开。
+type BrowserUsePolicy struct {
+	Kind     string   `json:"kind"`
+	Roles    []string `json:"roles"`
+	GroupIDs []string `json:"groupIds"`
+	UIDs     []string `json:"uids"`
+}
+
 // Policy 是管理台接口的稳定 DTO；GroupIDs 对应新版 group UUID 字符串。
 type Policy struct {
 	Kind        string            `json:"kind"`
@@ -43,6 +70,8 @@ type Policy struct {
 	GroupIDs    []string          `json:"groupIds"`
 	UIDs        []string          `json:"uids"`
 	ComputerUse ComputerUsePolicy `json:"computerUse"`
+	BrowserUse  BrowserUsePolicy  `json:"browserUse"`
+	WebAccess   WebAccessPolicy   `json:"webAccess"`
 	UpdatedAt   *time.Time        `json:"updatedAt,omitempty"`
 	UpdatedBy   *string           `json:"updatedBy,omitempty"`
 }
@@ -61,6 +90,10 @@ type policyInput struct {
 	ScopeUIDs     []string `json:"scope_uids"`
 	// 电脑控制受众；缺省按 off 处理（默认禁止）。
 	ComputerUse *computerUseInput `json:"computerUse"`
+	// 浏览器控制受众；缺省按 off 处理（默认禁止，与电脑控制同口径）。
+	BrowserUse *computerUseInput `json:"browserUse"`
+	// Web 登录受众；缺省按 off 处理（off = 不限制，与桌面端相反，见 normalizePolicy）。
+	WebAccess *computerUseInput `json:"webAccess"`
 }
 
 type computerUseInput struct {
@@ -84,6 +117,18 @@ func defaultPolicy() Policy {
 		GroupIDs: []string{},
 		UIDs:     []string{},
 		ComputerUse: ComputerUsePolicy{
+			Kind:     scopeOff,
+			Roles:    []string{},
+			GroupIDs: []string{},
+			UIDs:     []string{},
+		},
+		BrowserUse: BrowserUsePolicy{
+			Kind:     scopeOff,
+			Roles:    []string{},
+			GroupIDs: []string{},
+			UIDs:     []string{},
+		},
+		WebAccess: WebAccessPolicy{
 			Kind:     scopeOff,
 			Roles:    []string{},
 			GroupIDs: []string{},
@@ -241,12 +286,45 @@ func normalizePolicy(input policyInput) (Policy, error) {
 		}
 	}
 
+	// 缺省 browserUse = off：浏览器自动化等同外网通道，未配置一律禁止，绝不放宽。
+	browserUse := BrowserUsePolicy{Kind: scopeOff, Roles: []string{}, GroupIDs: []string{}, UIDs: []string{}}
+	if input.BrowserUse != nil {
+		normalized, browserErr := normalizeAudience(
+			input.BrowserUse.Kind,
+			input.BrowserUse.Roles,
+			input.BrowserUse.GroupIDs,
+			input.BrowserUse.UIDs,
+		)
+		if browserErr != nil {
+			return Policy{}, browserErr
+		}
+		browserUse = BrowserUsePolicy(normalized)
+	}
+
+	// 缺省 webAccess = off：off 在 Web 侧表示「不限制」（与桌面端相反），
+	// 因此旧管理台页面（未带该字段）保存后不会把 Web 用户锁在门外。
+	webAccess := WebAccessPolicy{Kind: scopeOff, Roles: []string{}, GroupIDs: []string{}, UIDs: []string{}}
+	if input.WebAccess != nil {
+		normalized, webErr := normalizeAudience(
+			input.WebAccess.Kind,
+			input.WebAccess.Roles,
+			input.WebAccess.GroupIDs,
+			input.WebAccess.UIDs,
+		)
+		if webErr != nil {
+			return Policy{}, webErr
+		}
+		webAccess = WebAccessPolicy(normalized)
+	}
+
 	return Policy{
 		Kind:        modes.Kind,
 		Roles:       modes.Roles,
 		GroupIDs:    modes.GroupIDs,
 		UIDs:        modes.UIDs,
 		ComputerUse: computerUse,
+		BrowserUse:  browserUse,
+		WebAccess:   webAccess,
 	}, nil
 }
 
@@ -269,6 +347,41 @@ func ComputerUseAllowed(policy Policy, viewer Viewer) bool {
 		policy.ComputerUse.Roles,
 		policy.ComputerUse.GroupIDs,
 		policy.ComputerUse.UIDs,
+		viewer,
+	)
+}
+
+// BrowserUseAllowed 判断 viewer 是否可以使用浏览器控制。管理员恒为 true
+// （与电脑控制同口径，避免配置错误把运维锁在门外）。
+func BrowserUseAllowed(policy Policy, viewer Viewer) bool {
+	if strings.EqualFold(viewer.Role, RoleAdmin) {
+		return true
+	}
+	return audienceAllowed(
+		policy.BrowserUse.Kind,
+		policy.BrowserUse.Roles,
+		policy.BrowserUse.GroupIDs,
+		policy.BrowserUse.UIDs,
+		viewer,
+	)
+}
+
+// WebAccessAllowed 判断 viewer 是否可以登录 Web 端。
+//
+// 语义与桌面能力相反：kind=off 表示**不限制**（未配置时所有企业账号可登录，
+// 保持升级前行为）；配置了 all/role/group/user 才按受众放行。管理员恒为 true。
+func WebAccessAllowed(policy Policy, viewer Viewer) bool {
+	if strings.EqualFold(viewer.Role, RoleAdmin) {
+		return true
+	}
+	if policy.WebAccess.Kind == "" || policy.WebAccess.Kind == scopeOff {
+		return true
+	}
+	return audienceAllowed(
+		policy.WebAccess.Kind,
+		policy.WebAccess.Roles,
+		policy.WebAccess.GroupIDs,
+		policy.WebAccess.UIDs,
 		viewer,
 	)
 }

@@ -293,14 +293,29 @@ func derivePolicyVersion(updatedAt *time.Time, policy Policy) string {
 // derivePolicyVersionWithManaged 把托管 MCP 面纳入内容版本：工具策略变化后，
 // 端侧 PermissionService 必须使会话级「不再询问」授权失效，否则旧 allow 会覆盖新 block/ask。
 func derivePolicyVersionWithManaged(updatedAt *time.Time, policy Policy, managed []mcp.ManagedMcpServer) string {
+	return derivePolicyVersionWithCapabilities(updatedAt, policy, managed, false)
+}
+
+// derivePolicyVersionWithCapabilities 在托管 MCP 之外再纳入按 viewer 计算的开发能力。
+//
+// 为什么必须纳入：`developmentAllowed` 来自 interface_mode_policy 表，不参与
+// `desktop_policy.updated_at`，管理员收回开发者权限时版本号否则不变，端侧已开的会话
+// 会继续保留旧的会话级授权与宽工具面。把能力值一起哈希，收回即换版本。
+func derivePolicyVersionWithCapabilities(
+	updatedAt *time.Time,
+	policy Policy,
+	managed []mcp.ManagedMcpServer,
+	developmentAllowed bool,
+) string {
 	timestamp := ""
 	if updatedAt != nil {
 		timestamp = updatedAt.UTC().Format(time.RFC3339Nano)
 	}
 	content, _ := json.Marshal(struct {
-		Policy  Policy                 `json:"policy"`
-		Managed []mcp.ManagedMcpServer `json:"managedMcp"`
-	}{Policy: policy, Managed: managed})
+		Policy             Policy                 `json:"policy"`
+		Managed            []mcp.ManagedMcpServer `json:"managedMcp"`
+		DevelopmentAllowed bool                   `json:"developmentAllowed"`
+	}{Policy: policy, Managed: managed, DevelopmentAllowed: developmentAllowed})
 	sum := sha256.Sum256([]byte(timestamp + "\n" + string(content)))
 	return hex.EncodeToString(sum[:])[:32]
 }

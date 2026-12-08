@@ -105,7 +105,7 @@ func run(logger *slog.Logger) error {
 			reactorplatformops.New(),
 			reactorkbcollab.New(),
 			reactorusagesummary.New(),
-			reactorwebcompat.New(),
+			reactorwebcompat.New().WithWebAccess(interfaceMode),
 		)
 	}
 	application, err := app.NewWithMembers(ctx, cfg, logger, factory, registrars...)

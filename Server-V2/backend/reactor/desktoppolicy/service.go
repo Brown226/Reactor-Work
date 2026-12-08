@@ -19,6 +19,8 @@ import (
 type InterfaceModeResolver interface {
 	AllowedModesFor(context.Context, identity.User) ([]string, bool, error)
 	ComputerUseAllowedFor(context.Context, identity.User) (bool, error)
+	BrowserUseAllowedFor(context.Context, identity.User) (bool, error)
+	BlockedPluginsFor(context.Context, identity.User) ([]string, error)
 }
 
 // Service 实现 extension.Module。
@@ -81,22 +83,36 @@ func (s *Service) requirePool(w http.ResponseWriter, r *http.Request) bool {
 	return false
 }
 
-func (s *Service) allowedModesFor(ctx context.Context, user identity.User) ([]string, error) {
+// allowedModesAndDevelopmentFor 一次解析同时返回可用界面档与开发能力，避免同一次
+// /desktop/policy 请求重复读策略与用户分组。两者都来自同一个 CodingAllowed 判定。
+func (s *Service) allowedModesAndDevelopmentFor(ctx context.Context, user identity.User) ([]string, bool, error) {
 	if s.interfaceMode == nil {
 		s.warnFallback.Do(func() {
-			slog.WarnContext(ctx, "桌面策略未注入界面模式解析器，使用默认可用模式",
+			slog.WarnContext(ctx, "桌面策略未注入界面模式解析器，使用默认可用模式并关闭开发能力",
 				"module", "reactor.desktoppolicy", "operation", "AllowedModesFor")
 		})
-		return []string{"office", "review"}, nil
+		return []string{"office"}, false, nil
 	}
-	modes, _, err := s.interfaceMode.AllowedModesFor(ctx, user)
+	modes, developmentAllowed, err := s.interfaceMode.AllowedModesFor(ctx, user)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	if modes == nil {
-		return []string{}, nil
+		return []string{}, developmentAllowed, nil
 	}
-	return append([]string(nil), modes...), nil
+	return append([]string(nil), modes...), developmentAllowed, nil
+}
+
+func (s *Service) allowedModesFor(ctx context.Context, user identity.User) ([]string, error) {
+	modes, _, err := s.allowedModesAndDevelopmentFor(ctx, user)
+	return modes, err
+}
+
+// developmentAllowedFor 读取开发者账号授权（终端、代码、网络与部署能力）。
+// 缺解析器时 fail-closed：未配置 = 按办公账号处理，不能因为装配缺失把开发能力放大。
+func (s *Service) developmentAllowedFor(ctx context.Context, user identity.User) (bool, error) {
+	_, developmentAllowed, err := s.allowedModesAndDevelopmentFor(ctx, user)
+	return developmentAllowed, err
 }
 
 // computerUseAllowedFor 读取电脑控制受众。缺解析器时 fail-closed（默认禁止），
@@ -110,4 +126,37 @@ func (s *Service) computerUseAllowedFor(ctx context.Context, user identity.User)
 		return false, nil
 	}
 	return s.interfaceMode.ComputerUseAllowedFor(ctx, user)
+}
+
+// browserUseAllowedFor 读取浏览器控制受众。缺解析器时 fail-closed（默认禁止），
+// 与「未配置 = 禁止」的产品口径一致。
+func (s *Service) browserUseAllowedFor(ctx context.Context, user identity.User) (bool, error) {
+	if s.interfaceMode == nil {
+		s.warnFallback.Do(func() {
+			slog.WarnContext(ctx, "桌面策略未注入界面模式解析器，浏览器控制按默认禁止处理",
+				"module", "reactor.desktoppolicy", "operation", "BrowserUseAllowedFor")
+		})
+		return false, nil
+	}
+	return s.interfaceMode.BrowserUseAllowedFor(ctx, user)
+}
+
+// blockedPluginsFor 读取当前用户不可用的插件列表。缺解析器时返回空（不限制），
+// 与「未配置 = 全部可用」的语义一致——装配缺失不该把所有人的插件关掉。
+func (s *Service) blockedPluginsFor(ctx context.Context, user identity.User) ([]string, error) {
+	if s.interfaceMode == nil {
+		s.warnFallback.Do(func() {
+			slog.WarnContext(ctx, "桌面策略未注入界面模式解析器，插件可用性按不限制处理",
+				"module", "reactor.desktoppolicy", "operation", "BlockedPluginsFor")
+		})
+		return []string{}, nil
+	}
+	blocked, err := s.interfaceMode.BlockedPluginsFor(ctx, user)
+	if err != nil {
+		return nil, err
+	}
+	if blocked == nil {
+		return []string{}, nil
+	}
+	return blocked, nil
 }

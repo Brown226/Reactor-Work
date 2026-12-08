@@ -147,6 +147,36 @@ func TestComputerUseAllowed(t *testing.T) {
 	}
 }
 
+func TestWebAccessAllowed(t *testing.T) {
+	cases := []struct {
+		name   string
+		policy Policy
+		viewer Viewer
+		want   bool
+	}{
+		// 与桌面能力相反：off 在 Web 侧表示「不限制」，保证升级后存量 Web 用户不被锁。
+		{"普通用户 off = 不限制", Policy{WebAccess: WebAccessPolicy{Kind: scopeOff}}, Viewer{Role: RoleUser}, true},
+		{"零值 WebAccess 也不限制", Policy{}, Viewer{Role: RoleUser}, true},
+		{"管理员恒可用", Policy{WebAccess: WebAccessPolicy{Kind: scopeUser}}, Viewer{Role: RoleAdmin}, true},
+		{"all", Policy{WebAccess: WebAccessPolicy{Kind: scopeAll}}, Viewer{Role: RoleUser}, true},
+		{"role 命中", Policy{WebAccess: WebAccessPolicy{Kind: scopeRole, Roles: []string{RoleUser}}}, Viewer{Role: RoleUser}, true},
+		{"role 未命中", Policy{WebAccess: WebAccessPolicy{Kind: scopeRole, Roles: []string{RoleGroupAdmin}}}, Viewer{Role: RoleUser}, false},
+		{"group 命中", Policy{WebAccess: WebAccessPolicy{Kind: scopeGroup, GroupIDs: []string{testGroupID}}}, Viewer{Role: RoleUser, GroupIDs: []string{testGroupID}}, true},
+		{"group 未命中", Policy{WebAccess: WebAccessPolicy{Kind: scopeGroup, GroupIDs: []string{testGroupID}}}, Viewer{Role: RoleUser}, false},
+		{"user 命中", Policy{WebAccess: WebAccessPolicy{Kind: scopeUser, UIDs: []string{testUserID}}}, Viewer{UserID: testUserID, Role: RoleUser}, true},
+		{"user 未命中", Policy{WebAccess: WebAccessPolicy{Kind: scopeUser, UIDs: []string{testUserID}}}, Viewer{UserID: "33333333-3333-3333-3333-333333333333", Role: RoleUser}, false},
+		// 三个受众互不影响：开放开发能力不等于开放 Web。
+		{"界面模式 all 不放大 Web", Policy{Kind: scopeAll, WebAccess: WebAccessPolicy{Kind: scopeUser, UIDs: []string{testUserID}}}, Viewer{UserID: "33333333-3333-3333-3333-333333333333", Role: RoleUser}, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := WebAccessAllowed(tc.policy, tc.viewer); got != tc.want {
+				t.Fatalf("WebAccessAllowed=%v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestCodingAllowed(t *testing.T) {
 	cases := []struct {
 		name   string
@@ -175,10 +205,10 @@ func TestCodingAllowed(t *testing.T) {
 }
 
 func TestAllowedModes(t *testing.T) {
-	if got := allowedModes(true); !slices.Equal(got, []string{"office", "coding", "review"}) {
+	if got := allowedModes(true); !slices.Equal(got, []string{"office", "coding"}) {
 		t.Fatalf("全部模式=%v", got)
 	}
-	if got := allowedModes(false); !slices.Equal(got, []string{"office", "review"}) {
+	if got := allowedModes(false); !slices.Equal(got, []string{"office"}) {
 		t.Fatalf("收敛模式=%v", got)
 	}
 	modes := allowedModes(true)
@@ -233,5 +263,60 @@ func TestPolicyValidationDoesNotRequireDatabase(t *testing.T) {
 		if recorder.Code != 400 {
 			t.Fatalf("body=%s status=%d %s", body, recorder.Code, recorder.Body.String())
 		}
+	}
+}
+
+func TestBrowserUseAllowed(t *testing.T) {
+	admin := Viewer{UserID: "a", Role: RoleAdmin}
+	if !BrowserUseAllowed(defaultPolicy(), admin) {
+		t.Fatal("管理员应恒为 true")
+	}
+	// 默认 off：普通用户一律禁止。
+	if BrowserUseAllowed(defaultPolicy(), Viewer{UserID: "u", Role: RoleUser}) {
+		t.Fatal("默认 off 应禁止普通用户")
+	}
+	byUser := Policy{BrowserUse: BrowserUsePolicy{Kind: scopeUser, UIDs: []string{"u"}}}
+	if !BrowserUseAllowed(byUser, Viewer{UserID: "u", Role: RoleUser}) {
+		t.Fatal("命中用户名单应放行")
+	}
+	if BrowserUseAllowed(byUser, Viewer{UserID: "other", Role: RoleUser}) {
+		t.Fatal("未命中用户名单应禁止")
+	}
+}
+
+func TestBrowserUseIndependentOfComputerUse(t *testing.T) {
+	viewer := Viewer{UserID: "u", Role: RoleUser}
+	// 只开浏览器控制，电脑控制仍禁止。
+	p := Policy{
+		BrowserUse:  BrowserUsePolicy{Kind: scopeUser, UIDs: []string{"u"}},
+		ComputerUse: ComputerUsePolicy{Kind: scopeOff},
+	}
+	if !BrowserUseAllowed(p, viewer) {
+		t.Fatal("浏览器控制应放行")
+	}
+	if ComputerUseAllowed(p, viewer) {
+		t.Fatal("电脑控制应仍禁止")
+	}
+	// 反过来。
+	q := Policy{
+		BrowserUse:  BrowserUsePolicy{Kind: scopeOff},
+		ComputerUse: ComputerUsePolicy{Kind: scopeUser, UIDs: []string{"u"}},
+	}
+	if BrowserUseAllowed(q, viewer) {
+		t.Fatal("浏览器控制应禁止")
+	}
+	if !ComputerUseAllowed(q, viewer) {
+		t.Fatal("电脑控制应放行")
+	}
+}
+
+func TestNormalizeBrowserUseDefaultsOff(t *testing.T) {
+	// 旧管理台不带 browserUse 字段：保存后必须按默认禁止，绝不放宽。
+	p, err := normalizePolicy(policyInput{Kind: scopeAll})
+	if err != nil {
+		t.Fatalf("归一化失败: %v", err)
+	}
+	if p.BrowserUse.Kind != scopeOff {
+		t.Fatalf("缺省 browserUse 应为 off，实际 %s", p.BrowserUse.Kind)
 	}
 }

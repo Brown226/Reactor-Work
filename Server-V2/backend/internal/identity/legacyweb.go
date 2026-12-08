@@ -29,6 +29,9 @@ type LegacyWebToken struct {
 	AccessToken  string        `json:"accessToken"`
 	RefreshToken string        `json:"refreshToken"`
 	User         LegacyWebUser `json:"user"`
+	// UserID 是 users.id（UUID），仅进程内使用：Web 登录受众按它与策略表比对。
+	// json:"-" 保证不下发到浏览器——对外身份仍只有 legacy UID。
+	UserID string `json:"-"`
 }
 
 type LegacyWebUser struct {
@@ -146,6 +149,7 @@ func (s *Service) LoginLegacyWeb(ctx context.Context, username, password string)
 		return LegacyWebToken{}, err
 	}
 	token.User = profile
+	token.UserID = user.ID
 	return token, nil
 }
 

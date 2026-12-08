@@ -20,16 +20,28 @@ func (s *Service) getPolicy(ctx context.Context) (Policy, error) {
 		cuaRoles  []string
 		cuaGroups []string
 		cuaUIDs   []string
+		bKind     string
+		bRoles    []string
+		bGroups   []string
+		bUIDs     []string
+		webKind   string
+		webRoles  []string
+		webGroups []string
+		webUIDs   []string
 		updatedAt = policy.UpdatedAt
 		updatedBy *string
 	)
 	err := s.pool.QueryRow(ctx, `
 		SELECT scope_kind, scope_roles, scope_group_ids, scope_uids,
 			cua_scope_kind, cua_scope_roles, cua_scope_group_ids, cua_scope_uids,
+			browser_scope_kind, browser_scope_roles, browser_scope_group_ids, browser_scope_uids,
+			web_scope_kind, web_scope_roles, web_scope_group_ids, web_scope_uids,
 			updated_at, updated_by
 		FROM interface_mode_policy WHERE id = 1`).Scan(
 		&kind, &roles, &groupIDs, &uids,
 		&cuaKind, &cuaRoles, &cuaGroups, &cuaUIDs,
+		&bKind, &bRoles, &bGroups, &bUIDs,
+		&webKind, &webRoles, &webGroups, &webUIDs,
 		&updatedAt, &updatedBy,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -68,6 +80,30 @@ func (s *Service) getPolicy(ctx context.Context) (Policy, error) {
 	default:
 		policy.ComputerUse = defaultPolicy().ComputerUse
 	}
+	// 浏览器控制受众：未知/脏数据按 off 兜底（默认禁止），不能放大权限。
+	switch bKind {
+	case scopeOff, scopeAll, scopeRole, scopeGroup, scopeUser:
+		policy.BrowserUse = BrowserUsePolicy{
+			Kind:     bKind,
+			Roles:    nonNilStrings(bRoles),
+			GroupIDs: nonNilStrings(bGroups),
+			UIDs:     nonNilStrings(bUIDs),
+		}
+	default:
+		policy.BrowserUse = defaultPolicy().BrowserUse
+	}
+	// Web 登录受众：未知 kind 回落 off（off = 不限制），不能因脏数据把 Web 锁死。
+	switch webKind {
+	case scopeOff, scopeAll, scopeRole, scopeGroup, scopeUser:
+		policy.WebAccess = WebAccessPolicy{
+			Kind:     webKind,
+			Roles:    nonNilStrings(webRoles),
+			GroupIDs: nonNilStrings(webGroups),
+			UIDs:     nonNilStrings(webUIDs),
+		}
+	default:
+		policy.WebAccess = defaultPolicy().WebAccess
+	}
 	policy.UpdatedAt = updatedAt
 	policy.UpdatedBy = updatedBy
 	return policy, nil
@@ -83,12 +119,22 @@ func (s *Service) putPolicy(ctx context.Context, policy Policy, actor string) er
 	if cua.Kind == "" {
 		cua = defaultPolicy().ComputerUse
 	}
+	browser := policy.BrowserUse
+	if browser.Kind == "" {
+		browser = defaultPolicy().BrowserUse
+	}
+	web := policy.WebAccess
+	if web.Kind == "" {
+		web = defaultPolicy().WebAccess
+	}
 	_, err := s.pool.Exec(ctx, `
 		INSERT INTO interface_mode_policy
 			(id, scope_kind, scope_roles, scope_group_ids, scope_uids,
 			 cua_scope_kind, cua_scope_roles, cua_scope_group_ids, cua_scope_uids,
+			 browser_scope_kind, browser_scope_roles, browser_scope_group_ids, browser_scope_uids,
+			 web_scope_kind, web_scope_roles, web_scope_group_ids, web_scope_uids,
 			 updated_at, updated_by)
-		VALUES (1, $1, $2, $3, $4, $5, $6, $7, $8, now(), $9)
+		VALUES (1, $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, now(), $17)
 		ON CONFLICT (id) DO UPDATE SET
 			scope_kind = EXCLUDED.scope_kind,
 			scope_roles = EXCLUDED.scope_roles,
@@ -98,10 +144,20 @@ func (s *Service) putPolicy(ctx context.Context, policy Policy, actor string) er
 			cua_scope_roles = EXCLUDED.cua_scope_roles,
 			cua_scope_group_ids = EXCLUDED.cua_scope_group_ids,
 			cua_scope_uids = EXCLUDED.cua_scope_uids,
+			browser_scope_kind = EXCLUDED.browser_scope_kind,
+			browser_scope_roles = EXCLUDED.browser_scope_roles,
+			browser_scope_group_ids = EXCLUDED.browser_scope_group_ids,
+			browser_scope_uids = EXCLUDED.browser_scope_uids,
+			web_scope_kind = EXCLUDED.web_scope_kind,
+			web_scope_roles = EXCLUDED.web_scope_roles,
+			web_scope_group_ids = EXCLUDED.web_scope_group_ids,
+			web_scope_uids = EXCLUDED.web_scope_uids,
 			updated_at = now(),
 			updated_by = EXCLUDED.updated_by`,
 		policy.Kind, policy.Roles, policy.GroupIDs, policy.UIDs,
 		cua.Kind, cua.Roles, cua.GroupIDs, cua.UIDs,
+		browser.Kind, browser.Roles, browser.GroupIDs, browser.UIDs,
+		web.Kind, web.Roles, web.GroupIDs, web.UIDs,
 		updatedBy)
 	return err
 }

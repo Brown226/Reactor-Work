@@ -206,10 +206,25 @@ func TestDerivePolicyVersionIncludesManagedMcp(t *testing.T) {
 	}
 }
 
+func TestDerivePolicyVersionIncludesDevelopmentCapability(t *testing.T) {
+	policy := defaultPolicy()
+	updatedAt := time.Date(2026, 11, 28, 10, 0, 0, 0, time.UTC)
+	developer := derivePolicyVersionWithCapabilities(&updatedAt, policy, nil, true)
+	office := derivePolicyVersionWithCapabilities(&updatedAt, policy, nil, false)
+	if developer == office {
+		t.Fatal("收回开发者权限必须改变 policyVersion，否则已开会话的授权不失效")
+	}
+	if derivePolicyVersionWithCapabilities(&updatedAt, policy, nil, true) != developer {
+		t.Fatal("同一能力的 policyVersion 必须稳定")
+	}
+}
+
 type interfaceModeStub struct {
-	modes      []string
-	cuaAllowed bool
-	err        error
+	modes          []string
+	cuaAllowed     bool
+	browserAllowed bool
+	blockedPlugins []string
+	err            error
 }
 
 func (stub interfaceModeStub) AllowedModesFor(context.Context, identity.User) ([]string, bool, error) {
@@ -218,6 +233,14 @@ func (stub interfaceModeStub) AllowedModesFor(context.Context, identity.User) ([
 
 func (stub interfaceModeStub) ComputerUseAllowedFor(context.Context, identity.User) (bool, error) {
 	return stub.cuaAllowed, stub.err
+}
+
+func (stub interfaceModeStub) BrowserUseAllowedFor(context.Context, identity.User) (bool, error) {
+	return stub.browserAllowed, stub.err
+}
+
+func (stub interfaceModeStub) BlockedPluginsFor(context.Context, identity.User) ([]string, error) {
+	return stub.blockedPlugins, stub.err
 }
 
 func TestComputerUseAllowedFor(t *testing.T) {
@@ -234,15 +257,34 @@ func TestComputerUseAllowedFor(t *testing.T) {
 	}
 }
 
+func TestDevelopmentAllowedFor(t *testing.T) {
+	service := New()
+	// 未注入解析器：fail-closed，按办公账号处理。
+	allowed, err := service.developmentAllowedFor(context.Background(), identity.User{ID: "user"})
+	if err != nil || allowed {
+		t.Fatalf("未注入应按关闭处理: allowed=%v err=%v", allowed, err)
+	}
+	service.WithInterfaceMode(interfaceModeStub{modes: []string{"office"}})
+	allowed, err = service.developmentAllowedFor(context.Background(), identity.User{ID: "user"})
+	if err != nil || allowed {
+		t.Fatalf("未命中开发者受众应按关闭处理: allowed=%v err=%v", allowed, err)
+	}
+	service.WithInterfaceMode(interfaceModeStub{modes: []string{"office", "coding"}})
+	allowed, err = service.developmentAllowedFor(context.Background(), identity.User{ID: "user"})
+	if err != nil || !allowed {
+		t.Fatalf("命中开发者受众应放行: allowed=%v err=%v", allowed, err)
+	}
+}
+
 func TestAllowedModesFor(t *testing.T) {
 	service := New()
 	modes, err := service.allowedModesFor(context.Background(), identity.User{ID: "user"})
-	if err != nil || !slices.Equal(modes, []string{"office", "review"}) {
+	if err != nil || !slices.Equal(modes, []string{"office"}) {
 		t.Fatalf("未注入兜底=%v err=%v", modes, err)
 	}
-	service.WithInterfaceMode(interfaceModeStub{modes: []string{"office", "coding", "review"}})
+	service.WithInterfaceMode(interfaceModeStub{modes: []string{"office", "coding"}})
 	modes, err = service.allowedModesFor(context.Background(), identity.User{ID: "user"})
-	if err != nil || !slices.Equal(modes, []string{"office", "coding", "review"}) {
+	if err != nil || !slices.Equal(modes, []string{"office", "coding"}) {
 		t.Fatalf("解析器结果=%v err=%v", modes, err)
 	}
 	modes[0] = "changed"
@@ -282,5 +324,25 @@ func TestPolicyValidationDoesNotRequireDatabase(t *testing.T) {
 		if recorder.Code != http.StatusBadRequest {
 			t.Fatalf("body=%s status=%d %s", body, recorder.Code, recorder.Body.String())
 		}
+	}
+}
+
+func TestBlockedPluginsFor(t *testing.T) {
+	service := New()
+	// 未注入解析器：不限制（装配缺失不该把所有人的插件关掉）。
+	blocked, err := service.blockedPluginsFor(context.Background(), identity.User{ID: "user"})
+	if err != nil || len(blocked) != 0 {
+		t.Fatalf("未注入应按不限制处理: blocked=%v err=%v", blocked, err)
+	}
+	service.WithInterfaceMode(interfaceModeStub{blockedPlugins: []string{"jupyter-notebook@x"}})
+	blocked, err = service.blockedPluginsFor(context.Background(), identity.User{ID: "user"})
+	if err != nil || len(blocked) != 1 || blocked[0] != "jupyter-notebook@x" {
+		t.Fatalf("应透传解析器结果: blocked=%v err=%v", blocked, err)
+	}
+	// nil 要归一成空数组，避免客户端拿到 null。
+	service.WithInterfaceMode(interfaceModeStub{blockedPlugins: nil})
+	blocked, err = service.blockedPluginsFor(context.Background(), identity.User{ID: "user"})
+	if err != nil || blocked == nil {
+		t.Fatalf("nil 应归一为空数组: blocked=%v err=%v", blocked, err)
 	}
 }

@@ -50,6 +50,7 @@ func newInterfaceModeTestPool(t *testing.T) *pgxpool.Pool {
 	for _, migration := range []string{
 		"000067_reactor_interface_mode.up.sql",
 		"000107_reactor_interface_mode_computer_use.up.sql",
+		"000108_reactor_interface_mode_web_access.up.sql",
 	} {
 		data, err := os.ReadFile("../../migrations/" + migration)
 		if err != nil {
@@ -88,6 +89,31 @@ func TestInterfaceModePostgres(t *testing.T) {
 	}
 	if !CodingAllowed(saved, Viewer{UserID: testUserID, Role: RoleUser}) {
 		t.Fatal("role 策略应放行普通用户")
+	}
+
+	// Web 登录受众独立持久化：配置后只放行名单内账号，且不互相覆盖。
+	webPolicy := Policy{
+		Kind:      scopeOff,
+		Roles:     []string{},
+		GroupIDs:  []string{},
+		UIDs:      []string{},
+		WebAccess: WebAccessPolicy{Kind: scopeUser, Roles: []string{}, GroupIDs: []string{}, UIDs: []string{testUserID}},
+	}
+	if err := service.putPolicy(ctx, webPolicy, testUserID); err != nil {
+		t.Fatal(err)
+	}
+	saved, err = service.getPolicy(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if saved.WebAccess.Kind != scopeUser || len(saved.WebAccess.UIDs) != 1 {
+		t.Fatalf("Web 受众未持久化: %+v", saved.WebAccess)
+	}
+	if !WebAccessAllowed(saved, Viewer{UserID: testUserID, Role: RoleUser}) {
+		t.Fatal("名单内账号应可登录 Web")
+	}
+	if WebAccessAllowed(saved, Viewer{UserID: "33333333-3333-3333-3333-333333333333", Role: RoleUser}) {
+		t.Fatal("名单外账号不应能登录 Web")
 	}
 
 	offPolicy := defaultPolicy()

@@ -16,11 +16,17 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
+// WebAccessResolver 由界面模式模块实现，避免本模块自行解释受众规则。
+type WebAccessResolver interface {
+	WebAccessAllowedFor(context.Context, identity.User) (bool, error)
+}
+
 type Service struct {
-	pool       *pgxpool.Pool
-	identities *identity.Service
-	keys       *apikey.Service
-	enabled    bool
+	pool          *pgxpool.Pool
+	identities    *identity.Service
+	keys          *apikey.Service
+	enabled       bool
+	webAccess     WebAccessResolver
 }
 
 var _ extension.Module = (*Service)(nil)
@@ -43,6 +49,12 @@ func (s *Service) Initialize(_ context.Context, services extension.Services) (ex
 
 func (s *Service) WithIdentity(identities *identity.Service) *Service {
 	s.identities = identities
+	return s
+}
+
+// WithWebAccess 注入 Web 登录受众解析器（与桌面能力共用同一份策略表）。
+func (s *Service) WithWebAccess(resolver WebAccessResolver) *Service {
+	s.webAccess = resolver
 	return s
 }
 
@@ -105,6 +117,23 @@ func (s *Service) identity() *identity.Service {
 	return s.identities
 }
 
+// webLoginAllowed 读取当前账号的 Web 访问授权。
+//
+// 未注入解析器时放行（模块装配缺失不能把所有人锁在门外）；解析失败按拒绝处理并上抛，
+// 不能静默放行——那会让「配置错误」变成「全公司可登录」。
+func (s *Service) webLoginAllowed(ctx context.Context, result identity.LegacyWebToken) (bool, error) {
+	if s.webAccess == nil {
+		return true, nil
+	}
+	// 必须用 users.id（UUID）比对：策略表的 uid 受众存的就是它，legacy UID 是另一套编号。
+	return s.webAccess.WebAccessAllowedFor(ctx, identity.User{
+		ID:    result.UserID,
+		Role:  result.User.Role,
+		Name:  result.User.Name,
+		Email: result.User.Email,
+	})
+}
+
 func (s *Service) login(w http.ResponseWriter, r *http.Request) {
 	var input struct {
 		Username string `json:"username"`
@@ -117,6 +146,18 @@ func (s *Service) login(w http.ResponseWriter, r *http.Request) {
 	result, err := s.identity().LoginLegacyWeb(r.Context(), input.Username, input.Password)
 	if err != nil {
 		writeLegacyError(w, r, err)
+		return
+	}
+	// Web 登录受众：密码正确但不在名单内返回 403，与「账号密码错误」区分开，
+	// 用户据此知道该找管理员开通，而不是反复试密码。
+	if allowed, accessErr := s.webLoginAllowed(r.Context(), result); accessErr != nil {
+		resource.Fail(r.Context(), w, accessErr)
+		return
+	} else if !allowed {
+		resource.Fail(r.Context(), w, &resource.Error{
+			Status: http.StatusForbidden, Code: "web_access_denied",
+			Message: "当前账号没有 Web 端访问权限，请联系管理员开通",
+		})
 		return
 	}
 	resource.JSON(r.Context(), w, http.StatusOK, result)
