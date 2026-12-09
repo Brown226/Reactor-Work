@@ -21,11 +21,18 @@ import { buildPluginMentionMarkdown } from "@/mentions/mentionMarkdown.js";
 import { Button } from "@/components/ui/button.js";
 import { usePluginStoreOrder } from "@/hooks/usePluginStoreOrder.js";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
+import { useZCodeStore } from "@/store/StoreProvider.js";
 import type { ComposerMentionPrefill } from "@/store/zcodeSessionStoreTypes.js";
 
 type WorkspacePluginPreviewEntry = ReturnType<typeof usePluginReferenceCatalog>["entries"][number];
 
-function isWorkspacePluginReferenceable(entry: WorkspacePluginPreviewEntry): boolean {
+function isWorkspacePluginReferenceable(
+  entry: WorkspacePluginPreviewEntry,
+  blockedPlugins: ReadonlySet<string>,
+): boolean {
+  // blockedPlugins 是服务端按账号算出的不可用列表。强制停用（setEnabled(false)）是异步的，
+  // 在它落地前列表会短暂显示被下架的插件；这里按策略直接过滤，不依赖时序。
+  if (blockedPlugins.has(entry.pluginId)) return false;
   return entry.enabled && entry.conflictingPluginIds.length === 0;
 }
 
@@ -84,10 +91,17 @@ export function WorkspacePluginPreview({
     authority === null && lastCatalog?.workspaceKey === workspaceKey
       ? lastCatalog.entries
       : entries;
+  const blockedPlugins = useZCodeStore((state) => state.blockedPlugins);
+  const blockedPluginIds = useMemo(
+    () => new Set(blockedPlugins),
+    [blockedPlugins],
+  );
   const visibleEntries = useMemo(() => {
     // 办公内容对所有账号可见：插件统一按办公顺序展示。
     const modeOrder = order?.work;
-    const referenceableEntries = previewEntries.filter(isWorkspacePluginReferenceable);
+    const referenceableEntries = previewEntries.filter((entry) =>
+      isWorkspacePluginReferenceable(entry, blockedPluginIds),
+    );
     const publicEntries = sortPluginStoreEntries(
       referenceableEntries.filter((entry) => isPublicStoreMarketplaceId(entry.marketplace)),
       (entry) => ({
@@ -113,7 +127,7 @@ export function WorkspacePluginPreview({
       ),
       ...referenceableEntries.filter((entry) => !isPublicStoreMarketplaceId(entry.marketplace)),
     ];
-  }, [previewEntries, locale, order]);
+  }, [previewEntries, locale, order, blockedPluginIds]);
   const browse = (pluginId?: string) => {
     setOpen(false);
     requestPluginStoreOpen(pluginId);

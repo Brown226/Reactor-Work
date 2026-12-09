@@ -347,14 +347,26 @@ export function SettingsPage({
   // 解锁/反锁后重建分区列表，停在被隐藏分区时由 resolveSettingsSectionForPlatform 兜回「常规」。
   // 见 docs/已完成/已完成-model-governance-and-dev-mode.md。
   const devModeUnlocked = useDevModeUnlocked();
+  // 组织策略未开放时整项从导航消失（不是点进去才提示未开放）。
+  const computerUseAllowed = useZCodeStore((state) => state.computerUseAllowed);
+  const browserUseAllowed = useZCodeStore((state) => state.browserUseAllowed);
   const { settingsSectionGroups, settingsSections } = useMemo(
     () =>
       createSettingsPageConfig({
         isDesktop: Boolean(isDesktop),
         isMacDesktop: Boolean(isMacDesktop),
         isWindowsDesktop: Boolean(isWindowsDesktop),
+        computerUseAllowed,
+        browserUseAllowed,
       }),
-    [devModeUnlocked, isDesktop, isMacDesktop, isWindowsDesktop],
+    [
+      devModeUnlocked,
+      isDesktop,
+      isMacDesktop,
+      isWindowsDesktop,
+      computerUseAllowed,
+      browserUseAllowed,
+    ],
   );
   const isLinuxDesktop = Boolean(isDesktop && !isMacDesktop && !isWindowsDesktop);
   const usesInlineWindowControls = Boolean(isWindowsDesktop || isLinuxDesktop);

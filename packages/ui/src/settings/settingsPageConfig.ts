@@ -253,16 +253,28 @@ export interface SettingsPageConfigOptions {
   isDesktop?: boolean;
   isMacDesktop?: boolean;
   isWindowsDesktop?: boolean;
+  /**
+   * 组织策略是否允许该账号使用电脑控制 / 浏览器控制。
+   *
+   * 未开放时整项从设置导航消失，而不是点进去才提示「未开放」——能看见入口却用不了
+   * 只会让用户反复尝试并来找管理员。缺省 true 保持既有行为（本地未登录场景）。
+   */
+  computerUseAllowed?: boolean;
+  browserUseAllowed?: boolean;
 }
 
 export function createSettingsPageConfig({
   isDesktop = false,
   isMacDesktop = false,
   isWindowsDesktop = false,
+  computerUseAllowed = true,
+  browserUseAllowed = true,
 }: SettingsPageConfigOptions = {}) {
-  const showComputerUse = isDesktop || isMacDesktop || isWindowsDesktop;
+  const showComputerUse =
+    (isDesktop || isMacDesktop || isWindowsDesktop) && computerUseAllowed;
   const settingsSections = BASE_SETTINGS_SECTIONS.filter((section) => {
     if (section.id === "computerUse" && !showComputerUse) return false;
+    if (section.id === "browser" && !browserUseAllowed) return false;
     return isSettingsSectionEnabled(section.id);
   });
   const settingsSectionGroups = BASE_SETTINGS_SECTION_GROUPS.map((group) => ({
