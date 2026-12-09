@@ -166,6 +166,25 @@ export function LocalSpecFields({
             })}
           </FieldDescription>
         </Field>
+        <Field>
+          <FieldLabel htmlFor="local-skill-dir">
+            {t("pages.tools.localSpec.skillDir", {
+              defaultValue: "技能目录名",
+            })}
+          </FieldLabel>
+          <Input
+            id="local-skill-dir"
+            value={value.skillDir}
+            placeholder="PKPM-Link"
+            onChange={(event) => set("skillDir", event.target.value)}
+          />
+          <FieldDescription>
+            {t("pages.tools.localSpec.skillDirHint", {
+              defaultValue:
+                "建模内核（桥接方式选 MCP）没有 API 目录，能力总览与「一键用它」靠它定位技能包。",
+            })}
+          </FieldDescription>
+        </Field>
       </div>
       <Field>
         <FieldLabel htmlFor="local-feature-paths">
@@ -228,6 +247,26 @@ export function LocalSpecFields({
           value={value.note}
           onChange={(event) => set("note", event.target.value)}
         />
+      </Field>
+      <Field>
+        <FieldLabel htmlFor="local-starters">
+          {t("pages.tools.localSpec.starters", {
+            defaultValue: "示例问法（每行一条）",
+          })}
+        </FieldLabel>
+        <Textarea
+          id="local-starters"
+          className="min-h-24"
+          value={value.starters}
+          placeholder="建一个三层框架并跑模态分析。"
+          onChange={(event) => set("starters", event.target.value)}
+        />
+        <FieldDescription>
+          {t("pages.tools.localSpec.startersHint", {
+            defaultValue:
+              "客户端连接器详情弹层逐条列出，点一下就把该句预填到新会话草稿（不会自动发送）。",
+          })}
+        </FieldDescription>
       </Field>
       <Field>
         <FieldLabel htmlFor="local-hint">

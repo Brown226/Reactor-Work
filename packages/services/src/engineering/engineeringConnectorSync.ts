@@ -40,6 +40,10 @@ export interface EngineeringConnectorSpec {
   progId?: string
   bridge: string
   catalogId?: string
+  /** 对应技能目录名（如 PKPM-Link）。建模内核没有本地 API 目录，靠它定位技能包。 */
+  skillDir?: string
+  /** 多条示例问法；客户端详情弹层逐条列出，点一下预填到新会话草稿。 */
+  starters?: string[]
   featurePaths?: string[]
   exeEnvVars?: string[]
   rootEnvVars?: string[]
@@ -118,9 +122,11 @@ export function normalizeCatalog(value: unknown): EngineeringConnectorCatalog | 
       ...(text(entry.progId) ? { progId: text(entry.progId) } : {}),
       bridge,
       ...(text(entry.catalogId) ? { catalogId: text(entry.catalogId) } : {}),
+      ...(text(entry.skillDir) ? { skillDir: text(entry.skillDir) } : {}),
       ...optionalList(entry.featurePaths, "featurePaths"),
       ...optionalList(entry.exeEnvVars, "exeEnvVars"),
       ...optionalList(entry.rootEnvVars, "rootEnvVars"),
+      ...optionalList(entry.starters, "starters"),
       ...(text(entry.note) ? { note: text(entry.note) } : {}),
       ...(text(entry.hint) ? { hint: text(entry.hint) } : {}),
     })

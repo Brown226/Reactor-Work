@@ -91,6 +91,7 @@ export function ChangePasswordDialog({
   onClose,
   returnFocusRef,
   dismissible = true,
+  onSignOut,
 }: {
   csrfToken: string
   hasPassword: boolean
@@ -98,6 +99,8 @@ export function ChangePasswordDialog({
   onClose: () => void
   returnFocusRef?: RefObject<HTMLElement | null>
   dismissible?: boolean
+  /** 不可关闭的强制改密场景：给一条退出登录的路，避免用户被困。 */
+  onSignOut?: () => void
 }) {
   const { t } = useTranslation()
   const { showToast } = useAppToast()
@@ -217,6 +220,17 @@ export function ChangePasswordDialog({
             </fieldset>
           </ScrollArea>
           <DialogFooter className="shrink-0">
+            {onSignOut ? (
+              <Button
+                type="button"
+                variant="ghost"
+                className="me-auto"
+                disabled={saving}
+                onClick={onSignOut}
+              >
+                {t("navigation.logout")}
+              </Button>
+            ) : null}
             {dismissible && (
               <Button
                 type="button"

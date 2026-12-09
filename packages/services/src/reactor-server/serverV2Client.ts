@@ -22,6 +22,8 @@ export interface ServerV2User {
   readonly role: string;
   readonly avatar_url?: string;
   readonly must_change_password?: boolean;
+  /** 是否具备本地密码（LDAP/SSO 账号为 false）；老服务端不下发。 */
+  readonly has_password?: boolean;
   /** V2 分组（对应旧服务端「部门」）；仅 /api/v1/me 下发，缺失表示无分组。 */
   readonly groups?: readonly { id: string; name: string; is_supervisor?: boolean }[];
 }
@@ -540,6 +542,14 @@ export function createServerV2Client(options: ServerV2ClientOptions) {
     // 注意服务端会吊销全部会话/令牌，调用方必须随后重新登录。
     changePasswordWithToken: (accessToken: string, oldPassword: string, newPassword: string) =>
       request<{ user: Record<string, unknown> }>("/auth/change-password", {
+        method: "POST",
+        accessToken,
+        body: { oldPassword, newPassword },
+      }),
+
+    /** V2 原生改密：任意 Bearer 会话（含 OAuth）可用，成功后服务端吊销全部令牌。 */
+    changePassword: (accessToken: string, oldPassword: string, newPassword: string) =>
+      request<{ user: Record<string, unknown> }>("/api/v1/me/password", {
         method: "POST",
         accessToken,
         body: { oldPassword, newPassword },

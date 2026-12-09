@@ -85,6 +85,14 @@ function resolveServerSkillRoot(): string {
 }
 
 function findCatalogInRoot(skillsRoot: string, target: string): string | undefined {
+  const dir = findSkillDirInRoot(skillsRoot, target);
+  if (!dir) return undefined;
+  const path = join(skillsRoot, dir, "references", CATALOG_FILE_NAME);
+  return existsSync(path) ? path : undefined;
+}
+
+/** 在技能根目录里按标识找技能目录名（大小写无关，`<标识>` 或 `<标识>-Link`）。 */
+function findSkillDirInRoot(skillsRoot: string, target: string): string | undefined {
   let dirs: string[];
   try {
     dirs = readdirSync(skillsRoot, { withFileTypes: true })
@@ -96,9 +104,27 @@ function findCatalogInRoot(skillsRoot: string, target: string): string | undefin
 
   for (const dir of dirs) {
     const name = dir.toLowerCase();
-    if (name !== target && name !== `${target}-link`) continue;
-    const path = join(skillsRoot, dir, "references", CATALOG_FILE_NAME);
-    if (existsSync(path)) return path;
+    if (name === target || name === `${target}-link`) return dir;
+  }
+  return undefined;
+}
+
+/**
+ * 按软件标识解析技能目录名（如 `autocad` → `AutoCAD-Link`）。
+ *
+ * 与 `resolveApiCatalogPath` 的区别：不要求 `references/api.catalog.json` 存在。
+ * 能力条目靠它给出「一键用它」要插入的 `$技能名`；AutoCAD 这类只有 SKILL.md、
+ * 没有 API 目录文件的软件同样有技能包，不能因为缺目录文件就失去入口。
+ */
+export function resolveSkillDirName(
+  id: string,
+  skillsRoot: string = builtinEngineeringSkillsRoot(),
+): string | undefined {
+  const target = id.trim().toLowerCase();
+  if (!target) return undefined;
+  for (const root of [resolveServerSkillRoot(), skillsRoot]) {
+    const found = findSkillDirInRoot(root, target);
+    if (found) return found;
   }
   return undefined;
 }

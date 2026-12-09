@@ -39,6 +39,20 @@ export interface ReactorServerUserInfo {
    * 桌面端据此弹阻断式改密框；旧版本服务端不下发，客户端一律兜底成 false。
    */
   readonly mustChangePassword: boolean;
+  /**
+   * 是否具备本地密码（LDAP/SSO 账号为 false）。
+   * undefined = 老服务端未下发：UI 沿用「前往网页修改」的兼容路径。
+   */
+  readonly hasPassword?: boolean;
+}
+
+/** 服务端下发的知识库模型（向量 / 重排序），仅供展示，不进对话模型选择器。 */
+export interface ReactorServerKnowledgeModel {
+  readonly id: string;
+  readonly displayName: string;
+  readonly kind: "embedding" | "rerank";
+  /** 向量模型才有：维度，服务端没配时为 undefined。 */
+  readonly dimension?: number;
 }
 
 export interface ReactorServerStatus {
@@ -58,6 +72,12 @@ export interface ReactorServerStatus {
   readonly user: ReactorServerUserInfo | null;
   /** 该服务端下发的可用模型 id（仅 chat 板块），来自网关 `/v1/models`。 */
   readonly models: readonly string[];
+  /**
+   * 服务端下发的向量 / 重排序模型（知识库板块）。
+   * 与 `models` 分开：它们不进对话模型选择器，但用户需要在账户页看到自己被授权了哪些。
+   * 旧服务端/未同步过目录时为 undefined。
+   */
+  readonly knowledgeModels?: readonly ReactorServerKnowledgeModel[];
   /** 登录态失效原因（过期/被吊销/服务端不可达），未失效时为 null。 */
   readonly lastError: string | null;
   /**

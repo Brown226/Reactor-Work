@@ -68,7 +68,7 @@ export function PasswordChangeRequiredPage() {
             <div className="flex gap-2">
               <Button onClick={retry}>{t("statistics.retry")}</Button>
               <Button variant="outline" onClick={() => void logout()}>
-                {t("common.logout")}
+                {t("navigation.logout")}
               </Button>
             </div>
           </CardContent>
@@ -89,7 +89,7 @@ export function PasswordChangeRequiredPage() {
               {t("pages.rolesOps.passwordChange.notSet")}
             </p>
             <Button variant="outline" onClick={() => void logout()}>
-              {t("common.logout")}
+              {t("navigation.logout")}
             </Button>
           </CardContent>
         </Card>
@@ -103,12 +103,10 @@ export function PasswordChangeRequiredPage() {
         csrfToken={profile.csrf_token}
         hasPassword={profile.has_password}
         dismissible={false}
+        onSignOut={() => void logout()}
         onSaved={() => {
           updateUser({ ...user, must_change_password: false })
-          navigate(
-            DEFAULT_CONSOLE_PATH,
-            { replace: true }
-          )
+          navigate(DEFAULT_CONSOLE_PATH, { replace: true })
         }}
         onClose={() => undefined}
       />

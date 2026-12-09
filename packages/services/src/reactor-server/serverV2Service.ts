@@ -19,6 +19,7 @@ import {
   type ReactorServerAuditStatus,
   type ReactorServerBillingSnapshot,
   type ReactorServerCreditRequest,
+  type ReactorServerKnowledgeModel,
   type ReactorServerLoginInput,
   type ReactorServerPolicyView,
   type ReactorServerRequestAuth,
@@ -61,6 +62,7 @@ import {
   normalizeAuditResponse,
   normalizeMyQuota,
   normalizeServerUrl,
+  parseKnowledgeModelCatalog,
   parseStoredModelApiKey,
   parseStoredTokens,
   parseStoredUser,
@@ -213,6 +215,24 @@ export function createServerV2Service(
     if (cachedUser !== undefined) return cachedUser;
     cachedUser = parseStoredUser(await loadCredential(SERVER_V2_CREDENTIAL_KEYS.user));
     return cachedUser;
+  }
+
+  /** 账户页展示用的知识库模型投影（向量 / 重排序），只读、不发网络请求。 */
+  async function loadKnowledgeModelsForDisplay(): Promise<readonly ReactorServerKnowledgeModel[]> {
+    const catalog = parseKnowledgeModelCatalog(
+      await loadCredential(SERVER_V2_KNOWLEDGE_MODELS_CREDENTIAL_KEY),
+    );
+    return (catalog?.models ?? [])
+      .filter(
+        (model): model is typeof model & { kind: "embedding" | "rerank" } =>
+          model.kind === "embedding" || model.kind === "rerank",
+      )
+      .map((model) => ({
+        id: model.model,
+        displayName: model.displayName,
+        kind: model.kind,
+        ...(model.dimension ? { dimension: model.dimension } : {}),
+      }));
   }
 
   async function loadModelApiKey(): Promise<StoredModelApiKey | null> {
@@ -899,6 +919,8 @@ export function createServerV2Service(
       gatewayBaseUrl: await loadGatewayBaseUrl(),
       user: await loadUser(),
       models,
+      // 知识库模型（向量/重排序）走独立目录，账户页只读展示，不进对话模型选择器。
+      knowledgeModels: await loadKnowledgeModelsForDisplay(),
       lastError,
       apiMode: "v2",
       apiModePending: getReactorServerApiMode(),
@@ -1240,10 +1262,14 @@ export function createServerV2Service(
       getClientFor(serverUrl).updateProfile(accessToken, input),
     );
     let user = toUserInfo(result.user);
+    const existing = await loadUser();
+    // PATCH /me 的回执不带 has_password；保留上一份，避免改完昵称后内联改密入口消失。
+    if (user.hasPassword === undefined && existing?.hasPassword !== undefined) {
+      user = { ...user, hasPassword: existing.hasPassword };
+    }
     // Web 端 uid 是账号名而不是服务端用户 id，沿用 refreshProfile 的保留规则。
-    if (options.webUidFromPasswordLogin) {
-      const existing = await loadUser();
-      if (existing?.uid) user = { ...user, uid: existing.uid };
+    if (options.webUidFromPasswordLogin && existing?.uid) {
+      user = { ...user, uid: existing.uid };
     }
     await saveUser(user);
     return getStatus();
@@ -1347,24 +1373,33 @@ export function createServerV2Service(
     login,
     logout,
     changePassword: async (oldPassword: string, newPassword: string) => {
-      if ((await loadLoginMethod()) !== "password") {
-        throw new ServerV2UnsupportedError(
-          "Server-V2 OAuth 会话改密要求浏览器会话与 CSRF，请使用 openChangePasswordPage 前往服务端网页修改密码",
-        );
-      }
       const serverUrl = await loadServerUrl();
       const tokens = await loadTokens();
       if (!serverUrl || !tokens) throw new Error("尚未登录企业服务端");
-      await withAccessToken((accessToken) =>
-        getClientFor(serverUrl).changePasswordWithToken(accessToken, oldPassword, newPassword),
-      );
-      // 服务端改密会吊销全部会话/令牌；用保存的账号名与新密码自动重登，
-      // 保持接口「成功后无需重新登录、强制改密弹窗自动消失」的契约。
+      try {
+        await withAccessToken((accessToken) =>
+          getClientFor(serverUrl).changePassword(accessToken, oldPassword, newPassword),
+        );
+      } catch (error) {
+        // 老服务端没有 /api/v1/me/password：密码登录回落到旧兼容端点，OAuth 只能走网页。
+        if (error instanceof ServerV2ApiError && error.status === 404) {
+          if ((await loadLoginMethod()) !== "password") {
+            throw new ServerV2UnsupportedError(
+              "当前服务端不支持桌面内改密，请前往服务端网页修改密码",
+            );
+          }
+          await withAccessToken((accessToken) =>
+            getClientFor(serverUrl).changePasswordWithToken(accessToken, oldPassword, newPassword),
+          );
+        } else {
+          throw error;
+        }
+      }
+      // 服务端改密会吊销全部会话/令牌：有保存的账号名就自动重登；OAuth 账号没有
+      // 保存密码，清会话后回登录页重新登录（改密本身已成功，不能报成失败）。
       const username = (await loadCredential(SERVER_V2_CREDENTIAL_KEYS.passwordUsername))?.trim();
       await clearLocalSession(false);
-      if (!username) {
-        throw new ServerV2UnsupportedError("密码已修改，但本地未保存账号名，请重新登录");
-      }
+      if (!username) return getStatus();
       await loginWithPassword({ serverUrl, username, password: newPassword });
       return getStatus();
     },

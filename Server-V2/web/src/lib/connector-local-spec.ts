@@ -26,6 +26,10 @@ export type LocalSpecDraft = {
   progId: string
   bridge: LocalBridgeKind
   catalogId: string
+  /** 技能目录名（如 PKPM-Link）。建模内核没有本地 API 目录，靠它定位技能包。 */
+  skillDir: string
+  /** 多条示例问法，每行一条；客户端详情弹层逐条列出、点一下预填草稿。 */
+  starters: string
   featurePaths: string
   exeEnvVars: string
   rootEnvVars: string
@@ -40,6 +44,8 @@ export const EMPTY_LOCAL_SPEC: LocalSpecDraft = {
   progId: "",
   bridge: "com",
   catalogId: "",
+  skillDir: "",
+  starters: "",
   featurePaths: "",
   exeEnvVars: "",
   rootEnvVars: "",
@@ -88,6 +94,8 @@ export function toLocalSpecDraft(raw: unknown): LocalSpecDraft {
       ? bridge
       : "com",
     catalogId: text("catalogId"),
+    skillDir: text("skillDir"),
+    starters: listToLines(spec.starters),
     featurePaths: listToLines(spec.featurePaths),
     exeEnvVars: listToLines(spec.exeEnvVars),
     rootEnvVars: listToLines(spec.rootEnvVars),
@@ -112,9 +120,10 @@ export function localSpecPayload(
   optionalText("productName")
   optionalText("progId")
   optionalText("catalogId")
+  optionalText("skillDir")
   optionalText("note")
   optionalText("hint")
-  for (const key of ["featurePaths", "exeEnvVars", "rootEnvVars"] as const) {
+  for (const key of ["featurePaths", "exeEnvVars", "rootEnvVars", "starters"] as const) {
     const items = linesToList(draft[key])
     if (items.length > 0) payload[key] = items
   }

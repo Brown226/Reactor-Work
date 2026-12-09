@@ -68,20 +68,20 @@ export async function diagnose(options: DiagnoseOptions = {}): Promise<Diagnosti
     checks.push(explicitExeCheck(options.exePath));
   }
 
-  // pkpmmcp 与 bimbase 共用 BIMBase/PlantS 内核（见 registry.ts 的 FACTORIES 注释），
-  // 安装发现与运行实例检查完全相同；漏掉它会让 diagnose({ server: "pkpmmcp" })
-  // 只返回平台与 Python 两项，等于没诊断。
-  if (options.server === "bimbase" || options.server === "pkpmmcp") {
-    checks.push(...(await bimbaseChecks()));
-  } else if (options.server) {
+  // 建模内核（bridge=mcp）走 MCP 握手，安装发现与运行实例检查与桌面软件不同：
+  // 除了 exe 还要核对 PID 反查的 MCP 端口。按 bridge 分派，不再按名字硬编码，
+  // 服务端新增同类内核时自动适用。
+  if (options.server) {
     const spec = listDesktopServerSpecs().find((item) => item.serverName === options.server);
-    if (spec) checks.push(await desktopServerCheck(spec));
+    if (spec) {
+      checks.push(...(spec.bridge === "mcp" ? await modelingCoreChecks(spec) : [await desktopServerCheck(spec)]));
+    }
   } else {
-    // 未指定目标：先核对 BIMBase/PKPM（建模内核，不走 COM），再逐个核对桌面软件。
-    // 这是「界面上能看到装了什么」的数据来源，不需要建立连接。
-    checks.push(...(await bimbaseChecks()));
+    // 未指定目标：逐个核对。这是「界面上能看到装了什么」的数据来源，不需要建立连接。
     for (const spec of listDesktopServerSpecs()) {
-      checks.push(await desktopServerCheck(spec));
+      checks.push(
+        ...(spec.bridge === "mcp" ? await modelingCoreChecks(spec) : [await desktopServerCheck(spec)]),
+      );
     }
   }
 
@@ -236,78 +236,87 @@ async function comServerCheck(spec: {
   };
 }
 
-async function bimbaseChecks(): Promise<DiagnosticCheck[]> {
+/**
+ * 建模内核（bridge=mcp）的检查：安装发现 → 运行实例 → MCP 端口。
+ *
+ * 与桌面软件的区别在于最后一项：内核要靠 PID 反查 MCP 端口才能握手，
+ * 而端口在启动画面阶段还没监听，所以单独列出来。安装发现参数全部取自
+ * spec，不再写死 BIMBase 字面量。
+ */
+async function modelingCoreChecks(spec: { serverName: string } & DesktopServerSpec): Promise<DiagnosticCheck[]> {
   const checks: DiagnosticCheck[] = [];
+  const featurePaths = spec.featurePaths ?? [];
 
   // 1. 安装发现
   const roots = await candidateRoots({
-    productName: "BIMBase",
-    exeName: "BIMBase.exe",
-    featurePaths: ["PlantSPythonEnv"],
-    exeEnvVars: ["BIMBASE_EXE_PATH", "PLANTS_EXE_PATH"],
-    rootEnvVars: ["BIMBASE_HOME", "BIMBASE_ROOT", "PLANTS_HOME", "PLANTS_ROOT"],
+    productName: spec.productName,
+    exeName: spec.exeName,
+    featurePaths,
+    exeEnvVars: spec.exeEnvVars,
+    rootEnvVars: spec.rootEnvVars,
   });
 
   if (roots.length === 0) {
     checks.push({
-      name: "安装发现",
+      name: `安装发现 · ${spec.productName}`,
       ok: false,
       level: "missing",
       detail: "四路候选（环境变量 / 注册表三分支）都没有返回路径。",
-      suggestion:
-        "设置环境变量 BIMBASE_EXE_PATH 指向 BIMBase.exe，或在连接时显式传 exePath。",
+      suggestion: spec.exeEnvVars?.length
+        ? `设置环境变量 ${spec.exeEnvVars.join(" / ")} 指向 ${spec.exeName}，或在连接时显式传 exePath。`
+        : `安装 ${spec.productName} 后重试，或在连接时显式传 exePath。`,
     });
-  } else {
-    const valid = roots.filter((root) => isValidRoot(root.path, ["PlantSPythonEnv"]));
-    checks.push({
-      name: "安装发现",
-      ok: valid.length > 0,
-      level: valid.length > 0 ? "ok" : "missing",
-      detail:
-        `候选 ${roots.length} 个，通过校验 ${valid.length} 个。` +
-        (valid[0] ? `首个可用：${valid[0].path}（来源：${valid[0].source}）` : ""),
-      suggestion:
-        valid.length > 0
-          ? undefined
-          : "候选路径都缺少 PlantSPythonEnv 目录，可能不是完整的安装位置。",
-    });
+    return checks;
   }
 
-  // 2. 进程状态
-  const candidates = roots.filter((root) => isValidRoot(root.path, ["PlantSPythonEnv"]));
-  const firstRoot = candidates[0];
-  if (firstRoot) {
-    const exe = `${firstRoot.path}/BIMBase.exe`.replace(/\\/g, "/");
-    const processes = await findProcessesByExecutable(exe);
-    const firstProcess = processes[0];
-    checks.push({
-      name: "运行实例",
-      ok: processes.length > 0,
-      level: processes.length > 0 ? "ok" : "missing",
-      detail:
-        processes.length > 0
-          ? `找到 ${processes.length} 个实例，首个 PID ${firstProcess?.pid}`
-          : "未发现运行中的实例，连接时会尝试启动。",
-    });
+  const valid = roots.filter((root) => isValidRoot(root.path, featurePaths));
+  checks.push({
+    name: `安装发现 · ${spec.productName}`,
+    ok: valid.length > 0,
+    level: valid.length > 0 ? "ok" : "missing",
+    detail:
+      `候选 ${roots.length} 个，通过校验 ${valid.length} 个。` +
+      (valid[0] ? `首个可用：${valid[0].path}（来源：${valid[0].source}）` : ""),
+    suggestion:
+      valid.length > 0
+        ? undefined
+        : `候选路径都缺少 ${featurePaths.join(" / ") || "特征目录"}，可能不是完整的安装位置。`,
+  });
 
-    // 进程存在不等于 MCP 可用：启动画面阶段软件不监听端口。这里直接把连接层
-    // 使用的同一套 PID 反查结果暴露出来，避免用户只能看到「连不上」。
-    if (firstProcess) {
-      const port = await findMcpPortByPid(firstProcess.pid);
-      checks.push({
-        name: "MCP 端口",
-        ok: port !== undefined,
-        level: port !== undefined ? "ok" : "missing",
-        detail:
-          port !== undefined
-            ? `PID ${firstProcess.pid} 的监听端口 ${port} 可连接`
-            : `PID ${firstProcess.pid} 没有可连接的监听端口`,
-        suggestion:
-          port !== undefined
-            ? undefined
-            : "软件可能仍在启动画面，或内嵌 MCP 脚本未加载；进入工程主界面后重试。",
-      });
-    }
+  // 2. 进程状态
+  const firstRoot = valid[0];
+  if (!firstRoot) return checks;
+
+  const exe = `${firstRoot.path}/${spec.exeName}`.replace(/\\/g, "/");
+  const processes = await findProcessesByExecutable(exe);
+  const firstProcess = processes[0];
+  checks.push({
+    name: `运行实例 · ${spec.productName}`,
+    ok: processes.length > 0,
+    level: processes.length > 0 ? "ok" : "missing",
+    detail:
+      processes.length > 0
+        ? `找到 ${processes.length} 个实例，首个 PID ${firstProcess?.pid}`
+        : "未发现运行中的实例，连接时会尝试启动。",
+  });
+
+  // 进程存在不等于 MCP 可用：启动画面阶段软件不监听端口。这里直接把连接层
+  // 使用的同一套 PID 反查结果暴露出来，避免用户只能看到「连不上」。
+  if (firstProcess) {
+    const port = await findMcpPortByPid(firstProcess.pid);
+    checks.push({
+      name: `MCP 端口 · ${spec.productName}`,
+      ok: port !== undefined,
+      level: port !== undefined ? "ok" : "missing",
+      detail:
+        port !== undefined
+          ? `PID ${firstProcess.pid} 的监听端口 ${port} 可连接`
+          : `PID ${firstProcess.pid} 没有可连接的监听端口`,
+      suggestion:
+        port !== undefined
+          ? undefined
+          : "软件可能仍在启动画面，或内嵌 MCP 脚本未加载；进入工程主界面后重试。",
+    });
   }
 
   return checks;

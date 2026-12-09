@@ -151,6 +151,8 @@ export function parseStoredUser(raw: string | null): ReactorServerUserInfo | nul
         typeof value.deptId === "number" || typeof value.deptId === "string" ? value.deptId : null,
       deptPath: typeof value.deptPath === "string" ? value.deptPath : null,
       mustChangePassword: value.mustChangePassword === true,
+      // 本地缓存也要带上：丢了会让账户页从内联改密退回「前往网页修改密码」。
+      ...(typeof value.hasPassword === "boolean" ? { hasPassword: value.hasPassword } : {}),
     };
   } catch {
     return null;
@@ -194,6 +196,8 @@ export function toUserInfo(user: ServerV2User): ReactorServerUserInfo {
     deptId: group?.id ?? null,
     deptPath: group?.name.trim() ?? null,
     mustChangePassword: user["must_change_password"] === true,
+    // 老服务端不下发：保持 undefined，UI 据此回落到网页改密。
+    ...(typeof user.has_password === "boolean" ? { hasPassword: user.has_password } : {}),
   };
 }
 

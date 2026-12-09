@@ -779,6 +779,7 @@ import {
   isZCodeCuaMcpCommand,
   isZCodeCuaMcpPackageArg,
   isZCodeCuaInternalFeatureEnabled,
+  isCuaDevModeRequested,
   ZCODE_CUA_PLUGIN_AUTHORITY_ENV_KEY,
   type ZCodeAutomation,
   type ZCodeAutomationRun,
@@ -1994,18 +1995,27 @@ export function createLocalServices(options: {
   // 先用前向引用连接 agent service 的 CUA turn tracker，避免在活跃 CUA 请求中途重启 Helper；
   // service 创建完成后再赋值。Helper recovery 始终不能回收 Agent。
   let hasActiveTurnRef: (() => boolean) | undefined;
-  const isCuaEnabledForContext = (context?: CuaProductMcpServerResolverContext): boolean =>
-    // 保留 main 原有 gate 行为（避免回归）：dev/internal 特性开启时（ZCODE_CUA_DEV_MODE=1 或
-    // ZCODE_CUA_PRODUCT_HELPER=1）即视为启用，不依赖 config.json 显式 enable——main 的 bootstrap
-    // 用 isZCodeCuaInternalFeatureEnabled 门控 bundled plugin，与 feat 的 workspace enablement 不同。
-    // 生产路径（dev mode off）必须同时满足「服务端策略允许」与「官方插件在 workspace 启用」：
-    // 组织策略关闭时，即使本地插件开着也不注入 broker/不建 Helper，从执行侧阻断电脑控制。
-    isZCodeCuaInternalFeatureEnabled(process.env) ||
-    (reactorServerService.getPolicySnapshot?.()?.computerUseAllowed === true &&
+  const isCuaEnabledForContext = (context?: CuaProductMcpServerResolverContext): boolean => {
+    // dev 一键模式（ZCODE_CUA_DEV_MODE=1）保留本地全链路，不受组织策略影响。
+    if (isCuaDevModeRequested(process.env)) return true;
+    const policy = reactorServerService.getPolicySnapshot?.() ?? null;
+    // 组织策略明确未授权 → 执行侧直接拒，不再看构建开关与插件启用态。
+    // 根因：原来这里是 `isZCodeCuaInternalFeatureEnabled(...) || (...)`，而该开关默认 true，
+    // 后面整段策略判断因此成为死代码——管理台关掉电脑控制后，Host 照样注入 broker、照样建
+    // Helper，插件侧也照样可用。策略存在时以策略为准（管理员恒放行由服务端保证）。
+    // `policy === null`（本地独立使用 / 未登录 / 老服务端）维持原有行为，不在这里放大收紧。
+    if (policy && policy.computerUseAllowed !== true) return false;
+    // 保留 main 原有 gate 行为（避免回归）：dev/internal 特性开启时即视为启用，不依赖
+    // config.json 显式 enable——main 的 bootstrap 用 isZCodeCuaInternalFeatureEnabled 门控
+    // bundled plugin，与 feat 的 workspace enablement 不同。
+    return (
+      isZCodeCuaInternalFeatureEnabled(process.env) ||
       isOfficialCuaPluginEnabledForWorkspace({
         env: process.env,
         workingDirectory: context?.workspacePath,
-      }));
+      })
+    );
+  };
   const defaultCuaProductHelperLifecycle =
     new CuaHelperLifecycleManager<ManagedDefaultCuaProductHelper>(async (managed) => {
       await managed.helper.host.stop();
@@ -2622,6 +2632,15 @@ export function createLocalServices(options: {
   void reactorServerService
     .getStatus()
     .then((status) => (status.loggedIn ? serverAgentSyncService.sync() : undefined))
+    .catch(() => undefined);
+
+  // 启动补一次：会话恢复启动时不会走 onLoginSuccess，缺这一步连接器目录会一直停在
+  // 上次登录时的那份，管理台新增/下架的软件要等重新登录才生效。
+  void reactorServerService
+    .getStatus()
+    .then((status) =>
+      status.loggedIn ? engineeringConnectorSync?.refresh() : undefined,
+    )
     .catch(() => undefined);
 
   const setWorkspaceProjection =

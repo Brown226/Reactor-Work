@@ -155,7 +155,7 @@ export function scopeConversationShareServiceForAttachment(
     getImportedConversation: async () => null,
     getPreview: (shareCode: string) => service.getPreview(shareCode),
     getContinuation: rejectMobileShare,
-    // 分享管理只在桌面设置页提供；手机远控继续使用 Web /share/manage。
+    // 分享管理不通过手机远控提供；管理分享请使用 Web /share/manage。
     listManagedShares: rejectMobileShare,
     revokeManagedShare: rejectMobileShare,
     restoreManagedShare: rejectMobileShare,

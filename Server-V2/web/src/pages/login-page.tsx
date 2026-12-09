@@ -72,19 +72,8 @@ export function LoginPage() {
         {t("accountSettings.loadingProfile")}
       </main>
     )
-  if (user?.must_change_password)
-    return <Navigate to={PASSWORD_CHANGE_PATH} replace />
-  if (sessionFailed)
-    return (
-      <main className="flex min-h-screen flex-col items-center justify-center gap-4">
-        <p role="alert">{t("login.sessionFailed")}</p>
-        <Button onClick={() => void refresh()}>
-          {t("accountSettings.retry")}
-        </Button>
-      </main>
-    )
-  // 管理台只服务管理员与组管理员：普通用户在这里登录后不进入任何页面，
-  // 而是明确告知去独立的 Web 工作台（3030 那个入口）。真正的业务工作台不在本 SPA。
+  // 角色判定早于强制改密：普通用户改完密码也进不了管理台，先给出明确提示 + 退出，
+  // 否则会被推进强制改密页（该页原本没有退出入口）而无法脱身。
   if (user && user.role !== "admin" && user.role !== "group_admin")
     return (
       <main className="flex min-h-screen flex-col items-center justify-center gap-4 p-6 text-center">
@@ -99,6 +88,17 @@ export function LoginPage() {
         </p>
         <Button variant="outline" onClick={() => void logout()}>
           {t("login.adminOnlySignOut")}
+        </Button>
+      </main>
+    )
+  if (user?.must_change_password)
+    return <Navigate to={PASSWORD_CHANGE_PATH} replace />
+  if (sessionFailed)
+    return (
+      <main className="flex min-h-screen flex-col items-center justify-center gap-4">
+        <p role="alert">{t("login.sessionFailed")}</p>
+        <Button onClick={() => void refresh()}>
+          {t("accountSettings.retry")}
         </Button>
       </main>
     )

@@ -13,9 +13,9 @@
 
 import { readFileSync } from "node:fs";
 
-import { resolveApiCatalogPath } from "./api-catalog.js";
+import { resolveApiCatalogPath, resolveSkillDirName } from "./api-catalog.js";
 import { resolveExecutable } from "./discovery.js";
-import { MODELING_CORE_SPECS, listDesktopServerSpecs } from "./registry.js";
+import { listDesktopServerSpecs } from "./registry.js";
 import type { DesktopServerSpec } from "./registry.js";
 import { isComProgIdRegistered, resolveComProgIdExe } from "./win-registry.js";
 
@@ -29,17 +29,20 @@ export interface EngineeringCapability {
   functionCount: number;
   skillDir?: string;
   hint?: string;
+  /** 多条示例问法；与 hint 并存，详情弹层优先用 starters。 */
+  starters?: string[];
   /** 已知限制或使用前提；详情弹层据此说明「为什么连不上」。 */
   note?: string;
 }
 
-/** 桥接方式的中文标签，与 registry 里 FACTORIES 用的是同一套措辞。 */
+/** 桥接方式的中文标签，与 registry 里 BRIDGE_LABELS 用的是同一套措辞。 */
 const BRIDGE_TEXT: Record<DesktopServerSpec["bridge"], string> = {
   com: "COM",
   dotnet: ".NET",
   http: "本地 HTTP API",
   ruby: "Ruby 插件",
   python: "自带 Python",
+  mcp: "MCP",
 };
 
 /** 生成一条能力所需的输入：两类来源（建模内核 / 桌面软件）归一到这里。 */
@@ -56,6 +59,8 @@ interface CapabilityInput {
   rootEnvVars?: string[];
   skillDir?: string;
   hint?: string;
+  /** 多条示例问法；与 hint 并存，详情弹层优先用 starters。 */
+  starters?: string[];
   /** 已知限制或使用前提，随能力一起下发。 */
   note?: string;
 }
@@ -126,50 +131,42 @@ async function capabilityOf(input: CapabilityInput): Promise<EngineeringCapabili
     installed,
     exePath,
     functionCount,
-    skillDir: (catalogPath ? skillDirOfCatalogPath(catalogPath) : undefined) ?? input.skillDir,
+    // 技能目录名：服务端显式配置优先，其次按 API 目录文件反推，最后按技能目录存在性
+    // 兜底——AutoCAD 这类只有 SKILL.md、没有 api.catalog.json 的软件也要有入口。
+    skillDir:
+      input.skillDir ??
+      (catalogPath ? skillDirOfCatalogPath(catalogPath) : undefined) ??
+      resolveSkillDirName(input.server),
     hint: input.hint,
+    starters: input.starters,
     note: input.note,
   };
 }
 
 /**
- * 列出全部能力条目：建模内核（MCP 系）在前，桌面软件在后。
+ * 列出全部能力条目。
  *
- * 全并行：COM 注册表查询是本函数里最慢的一步，串行会明显拖慢页面。
+ * 建模内核与桌面软件统一由 `listDesktopServerSpecs()` 提供——服务端目录里
+ * 两者是同一张表的不同条目，这里不再单独硬编码一份内核清单。
  */
 export async function listCapabilities(): Promise<EngineeringCapability[]> {
-  const core = MODELING_CORE_SPECS.map((spec) =>
-    capabilityOf({
-      server: spec.serverName,
-      productName: spec.productName,
-      bridge: spec.bridgeLabel,
-      exeName: spec.exeName,
-      // 建模内核没有本地 API 目录，函数数由 MCP tools/list 提供。
-      catalogId: "",
-      featurePaths: spec.featurePaths,
-      exeEnvVars: spec.exeEnvVars,
-      rootEnvVars: spec.rootEnvVars,
-      skillDir: spec.skillDir,
-      hint: spec.hint,
-      note: spec.note,
-    }),
+  return await Promise.all(
+    listDesktopServerSpecs().map((spec) =>
+      capabilityOf({
+        server: spec.serverName,
+        productName: spec.productName,
+        bridge: BRIDGE_TEXT[spec.bridge],
+        exeName: spec.exeName,
+        catalogId: spec.catalogId,
+        progId: spec.progId,
+        featurePaths: spec.featurePaths,
+        exeEnvVars: spec.exeEnvVars,
+        rootEnvVars: spec.rootEnvVars,
+        skillDir: spec.skillDir,
+        hint: spec.hint,
+        starters: spec.starters,
+        note: spec.note,
+      }),
+    ),
   );
-
-  const desktop = listDesktopServerSpecs().map((spec) =>
-    capabilityOf({
-      server: spec.serverName,
-      productName: spec.productName,
-      bridge: BRIDGE_TEXT[spec.bridge],
-      exeName: spec.exeName,
-      catalogId: spec.catalogId,
-      progId: spec.progId,
-      featurePaths: spec.featurePaths,
-      exeEnvVars: spec.exeEnvVars,
-      rootEnvVars: spec.rootEnvVars,
-      hint: spec.hint,
-      note: spec.note,
-    }),
-  );
-
-  return await Promise.all([...core, ...desktop]);
 }

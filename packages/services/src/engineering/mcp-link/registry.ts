@@ -73,8 +73,18 @@ export interface DesktopServerSpec {
   /** 环境变量名：可直接指向 exe 或安装根。 */
   exeEnvVars?: string[];
   rootEnvVars?: string[];
-  /** Python 侧真实桥接方式，用于生成准确的连接提示与诊断文案。 */
-  bridge: "com" | "dotnet" | "http" | "ruby" | "python";
+  /**
+   * 桥接方式。`mcp` 表示建模内核（BIMBase/PKPM）走 MCP 握手，其余走
+   * 进程发现 + 本地 API 目录。
+   */
+  bridge: "com" | "dotnet" | "http" | "ruby" | "python" | "mcp";
+  /**
+   * 对应技能目录名（如 `PKPM-Link`）。建模内核没有本地 API 目录，
+   * 能力总览与「一键用它」只能靠这个字段定位技能包。
+   */
+  skillDir?: string;
+  /** 多条示例问法；详情弹层逐条列出，点一下预填到新会话草稿。 */
+  starters?: string[];
   /** 已知限制或使用前提，展示给用户看。 */
   note?: string;
   /** 一句示例用法，用于「能力总览」告诉用户能怎么开口。 */
@@ -82,30 +92,22 @@ export interface DesktopServerSpec {
 }
 
 /**
- * 走 MCP 握手的建模内核（BIMBase / PKPM）。
+ * 内置的建模内核（BIMBase / PKPM），仅在拿不到服务端目录时作为兜底。
  *
- * 它们不是「桌面软件 + 本地 API 目录」模式：连接时直接对 MCP 服务握手，
- * 工具清单由 tools/list 提供。但用户同样需要知道「本机装没装、能干什么」，
- * 因此能力总览把它们和桌面软件并列展示。
- *
- * 安装发现参数与 `diagnostics.ts` 的 bimbaseChecks 一致（同一套环境变量与特征目录），
- * 但 discovery 用的 productName 仍是 `BIMBase`——注册表按产品显示名匹配键名，
- * 这里展示用的组合名不能反过来影响安装发现，所以两处各自保留字面量。
+ * 服务端成为唯一权威后，这两个与其余桌面软件走同一条通道（connectors 表
+ * + /api/v1/engineering/connectors）。这里保留一份是为了「从未登录 / 断网」
+ * 的机器仍有工程能力，与内置桌面软件清单同一取舍。
  */
-export const MODELING_CORE_SPECS: Array<
-  { serverName: string; bridgeLabel: string; skillDir: string } & Pick<
-    DesktopServerSpec,
-    "productName" | "exeName" | "featurePaths" | "exeEnvVars" | "rootEnvVars" | "note" | "hint"
-  >
-> = [
+export const MODELING_CORE_SPECS: Array<{ serverName: string } & DesktopServerSpec> = [
   {
     serverName: "bimbase",
     productName: "BIMBase / PlantS",
     exeName: "BIMBase.exe",
+    catalogId: "",
     featurePaths: ["PlantSPythonEnv"],
     exeEnvVars: ["BIMBASE_EXE_PATH", "PLANTS_EXE_PATH"],
     rootEnvVars: ["BIMBASE_HOME", "BIMBASE_ROOT", "PLANTS_HOME", "PLANTS_ROOT"],
-    bridgeLabel: "MCP",
+    bridge: "mcp",
     skillDir: "PlantS-Link",
     hint: "用 PlantS 建一段管道并导出模型。",
   },
@@ -113,10 +115,11 @@ export const MODELING_CORE_SPECS: Array<
     serverName: "pkpmmcp",
     productName: "PKPM（建模内核）",
     exeName: "BIMBase.exe",
+    catalogId: "",
     featurePaths: ["PlantSPythonEnv"],
     exeEnvVars: ["BIMBASE_EXE_PATH", "PLANTS_EXE_PATH"],
     rootEnvVars: ["BIMBASE_HOME", "BIMBASE_ROOT", "PLANTS_HOME", "PLANTS_ROOT"],
-    bridgeLabel: "MCP",
+    bridge: "mcp",
     skillDir: "PKPM-Link",
     hint: "建一层框架并计算配筋。",
   },
@@ -232,9 +235,10 @@ export function listComServerSpecs(): Array<{ serverName: string } & DesktopServ
   return Object.entries(COM_SERVER_SPECS).map(([serverName, spec]) => ({ serverName, ...spec }));
 }
 
-/** 内置的桌面软件配置（COM + 本地 API 两类），未经服务端覆盖。 */
+/** 内置的桌面软件配置（COM + 本地 API 两类 + 建模内核），未经服务端覆盖。 */
 function listBuiltinDesktopSpecs(): Array<{ serverName: string } & DesktopServerSpec> {
   return [
+    ...MODELING_CORE_SPECS,
     ...listComServerSpecs(),
     ...Object.entries(LOCAL_API_SERVER_SPECS).map(([serverName, spec]) => ({
       serverName,
@@ -276,6 +280,8 @@ function resolveSpecs(
     ...(entry.rootEnvVars?.length ? { rootEnvVars: entry.rootEnvVars } : {}),
     // bridge 决定连接提示与诊断文案，必须如实反映服务端配置。
     bridge: (entry.bridge as DesktopServerSpec["bridge"]) ?? "com",
+    ...(entry.skillDir ? { skillDir: entry.skillDir } : {}),
+    ...(entry.starters?.length ? { starters: entry.starters } : {}),
     ...(entry.note ? { note: entry.note } : {}),
     ...(entry.hint ? { hint: entry.hint } : {}),
   }));
@@ -302,12 +308,15 @@ const BRIDGE_LABELS: Record<DesktopServerSpec["bridge"], string> = {
   http: "本地 HTTP API",
   ruby: "Ruby 插件",
   python: "自带 Python",
+  mcp: "MCP",
 };
 
 /**
- * 已登记可连接的产品。新增产品在此登记工厂即可。
+ * 已登记可连接的产品，全部由 `listDesktopServerSpecs()` 派生。
  *
- * 两类：MCP 系（bimbase / pkpmmcp）走 HTTP 握手；桌面软件走进程发现 + 本地 API 目录。
+ * 两类：建模内核（bridge=mcp）走 MCP 握手；其余走进程发现 + 本地 API 目录。
+ * 服务端目录里没有的 server 不登记，因此管理台下架后 `connect_to_server`
+ * 会直接返回「不支持的服务」，Agent 无法绕过 UI 连接。
  *
  * 惰性构建而非模块加载时展开：服务端下发的目录文件由 services 层在登录后异步同步，
  * MCP 子进程启动可能早于它落盘。首次真正需要连接时才读文件，能拿到较新的目录。
@@ -316,36 +325,32 @@ let factories: Record<string, LinkFactory> | undefined;
 
 function linkFactories(): Record<string, LinkFactory> {
   if (factories) return factories;
-  factories = {
-    bimbase: () => bindPortResolver(new BimBaseLink(), "bimbase"),
-
-    // PKPM 的 MCP 服务名。技能正文全程用 `connect_to_server("pkpmmcp")`，
-    // 与 BIMBase 是同一实现（PKPM 建模内核即 BIMBase/PlantS）。
-    // 不登记会让技能第一步直接报「不支持的服务」。
-    pkpmmcp: () => bindPortResolver(new BimBaseLink({ serverName: "pkpmmcp" }), "pkpmmcp"),
-
-    ...Object.fromEntries(
-      listDesktopServerSpecs().map((spec) => [
-        spec.serverName,
-        () =>
-          new ComSoftwareLink({
-            serverName: spec.serverName,
-            productName: spec.productName,
-            exeName: spec.exeName,
-            featurePaths: spec.featurePaths ?? [],
-            exeEnvVars: spec.exeEnvVars,
-            rootEnvVars: spec.rootEnvVars,
-            windowsOnly: true,
-            progId: spec.progId,
-            bridgeLabel: BRIDGE_LABELS[spec.bridge],
-            note: spec.note,
-            // 目录路径必须在这里解析出来：只传 id 会让 loadApiCatalogTools 因 path 缺失
-            // 直接返回空数组，桌面软件的 function_search 永远查不到函数。
-            catalog: { id: spec.catalogId, path: resolveApiCatalogPath(spec.catalogId) },
-          }),
-      ]),
-    ),
-  };
+  factories = Object.fromEntries(
+    listDesktopServerSpecs().map((spec) => [
+      spec.serverName,
+      // 建模内核与桌面软件的连接方式不同：前者直接对 MCP 服务握手（工具清单由
+      // tools/list 提供），后者只做进程发现 + 注入本地 API 目录。
+      // 用 bridge 分派而不是按名字硬编码，服务端新增同类内核时无需再改这里。
+      spec.bridge === "mcp"
+        ? () => bindPortResolver(new BimBaseLink({ serverName: spec.serverName }), spec.serverName)
+        : () =>
+            new ComSoftwareLink({
+              serverName: spec.serverName,
+              productName: spec.productName,
+              exeName: spec.exeName,
+              featurePaths: spec.featurePaths ?? [],
+              exeEnvVars: spec.exeEnvVars,
+              rootEnvVars: spec.rootEnvVars,
+              windowsOnly: true,
+              progId: spec.progId,
+              bridgeLabel: BRIDGE_LABELS[spec.bridge],
+              note: spec.note,
+              // 目录路径必须在这里解析出来：只传 id 会让 loadApiCatalogTools 因 path 缺失
+              // 直接返回空数组，桌面软件的 function_search 永远查不到函数。
+              catalog: { id: spec.catalogId, path: resolveApiCatalogPath(spec.catalogId) },
+            }),
+    ]),
+  );
   return factories;
 }
 

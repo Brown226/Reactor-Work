@@ -71,6 +71,11 @@ function RequireAuth() {
   const location = useLocation()
   if (isLoading) return <PageLoading />
   if (!user) return <Navigate to={LOGIN_PATH} replace />
+  // 角色判定必须早于强制改密：管理台只服务 admin / group_admin，
+  // 普通用户改完密码也进不来。先判角色，登录页会给「该入口仅供管理员使用」+ 退出按钮；
+  // 反过来先判改密，就会把普通用户推进强制改密页（该页无可退出入口）而锁死。
+  if (user.role !== "admin" && user.role !== "group_admin")
+    return <Navigate to={LOGIN_PATH} replace />
   if (user.must_change_password && location.pathname !== PASSWORD_CHANGE_PATH)
     return <Navigate to={PASSWORD_CHANGE_PATH} replace />
   if (user.role === "group_admin")
@@ -79,9 +84,6 @@ function RequireAuth() {
         <Outlet />
       </SkillTagsProvider>
     )
-  // 管理台只服务 admin / group_admin；普通用户（含被直接访问 /admin 的情况）
-  // 回到登录页，那里有「该入口仅供管理员使用」的明确提示。
-  if (user.role !== "admin") return <Navigate to={LOGIN_PATH} replace />
 
   return (
     <LicenseGuard>
