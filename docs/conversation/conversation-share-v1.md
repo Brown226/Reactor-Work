@@ -571,7 +571,7 @@ ConversationShareManagePage（页面内唯一状态 owner）
 
 ### 来源会话（source_session_id）
 
-发布时把来源会话 ID 交给服务端，管理列表据此提供「跳转对话」。服务端契约见 zcode-server `docs/conversation-sharing-design.md` 第 17 节。
+发布时把来源会话 ID 交给服务端。服务端契约见 zcode-server `docs/conversation-sharing-design.md` 第 17 节。
 
 ```text
 SessionPane(sessionId) ─publish─► services ─prepare{…, source_session_id: sessionId}─► zcode-server
@@ -581,36 +581,8 @@ GET /shares/mine ─► items[{…, source_session_id?}]   （只在管理 API �
 
 - 只上传不透明的会话 ID，不上传工作区路径或 workspaceIdentity。服务端在过期清理时清空该字段。
 - `source_session_id` 参与幂等比较：同一 `client_request_id` 来源不同视为冲突。同一会话重试时取值不变，不影响现有 attempt。
-- R3 远程发布同样上传远端会话 ID。桌面端本地索引里没有它，所以不显示跳转。
-- 旧服务端会忽略这个字段，返回的列表项也不带它，客户端不显示跳转。
-
-### 设置页分享管理（桌面端）
-
-入口：设置 → 数据与统计 → 分享管理（排在归档管理之后）。只在桌面端显示；Web 与手机远控继续使用 `/share/manage`。
-
-```text
-SettingsShareManagement（页面内唯一状态 owner；服务端响应是唯一事实源）
-  ├─ base services.conversationShareService（本机 Host，桌面登录账号的 JWT）
-  │     listManagedShares({cursor?}) ─► GET /shares/mine
-  │     revokeManagedShare / restoreManagedShare / deleteManagedShare ─► /shares/mine/{id}*
-  ├─ 解析跳转目标（每页加载后一次）
-  │     windowControllerService.listTaskList({workspaceScopes:"host", kind:"all", taskIds})
-  │       └─ 命中 ─► {workspacePath, workspaceIdentity?, taskId}；未命中 ─► 不显示跳转
-  └─ 跳转 ─► onOpenTask ─► 与自动化「打开会话」相同的导航（远程 tab 未打开时 fail-closed + toast）
-```
-
-- 只读：不提供修改可见范围、导入权限和有效期。列表行展示与 Web 相同的摘要（可见范围 · 导入权限 · 剩余时间），规则同上。
-- 行操作：复制链接、打开（浏览器打开分享页）、跳转对话（只在解析命中时显示）、「⋯」菜单里的停止分享或恢复、删除。App 文案用「停止分享」，对应服务端 revoke；状态显示「生效中 / 已停止」。
-- 停止分享和删除都弹确认对话框，文案语义与 Web 相同。
-- 行操作同一行串行、不做乐观更新：revoke/restore 用响应项替换该行，DELETE 移除该行；`not_found`/`expired` 从列表移除并提示；其他失败显示行内错误。
-- 未登录：显示登录提示和登录按钮（复用设置页 `onLogin`），登录后重新加载。
-- 已登录但请求返回 `authentication_required`：服务端 401 由 Host 全局登录失效流程处理（`auth:zcode-jwt-invalid` → Root 清空 user、弹出重新登录），页面随之进入未登录分支。全局流程不触发时（例如本地取不到 token，或 401 属于已被替换的旧凭据），页面显示登录提示和「重试」按钮，点击重新加载首屏。
-- 「加载更多」与行操作的响应只写回发起时的同一代列表；首屏重新加载或认证失效后，旧请求的成功和失败都丢弃。
-- 分页每页 20 条，底部「加载更多」。跳转解析只查询本页新增项的 `source_session_id`，不常驻订阅任务列表。
-- 跳转解析只读 Host 本地索引的已存在行（排除已删除），不写任何会话字段。
-- 兼容中英文、Zai Light / Zai Dark；遵守 DESIGN.md 的设置页内容区规范。
-
-验收用例 SHARE-MG02（desktop E2E）：接在 `packages/desktop/test/e2e/conversation-session/sharing/conversation-session-share-publish-import.test.ts` 的 SHARE18 之后，复用其中真实发布的会话 A 分享；mock 分享服务端另预置「其他设备会话」与「无来源」两条分享（测试专用 `POST /shares/__e2e/seed-managed`）。覆盖：进入设置页分享管理时首次列表请求认证失效（`POST /shares/__e2e/fail-next-manage` 注入，不经过全局登录失效流程）→ 显示「重试」→ 重试后列表加载 → 本机会话 A 的分享显示跳转、预置两条不显示 → 不出现权限与有效期控件 → 停止分享确认后状态变为已停止且公开预览返回 410，恢复后重新可访问 → 删除确认后移除 → 在会话 B 中点击跳转后离开设置页并切到会话 A。
+- R3 远程发布同样上传远端会话 ID。
+- 旧服务端会忽略这个字段，返回的列表项也不带它。
 
 ## 发布错误详情契约
 

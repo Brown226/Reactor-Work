@@ -5245,7 +5245,7 @@ MR !2806 第三轮 CR-01：预检响应处理异常进入可重试阻断，条�
 
 SHARE-TTL01（accepted，2026-10-28）：发布时选择有效期。范围来自预检结果 `ttlOptions`，与发布同一权威；契约 fake `ConversationShareMockApiClient` 默认声明 1 小时至 30 天、默认 1 天，越界 `ttl_ms` 返回 3001。断言分布：`conversation-session-share-popover.test.ts` 在预检完成后断言有效期选择出现且默认显示 1 天；`conversation-session-share-publish-import.test.ts` 选择 30 天后发布，新一轮分享保留 30 天，并通过公开 preview 的 `expires_at - created_at` 断言到期时间约为 30 天（误差 1 分钟）。服务端未声明范围时不显示选择的降级路径没有 Desktop 用例，由 `resolveConversationShareTtlOptions` 返回 undefined 的分支保证。手机 remote 不新增分享入口。验证：popover 用例 run `desktop-e2e-20261028082641089-p91850-6ae0f6ea7486c08b` 1/1 通过；publish-import 用例 run `desktop-e2e-20261028082851949-p93649-68ebae2a5300dd1e` 4/4 通过。Web 分享管理页另见 `docs/conversation-share-v1.md` 的 SHARE-MG01（浏览器 pending）。
 
-SHARE-MG02（accepted，2026-10-29）：设置 → 数据与统计 → 分享管理（仅桌面端，只读权限与有效期）。发布请求携带 `source_session_id`；列表中本机会话的分享显示「跳转对话」，其他设备会话与无来源分享不显示。断言接在 `conversation-session-share-publish-import.test.ts` 的 SHARE18 之后：复用会话 A 的真实发布，契约 fake 经测试专用 `POST /shares/__e2e/seed-managed` 预置两条非本机分享；覆盖跳转可见性、无权限/有效期控件、停止分享确认与公开 preview 410、恢复、删除确认后移除、从会话 B 跳回会话 A 并离开设置页。不新增 provider 请求，沿用该用例的 case-local fixture。手机 remote 不显示该设置项。
+SHARE-MG02（retired，2026-12-09）：设置页分享管理整块从客户端移除，对应导航项、页面组件与 E2E 段落一并删除，本条不再计入现行覆盖。历史记录（accepted，2026-10-29）：设置 → 数据与统计 → 分享管理（仅桌面端，只读权限与有效期）。发布请求携带 `source_session_id`；列表中本机会话的分享显示「跳转对话」，其他设备会话与无来源分享不显示。断言接在 `conversation-session-share-publish-import.test.ts` 的 SHARE18 之后：复用会话 A 的真实发布，契约 fake 经测试专用 `POST /shares/__e2e/seed-managed` 预置两条非本机分享；覆盖跳转可见性、无权限/有效期控件、停止分享确认与公开 preview 410、恢复、删除确认后移除、从会话 B 跳回会话 A 并离开设置页。不新增 provider 请求，沿用该用例的 case-local fixture。手机 remote 不显示该设置项。
 
 ## 右侧面板切换渲染隔离（SPT）
 
