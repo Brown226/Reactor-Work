@@ -343,6 +343,23 @@ export function loadKnownMarketplacesSync(storageRoot: string): KnownMarketplace
   return [];
 }
 
+/**
+ * 市场自身地址的 origin；非 URL 来源（github/目录）返回 undefined。
+ *
+ * 只给插件包下载做同源放行用：市场地址是用户手动添加的信任边界，
+ * 据此允许该市场用明文 HTTP 分发包，其它 http 地址不受影响。
+ */
+function readMarketplaceSourceOrigin(storageRoot: string, marketplace: string): string | undefined {
+  const record = loadKnownMarketplacesSync(storageRoot).find((item) => item.id === marketplace);
+  if (!record || record.source.source !== "url") return undefined;
+  try {
+    const url = new URL(record.source.url);
+    return url.protocol === "http:" || url.protocol === "https:" ? url.origin : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export async function ensureDefaultPluginMarketplaces(
   storageRoot: string,
 ): Promise<KnownMarketplaceRecord[]> {
@@ -1546,6 +1563,9 @@ async function resolvePluginSourceRoot(input: {
           sha256: readRequiredZipPluginSourceSha256(source),
           signal: input.signal,
           stripRoot: readOptionalZipPluginSourceStripRoot(source),
+          // 内网服务端常是明文 HTTP：允许从该市场自己的 origin 下载包，
+          // 其它 http 地址仍按 HTTPS 校验拒绝（见 zip-source.ts 的 trustedOrigin）。
+          trustedOrigin: readMarketplaceSourceOrigin(input.storageRoot, input.marketplace),
           url,
         });
       }

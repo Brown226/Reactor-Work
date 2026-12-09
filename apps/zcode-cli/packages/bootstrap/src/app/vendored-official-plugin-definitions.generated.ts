@@ -12,7 +12,7 @@ export const VENDORED_OFFICIAL_PLUGIN_DEFINITIONS: readonly OfficialPluginDefini
       displayName: "Mimosa",
       displayName_i18n: { "zh-CN": "安全护栏" },
       icon: "https://cdn-zcode.z.ai/zcode/official-plugin/assets/mimosa/icon.png",
-      description_i18n: { en: "Local-first security guardrails for ZCode with pre-write hooks, end-of-turn review, Git gates, commands, a security-scan skill, and an optional MCP server for sealed deep scans.", "zh-CN": "面向 ZCode 的本地优先代码安全防线，提供写入前 Hook、任务收尾复查、Git 门禁、命令、安全扫描 Skill，以及用于密封深扫的可选 MCP 服务。" },
+      description_i18n: { en: "Local-first security guardrails for Reactor with pre-write hooks, end-of-turn review, Git gates, commands, a security-scan skill, and an optional MCP server for sealed deep scans.", "zh-CN": "面向 Reactor 的本地优先代码安全防线，提供写入前 Hook、任务收尾复查、Git 门禁、命令、安全扫描 Skill，以及用于密封深扫的可选 MCP 服务。" },
     },
     name: "mimosa",
     requiredSeedPaths: [
@@ -30,7 +30,7 @@ export const VENDORED_OFFICIAL_PLUGIN_DEFINITIONS: readonly OfficialPluginDefini
     componentTypes: ["skill","mcp","ui"],
     defaultEnabled: false,
     listing: {
-      author: { name: "ZCode" },
+      author: { name: "Reactor" },
       category: "productivity",
       displayName: "Typst Workbench",
       displayName_i18n: { "zh-CN": "Typst 排版" },
@@ -50,7 +50,7 @@ export const VENDORED_OFFICIAL_PLUGIN_DEFINITIONS: readonly OfficialPluginDefini
     componentTypes: ["skill","mcp","ui"],
     defaultEnabled: false,
     listing: {
-      author: { name: "ZCode" },
+      author: { name: "Reactor" },
       category: "productivity",
       displayName: "Zotero",
       displayName_i18n: { "zh-CN": "Zotero 文献" },
@@ -70,7 +70,7 @@ export const VENDORED_OFFICIAL_PLUGIN_DEFINITIONS: readonly OfficialPluginDefini
     componentTypes: ["skill","mcp","ui"],
     defaultEnabled: false,
     listing: {
-      author: { name: "ZCode" },
+      author: { name: "Reactor" },
       category: "developer-tools",
       displayName: "Jupyter Notebook",
       displayName_i18n: { "zh-CN": "Jupyter 笔记" },
@@ -90,12 +90,12 @@ export const VENDORED_OFFICIAL_PLUGIN_DEFINITIONS: readonly OfficialPluginDefini
     componentTypes: ["command","skill","hook","mcp"],
     defaultEnabled: false,
     listing: {
-      author: { name: "Z.ai" },
+      author: { name: "Reactor" },
       category: "productivity",
       displayName: "Video to Code",
       displayName_i18n: { "zh-CN": "视频转代码" },
       icon: "https://cdn-zcode.z.ai/zcode/official-plugin/assets/video2code/icon.png",
-      description_i18n: { en: "Records WebM through ZCode's built-in Browser Use WebView and converts it to MP4 with ffmpeg for video/URL replication; no Playwright or external Chromium required.", "zh-CN": "基于 ZCode 内置 Browser Use WebView 录制 WebM 并用 ffmpeg 转成 MP4/URL 复刻；无需 Playwright 或外部 Chromium" },
+      description_i18n: { en: "Records WebM through Reactor's built-in Browser Use WebView and converts it to MP4 with ffmpeg for video/URL replication; no Playwright or external Chromium required.", "zh-CN": "基于 Reactor 内置 Browser Use WebView 录制 WebM 并用 ffmpeg 转成 MP4/URL 复刻；无需 Playwright 或外部 Chromium" },
     },
     name: "video2code",
     requiredSeedPaths: [
@@ -110,23 +110,5 @@ export const VENDORED_OFFICIAL_PLUGIN_DEFINITIONS: readonly OfficialPluginDefini
     rootCandidates: ["video2code-plugin","../video2code-plugin","../../video2code-plugin","../../../video2code-plugin"],
       runtimeTopLevelPaths: ["mcp"],
     version: "0.6.1",
-  },
-  {
-    componentTypes: ["skill"],
-    defaultEnabled: true,
-    listing: {
-      author: { name: "ZCode" },
-      category: "developer-tools",
-      displayName: "MCP App Dev",
-      displayName_i18n: { "zh-CN": "MCP 应用开发" },
-      icon: "https://cdn-zcode.z.ai/zcode/official-plugin/assets/zcode-mcp-app-dev/icon.png",
-      description_i18n: { en: "Develop MCP Apps for ZCode with official SDKs and a small host-extension reference.", "zh-CN": "使用官方 SDK 开发 ZCode MCP App，附宿主扩展约定与独立构建指引。" },
-    },
-    name: "zcode-mcp-app-dev",
-    requiredSeedPaths: [
-      "skills/developing-mcp-apps/SKILL.md"
-    ],
-    rootCandidates: ["zcode-mcp-app-dev-plugin","../zcode-mcp-app-dev-plugin","../../zcode-mcp-app-dev-plugin","../../../zcode-mcp-app-dev-plugin"],
-    version: "0.1.1",
   },
 ];

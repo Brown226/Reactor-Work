@@ -93,7 +93,10 @@ import {
 import { createWorkflowFacade } from "./workflow-facade.js";
 import { createInputFacade } from "./input-facade.js";
 import { createPluginFacadeForApp } from "./plugin-facade.js";
-import { resolvePluginRuntimeFeatures } from "./plugin-runtime-features.js";
+import {
+  applyDesktopPolicyToRuntimeFeatures,
+  resolvePluginRuntimeFeatures,
+} from "./plugin-runtime-features.js";
 import { OFFICIAL_VISUALIZE_PLUGIN_ID } from "./official-plugin-definitions.js";
 import { createSessionFacade } from "./session-facade.js";
 import { resolveAppRuntimeConfig, runtimeConfigLogContext } from "./runtime-config.js";
@@ -273,6 +276,9 @@ export async function createZCodeApp(options: ZCodeAppOptions): Promise<ZCodeApp
   try {
     const storageRoot = resolvePath(configResult.config.storage.dir);
     const cliStorageRoot = getCliStorageRoot(storageRoot);
+    // 组织策略只读源（desktop-policy.json，Host 写 / CLI 读）：权限热路径与两个敏感能力的
+    // 执行侧门控共用同一份，避免同一次会话读到两个不同快照。
+    const desktopPolicy = createDesktopPolicySource();
     const modelIoDir = getModelIoDir(
       cliStorageRoot,
       resolveZCodeRuntimeEnv(options.env ?? process.env) === "development",
@@ -316,12 +322,24 @@ export async function createZCodeApp(options: ZCodeAppOptions): Promise<ZCodeApp
             },
             pluginTemplates,
           ).profiles;
-    const pluginRuntimeFeatures = resolvePluginRuntimeFeatures(pluginOutcome);
+    const pluginRuntimeFeatures = applyDesktopPolicyToRuntimeFeatures(
+      resolvePluginRuntimeFeatures(pluginOutcome),
+      desktopPolicy.current(),
+    );
     // 工程能力随 CLI 内置，与 node_repl 同属 builtInMcpServers（见 docs/design/v2/engineering-mcp.md）。
     // 产物缺失时不注册，其他能力不受影响。
     const engineeringRuntime = resolveEngineeringRuntime({ logger });
     const builtInMcpServers = {
-      ...resolveBuiltInNodeReplMcpServers({ pluginOutcome, workingDirectory }),
+      // node_repl 是两能力共用的宿主：策略否决某一侧时只摘掉那一侧的 root/env，
+      // 两侧都被否决时返回 {}，宿主整体不注册。
+      ...resolveBuiltInNodeReplMcpServers({
+        pluginOutcome,
+        workingDirectory,
+        capabilities: {
+          browserUse: pluginRuntimeFeatures.browserUse === true,
+          computerUse: pluginRuntimeFeatures.computerUse === true,
+        },
+      }),
       ...(engineeringRuntime
         ? { [ENGINEERING_MCP_SERVER_NAME]: engineeringRuntime.mcpServer }
         : {}),
@@ -589,7 +607,7 @@ export async function createZCodeApp(options: ZCodeAppOptions): Promise<ZCodeApp
       disallowedTools: new Set(configResult.config.permission.disallowedTools),
       allowMediumRiskInAutoMode: configResult.config.permission.allowMediumRiskInAuto,
       // 同步只读：checkPermission 在权限热路径上，策略文件按 mtime 重读（见 desktopPolicySource.ts）。
-      desktopPolicy: createDesktopPolicySource(),
+      desktopPolicy,
       // 插件提供的 MCP 服务名：办公账号门禁据此放行插件 MCP、只拒绝用户自配。
       pluginMcpServerNames: collectPluginMcpServerNames(pluginReferenceCatalog),
     });

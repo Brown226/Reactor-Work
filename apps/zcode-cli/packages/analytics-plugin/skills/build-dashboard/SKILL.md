@@ -3,7 +3,7 @@ name: build-dashboard
 description: "Build a source-backed dashboard or monitoring view with clear metrics, filters, visual hierarchy, definitions, refresh context, and QA."
 ---
 
-<!-- Modified by ZCode: vendored subset boundary. Upstream data-analytics ships more
+<!-- Modified by Reactor: vendored subset boundary. Upstream data-analytics ships more
 sibling workflows than this plugin vendors. $gather-business-context, $build-report,
 $visualize-data and $product-business-analysis are NOT part of this plugin: gather
 business context inline instead, draw charts inline following the dashboard

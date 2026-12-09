@@ -1,6 +1,6 @@
-# ZCode host extensions
+# Reactor host extensions
 
-Standard initialization, tool notifications, resources, messages, size changes and model context use the official MCP Apps SDK. This reference covers only the extra ZCode conventions.
+Standard initialization, tool notifications, resources, messages, size changes and model context use the official MCP Apps SDK. This reference covers only the extra Reactor conventions.
 
 ## Install manifest
 

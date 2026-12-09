@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { PluginLoadOutcome, PluginMetadata } from "@zcode/contracts";
-import { resolvePluginRuntimeFeatures } from "../src/app/plugin-runtime-features.js";
+import {
+  applyDesktopPolicyToRuntimeFeatures,
+  resolvePluginRuntimeFeatures,
+} from "../src/app/plugin-runtime-features.js";
 import { resolveBuiltInNodeReplMcpServers } from "../src/app/built-in-node-repl.js";
 
 function plugin(id: string, enabled: boolean, rootPath = "/tmp/plugin"): PluginMetadata {
@@ -153,5 +156,119 @@ describe("resolvePluginRuntimeFeatures", () => {
     expect(resolvePluginRuntimeFeatures(outcome([plugin("browser@third-party", true)]))).toEqual(
       {},
     );
+  });
+});
+
+describe("applyDesktopPolicyToRuntimeFeatures", () => {
+  const both = {
+    browserUse: true,
+    browserDocumentationRoot: "/tmp/plugin/docs",
+    computerUse: true,
+  };
+
+  it("leaves the features untouched when there is no policy (local standalone)", () => {
+    expect(applyDesktopPolicyToRuntimeFeatures(both, null)).toEqual(both);
+  });
+
+  it("leaves the features untouched when both capabilities are allowed", () => {
+    expect(
+      applyDesktopPolicyToRuntimeFeatures(both, {
+        browserUseAllowed: true,
+        computerUseAllowed: true,
+      }),
+    ).toEqual(both);
+  });
+
+  it("drops only computer use when the policy denies it", () => {
+    // 根因：管理台关掉电脑控制后，插件仍启用时执行侧照样注入 broker。策略必须能单独摘掉一侧。
+    expect(
+      applyDesktopPolicyToRuntimeFeatures(both, {
+        browserUseAllowed: true,
+        computerUseAllowed: false,
+      }),
+    ).toEqual({ browserUse: true, browserDocumentationRoot: "/tmp/plugin/docs" });
+  });
+
+  it("drops only browser use when the policy denies it", () => {
+    expect(
+      applyDesktopPolicyToRuntimeFeatures(both, {
+        browserUseAllowed: false,
+        computerUseAllowed: true,
+      }),
+    ).toEqual({ computerUse: true });
+  });
+
+  it("drops both when the policy denies both", () => {
+    expect(
+      applyDesktopPolicyToRuntimeFeatures(both, {
+        browserUseAllowed: false,
+        computerUseAllowed: false,
+      }),
+    ).toEqual({});
+  });
+
+  it("treats missing policy fields as denied", () => {
+    expect(applyDesktopPolicyToRuntimeFeatures(both, {})).toEqual({});
+  });
+});
+
+describe("resolveBuiltInNodeReplMcpServers with policy capabilities", () => {
+  const plugins = [
+    plugin("node-repl-host@zcode-plugins-official", true, "/tmp/host"),
+    plugin("browser-use@zcode-plugins-official", true, "/tmp/browser-plugin"),
+    plugin("computer-use@zcode-plugins-official", true, "/tmp/cua-plugin"),
+  ];
+
+  it("injects both roots when both capabilities are allowed", () => {
+    const servers = resolveBuiltInNodeReplMcpServers({
+      pluginOutcome: outcome(plugins),
+      workingDirectory: "/workspace",
+      capabilities: { browserUse: true, computerUse: true },
+    });
+    expect(servers.node_repl).toMatchObject({
+      env: { ZCODE_PLUGIN_ROOT: "/tmp/browser-plugin", ZCODE_CUA_PLUGIN_ROOT: "/tmp/cua-plugin" },
+    });
+  });
+
+  it("keeps the host but drops the browser root when only computer use is allowed", () => {
+    const servers = resolveBuiltInNodeReplMcpServers({
+      pluginOutcome: outcome(plugins),
+      workingDirectory: "/workspace",
+      capabilities: { browserUse: false, computerUse: true },
+    });
+    expect(servers.node_repl).toMatchObject({
+      env: { ZCODE_CUA_PLUGIN_ROOT: "/tmp/cua-plugin" },
+      type: "stdio",
+    });
+    expect(
+      servers.node_repl?.type === "stdio" ? servers.node_repl.env?.ZCODE_PLUGIN_ROOT : undefined,
+    ).toBeUndefined();
+  });
+
+  it("keeps the host but drops the CUA root when only browser use is allowed", () => {
+    const servers = resolveBuiltInNodeReplMcpServers({
+      pluginOutcome: outcome(plugins),
+      workingDirectory: "/workspace",
+      capabilities: { browserUse: true, computerUse: false },
+    });
+    expect(servers.node_repl).toMatchObject({
+      env: { ZCODE_PLUGIN_ROOT: "/tmp/browser-plugin" },
+      type: "stdio",
+    });
+    expect(
+      servers.node_repl?.type === "stdio"
+        ? servers.node_repl.env?.ZCODE_CUA_PLUGIN_ROOT
+        : undefined,
+    ).toBeUndefined();
+  });
+
+  it("does not register the host at all when the policy denies both", () => {
+    expect(
+      resolveBuiltInNodeReplMcpServers({
+        pluginOutcome: outcome(plugins),
+        workingDirectory: "/workspace",
+        capabilities: { browserUse: false, computerUse: false },
+      }),
+    ).toEqual({});
   });
 });

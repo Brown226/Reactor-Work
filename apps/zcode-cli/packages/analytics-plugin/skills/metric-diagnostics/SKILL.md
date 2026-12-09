@@ -3,7 +3,7 @@ name: metric-diagnostics
 description: "Diagnose why a metric changed or differs from expectation. Use when the task is to identify likely drivers of a metric movement, anomaly, gap, or discrepancy."
 ---
 
-<!-- Modified by ZCode: vendored subset boundary. Upstream data-analytics ships more
+<!-- Modified by Reactor: vendored subset boundary. Upstream data-analytics ships more
 sibling workflows than this plugin vendors. $gather-business-context, $build-report,
 $visualize-data and $product-business-analysis are NOT part of this plugin: gather
 business context inline instead, draw charts inline following the dashboard

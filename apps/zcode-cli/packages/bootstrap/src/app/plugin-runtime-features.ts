@@ -32,3 +32,30 @@ export function resolvePluginRuntimeFeatures(
     ...(cuaPlugin ? { computerUse: true } : {}),
   };
 }
+
+/**
+ * 组织策略对两个敏感能力的否决：策略存在且未授权时，即便插件仍是启用态也不暴露该能力。
+ *
+ * 为什么执行侧要独立收口：插件强制停用（`useEnforcePolicyPluginGate`）是 UI 侧异步写盘动作，
+ * agent 进程启动时那份 config 可能还没改过来。只按 `plugin.enabled` 判断，就会出现
+ * 「管理台已关闭电脑控制、设置面板也没了，但插件仍显示且能力仍可用」。
+ *
+ * `policy === null` = 本地独立使用 / 未登录，原值返回，本地行为不变。
+ */
+export function applyDesktopPolicyToRuntimeFeatures(
+  features: RuntimeFeaturesConfig,
+  policy: { browserUseAllowed?: boolean; computerUseAllowed?: boolean } | null,
+): RuntimeFeaturesConfig {
+  if (!policy) return features;
+  const browserAllowed = policy.browserUseAllowed === true;
+  const computerAllowed = policy.computerUseAllowed === true;
+  if (browserAllowed && computerAllowed) return features;
+  const { browserUse, browserDocumentationRoot, computerUse, ...rest } = features;
+  return {
+    ...rest,
+    ...(browserAllowed && browserUse
+      ? { browserUse, ...(browserDocumentationRoot ? { browserDocumentationRoot } : {}) }
+      : {}),
+    ...(computerAllowed && computerUse ? { computerUse } : {}),
+  };
+}

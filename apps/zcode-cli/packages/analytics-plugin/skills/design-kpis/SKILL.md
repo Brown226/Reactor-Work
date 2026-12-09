@@ -3,7 +3,7 @@ name: design-kpis
 description: "Design KPI frameworks, metric definitions, targets, guardrails, and measurement plans for product or business decisions. Use when success metrics, drivers, guardrails, targets, or the measurement approach need to be defined or improved."
 ---
 
-<!-- Modified by ZCode: vendored subset boundary. Upstream data-analytics ships more
+<!-- Modified by Reactor: vendored subset boundary. Upstream data-analytics ships more
 sibling workflows than this plugin vendors. $gather-business-context, $build-report,
 $visualize-data and $product-business-analysis are NOT part of this plugin: gather
 business context inline instead, draw charts inline following the dashboard

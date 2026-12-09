@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "description": "Offline DWG drawing read/write and symbol topology (ACadSharp sidecar).",
   "author": {
-    "name": "Z.ai"
+    "name": "Reactor官方"
   },
   "license": "MIT",
   "mcpServers": {

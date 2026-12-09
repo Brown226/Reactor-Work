@@ -70,14 +70,4 @@ export const vendoredOfficialSeaPlugins = [
     rootPath: join("packages", "video2code-plugin"),
     version: "0.6.1",
   },
-  {
-    marketplace: "zcode-plugins-official",
-    name: "zcode-mcp-app-dev",
-    requiresRuntime: false,
-    requiredSeedPaths: [
-      "skills/developing-mcp-apps/SKILL.md"
-    ],
-    rootPath: join("packages", "zcode-mcp-app-dev-plugin"),
-    version: "0.1.1",
-  },
 ];

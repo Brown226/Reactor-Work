@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "description": "Offline OCR for images and scanned PDFs (PP-OCR via office-engines Python).",
   "author": {
-    "name": "Z.ai"
+    "name": "Reactor官方"
   },
   "license": "MIT",
   "mcpServers": {

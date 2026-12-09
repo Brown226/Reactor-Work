@@ -66,7 +66,9 @@ export interface OfficialPluginDefinition {
   version: string;
 }
 
-const ZAI_AUTHOR = { name: "Z.ai", url: "https://z.ai" } as const;
+// 自有插件统一署名 Reactor：界面上不再出现上游厂商名（2026-12-09）。
+// url 一并去掉——指向上游官网会让用户以为这是上游产品。
+const ZAI_AUTHOR = { name: "Reactor" } as const;
 const OFFICIAL_PLUGIN_ASSETS_BASE_URL = "https://cdn-zcode.z.ai/zcode/official-plugin/assets";
 
 export const OFFICIAL_NODE_REPL_HOST_REQUIRED_SEED_PATHS = ["dist/mcp/server.js"] as const;
@@ -163,51 +165,6 @@ export const OFFICIAL_REVIEW_SKILLS_REQUIRED_SEED_PATHS = [
 
 export const OFFICIAL_PLUGIN_DEFINITIONS: readonly OfficialPluginDefinition[] = [
   {
-    // 交互视图默认关闭，避免默认注入固定上下文；旧开关由配置迁移关闭一次。
-    defaultEnabled: false,
-    listing: {
-      author: ZAI_AUTHOR,
-      category: "productivity",
-      displayName: "Visualize",
-      displayName_i18n: { "zh-CN": "交互视图" },
-      description_i18n: { "zh-CN": "在对话中创建交互图表、解释和设计预览。" },
-    },
-    name: "visualize",
-    requiredSeedPaths: [
-      "skills/visualize/SKILL.md",
-      "skills/visualize/references/api.md",
-      "skills/visualize/references/styles.md",
-      "skills/visualize/tweak.md",
-      "skills/visualize/LICENSE.md",
-      "skills/visualize/scripts/render.py",
-      "skills/visualize/assets/visualize.css",
-      "skills/visualize/assets/visualize.html",
-      "skills/visualize/assets/calendar.js",
-      "skills/visualize/assets/runtime-manifest.json",
-      "skills/visualize/scripts/vendor.py",
-      "skills/visualize/assets/vendor/manifest.json",
-      "skills/visualize/assets/vendor/floating-ui-core-1.7.3.min.js",
-      "skills/visualize/assets/vendor/floating-ui-core-1.7.3.min.js.LICENSE",
-      "skills/visualize/assets/vendor/floating-ui-dom-1.7.4.min.js",
-      "skills/visualize/assets/vendor/floating-ui-dom-1.7.4.min.js.LICENSE",
-      "skills/visualize/assets/vendor/lucide-1.17.0.js",
-      "skills/visualize/assets/vendor/lucide-1.17.0.js.LICENSE",
-      "skills/visualize/assets/vendor/d3-7.9.0.min.js",
-      "skills/visualize/assets/vendor/d3-7.9.0.min.js.LICENSE",
-      "skills/visualize/widgets/calendar.md",
-      "skills/visualize/examples/calendar.html",
-      "skills/visualize/assets/standalone-host-bridge.js",
-      "skills/visualize/assets/standalone-shell.js",
-    ],
-    rootCandidates: [
-      "packages/visualize-plugin",
-      "../visualize-plugin",
-      "../../visualize-plugin",
-      "../../../visualize-plugin",
-    ],
-    version: "0.1.2",
-  },
-  {
     // 无 listing：宿主不进市场、不对用户露出。它必须始终可用，因为 node_repl 的注册门禁
     // 是「Browser Use 或 Computer Use 任一启用」，宿主自己不参与那个判断。
     //
@@ -239,7 +196,7 @@ export const OFFICIAL_PLUGIN_DEFINITIONS: readonly OfficialPluginDefinition[] = 
       displayName_i18n: { "zh-CN": "浏览器操作" },
       icon: `${OFFICIAL_PLUGIN_ASSETS_BASE_URL}/browser-use/icon.png`,
       description_i18n: {
-        "zh-CN": "操作 ZCode 内置浏览器，检查网页并验证交互。",
+        "zh-CN": "操作 Reactor 内置浏览器，检查网页并验证交互。",
       },
     },
     name: OFFICIAL_BROWSER_USE_PLUGIN_NAME,
@@ -299,108 +256,6 @@ export const OFFICIAL_PLUGIN_DEFINITIONS: readonly OfficialPluginDefinition[] = 
       version,
     }),
   ),
-  // ── Reactor 自建内容型技能插件（上游 v3.18.0 没有这些包）──────────────────
-  // 2026-11-12 上游同步事故：`2c0fc9dd` 用「上游为基准」整块覆盖时，把这 4 个本地自建
-  // 插件的注册条目全部删掉（它们上游 b95ebaff 里根本没有这些目录），症状是财务核算 /
-  // 自主研究 / 经营分析 / Obsidian 笔记在插件市场和运行期一起消失，而编译和检查都不报错。
-  // 判定标准是 3-way：「上游没动、本地动了」= 真定制，不能按「上游有没有这个文件」判断。
-  //
-  // 注意：superpowers 不在这批里 —— 它的目录上游本来就有，且上游是主动下线的
-  // （见 prepare-agent-node-bundle.mjs 的同名注释「改走 UI 推荐区按需安装」），
-  // 属于产品决策而非同步丢失，不在此处恢复。
-  ...(
-    [
-      {
-        name: "obsidian",
-        version: "0.1.2",
-        displayName: "Obsidian",
-        chineseName: "Obsidian 笔记",
-        description:
-          "Obsidian 笔记创作技能集：markdown 编辑、excalidraw 图表、json-canvas 画布、mermaid 可视化与 bases 数据库。",
-        skills: [
-          "defuddle",
-          "excalidraw-diagram",
-          "json-canvas",
-          "knap",
-          "mermaid-visualizer",
-          "obsidian-bases",
-          "obsidian-cli",
-          "obsidian-markdown",
-          "setup",
-        ],
-      },
-      {
-        name: "accounting-and-reporting",
-        version: "0.1.1",
-        displayName: "Accounting & Reporting",
-        chineseName: "财务核算与报告",
-        description:
-          "企业财务核算与报告技能集：科目映射、底稿审计、财务报告、台账对账、月结复核、报表渲染、勾稽检查与 xlsx 编制。",
-        skills: [
-          "account-mapping",
-          "audit-xls",
-          "financial-reporting",
-          "ledger-reconciliation",
-          "month-end-close-review",
-          "report-render",
-          "statement-consistency-check",
-          "xlsx-author",
-        ],
-      },
-      {
-        name: "research",
-        version: "0.1.0",
-        displayName: "Research",
-        chineseName: "自主研究",
-        description:
-          "自主研究方法与纪律：实验循环、主题调研、量化分析、对比评测、根因排查、消融实验、论文复现、论文写作与引用校验。",
-        // arxiv 子技能直接 curl arxiv.org / semanticscholar，内网不可达，不随包分发。
-        skills: ["super-research"],
-      },
-      {
-        name: "analytics",
-        version: "0.1.0",
-        displayName: "Analytics",
-        chineseName: "经营分析",
-        description:
-          "产品与经营分析技能集：数据质量核查、KPI 框架设计、指标波动诊断与看板搭建（BI 平台 / HTML / Streamlit）。",
-        skills: [
-          "analyze-data-quality",
-          "design-kpis",
-          "metric-diagnostics",
-          "build-dashboard",
-        ],
-      },
-    ] as const
-  ).map(
-    ({
-      name,
-      version,
-      displayName,
-      chineseName,
-      description,
-      skills,
-    }): OfficialPluginDefinition => ({
-      defaultEnabled: true,
-      listing: {
-        author: ZAI_AUTHOR,
-        category: "productivity",
-        displayName,
-        displayName_i18n: { "zh-CN": chineseName },
-        // 这三个插件在原 CDN 目录里没有发布过图标，按约定回退标题首字母头像。
-        description_i18n: { "zh-CN": description },
-      },
-      name,
-      requiredSeedPaths: skills.map((skill) => `skills/${skill}/SKILL.md`),
-      rootCandidates: [
-        `packages/${name}-plugin`,
-        `../${name}-plugin`,
-        `../../${name}-plugin`,
-        `../../../${name}-plugin`,
-      ],
-      version,
-    }),
-  ),
   {
     listing: {
       author: ZAI_AUTHOR,
@@ -409,7 +264,7 @@ export const OFFICIAL_PLUGIN_DEFINITIONS: readonly OfficialPluginDefinition[] = 
       displayName_i18n: { "zh-CN": "恢复旧版会话" },
       icon: `${OFFICIAL_PLUGIN_ASSETS_BASE_URL}/restore-legacy-sessions/icon.png`,
       description_i18n: {
-        "zh-CN": "将旧版会话恢复为 ZCode 任务与会话记录。",
+        "zh-CN": "将旧版会话恢复为 Reactor 任务与会话记录。",
       },
     },
     name: "restore-legacy-sessions",
@@ -432,7 +287,7 @@ export const OFFICIAL_PLUGIN_DEFINITIONS: readonly OfficialPluginDefinition[] = 
       // 创建器使用客户端自带图标，不再借用 skill-creator 的远端图片。
       displayName_i18n: { "zh-CN": "插件创建器" },
       description_i18n: {
-        "zh-CN": "开发、校验 ZCode 插件，完成本地 dev 市场安装、试用与更新。",
+        "zh-CN": "开发、校验 Reactor 插件，完成本地 dev 市场安装、试用与更新。",
       },
     },
     rootCandidates: [
@@ -460,7 +315,7 @@ export const OFFICIAL_PLUGIN_DEFINITIONS: readonly OfficialPluginDefinition[] = 
       displayName: "Skill Creator",
       displayName_i18n: { "zh-CN": "技能创建器" },
       icon: `${OFFICIAL_PLUGIN_ASSETS_BASE_URL}/skill-creator/icon.png`,
-      description_i18n: { "zh-CN": "创建、编辑和验证可复用的 ZCode 技能。" },
+      description_i18n: { "zh-CN": "创建、编辑和验证可复用的 Reactor 技能。" },
     },
     name: "skill-creator",
     rootCandidates: [
@@ -473,23 +328,23 @@ export const OFFICIAL_PLUGIN_DEFINITIONS: readonly OfficialPluginDefinition[] = 
   },
   {
     // 纯内容型插件（只有 commands + skills，无 MCP / 无系统依赖），默认启用，
-    // 让用户/agent 开箱即用地拿到 ZCode 配置指南、自诊断技能与 dynamic workflow 编写指南。
+    // 让用户/agent 开箱即用地拿到 Reactor 配置指南、自诊断技能与 dynamic workflow 编写指南。
     defaultEnabled: true,
     listing: {
       author: ZAI_AUTHOR,
       category: "utilities",
-      displayName: "ZCode Guide",
-      displayName_i18n: { "zh-CN": "ZCode 使用指南" },
+      displayName: "Reactor Guide",
+      displayName_i18n: { "zh-CN": "Reactor 使用指南" },
       icon: `${OFFICIAL_PLUGIN_ASSETS_BASE_URL}/zcode-guide/icon.png`,
       description_i18n: {
-        "zh-CN": "提供 ZCode 配置指南与插件、技能、MCP、命令和钩子诊断。",
+        "zh-CN": "提供 Reactor 配置指南与插件、技能、MCP、命令和钩子诊断。",
       },
       examplePrompts: [
-        "How do I configure MCP servers in ZCode?",
-        "Diagnose my current ZCode setup",
+        "How do I configure MCP servers in Reactor?",
+        "Diagnose my current Reactor setup",
       ],
       examplePrompts_i18n: {
-        "zh-CN": ["ZCode 里怎么配置 MCP 服务器？", "帮我诊断当前的 ZCode 配置"],
+        "zh-CN": ["Reactor 里怎么配置 MCP 服务器？", "帮我诊断当前的 Reactor 配置"],
       },
     },
     name: "zcode-guide",
@@ -606,101 +461,6 @@ export const OFFICIAL_PLUGIN_DEFINITIONS: readonly OfficialPluginDefinition[] = 
       "../../review-skills-plugin",
       "../../../review-skills-plugin",
     ],
-    version: "0.1.0",
-  },
-  {
-    // 文件能力三件套之一：parse_document（Office/PDF→Markdown）/ docx_patch（不改格式的
-    // 外科手术式修改）/ pdf-research。推理引擎 anydoc + canvas 在 assets/（build 期生成，
-    // 不入库），所以必须声明 runtimeTopLevelPaths，否则 seed 收不到引擎文件。
-    defaultEnabled: true,
-    listing: {
-      author: ZAI_AUTHOR,
-      category: "productivity",
-      displayName: "File Tools",
-      displayName_i18n: { "zh-CN": "文件解析工具" },
-      icon: `${OFFICIAL_PLUGIN_ASSETS_BASE_URL}/documents/icon.png`,
-      description_i18n: {
-        "zh-CN": "解析 Word / Excel / PDF 的正文与标准引用，并在不改格式的前提下修改 docx。",
-      },
-      examplePrompts: [
-        "Parse this Word document and summarize its standard references",
-        "Patch the typo in this docx without reformatting",
-      ],
-      examplePrompts_i18n: {
-        "zh-CN": ["解析这份 Word 文档并提取引用的标准", "在不改格式的前提下修掉 docx 里的错别字"],
-      },
-    },
-    name: "file-tools",
-    requiredSeedPaths: [
-      "dist/mcp/server.js",
-      // pdfjs fake worker：随 bundle 一起拷贝（scripts/build.mjs）。
-      "dist/mcp/pdf.worker.mjs",
-    ],
-    rootCandidates: [
-      "packages/file-tools-plugin",
-      "../file-tools-plugin",
-      "../../file-tools-plugin",
-      "../../../file-tools-plugin",
-    ],
-    // anydoc + canvas 资产树：packaged 走 resources/tools/file-tools；seed 副本兜底。
-    runtimeTopLevelPaths: ["assets"],
-    version: "0.1.0",
-  },
-  {
-    // OCR（扫描件/图片识字）。推理在 office-engines Python，本插件无原生资产。
-    defaultEnabled: true,
-    listing: {
-      author: ZAI_AUTHOR,
-      category: "productivity",
-      displayName: "OCR Tools",
-      displayName_i18n: { "zh-CN": "扫描件识别工具" },
-      icon: `${OFFICIAL_PLUGIN_ASSETS_BASE_URL}/documents/icon.png`,
-      description_i18n: {
-        "zh-CN": "离线识别图片与扫描件 PDF 中的中英文文字（PP-OCR）。",
-      },
-      examplePrompts: ["Read the scanned PDF I just attached"],
-      examplePrompts_i18n: { "zh-CN": ["识别我刚上传的扫描件 PDF"] },
-    },
-    name: "ocr-tools",
-    requiredSeedPaths: ["dist/mcp/server.js"],
-    rootCandidates: [
-      "packages/ocr-tools-plugin",
-      "../ocr-tools-plugin",
-      "../../ocr-tools-plugin",
-      "../../../ocr-tools-plugin",
-    ],
-    runtimeTopLevelPaths: [],
-    version: "0.1.0",
-  },
-  {
-    // DWG 图纸解析/修改（ACadSharp sidecar）。
-    // assets/<platformKey>/dwg-sidecar/<rid>/ 由 scripts/prepare-file-tools-assets.mjs 生成：
-    // seed 侧由 runtimeTopLevelPaths 进缓存（dwg-tools 的 src/assets.ts 按插件根 assets 解析），
-    // 打包态走 resources/tools/dwg-tools。这份资产树必须非空 ——
-    // bundled-plugins.hasDeclaredAssetsButNoFiles 会把「声明了 assets 却收不到文件」的
-    // 插件整体拒绝 seed，症状是 dwg_modify / dwg_graph 在任何安装形态下都不可达。
-    defaultEnabled: true,
-    listing: {
-      author: ZAI_AUTHOR,
-      category: "productivity",
-      displayName: "DWG Tools",
-      displayName_i18n: { "zh-CN": "图纸解析工具" },
-      icon: `${OFFICIAL_PLUGIN_ASSETS_BASE_URL}/documents/icon.png`,
-      description_i18n: {
-        "zh-CN": "解析 DWG 图纸的文本、尺寸、标准引用与符号连接拓扑，并支持结构化修改。",
-      },
-      examplePrompts: ["List the standard references in this DWG drawing"],
-      examplePrompts_i18n: { "zh-CN": ["列出这张 DWG 图纸里的标准引用"] },
-    },
-    name: "dwg-tools",
-    requiredSeedPaths: ["dist/mcp/server.js"],
-    rootCandidates: [
-      "packages/dwg-tools-plugin",
-      "../dwg-tools-plugin",
-      "../../dwg-tools-plugin",
-      "../../../dwg-tools-plugin",
-    ],
-    runtimeTopLevelPaths: ["assets"],
     version: "0.1.0",
   },
   // 第一档随包官方插件（脚本 scripts/vendor-bundled-official-plugins.mjs 生成）。

@@ -3,7 +3,7 @@ name: analyze-data-quality
 description: "Assess whether structured data, query results, dashboards, or analytical evidence are trustworthy enough to use. Use when the task is to check data quality, reconcile conflicting sources or metric definitions, or decide whether evidence is safe to cite."
 ---
 
-<!-- Modified by ZCode: vendored subset boundary. Upstream data-analytics ships more
+<!-- Modified by Reactor: vendored subset boundary. Upstream data-analytics ships more
 sibling workflows than this plugin vendors. $gather-business-context, $build-report,
 $visualize-data and $product-business-analysis are NOT part of this plugin: gather
 business context inline instead, draw charts inline following the dashboard

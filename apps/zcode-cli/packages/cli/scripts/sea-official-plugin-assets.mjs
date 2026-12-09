@@ -24,40 +24,6 @@ const officeViewerRuntimePaths = ["dist/server.mjs", "dist/ui/assets.json", "dis
 export const officialSeaPlugins = [
   ...vendoredOfficialSeaPlugins,
   {
-    marketplace: "zcode-plugins-official",
-    name: "visualize",
-    packageName: "@zcode/visualize-plugin",
-    requiresRuntime: false,
-    requiredSeedPaths: [
-      "skills/visualize/SKILL.md",
-      "skills/visualize/references/api.md",
-      "skills/visualize/references/styles.md",
-      "skills/visualize/tweak.md",
-      "skills/visualize/LICENSE.md",
-      "skills/visualize/scripts/render.py",
-      "skills/visualize/assets/visualize.css",
-      "skills/visualize/assets/visualize.html",
-      "skills/visualize/assets/calendar.js",
-      "skills/visualize/assets/runtime-manifest.json",
-      "skills/visualize/scripts/vendor.py",
-      "skills/visualize/assets/vendor/manifest.json",
-      "skills/visualize/assets/vendor/floating-ui-core-1.7.3.min.js",
-      "skills/visualize/assets/vendor/floating-ui-core-1.7.3.min.js.LICENSE",
-      "skills/visualize/assets/vendor/floating-ui-dom-1.7.4.min.js",
-      "skills/visualize/assets/vendor/floating-ui-dom-1.7.4.min.js.LICENSE",
-      "skills/visualize/assets/vendor/lucide-1.17.0.js",
-      "skills/visualize/assets/vendor/lucide-1.17.0.js.LICENSE",
-      "skills/visualize/assets/vendor/d3-7.9.0.min.js",
-      "skills/visualize/assets/vendor/d3-7.9.0.min.js.LICENSE",
-      "skills/visualize/widgets/calendar.md",
-      "skills/visualize/examples/calendar.html",
-      "skills/visualize/assets/standalone-host-bridge.js",
-      "skills/visualize/assets/standalone-shell.js",
-    ],
-    rootPath: join("packages", "visualize-plugin"),
-    version: "0.1.2",
-  },
-  {
     // node_repl 宿主：Browser Use 与 Computer Use 共用的运行时产物，自己不是面向用户的插件
     // （无 skill、无市场 listing）。它必须始终随发布物嵌入，否则任一能力启用时都没有宿主可跑。
     marketplace: "zcode-plugins-official",
@@ -219,72 +185,9 @@ export const officialSeaPlugins = [
     rootPath: join("packages", "design-plugin"),
     version: "0.8.0",
   },
-  // ── Reactor 自建内容型技能插件（上游 v3.18.0 没有这些包）──────────────────
-  // 2026-11-12 上游同步事故：`2c0fc9dd` 把这 4 个条目整块删掉，SEA 产物不再嵌入它们，
-  // 单文件可执行程序里财务核算 / 自主研究 / 经营分析 / Obsidian 笔记直接消失。
-  // 判定标准是 3-way（上游没动、本地动了 = 真定制）。
-  // 纯内容型（只有 skills，没有 MCP server）：requiresRuntime:false 跳过 runtime 校验，
-  // 但 requiredSeedPaths 仍逐个钉住 SKILL.md —— 缺一个技能只是「这类答案变水」，不报错。
-  // 注意：superpowers 不在这批里，上游主动下线了它（改走 UI 推荐区按需安装）。
-  {
-    marketplace: "zcode-plugins-official",
-    name: "obsidian",
-    requiresRuntime: false,
-    requiredSeedPaths: [
-      "skills/defuddle/SKILL.md",
-      "skills/excalidraw-diagram/SKILL.md",
-      "skills/json-canvas/SKILL.md",
-      "skills/knap/SKILL.md",
-      "skills/mermaid-visualizer/SKILL.md",
-      "skills/obsidian-bases/SKILL.md",
-      "skills/obsidian-cli/SKILL.md",
-      "skills/obsidian-markdown/SKILL.md",
-      "skills/setup/SKILL.md",
-    ],
-    rootPath: join("packages", "obsidian-plugin"),
-    version: "0.1.2",
-  },
-  {
-    marketplace: "zcode-plugins-official",
-    name: "accounting-and-reporting",
-    requiresRuntime: false,
-    requiredSeedPaths: [
-      "skills/account-mapping/SKILL.md",
-      "skills/audit-xls/SKILL.md",
-      "skills/financial-reporting/SKILL.md",
-      "skills/ledger-reconciliation/SKILL.md",
-      "skills/month-end-close-review/SKILL.md",
-      "skills/report-render/SKILL.md",
-      "skills/statement-consistency-check/SKILL.md",
-      "skills/xlsx-author/SKILL.md",
-    ],
-    rootPath: join("packages", "accounting-and-reporting-plugin"),
-    version: "0.1.1",
-  },
-  {
-    // mimocode 内置包整包复制（书面许可）；arxiv 子技能需直连公网，内网不随包分发。
-    marketplace: "zcode-plugins-official",
-    name: "research",
-    requiresRuntime: false,
-    requiredSeedPaths: ["skills/super-research/SKILL.md"],
-    rootPath: join("packages", "research-plugin"),
-    version: "0.1.0",
-  },
-  // 经营分析插件（docs/未完成/未完成-经营分析插件-方案-v1.md）：纯内容型，四个 workflow
-  // 拆自上游 data-analytics（书面许可）；财务域归 accounting-and-reporting。
-  {
-    marketplace: "zcode-plugins-official",
-    name: "analytics",
-    requiresRuntime: false,
-    requiredSeedPaths: [
-      "skills/analyze-data-quality/SKILL.md",
-      "skills/design-kpis/SKILL.md",
-      "skills/metric-diagnostics/SKILL.md",
-      "skills/build-dashboard/SKILL.md",
-    ],
-    rootPath: join("packages", "analytics-plugin"),
-    version: "0.1.0",
-  },
+  // 2026-12-09：obsidian / accounting-and-reporting / research / analytics /
+  // file-tools / ocr-tools / dwg-tools / visualize 已从内置移出，改由企业服务端
+  // reactor-plugins 市场分发，因此不再进 SEA 资源清单。
   // ── Reactor 自建插件（上游 v3.18.0 没有这些包）──────────────────────────────
   // 2026-11-12 上游同步事故：`2c0fc9dd` 把本清单里的 4 个自建插件整块删掉，SEA 产物
   // 不再嵌入它们，安装包里图纸解析 / 扫描件识别 / 文件审查直接消失。
@@ -308,44 +211,6 @@ export const officialSeaPlugins = [
     rootPath: join("packages", "review-skills-plugin"),
     version: "0.1.0",
   },
-  // 文件能力三件套（docs/已完成/已完成-file-tools拆三插件方案.md）：file-tools=parse/docx/pdf，
-  // ocr-tools=扫描件识字，dwg-tools=图纸。requiresRuntime 走 dist/mcp/server.js。
-  {
-    marketplace: "zcode-plugins-official",
-    name: "file-tools",
-    packageName: "@zcode/file-tools-plugin",
-    requiresRuntime: true,
-    requiredRuntimePaths: ["dist/mcp/server.js", "dist/mcp/pdf.worker.mjs"],
-    // 与 bootstrap 的 OFFICIAL_PLUGIN_DEFINITIONS.runtimeTopLevelPaths 对齐：
-    // anydoc/canvas 引擎资产树。SEA 不采集它，运行期 seed gate 会以
-    // 「声明了 assets 却收不到文件」拒绝整个插件（hasDeclaredAssetsButNoFiles）。
-    runtimeTopLevelPaths: ["assets"],
-    rootPath: join("packages", "file-tools-plugin"),
-    version: "0.1.0",
-  },
-  {
-    marketplace: "zcode-plugins-official",
-    name: "ocr-tools",
-    packageName: "@zcode/ocr-tools-plugin",
-    requiresRuntime: true,
-    requiredRuntimePaths: ["dist/mcp/server.js"],
-    runtimeTopLevelPaths: [],
-    rootPath: join("packages", "ocr-tools-plugin"),
-    version: "0.1.0",
-  },
-  {
-    marketplace: "zcode-plugins-official",
-    name: "dwg-tools",
-    packageName: "@zcode/dwg-tools-plugin",
-    requiresRuntime: true,
-    requiredRuntimePaths: ["dist/mcp/server.js"],
-    // ACadSharp sidecar 资产树，来源 scripts/prepare-file-tools-assets.mjs。
-    runtimeTopLevelPaths: ["assets"],
-    rootPath: join("packages", "dwg-tools-plugin"),
-    version: "0.1.0",
-  },
-  // superpowers 已从内置插件下线，改走 UI 推荐区按需安装；这里不再打入 SEA 资源清单。
-
   // 依赖型插件（2026-12-08）：需要外部程序或原生二进制，一律随包内置而不是服务端分发。
   {
     marketplace: "zcode-plugins-official",

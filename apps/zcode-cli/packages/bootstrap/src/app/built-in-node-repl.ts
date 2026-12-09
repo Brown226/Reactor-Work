@@ -16,13 +16,21 @@ export const BUILT_IN_NODE_REPL_SERVER_NAME = "node_repl";
 export function resolveBuiltInNodeReplMcpServers(input: {
   pluginOutcome: Pick<PluginLoadOutcome, "plugins">;
   workingDirectory: string;
+  /**
+   * 已按组织策略收口后的能力开关。缺省 = 不看策略，按插件启用态判断（本地 / 无策略）。
+   * 传了就以它为准：策略否决某一侧时只摘掉那一侧的 env，两侧都关才不注册宿主。
+   */
+  capabilities?: { browserUse: boolean; computerUse: boolean };
 }): Record<string, McpServerConfig> {
-  const browserUsePackage = input.pluginOutcome.plugins.find(
+  const browserUsePlugin = input.pluginOutcome.plugins.find(
     (plugin) => plugin.id === OFFICIAL_BROWSER_USE_PLUGIN_ID && plugin.enabled,
   );
-  const cuaPackage = input.pluginOutcome.plugins.find(
+  const cuaPlugin = input.pluginOutcome.plugins.find(
     (plugin) => plugin.id === OFFICIAL_CUA_PLUGIN_ID && plugin.enabled,
   );
+  const browserUsePackage =
+    browserUsePlugin && (input.capabilities?.browserUse ?? true) ? browserUsePlugin : undefined;
+  const cuaPackage = cuaPlugin && (input.capabilities?.computerUse ?? true) ? cuaPlugin : undefined;
   if (!browserUsePackage && !cuaPackage) return {};
   // 宿主自己不参与启用判断：它没有 skill、不对用户露出，缺失就意味着没有宿主可跑，
   // 必须安全地不注册，而不是回退到某个插件包里的旧产物。

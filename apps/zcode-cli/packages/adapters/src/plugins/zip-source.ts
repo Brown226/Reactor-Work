@@ -39,6 +39,8 @@ export interface ResolveZipPluginSourceInput {
   sha256: string;
   signal?: AbortSignal;
   stripRoot?: boolean;
+  /** 见 ResolveHttpZipSourceInput.trustedOrigin。 */
+  trustedOrigin?: string;
   url: string;
 }
 
@@ -50,6 +52,13 @@ export interface ResolveHttpZipSourceInput {
   signal?: AbortSignal;
   stripRoot?: boolean;
   url: string;
+  /**
+   * 该包所属市场自身的地址。传入后允许从它的同源 http 地址下载——内网服务端常见
+   * 明文 HTTP（无证书），若一律要求 HTTPS，服务端下发的插件永远装不上。
+   *
+   * 只放行「市场自己那一台」，不放开任意 http：市场地址由用户手动添加，是信任边界。
+   */
+  trustedOrigin?: string;
 }
 
 export class PluginZipDownloadError extends Error {
@@ -80,6 +89,7 @@ export async function resolveZipPluginSource(
     sha256: input.sha256,
     signal: input.signal,
     stripRoot: input.stripRoot,
+    trustedOrigin: input.trustedOrigin,
     url: input.url,
   });
   return resolved;
@@ -88,7 +98,7 @@ export async function resolveZipPluginSource(
 export async function resolveHttpZipSource(
   input: ResolveHttpZipSourceInput,
 ): Promise<ResolvedZipPluginSourceRoot> {
-  validateZipDownloadUrl(input.url);
+  validateZipDownloadUrl(input.url, input.trustedOrigin);
   validateZipHeaders(input.headers);
   if (input.path !== undefined) normalizeZipRelativePath(input.path);
   if (input.sha256 !== undefined && !ZIP_REQUIRED_SHA256_PATTERN.test(input.sha256.toLowerCase())) {
@@ -106,6 +116,7 @@ export async function resolveHttpZipSource(
     const zipBytes = await downloadZipArchive({
       headers: input.headers,
       signal: input.signal,
+      trustedOrigin: input.trustedOrigin,
       url: input.url,
     });
     const actualSha256 = createHash("sha256").update(zipBytes).digest("hex");
@@ -156,7 +167,7 @@ export function isZipPluginUrlSource(
 }
 
 function validateZipSourceInput(input: ResolveZipPluginSourceInput): void {
-  validateZipDownloadUrl(input.url);
+  validateZipDownloadUrl(input.url, input.trustedOrigin);
   if (!ZIP_REQUIRED_SHA256_PATTERN.test(input.sha256.toLowerCase())) {
     throw new Error("Plugin zip source sha256 must be a 64 character hex string");
   }
@@ -169,6 +180,7 @@ function validateZipSourceInput(input: ResolveZipPluginSourceInput): void {
 async function downloadZipArchive(input: {
   headers?: Record<string, string>;
   signal?: AbortSignal;
+  trustedOrigin?: string;
   url: string;
 }): Promise<Uint8Array> {
   // agent 会封存用户 shell 代理，ZIP 下载必须和其他应用层 fetch 一样读取 captured proxy fallback。
@@ -181,7 +193,7 @@ async function downloadZipArchive(input: {
   let currentHeaders = input.headers;
   for (let redirectCount = 0; redirectCount <= ZIP_MAX_REDIRECTS; redirectCount += 1) {
     throwIfAborted(input.signal);
-    validateZipDownloadUrl(currentUrl);
+    validateZipDownloadUrl(currentUrl, input.trustedOrigin);
     const request = () =>
       client.request(
         {
@@ -483,7 +495,7 @@ function validateZipHeaders(headers: Record<string, string> | undefined): void {
   }
 }
 
-function validateZipDownloadUrl(value: string): void {
+function validateZipDownloadUrl(value: string, trustedOrigin?: string): void {
   let url: URL;
   try {
     url = new URL(value);
@@ -492,6 +504,8 @@ function validateZipDownloadUrl(value: string): void {
   }
   if (url.protocol === "https:") return;
   if (url.protocol === "http:" && isLoopbackHost(url.hostname)) return;
+  // 内网服务端常见明文 HTTP：只放行该市场自己那一台（见 trustedOrigin 注释）。
+  if (url.protocol === "http:" && trustedOrigin && url.origin === trustedOrigin) return;
   throw new Error(`Plugin zip source URL must be HTTPS: ${value}`);
 }
 

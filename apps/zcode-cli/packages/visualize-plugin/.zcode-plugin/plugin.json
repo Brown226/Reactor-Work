@@ -1,9 +1,9 @@
 {
   "name": "visualize",
   "version": "0.1.2",
-  "description": "Create interactive explanations, charts and design previews in ZCode conversations.",
+  "description": "Create interactive explanations, charts and design previews in Reactor conversations.",
   "author": {
-    "name": "ZCode"
+    "name": "Reactor官方"
   },
   "license": "Apache-2.0",
   "skills": "skills"
