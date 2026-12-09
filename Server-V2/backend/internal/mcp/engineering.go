@@ -25,8 +25,14 @@ type engineeringConnector struct {
 	FeaturePaths []string `json:"featurePaths,omitempty"`
 	ExeEnvVars   []string `json:"exeEnvVars,omitempty"`
 	RootEnvVars  []string `json:"rootEnvVars,omitempty"`
-	Note         string   `json:"note,omitempty"`
-	Hint         string   `json:"hint,omitempty"`
+	// SkillDir 是该软件对应的技能目录名（如 PKPM-Link）。建模内核没有本地 API
+	// 目录，能力总览与「一键用它」都靠它定位技能包，缺了这两个卡片就没有入口。
+	SkillDir string `json:"skillDir,omitempty"`
+	// Starters 是多条示例问法，客户端详情弹层逐条列出、点一下预填到新会话草稿。
+	// 单条 hint 只能演示一次；用户常常不知道「这东西还能干什么」，所以允许多条。
+	Starters []string `json:"starters,omitempty"`
+	Note     string   `json:"note,omitempty"`
+	Hint     string   `json:"hint,omitempty"`
 }
 
 // engineeringConnectorCatalog 是下发响应。
@@ -115,6 +121,8 @@ func (s *Service) engineeringCatalog(ctx context.Context, q resource.Queryer, us
 			FeaturePaths: stringSlice(spec["featurePaths"]),
 			ExeEnvVars:   stringSlice(spec["exeEnvVars"]),
 			RootEnvVars:  stringSlice(spec["rootEnvVars"]),
+			SkillDir:     textOf(spec["skillDir"]),
+			Starters:     stringSlice(spec["starters"]),
 			Note:         textOf(spec["note"]),
 			Hint:         textOf(spec["hint"]),
 		}

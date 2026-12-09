@@ -20,7 +20,12 @@ import (
 )
 
 type Service struct {
-	pool *pgxpool.Pool
+	pool    *pgxpool.Pool
+	storage resource.Storage
+	// publicURL 用于把 curation.icon 的相对路径拼成下发给客户端的绝对地址。
+	// 与 pluginmarket 同口径：读路径上现算，不在落库时固化（换域名/上 TLS 后
+	// 旧数据仍然正确）。
+	publicURL string
 }
 
 var _ extension.Module = (*Service)(nil)
@@ -39,6 +44,8 @@ func (s *Service) Initialize(_ context.Context, services extension.Services) (ex
 		return extension.Bindings{}, errors.New("技能市场模块初始化失败：数据库连接为空")
 	}
 	s.pool = services.Pool
+	s.storage = services.Storage
+	s.publicURL = strings.TrimRight(strings.TrimSpace(services.PublicURL), "/")
 	return extension.Bindings{}, nil
 }
 
@@ -50,10 +57,13 @@ func (s *Service) RegisterAgent(router chi.Router) {
 	s.registerAgent(router)
 }
 
-func (s *Service) RegisterPublic(chi.Router) {}
-func (s *Service) RegisterAuth(chi.Router)   {}
-func (s *Service) Run(context.Context)       {}
-func (s *Service) Close() error              { return nil }
+// RegisterPublic 挂免登录的技能图标端点（客户端 <img> 不带 Authorization）。
+func (s *Service) RegisterPublic(router chi.Router) {
+	router.Get("/api/v1/skill-market/icons/{id}", s.publicSkillIcon)
+}
+func (s *Service) RegisterAuth(chi.Router) {}
+func (s *Service) Run(context.Context)     {}
+func (s *Service) Close() error            { return nil }
 
 func (s *Service) requirePool(w http.ResponseWriter, r *http.Request) bool {
 	if s.pool != nil {

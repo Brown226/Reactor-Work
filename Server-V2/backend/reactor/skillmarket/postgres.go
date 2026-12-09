@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/chaitin/MonkeyCode/monkeyai/backend/internal/resource"
@@ -136,6 +137,7 @@ func (s *Service) listSkillsPage(ctx context.Context, v viewer, filter resourceF
 		if err != nil {
 			return nil, 0, err
 		}
+		s.absolutizeIcon(&item)
 		items = append(items, item)
 	}
 	return items, total, rows.Err()
@@ -170,6 +172,7 @@ func (s *Service) listSkillItems(ctx context.Context, v viewer, filter resourceF
 		if err != nil {
 			return nil, err
 		}
+		s.absolutizeIcon(&item)
 		items = append(items, item)
 	}
 	return items, rows.Err()
@@ -244,6 +247,24 @@ func scanSkillItem(row pgx.Row) (SkillItem, error) {
 		item.Tags = []string{}
 	}
 	return item, err
+}
+
+// absolutizeIcon 把 curation.icon 的相对路径拼成绝对地址。
+//
+// icon 有两种合法形态：emoji/短文本（≤8 字符，客户端当文本渲染）与服务端图标
+// 相对路径（/api/v1/skill-market/icons/{id}，客户端当图片渲染）。只有后者需要
+// 拼 origin；已带协议的地址原样返回，避免二次拼接。
+func (s *Service) absolutizeIcon(item *SkillItem) {
+	icon := item.Curation.Icon
+	if icon == nil || s.publicURL == "" {
+		return
+	}
+	value := strings.TrimSpace(*icon)
+	if !strings.HasPrefix(value, "/") {
+		return
+	}
+	absolute := s.publicURL + value
+	item.Curation.Icon = &absolute
 }
 
 func scanExpertItem(row pgx.Row) (ExpertItem, error) {

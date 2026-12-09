@@ -41,6 +41,11 @@ func ManagedServersForUser(ctx context.Context, q resource.Queryer, userID strin
 		FROM connectors c
 		WHERE c.deleted_at IS NULL
 			AND c.enabled
+			-- 只取远端连接器：本机工程软件（transport=local）的 authorization_mode
+			-- 同样是 none，不过滤就会漏进托管面，被端侧当成 HTTP MCP 注入并指向
+			-- 服务端 relay，而 relay 对 local 明确返回 -32602。本机连接器走
+			-- /api/v1/engineering/connectors 那条通道。
+			AND c.transport = 'remote'
 			AND c.authorization_mode IN ('none', 'centralized')
 		ORDER BY lower(c.name), c.id`)
 	if err != nil {

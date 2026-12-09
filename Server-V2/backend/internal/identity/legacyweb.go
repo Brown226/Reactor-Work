@@ -305,90 +305,7 @@ func (s *Service) ChangeLegacyWebPassword(ctx context.Context, accessToken, oldP
 	if err != nil {
 		return LegacyWebUser{}, err
 	}
-	if message := legacyWebPasswordError(newPassword); message != "" {
-		return LegacyWebUser{}, &web.Error{Status: http.StatusBadRequest, Code: "invalid_request", Message: message}
-	}
-	if oldPassword == newPassword {
-		return LegacyWebUser{}, &web.Error{Status: http.StatusBadRequest, Code: "unchanged_password", Message: "新密码不能与原密码相同"}
-	}
-	id := user.ID
-	var authSource string
-	var hash *string
-	if err := s.db.QueryRow(ctx, `
-		SELECT id, coalesce(auth_source,'local'), password_hash FROM users
-		WHERE id = $1 AND deleted_at IS NULL AND status='active'`, id).Scan(&id, &authSource, &hash); err != nil {
-		return LegacyWebUser{}, err
-	}
-	if authSource != "local" || hash == nil || !verifyPassword(oldPassword, *hash) {
-		return LegacyWebUser{}, ErrLegacyWebCredentials
-	}
-	var passwordAttempts int
-	if err := s.db.QueryRow(ctx, `SELECT count(*) FROM profile_password_attempts WHERE user_id=$1 AND window_started_at > now()-interval '15 minutes' AND attempts >= 10`, id).Scan(&passwordAttempts); err != nil {
-		return LegacyWebUser{}, err
-	}
-	if passwordAttempts > 0 {
-		return LegacyWebUser{}, &web.Error{Status: http.StatusTooManyRequests, Code: "rate_limited", Message: "密码校验过于频繁，请 15 分钟后重试"}
-	}
-	if _, err := s.db.Exec(ctx, `INSERT INTO profile_password_attempts(user_id,attempts,window_started_at) VALUES($1,1,now()) ON CONFLICT(user_id) DO UPDATE SET attempts=CASE WHEN profile_password_attempts.window_started_at <= now()-interval '15 minutes' THEN 1 ELSE profile_password_attempts.attempts+1 END, window_started_at=CASE WHEN profile_password_attempts.window_started_at <= now()-interval '15 minutes' THEN now() ELSE profile_password_attempts.window_started_at END`, id); err != nil {
-		return LegacyWebUser{}, err
-	}
-	newHash, err := hashPassword(newPassword)
-	if err != nil {
-		return LegacyWebUser{}, err
-	}
-	tx, err := s.db.Begin(ctx)
-	if err != nil {
-		return LegacyWebUser{}, err
-	}
-	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
-	q := sqlc.New(tx)
-	credentials, err := q.LockProfileCredentials(ctx, id)
-	if err != nil {
-		return LegacyWebUser{}, err
-	}
-	if credentials.PasswordHash == nil || *credentials.PasswordHash != *hash {
-		return LegacyWebUser{}, ErrLegacyWebCredentials
-	}
-	if err := q.RevokeProfileDeviceApprovals(ctx, &id); err != nil {
-		return LegacyWebUser{}, err
-	}
-	if err := q.RevokeProfilePairings(ctx, id); err != nil {
-		return LegacyWebUser{}, err
-	}
-	if _, err := q.SetProfilePassword(ctx, sqlc.SetProfilePasswordParams{ID: id, PasswordHash: &newHash}); err != nil {
-		return LegacyWebUser{}, err
-	}
-	if err := s.clearPasswordChangeRequiredTx(ctx, tx, id); err != nil {
-		return LegacyWebUser{}, err
-	}
-	if err := q.RevokeUserSessions(ctx, id); err != nil {
-		return LegacyWebUser{}, err
-	}
-	grants, err := q.RevokeProfileTokens(ctx, id)
-	if err != nil {
-		return LegacyWebUser{}, err
-	}
-	if err := q.RevokeUserCodes(ctx, id); err != nil {
-		return LegacyWebUser{}, err
-	}
-	if err := q.ClearProfilePasswordAttempts(ctx, id); err != nil {
-		return LegacyWebUser{}, err
-	}
-	if err := q.DeleteEmailCode(ctx, sqlc.DeleteEmailCodeParams{Email: user.Email, Purpose: "login"}); err != nil {
-		return LegacyWebUser{}, err
-	}
-	if err := q.DeleteEmailCode(ctx, sqlc.DeleteEmailCodeParams{Email: user.Email, Purpose: "reset"}); err != nil {
-		return LegacyWebUser{}, err
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return LegacyWebUser{}, err
-	}
-	if s.grantRevoker != nil {
-		for _, grantID := range grants {
-			s.grantRevoker(grantID)
-		}
-	}
-	user, err = s.userByID(ctx, id)
+	user, err = s.changePasswordForUser(ctx, user, oldPassword, newPassword)
 	if err != nil {
 		return LegacyWebUser{}, err
 	}
@@ -396,11 +313,101 @@ func (s *Service) ChangeLegacyWebPassword(ctx context.Context, accessToken, oldP
 	if err != nil {
 		return LegacyWebUser{}, err
 	}
-	profile, err := s.LegacyWebProfile(ctx, user)
-	if err != nil {
-		return LegacyWebUser{}, err
+	return s.LegacyWebProfile(ctx, user)
+}
+
+// ChangePasswordForAgent 供桌面端 Bearer 会话改密：不要求浏览器会话/CSRF，
+// 但仍校验原密码、频率限制，并在成功后吊销全部会话与令牌。
+func (s *Service) ChangePasswordForAgent(ctx context.Context, user User, oldPassword, newPassword string) (User, error) {
+	return s.changePasswordForUser(ctx, user, oldPassword, newPassword)
+}
+
+// changePasswordForUser 是浏览器与桌面端共用的改密核心：校验 → 更新 hash → 吊销会话/令牌。
+func (s *Service) changePasswordForUser(ctx context.Context, user User, oldPassword, newPassword string) (User, error) {
+	if message := legacyWebPasswordError(newPassword); message != "" {
+		return User{}, &web.Error{Status: http.StatusBadRequest, Code: "invalid_request", Message: message}
 	}
-	return profile, nil
+	if oldPassword == newPassword {
+		return User{}, &web.Error{Status: http.StatusBadRequest, Code: "unchanged_password", Message: "新密码不能与原密码相同"}
+	}
+	id := user.ID
+	var authSource string
+	var hash *string
+	if err := s.db.QueryRow(ctx, `
+		SELECT id, coalesce(auth_source,'local'), password_hash FROM users
+		WHERE id = $1 AND deleted_at IS NULL AND status='active'`, id).Scan(&id, &authSource, &hash); err != nil {
+		return User{}, err
+	}
+	if authSource != "local" || hash == nil || !verifyPassword(oldPassword, *hash) {
+		return User{}, ErrLegacyWebCredentials
+	}
+	var passwordAttempts int
+	if err := s.db.QueryRow(ctx, `SELECT count(*) FROM profile_password_attempts WHERE user_id=$1 AND window_started_at > now()-interval '15 minutes' AND attempts >= 10`, id).Scan(&passwordAttempts); err != nil {
+		return User{}, err
+	}
+	if passwordAttempts > 0 {
+		return User{}, &web.Error{Status: http.StatusTooManyRequests, Code: "rate_limited", Message: "密码校验过于频繁，请 15 分钟后重试"}
+	}
+	if _, err := s.db.Exec(ctx, `INSERT INTO profile_password_attempts(user_id,attempts,window_started_at) VALUES($1,1,now()) ON CONFLICT(user_id) DO UPDATE SET attempts=CASE WHEN profile_password_attempts.window_started_at <= now()-interval '15 minutes' THEN 1 ELSE profile_password_attempts.attempts+1 END, window_started_at=CASE WHEN profile_password_attempts.window_started_at <= now()-interval '15 minutes' THEN now() ELSE profile_password_attempts.window_started_at END`, id); err != nil {
+		return User{}, err
+	}
+	newHash, err := hashPassword(newPassword)
+	if err != nil {
+		return User{}, err
+	}
+	tx, err := s.db.Begin(ctx)
+	if err != nil {
+		return User{}, err
+	}
+	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
+	q := sqlc.New(tx)
+	credentials, err := q.LockProfileCredentials(ctx, id)
+	if err != nil {
+		return User{}, err
+	}
+	if credentials.PasswordHash == nil || *credentials.PasswordHash != *hash {
+		return User{}, ErrLegacyWebCredentials
+	}
+	if err := q.RevokeProfileDeviceApprovals(ctx, &id); err != nil {
+		return User{}, err
+	}
+	if err := q.RevokeProfilePairings(ctx, id); err != nil {
+		return User{}, err
+	}
+	if _, err := q.SetProfilePassword(ctx, sqlc.SetProfilePasswordParams{ID: id, PasswordHash: &newHash}); err != nil {
+		return User{}, err
+	}
+	if err := s.clearPasswordChangeRequiredTx(ctx, tx, id); err != nil {
+		return User{}, err
+	}
+	if err := q.RevokeUserSessions(ctx, id); err != nil {
+		return User{}, err
+	}
+	grants, err := q.RevokeProfileTokens(ctx, id)
+	if err != nil {
+		return User{}, err
+	}
+	if err := q.RevokeUserCodes(ctx, id); err != nil {
+		return User{}, err
+	}
+	if err := q.ClearProfilePasswordAttempts(ctx, id); err != nil {
+		return User{}, err
+	}
+	if err := q.DeleteEmailCode(ctx, sqlc.DeleteEmailCodeParams{Email: user.Email, Purpose: "login"}); err != nil {
+		return User{}, err
+	}
+	if err := q.DeleteEmailCode(ctx, sqlc.DeleteEmailCodeParams{Email: user.Email, Purpose: "reset"}); err != nil {
+		return User{}, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return User{}, err
+	}
+	if s.grantRevoker != nil {
+		for _, grantID := range grants {
+			s.grantRevoker(grantID)
+		}
+	}
+	return s.userByID(ctx, id)
 }
 
 func legacyWebPasswordError(password string) string {

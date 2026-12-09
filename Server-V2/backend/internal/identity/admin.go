@@ -1,6 +1,7 @@
 package identity
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"log/slog"
@@ -14,6 +15,7 @@ import (
 	"github.com/chaitin/MonkeyCode/monkeyai/backend/logging"
 
 	"github.com/chaitin/MonkeyCode/monkeyai/backend/internal/identity/sqlc"
+	"github.com/chaitin/MonkeyCode/monkeyai/backend/internal/web"
 	"github.com/chaitin/MonkeyCode/monkeyai/backend/member"
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
@@ -60,14 +62,63 @@ func (s *Service) RegisterAgent(router chi.Router) {
 			// 分组只用于客户端「部门」字段回填；读不到则保持 null，不阻断身份读取。
 			groups = nil
 		}
-		// 内嵌 User 保持原有顶层字段不变，只增量补 groups，避免破坏既有客户端契约。
+		// 内嵌 User 保持原有顶层字段不变，只增量补 groups/has_password，避免破坏既有客户端契约。
 		writeJSON(r.Context(), w, http.StatusOK, struct {
 			User
-			Groups []profileGroup `json:"groups,omitempty"`
-		}{User: user, Groups: groups})
+			Groups      []profileGroup `json:"groups,omitempty"`
+			HasPassword bool           `json:"has_password"`
+		}{User: user, Groups: groups, HasPassword: s.hasLocalPassword(r.Context(), user.ID)})
 	})
 	// 桌面端自改昵称/邮箱：浏览器 profile 接口要求会话 + CSRF，Bearer 客户端走这里。
 	router.Patch("/me", s.updateSelf)
+	// 桌面端内联改密：Bearer 会话即可，不要求浏览器会话/CSRF。
+	router.Post("/me/password", s.changeMyPassword)
+}
+
+// hasLocalPassword 判断账号是否具备本地密码（LDAP/SSO 账号没有）。
+// 读取失败按「没有」处理：UI 隐藏表单，不会把错误暴露成可修改状态。
+func (s *Service) hasLocalPassword(ctx context.Context, userID string) bool {
+	var ok bool
+	if err := s.db.QueryRow(ctx, `
+		SELECT coalesce(auth_source,'local') = 'local' AND password_hash IS NOT NULL
+		FROM users WHERE id = $1 AND deleted_at IS NULL`, userID).Scan(&ok); err != nil {
+		return false
+	}
+	return ok
+}
+
+func (s *Service) changeMyPassword(w http.ResponseWriter, r *http.Request) {
+	user, ok := UserFromContext(r.Context())
+	if !ok {
+		writeError(r.Context(), w, http.StatusUnauthorized, "unauthorized", "登录已失效，请重新登录")
+		return
+	}
+	var input struct {
+		OldPassword string `json:"oldPassword"`
+		NewPassword string `json:"newPassword"`
+	}
+	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&input); err != nil || input.OldPassword == "" || input.NewPassword == "" {
+		writeError(r.Context(), w, http.StatusBadRequest, "invalid_request", "请提供原密码和新密码")
+		return
+	}
+	updated, err := s.ChangePasswordForAgent(r.Context(), user, input.OldPassword, input.NewPassword)
+	if err != nil {
+		var webErr *web.Error
+		if errors.As(err, &webErr) {
+			writeError(r.Context(), w, webErr.Status, webErr.Code, webErr.Message)
+			return
+		}
+		if errors.Is(err, ErrLegacyWebCredentials) {
+			writeError(r.Context(), w, http.StatusUnauthorized, "invalid_credentials", "原密码不正确")
+			return
+		}
+		logging.Event(r.Context(), slog.Default(), slog.LevelError, "identity.request.failed", "桌面端修改密码失败", "module", "identity", "operation", "changeMyPassword", "user_id", user.ID, "error", err)
+		writeError(r.Context(), w, http.StatusInternalServerError, "server_error", "修改密码失败")
+		return
+	}
+	writeJSON(r.Context(), w, http.StatusOK, map[string]any{"user": updated})
 }
 
 func (s *Service) RegisterMemberReads(get memberscope.Get) { get("/users/{userID}", s.getUser) }
