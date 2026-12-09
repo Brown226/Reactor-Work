@@ -8,8 +8,6 @@ import {
   waitForV4ConversationState,
   selectV4TaskById,
   startNewV4Draft,
-  V4_MAIN_PANE_ID,
-  waitForV4Pane,
 } from "#e2e/helpers/v4-conversation";
 
 const CASE_MARKER = "E2E_CONVERSATION_SHARE_LOCAL_V1";
@@ -206,123 +204,6 @@ describe(`${CASE_MARKER}: Desktop local 分享发布与导入入口`, () => {
     expect(Math.abs(data.share.expires_at - data.share.created_at - THIRTY_DAYS_MS)).toBeLessThan(
       60_000,
     );
-
-    // SHARE-MG02：设置页分享管理。发布请求带上来源会话，所以本机会话 A 的分享可以跳转；
-    // 预置「其他设备会话」与「旧版无来源」两条分享，它们在本机索引里查不到，不显示跳转。
-    const seed = await fetch(`${link.origin}/api/v1/shares/__e2e/seed-managed`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        items: [
-          { title: "E2E share from another device", sourceSessionId: "e2e-foreign-session" },
-          { title: "E2E legacy share without source" },
-        ],
-      }),
-    });
-    expect(seed.status).toBe(200);
-    const {
-      data: { share_ids: seededShareIds },
-    } = (await seed.json()) as { data: { share_ids: [string, string] } };
-
-    // 已登录但列表请求认证失效：业务码 3213 走 HTTP 400，不触发 Host 全局登录失效流程，
-    // 用来覆盖 signedIn 仍为 true 时页面必须有出口（重试）且重试后重新加载。
-    const failNext = await fetch(`${link.origin}/api/v1/shares/__e2e/fail-next-manage`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ status: 400, code: 3213, msg: "e2e auth lost" }),
-    });
-    expect(failNext.status).toBe(200);
-
-    await $('[data-testid="task-settings-button"]').click();
-    await $('[data-testid="settings-section-nav-shares"]').click();
-    await $('[data-testid="share-management"][data-state="login_required"]').waitForDisplayed({
-      timeout: 30_000,
-    });
-    await $('[data-testid="share-management-retry"]').click();
-    await $('[data-testid="share-management"][data-state="ready"]').waitForDisplayed({
-      timeout: 30_000,
-    });
-    const readRows = () =>
-      browser.execute(() =>
-        [...document.querySelectorAll<HTMLElement>('[data-testid="share-management-item"]')].map(
-          (row) => ({
-            id: row.dataset.shareId!,
-            title: row.querySelector("h3")?.textContent ?? "",
-            status: row.dataset.shareStatus!,
-            canOpenConversation: Boolean(
-              row.querySelector('[data-testid="share-management-open-conversation"]'),
-            ),
-          }),
-        ),
-      );
-    // 跳转目标在列表加载后异步解析；等本机分享的跳转按钮出现再读取整表。
-    await browser
-      .waitUntil(
-        async () =>
-          (await readRows()).some((row) => row.title === publishedTitle && row.canOpenConversation),
-        { timeout: 15_000 },
-      )
-      .catch(async () => {
-        throw new Error(
-          `本机会话的分享没有显示跳转对话: ${JSON.stringify({
-            publishedTitle,
-            sessionA,
-            rows: await readRows(),
-            stored: await (await fetch(`${link.origin}/api/v1/shares/__e2e/managed`)).json(),
-          })}`,
-        );
-      });
-    const rows = await readRows();
-    const published = rows.find((row) => row.title === publishedTitle)!;
-    expect(published.status).toBe("active");
-    for (const seededId of seededShareIds) {
-      expect(rows.find((row) => row.id === seededId)?.canOpenConversation).toBe(false);
-    }
-    // 只读：设置页不提供修改可见范围、导入权限或有效期。
-    expect(await $('[data-testid="share-management"] [role="combobox"]').isExisting()).toBe(false);
-
-    const row = (shareId: string) =>
-      $(`[data-testid="share-management-item"][data-share-id="${shareId}"]`);
-    // 上一个菜单的退出动画期间，新菜单会被当成外部点击立即关闭；先等旧菜单卸载再打开。
-    const runMenuAction = async (shareId: string, action: string) => {
-      await $('[data-testid="share-management-menu"]').waitForExist({ reverse: true });
-      await row(shareId).$('[data-testid="share-management-more"]').click();
-      await $(`[data-testid="share-management-${action}"]`).click();
-    };
-    const confirmDialog = async (kind: "revoke" | "delete") => {
-      const dialog = await $(`[data-testid="share-management-confirm"][data-kind="${kind}"]`);
-      await dialog.waitForDisplayed();
-      await dialog.$('[data-testid="share-management-confirm-action"]').click();
-      await dialog.waitForExist({ reverse: true });
-    };
-    const waitForStatus = (shareId: string, status: "active" | "revoked") =>
-      $(
-        `[data-testid="share-management-item"][data-share-id="${shareId}"][data-share-status="${status}"]`,
-      ).waitForExist({ timeout: 15_000 });
-
-    // 停止分享需要确认；停止后公开预览返回「已撤销」，恢复后重新可访问。
-    await runMenuAction(published.id, "revoke");
-    await confirmDialog("revoke");
-    await waitForStatus(published.id, "revoked");
-    expect((await fetch(`${link.origin}/api/v1/shares/${code}/preview`)).status).toBe(410);
-    await runMenuAction(published.id, "restore");
-    await waitForStatus(published.id, "active");
-    expect((await fetch(`${link.origin}/api/v1/shares/${code}/preview`)).status).toBe(200);
-
-    // 删除需要确认；确认后从列表移除。
-    await runMenuAction(seededShareIds[1], "delete");
-    await confirmDialog("delete");
-    await row(seededShareIds[1]).waitForExist({ reverse: true });
-
-    // 当前在会话 B；跳转对话离开设置页并切到发布来源会话 A。
-    await row(published.id).$('[data-testid="share-management-open-conversation"]').click();
-    await waitForV4Pane(
-      (snapshot) => snapshot.sessionId === sessionA,
-      "分享管理跳转对话后没有切到来源会话",
-      30_000,
-      V4_MAIN_PANE_ID,
-    );
-    await $('[data-testid="share-management"]').waitForExist({ reverse: true });
   });
 
   it("SHARE25：选择阶段检查最终预览卡片，PDF 分享、视频 warning、正文路径不入候选", async function () {

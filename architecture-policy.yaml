@@ -1109,7 +1109,6 @@ modules:
       - packages/ui/src/conversation-share-interaction/conversationSharePopoverActions.ts
       - packages/ui/src/conversation-share-interaction/conversationSharePreflightRequest.ts
       - packages/ui/src/conversation-share-interaction/conversationSharePreflightResponse.ts
-      - packages/ui/src/conversation-share-interaction/SettingsShareManagement.tsx
     layers:
       contract: contract.ts
       ui: .

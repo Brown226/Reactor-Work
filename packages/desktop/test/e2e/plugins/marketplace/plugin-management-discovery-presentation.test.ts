@@ -34,7 +34,7 @@ describe("PLM-LC-001/002 插件商店发现、入口与展示 E2E", () => {
     await openPluginSettings();
     await setPluginPresentation({ locale: "zh-CN", theme: "zai-light", width: 1440, height: 720 });
 
-    expect(await isPressed("plugin-store-segment-public")).toBe(true);
+    expect(await isPressed("plugin-store-segment-builtin")).toBe(true);
     await addLifecycleMarketplaceThroughUi(fixture);
     await clickPluginControl("plugin-store-segment-personal");
     expect(await isPressed("plugin-store-segment-personal")).toBe(true);

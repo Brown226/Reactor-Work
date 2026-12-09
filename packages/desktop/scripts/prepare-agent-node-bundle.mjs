@@ -160,39 +160,6 @@ const officialPluginPackages = [
     stagedPath: "packages/spreadsheets-plugin",
   },
   {
-    packageName: "@zcode/visualize-plugin",
-    relativePath: "apps/zcode-cli/packages/visualize-plugin",
-    requiresRuntime: false,
-    requiredSeedPaths: [
-      "skills/visualize/SKILL.md",
-      "skills/visualize/references/api.md",
-      "skills/visualize/references/styles.md",
-      "skills/visualize/tweak.md",
-      "skills/visualize/LICENSE.md",
-      "skills/visualize/scripts/render.py",
-      "skills/visualize/assets/visualize.css",
-      "skills/visualize/assets/visualize.html",
-      "skills/visualize/assets/calendar.js",
-      "skills/visualize/assets/runtime-manifest.json",
-      "skills/visualize/scripts/vendor.py",
-      "skills/visualize/assets/vendor/manifest.json",
-      "skills/visualize/assets/vendor/floating-ui-core-1.7.3.min.js",
-      "skills/visualize/assets/vendor/floating-ui-core-1.7.3.min.js.LICENSE",
-      "skills/visualize/assets/vendor/floating-ui-dom-1.7.4.min.js",
-      "skills/visualize/assets/vendor/floating-ui-dom-1.7.4.min.js.LICENSE",
-      "skills/visualize/assets/vendor/lucide-1.17.0.js",
-      "skills/visualize/assets/vendor/lucide-1.17.0.js.LICENSE",
-      "skills/visualize/assets/vendor/d3-7.9.0.min.js",
-      "skills/visualize/assets/vendor/d3-7.9.0.min.js.LICENSE",
-      "skills/visualize/widgets/calendar.md",
-      "skills/visualize/examples/calendar.html",
-      "skills/visualize/assets/standalone-host-bridge.js",
-      "skills/visualize/assets/standalone-shell.js",
-    ],
-    requiredRuntimePaths: [],
-    stagedPath: "packages/visualize-plugin",
-  },
-  {
     // browser-use 只携带自己的 client script 与 skill/docs；node_repl MCP runtime 归
     // @zcode/node-repl-host（见上方常量注释）。
     packageName: "@zcode/browser-use-plugin",
@@ -242,63 +209,6 @@ const officialPluginPackages = [
     relativePath: "apps/zcode-cli/packages/review-skills-plugin",
     requiresRuntime: false,
     stagedPath: "packages/review-skills-plugin",
-  },
-  {
-    // ── Reactor 自建内容型技能插件（上游 v3.18.0 没有这些包）──────────────────
-    // 2026-11-12 上游同步事故：`2c0fc9dd` 把这 4 个插件的注册条目删掉，安装包里
-    // 财务核算 / 自主研究 / 经营分析 / Obsidian 笔记一起消失。判定标准是 3-way。
-    // 上游已把本文件从「展开 CONTENT_PLUGIN_SEED_ENTRIES」改成显式清单，
-    // 所以这里按现有写法逐条列出，与 skill-creator / design 等内容型插件一致。
-    // 纯内容型：只有 skills/ 与清单，没有 MCP server，无需 runtime 构建。
-    packageName: "@zcode/obsidian-plugin",
-    relativePath: "apps/zcode-cli/packages/obsidian-plugin",
-    requiresRuntime: false,
-    stagedPath: "packages/obsidian-plugin",
-  },
-  {
-    packageName: "@zcode/accounting-and-reporting-plugin",
-    relativePath: "apps/zcode-cli/packages/accounting-and-reporting-plugin",
-    requiresRuntime: false,
-    stagedPath: "packages/accounting-and-reporting-plugin",
-  },
-  {
-    packageName: "@zcode/research-plugin",
-    relativePath: "apps/zcode-cli/packages/research-plugin",
-    requiresRuntime: false,
-    stagedPath: "packages/research-plugin",
-  },
-  {
-    packageName: "@zcode/analytics-plugin",
-    relativePath: "apps/zcode-cli/packages/analytics-plugin",
-    requiresRuntime: false,
-    stagedPath: "packages/analytics-plugin",
-  },
-  {
-    // 文件能力三件套（docs/已完成/已完成-file-tools拆三插件方案.md）：file-tools=parse/docx/pdf，
-    // ocr-tools=扫描件识字，dwg-tools=图纸。三者都带 MCP server，须先构建 dist/mcp/server.js。
-    packageName: "@zcode/file-tools-plugin",
-    relativePath: "apps/zcode-cli/packages/file-tools-plugin",
-    requiresRuntime: true,
-    requiredRuntimePaths: ["dist/mcp/server.js", "dist/mcp/pdf.worker.mjs"],
-    runtimeBuildScript: "scripts/build.mjs",
-    stagedPath: "packages/file-tools-plugin",
-  },
-  {
-    packageName: "@zcode/ocr-tools-plugin",
-    relativePath: "apps/zcode-cli/packages/ocr-tools-plugin",
-    requiresRuntime: true,
-    requiredRuntimePaths: ["dist/mcp/server.js"],
-    runtimeBuildScript: "scripts/build.mjs",
-    stagedPath: "packages/ocr-tools-plugin",
-  },
-  {
-    // DWG 图纸：ACadSharp sidecar 走 resources/tools/dwg-tools，这里只 seed MCP server。
-    packageName: "@zcode/dwg-tools-plugin",
-    relativePath: "apps/zcode-cli/packages/dwg-tools-plugin",
-    requiresRuntime: true,
-    requiredRuntimePaths: ["dist/mcp/server.js"],
-    runtimeBuildScript: "scripts/build.mjs",
-    stagedPath: "packages/dwg-tools-plugin",
   },
   {
     // node_repl 宿主：Browser Use 与 Computer Use 共用的 MCP runtime，本轮抽成独立包。
@@ -449,12 +359,11 @@ const includedOfficialPluginTopLevelPaths = new Set([
   "README.md",
   // Electron 生产资源复制有独立白名单，遗漏 agents 会让首启 filesystem seed 永久缺少子代理。
   "agents",
-  // file-tools / dwg-tools 的引擎资产树（anydoc/canvas/dwg-sidecar）。
-  // 打包态运行时优先从 resources/tools/<插件> 解析（见 dwg-tools src/assets.ts 的候选链），
-  // 但 seed 侧必须非空 —— bundled-plugins.hasDeclaredAssetsButNoFiles 会把
-  // 「声明了 runtimeTopLevelPaths: ["assets"] 却收不到文件」的插件整体拒绝 seed，
-  // 症状是文档解析/图纸解析在安装包里直接消失。故此处随包拷贝（definitions 注释
-  // 称之为「seed 副本兜底」）。
+  // 插件引擎资产树（如文档插件的 office-runtime 产物）。
+  // 打包态运行时优先从 resources/tools/<插件> 解析，但 seed 侧必须非空 ——
+  // bundled-plugins.hasDeclaredAssetsButNoFiles 会把「声明了 runtimeTopLevelPaths:
+  // ["assets"] 却收不到文件」的插件整体拒绝 seed。故此处随包拷贝。
+  // 2026-12-09：file-tools / dwg-tools 已移出内置，这条白名单由其余带 assets 的插件继续使用。
   "assets",
   "commands",
   "dist",

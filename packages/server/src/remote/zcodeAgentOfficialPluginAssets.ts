@@ -12,28 +12,19 @@ export const REMOTE_AGENT_OFFICIAL_PLUGIN_PACKAGE_NAMES = [
   // （上游没动、本地动了 = 真定制），不能按「上游有没有这个文件」判断。
   // 审查技能随包内置：远端工作区跑审查同样需要这些技能。
   "review-skills-plugin",
-  // 文件能力三件套：parse/docx、扫描件识字、DWG 图纸。
-  "file-tools-plugin",
-  "ocr-tools-plugin",
-  "dwg-tools-plugin",
   "documents-plugin",
   "pdf-plugin",
   "presentations-plugin",
   "spreadsheets-plugin",
-  // ── Reactor 自建内容型技能插件（上游 v3.18.0 没有这些包）──────────────────
-  // 2026-11-12 上游同步事故：`2c0fc9dd` 把本文件整块重置成上游版本，这 4 个自建插件
-  // 随之从远端合同消失，症状是「本地有、远端没有」且不报错。判定标准是 3-way。
-  "accounting-and-reporting-plugin",
-  "analytics-plugin",
-  "research-plugin",
-  "obsidian-plugin",
+  // 2026-12-09：file-tools / ocr-tools / dwg-tools / accounting-and-reporting /
+  // analytics / research / obsidian / visualize 已从内置移出，改由企业服务端
+  // reactor-plugins 市场分发，因此不再随安装包进远端合同。
   "image-search-plugin",
   "ios-simulator-plugin",
   "restore-legacy-sessions-plugin",
   "skill-creator-plugin",
   "plugin-creator-plugin",
   "zcode-guide-plugin",
-  "visualize-plugin",
   "zcode-site-plugin",
   "design-plugin",
 ] as const;
@@ -78,30 +69,6 @@ export const REMOTE_AGENT_OFFICIAL_PLUGIN_REQUIRED_RELATIVE_PATHS = [
   // 远程工作区当前不承载 Browser Use / Computer Use，因此宿主 runtime 不进这份远端合同——
   // 要支持远程 bua/cua 时，应把 node-repl-host 补进上面的 PACKAGE_NAMES 并在此声明它的
   // dist/mcp/server.js，而不是把宿主产物挂回 browser-use 名下。
-  "visualize-plugin/skills/visualize/SKILL.md",
-  "visualize-plugin/skills/visualize/references/api.md",
-  "visualize-plugin/skills/visualize/references/styles.md",
-  "visualize-plugin/skills/visualize/tweak.md",
-  "visualize-plugin/skills/visualize/LICENSE.md",
-  "visualize-plugin/skills/visualize/scripts/render.py",
-  "visualize-plugin/skills/visualize/assets/visualize.css",
-  "visualize-plugin/skills/visualize/assets/visualize.html",
-  "visualize-plugin/skills/visualize/assets/calendar.js",
-  "visualize-plugin/skills/visualize/assets/runtime-manifest.json",
-  "visualize-plugin/skills/visualize/scripts/vendor.py",
-  "visualize-plugin/skills/visualize/assets/vendor/manifest.json",
-  "visualize-plugin/skills/visualize/assets/vendor/floating-ui-core-1.7.3.min.js",
-  "visualize-plugin/skills/visualize/assets/vendor/floating-ui-core-1.7.3.min.js.LICENSE",
-  "visualize-plugin/skills/visualize/assets/vendor/floating-ui-dom-1.7.4.min.js",
-  "visualize-plugin/skills/visualize/assets/vendor/floating-ui-dom-1.7.4.min.js.LICENSE",
-  "visualize-plugin/skills/visualize/assets/vendor/lucide-1.17.0.js",
-  "visualize-plugin/skills/visualize/assets/vendor/lucide-1.17.0.js.LICENSE",
-  "visualize-plugin/skills/visualize/assets/vendor/d3-7.9.0.min.js",
-  "visualize-plugin/skills/visualize/assets/vendor/d3-7.9.0.min.js.LICENSE",
-  "visualize-plugin/skills/visualize/assets/standalone-host-bridge.js",
-  "visualize-plugin/skills/visualize/assets/standalone-shell.js",
-  "visualize-plugin/skills/visualize/widgets/calendar.md",
-  "visualize-plugin/skills/visualize/examples/calendar.html",
   "browser-use-plugin/docs/api.json",
   "browser-use-plugin/docs/documents.json",
   "browser-use-plugin/docs/overview.md",
@@ -120,37 +87,6 @@ export const REMOTE_AGENT_OFFICIAL_PLUGIN_REQUIRED_RELATIVE_PATHS = [
   "review-skills-plugin/skills/review-proofread/SKILL.md",
   "review-skills-plugin/skills/review-proofread/references/typo-dictionary.md",
   "review-skills-plugin/skills/review-standard-check/SKILL.md",
-  // 运行时型：MCP server 必须先构建出 dist/mcp/server.js（pdf.worker.mjs 随 bundle 拷贝）。
-  "file-tools-plugin/dist/mcp/server.js",
-  "file-tools-plugin/dist/mcp/pdf.worker.mjs",
-  "ocr-tools-plugin/dist/mcp/server.js",
-  "dwg-tools-plugin/dist/mcp/server.js",
-  // ── Reactor 自建内容型技能插件的必需资产（缺一项就拒绝复用半成品远端缓存）────
-  // 只校验 plugin.json 会放过「有壳没技能」的残缺目录，而少一个 SKILL.md 在运行时
-  // 表现为「这个类型答案很水」，不是报错。superpowers 上游已主动下线，不在此列。
-  "accounting-and-reporting-plugin/skills/account-mapping/SKILL.md",
-  "accounting-and-reporting-plugin/skills/audit-xls/SKILL.md",
-  "accounting-and-reporting-plugin/skills/financial-reporting/SKILL.md",
-  "accounting-and-reporting-plugin/skills/ledger-reconciliation/SKILL.md",
-  "accounting-and-reporting-plugin/skills/month-end-close-review/SKILL.md",
-  "accounting-and-reporting-plugin/skills/report-render/SKILL.md",
-  "accounting-and-reporting-plugin/skills/statement-consistency-check/SKILL.md",
-  "accounting-and-reporting-plugin/skills/xlsx-author/SKILL.md",
-  "analytics-plugin/skills/analyze-data-quality/SKILL.md",
-  "analytics-plugin/skills/build-dashboard/SKILL.md",
-  "analytics-plugin/skills/design-kpis/SKILL.md",
-  "analytics-plugin/skills/metric-diagnostics/SKILL.md",
-  "research-plugin/skills/arxiv/SKILL.md",
-  "research-plugin/skills/super-research/SKILL.md",
-  "obsidian-plugin/skills/defuddle/SKILL.md",
-  "obsidian-plugin/skills/excalidraw-diagram/SKILL.md",
-  "obsidian-plugin/skills/json-canvas/SKILL.md",
-  "obsidian-plugin/skills/knap/SKILL.md",
-  "obsidian-plugin/skills/mermaid-visualizer/SKILL.md",
-  "obsidian-plugin/skills/obsidian-bases/SKILL.md",
-  "obsidian-plugin/skills/obsidian-cli/SKILL.md",
-  "obsidian-plugin/skills/obsidian-markdown/SKILL.md",
-  "obsidian-plugin/skills/setup/SKILL.md",
   // 修复原因：仅校验 manifest 无法发现文档插件缺少技能正文或视觉评审 Agent。
   // 文档插件 0.2.0 起带查看面板，远端还必须有 office-runtime 构建出的 server 与面板资源。
   "image-search-plugin/.mcp.json",

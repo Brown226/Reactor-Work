@@ -46,6 +46,160 @@ const { OFFICIAL_PLUGIN_DEFINITIONS } = await import(
   pathToFileURL(join(PKGS, "bootstrap", "src", "app", "official-plugin-definitions.ts")).href
 );
 
+// 2026-12-09：这 9 个插件已从内置注册表移出，改由企业服务端市场分发。
+// 它们不在 OFFICIAL_PLUGIN_DEFINITIONS 里了，但仍要能导出 ZIP，所以在这里维护打包规格。
+// 口径与移出前一致（requiredSeedPaths / runtimeTopLevelPaths 原样保留），
+// 少一条 requiredSeedPaths 就会导出残缺包，seed 会在远端静默降级。
+const EXTRACTED_PLUGIN_DEFINITIONS = [
+  {
+    name: "visualize",
+    version: "0.1.2",
+    displayName: "Visualize",
+    displayNameZh: "交互视图",
+    descriptionZh: "在对话中创建交互图表、解释和设计预览。",
+    category: "productivity",
+    requiredSeedPaths: [
+      "skills/visualize/SKILL.md",
+      "skills/visualize/references/api.md",
+      "skills/visualize/references/styles.md",
+      "skills/visualize/tweak.md",
+      "skills/visualize/LICENSE.md",
+      "skills/visualize/scripts/render.py",
+      "skills/visualize/assets/visualize.css",
+      "skills/visualize/assets/visualize.html",
+      "skills/visualize/assets/calendar.js",
+      "skills/visualize/assets/runtime-manifest.json",
+      "skills/visualize/scripts/vendor.py",
+      "skills/visualize/assets/vendor/manifest.json",
+      "skills/visualize/assets/vendor/floating-ui-core-1.7.3.min.js",
+      "skills/visualize/assets/vendor/floating-ui-core-1.7.3.min.js.LICENSE",
+      "skills/visualize/assets/vendor/floating-ui-dom-1.7.4.min.js",
+      "skills/visualize/assets/vendor/floating-ui-dom-1.7.4.min.js.LICENSE",
+      "skills/visualize/assets/vendor/lucide-1.17.0.js",
+      "skills/visualize/assets/vendor/lucide-1.17.0.js.LICENSE",
+      "skills/visualize/assets/vendor/d3-7.9.0.min.js",
+      "skills/visualize/assets/vendor/d3-7.9.0.min.js.LICENSE",
+      "skills/visualize/widgets/calendar.md",
+      "skills/visualize/examples/calendar.html",
+      "skills/visualize/assets/standalone-host-bridge.js",
+      "skills/visualize/assets/standalone-shell.js",
+    ],
+    rootCandidates: ["packages/visualize-plugin"],
+  },
+  {
+    name: "obsidian",
+    version: "0.1.2",
+    displayName: "Obsidian",
+    displayNameZh: "Obsidian 笔记",
+    descriptionZh:
+      "Obsidian 笔记创作技能集：markdown 编辑、excalidraw 图表、json-canvas 画布、mermaid 可视化与 bases 数据库。",
+    category: "productivity",
+    requiredSeedPaths: [
+      "skills/defuddle/SKILL.md",
+      "skills/excalidraw-diagram/SKILL.md",
+      "skills/json-canvas/SKILL.md",
+      "skills/knap/SKILL.md",
+      "skills/mermaid-visualizer/SKILL.md",
+      "skills/obsidian-bases/SKILL.md",
+      "skills/obsidian-cli/SKILL.md",
+      "skills/obsidian-markdown/SKILL.md",
+      "skills/setup/SKILL.md",
+    ],
+    rootCandidates: ["packages/obsidian-plugin"],
+  },
+  {
+    name: "accounting-and-reporting",
+    version: "0.1.1",
+    displayName: "Accounting & Reporting",
+    displayNameZh: "财务核算与报告",
+    descriptionZh:
+      "企业财务核算与报告技能集：科目映射、底稿审计、财务报告、台账对账、月结复核、报表渲染、勾稽检查与 xlsx 编制。",
+    category: "productivity",
+    requiredSeedPaths: [
+      "skills/account-mapping/SKILL.md",
+      "skills/audit-xls/SKILL.md",
+      "skills/financial-reporting/SKILL.md",
+      "skills/ledger-reconciliation/SKILL.md",
+      "skills/month-end-close-review/SKILL.md",
+      "skills/report-render/SKILL.md",
+      "skills/statement-consistency-check/SKILL.md",
+      "skills/xlsx-author/SKILL.md",
+    ],
+    rootCandidates: ["packages/accounting-and-reporting-plugin"],
+  },
+  {
+    name: "research",
+    version: "0.1.0",
+    displayName: "Research",
+    displayNameZh: "自主研究",
+    descriptionZh:
+      "自主研究方法与纪律：实验循环、主题调研、量化分析、对比评测、根因排查、消融实验、论文复现、论文写作与引用校验。",
+    category: "productivity",
+    // arxiv 子技能直接 curl arxiv.org / semanticscholar，内网不可达，不随包分发。
+    requiredSeedPaths: ["skills/super-research/SKILL.md"],
+    rootCandidates: ["packages/research-plugin"],
+  },
+  {
+    name: "analytics",
+    version: "0.1.0",
+    displayName: "Analytics",
+    displayNameZh: "经营分析",
+    descriptionZh:
+      "产品与经营分析技能集：数据质量核查、KPI 框架设计、指标波动诊断与看板搭建（BI 平台 / HTML / Streamlit）。",
+    category: "productivity",
+    requiredSeedPaths: [
+      "skills/analyze-data-quality/SKILL.md",
+      "skills/design-kpis/SKILL.md",
+      "skills/metric-diagnostics/SKILL.md",
+      "skills/build-dashboard/SKILL.md",
+    ],
+    rootCandidates: ["packages/analytics-plugin"],
+  },
+  {
+    name: "file-tools",
+    version: "0.1.0",
+    displayName: "File Tools",
+    displayNameZh: "文件解析工具",
+    descriptionZh: "解析 Word/PDF/Office 文档并做定向文本修补，引擎全部离线内置。",
+    category: "productivity",
+    requiredSeedPaths: ["dist/mcp/server.js", "dist/mcp/pdf.worker.mjs"],
+    rootCandidates: ["packages/file-tools-plugin"],
+    runtimeTopLevelPaths: ["assets"],
+  },
+  {
+    name: "ocr-tools",
+    version: "0.1.0",
+    displayName: "OCR Tools",
+    displayNameZh: "扫描件识别工具",
+    descriptionZh: "离线识别图片与扫描件 PDF 中的中英文文字（PP-OCR）。",
+    category: "productivity",
+    requiredSeedPaths: ["dist/mcp/server.js"],
+    rootCandidates: ["packages/ocr-tools-plugin"],
+    runtimeTopLevelPaths: [],
+  },
+  {
+    name: "dwg-tools",
+    version: "0.1.0",
+    displayName: "DWG Tools",
+    displayNameZh: "图纸解析工具",
+    descriptionZh: "解析 DWG 图纸的文本、尺寸、标准引用与符号连接拓扑，并支持结构化修改。",
+    category: "productivity",
+    requiredSeedPaths: ["dist/mcp/server.js"],
+    rootCandidates: ["packages/dwg-tools-plugin"],
+    runtimeTopLevelPaths: ["assets"],
+  },
+  {
+    name: "zcode-mcp-app-dev",
+    version: "0.1.1",
+    displayName: "MCP App Dev",
+    displayNameZh: "MCP 应用开发",
+    descriptionZh: "使用官方 SDK 开发 Reactor MCP App，附宿主扩展约定与独立构建指引。",
+    category: "developer-tools",
+    requiredSeedPaths: ["skills/developing-mcp-apps/SKILL.md"],
+    rootCandidates: ["packages/zcode-mcp-app-dev-plugin"],
+  },
+];
+
 /** 定义里的 rootCandidates 有两种基准：手写用 packages/x，vendor 用 x。两种都试。 */
 function resolveRoot(cands) {
   for (const c of cands) {
@@ -145,7 +299,22 @@ const manifest = [];
 let ok = 0;
 const failures = [];
 
-for (const def of OFFICIAL_PLUGIN_DEFINITIONS) {
+// 已移出内置的插件不在注册表里，导出时按 EXTRACTED_PLUGIN_DEFINITIONS 的扁平字段补规格。
+const ALL_DEFINITIONS = [
+  ...OFFICIAL_PLUGIN_DEFINITIONS,
+  ...EXTRACTED_PLUGIN_DEFINITIONS.map((def) => ({
+    ...def,
+    listing: {
+      displayName: def.displayName,
+      displayName_i18n: { "zh-CN": def.displayNameZh },
+      description_i18n: { "zh-CN": def.descriptionZh },
+      category: def.category,
+      author: { name: "Reactor官方" },
+    },
+  })),
+];
+
+for (const def of ALL_DEFINITIONS) {
   if (only && !only.has(def.name)) continue;
   if (exclude.has(def.name)) continue;
 
@@ -219,6 +388,8 @@ for (const def of OFFICIAL_PLUGIN_DEFINITIONS) {
     files: copied,
     displayName: def.listing?.displayName ?? def.name,
     displayNameZh: def.listing?.displayName_i18n?.["zh-CN"] ?? def.listing?.displayName ?? def.name,
+    // 包内 plugin.json 的 description 是英文；上传脚本用这条中文介绍覆盖服务端展示文案。
+    descriptionZh: def.listing?.description_i18n?.["zh-CN"] ?? null,
     category: def.listing?.category ?? null,
     author: def.listing?.author?.name ?? null,
   });

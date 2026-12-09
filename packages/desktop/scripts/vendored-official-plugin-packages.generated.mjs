@@ -63,13 +63,4 @@ export const vendoredOfficialPluginPackages = [
     runtimeTopLevelPaths: ["mcp"],
     stagedPath: "packages/video2code-plugin",
   },
-  {
-    packageName: "@zcode/zcode-mcp-app-dev-plugin",
-    relativePath: "apps/zcode-cli/packages/zcode-mcp-app-dev-plugin",
-    requiresRuntime: false,
-    requiredSeedPaths: [
-      "skills/developing-mcp-apps/SKILL.md"
-    ],
-    stagedPath: "packages/zcode-mcp-app-dev-plugin",
-  },
 ];
