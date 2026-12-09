@@ -15,6 +15,5 @@ export const conversationShareInteractionModule = {
     "conversationSharePopoverActions.ts",
     "conversationSharePreflightRequest.ts",
     "conversationSharePreflightResponse.ts",
-    "SettingsShareManagement.tsx",
   ],
 } as const;

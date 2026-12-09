@@ -267,11 +267,17 @@ export interface StoreCategoryGroup {
   items: StorePluginItem[];
 }
 
-export type PluginStoreSegment = "public" | "community" | "personal";
+export type PluginStoreSegment = "builtin" | "public" | "personal";
 
+/**
+ * 分段按市场归属划分，不再按 publisherType：
+ * 官方市场 = 随安装包内置（本地 seed），企业服务端市场 = 服务端下发，其余 = 个人来源。
+ * 内网部署不再接外网 CDN 目录，官方市场里没有「社区维护」条目，按维护归属分段只会产生空页。
+ */
 export function resolvePluginStoreSegment(item: StorePluginItem): PluginStoreSegment {
-  if (!isPublicStoreMarketplaceId(item.marketplace)) return "personal";
-  return item.listing?.publisherType === "community" ? "community" : "public";
+  if (item.marketplace === ZCODE_OFFICIAL_PLUGIN_MARKETPLACE_ID) return "builtin";
+  if (item.marketplace === REACTOR_PLUGIN_MARKETPLACE_ID) return "public";
+  return "personal";
 }
 
 export function isUiPluginItem(item: StorePluginItem): boolean {
@@ -434,7 +440,7 @@ export function buildStoreItems(input: {
   return [...items.values()];
 }
 
-/** 公开分段：Featured（CDN featured 名单按序）+ 分类聚合（无分类归 other，排最后）。 */
+/** 内置/公开分段：Featured（目录 featured 名单按序）+ 分类聚合（无分类归 other，排最后）。 */
 export function selectFeaturedItems(
   publicItems: StorePluginItem[],
   marketplaces: ZCodePluginMarketplaceSummary[],

@@ -9,6 +9,7 @@
  * 绝不自动发送。没有技能包或宿主无新建会话通道时，这个按钮不渲染，而不是给一个死入口。
  */
 import { Lightbulb, MessageCircle } from "lucide-react";
+import { useMemo } from "react";
 import type { EngineeringCapability } from "@zcode/shared";
 
 import { Button } from "@/components/ui/button.js";
@@ -47,6 +48,12 @@ export function ConnectorDetailDialog({ capability, onClose, onUse }: ConnectorD
   // 没有技能包就没有可预填的 `$技能名`；此时不给「在对话里使用」，避免插入无意义文本。
   const canUse = Boolean(capability?.skillDir && onUse);
   const hint = capability?.hint?.trim() || "";
+  // 示例问法：服务端下发的 starters 优先；老条目没有该字段时回落到单条 hint。
+  // 去重并丢掉空白，避免管理台填了空行导致出现空卡片。
+  const starters = useMemo(() => {
+    const source = capability?.starters?.length ? capability.starters : hint ? [hint] : [];
+    return [...new Set(source.map((item) => item.trim()).filter(Boolean))];
+  }, [capability?.starters, hint]);
 
   return (
     <Dialog
@@ -136,23 +143,30 @@ export function ConnectorDetailDialog({ capability, onClose, onUse }: ConnectorD
             </p>
           ) : null}
 
-          {canUse && capability.installed && hint ? (
+          {canUse && capability.installed && starters.length > 0 ? (
             <div className="space-y-2">
               <h4 className="flex items-center gap-1.5 text-ui-base font-medium text-foreground">
                 <Lightbulb className="size-4 text-foreground-subtle" aria-hidden="true" />
                 {intl.formatMessage({ id: "marketplace.connector.starters" })}
               </h4>
-              <button
-                type="button"
-                onClick={() => onUse?.(capability, hint)}
-                className="flex w-full items-center justify-between gap-2 rounded-lg bg-surface px-3 py-2 text-left transition-colors hover:bg-surface-hover"
-              >
-                <span className="min-w-0 truncate text-ui-base text-foreground">“{hint}”</span>
-                <MessageCircle
-                  className="size-4 shrink-0 text-foreground-subtle"
-                  aria-hidden="true"
-                />
-              </button>
+              {/* 多条示例逐条列出：用户常常不知道「还能干什么」，只给一条不够。
+                  每条点击都把该句预填到新会话草稿，绝不自动发送。 */}
+              <div className="max-h-64 space-y-1.5 overflow-y-auto">
+                {starters.map((starter) => (
+                  <button
+                    key={starter}
+                    type="button"
+                    onClick={() => onUse?.(capability, starter)}
+                    className="flex w-full items-center justify-between gap-2 rounded-lg bg-surface px-3 py-2 text-left transition-colors hover:bg-surface-hover"
+                  >
+                    <span className="min-w-0 text-ui-base text-foreground">“{starter}”</span>
+                    <MessageCircle
+                      className="size-4 shrink-0 text-foreground-subtle"
+                      aria-hidden="true"
+                    />
+                  </button>
+                ))}
+              </div>
             </div>
           ) : null}
         </DialogContent>

@@ -62,20 +62,6 @@ export const ProjectSidebarNavigation = memo(function ProjectSidebarNavigation({
           {intl.formatMessage({ id: "workspace.openScheduledSettings" })}
         </Button>
       ) : null}
-      {props.onOpenMarket ? (
-        <Button
-          variant="ghost"
-          size="lg"
-          className={`w-full justify-start gap-2 ${props.marketActive ? "bg-selected text-foreground" : ""}`}
-          aria-pressed={props.marketActive ?? false}
-          onClick={() => props.onOpenMarket?.()}
-          data-icon="inline-start"
-          data-testid="marketplace-open"
-        >
-          <Cable className="size-4" />
-          {intl.formatMessage({ id: "marketplace.title" })}
-        </Button>
-      ) : null}
       {!props.isWebRemoteControl ? (
         <Button
           variant="ghost"
@@ -88,6 +74,20 @@ export const ProjectSidebarNavigation = memo(function ProjectSidebarNavigation({
         >
           <Blocks className="size-4" />
           {intl.formatMessage({ id: "workspace.openPluginsSettings" })}
+        </Button>
+      ) : null}
+      {props.onOpenMarket ? (
+        <Button
+          variant="ghost"
+          size="lg"
+          className={`w-full justify-start gap-2 ${props.marketActive ? "bg-selected text-foreground" : ""}`}
+          aria-pressed={props.marketActive ?? false}
+          onClick={() => props.onOpenMarket?.()}
+          data-icon="inline-start"
+          data-testid="marketplace-open"
+        >
+          <Cable className="size-4" />
+          {intl.formatMessage({ id: "marketplace.title" })}
         </Button>
       ) : null}
       {/* [本地定制] 知识库入口：与我的空间同为 Web 宿主主视图。

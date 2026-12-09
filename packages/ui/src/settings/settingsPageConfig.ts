@@ -1,6 +1,5 @@
 import {
   Archive,
-  Share2,
   Folders,
   Monitor,
   Moon,
@@ -18,7 +17,6 @@ import {
   Blocks,
   Globe2,
   Cable,
-  Wrench,
   HardDrive,
   Keyboard,
   FileSearch,
@@ -138,14 +136,6 @@ const BASE_SETTINGS_SECTIONS: SettingsSectionDefinition[] = [
     titleId: "settings.mcpTitle",
     groupId: "agentCapabilities",
   },
-  // 工程软件：回答「本机环境能不能用」，与 MCP 配置页职责分离——用户不配置它，
-  // 它是内置固定服务，需要的是安装状态与依赖诊断。
-  {
-    id: "engineering",
-    icon: Wrench,
-    titleId: "settings.engineering.title",
-    groupId: "agentCapabilities",
-  },
   {
     id: "commands",
     icon: Terminal,
@@ -228,13 +218,6 @@ const BASE_SETTINGS_SECTIONS: SettingsSectionDefinition[] = [
     titleId: "archives.nav",
     groupId: "dataAndStats",
   },
-  // 分享管理排在归档管理之后，仅桌面端（docs/conversation-share-v1.md「设置页分享管理」）。
-  {
-    id: "shares",
-    icon: Share2,
-    titleId: "conversationShare.manage.nav",
-    groupId: "dataAndStats",
-  },
   // 暂时隐藏设置页里的 Migration 入口，只保留页面实现，后续可以直接恢复这一项。
   // {
   //   id: "migration",
@@ -305,11 +288,7 @@ export const SETTINGS_SECTION_GROUPS = BASE_SETTINGS_SECTION_GROUPS.map((group) 
 export type { SettingsSectionId };
 
 /** 依赖本机 Source Server 管理与设备连接的设置页，Web 与手机远控不显示。 */
-const DESKTOP_ONLY_SETTINGS_SECTIONS = new Set<SettingsSectionId>([
-  "remoteDevices",
-  "dataSync",
-  "shares",
-]);
+const DESKTOP_ONLY_SETTINGS_SECTIONS = new Set<SettingsSectionId>(["remoteDevices", "dataSync"]);
 
 export function isSettingsSectionAvailable(
   section: SettingsSectionId,

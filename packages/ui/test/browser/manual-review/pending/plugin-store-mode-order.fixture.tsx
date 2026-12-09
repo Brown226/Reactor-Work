@@ -93,8 +93,13 @@ const defaultItems =
         ];
 const items =
   params.get("uiGroups") === "1"
-    ? ["public", "community", "personal"].flatMap((segment) => {
-        const marketplace = segment === "personal" ? "personal" : official;
+    ? ["builtin", "public", "personal"].flatMap((segment) => {
+        const marketplace =
+          segment === "personal"
+            ? "personal"
+            : segment === "public"
+              ? "reactor-plugins"
+              : official;
         return Array.from({ length: 9 }, (_, index) => {
           const entry = item(
             `${segment}-${index < 8 ? `panel-${index}` : "regular"}`,
@@ -105,8 +110,7 @@ const items =
             ...entry,
             listing: {
               ...entry.listing,
-              publisherType:
-                segment === "community" ? ("community" as const) : ("official" as const),
+              publisherType: "official" as const,
             },
             summary: {
               id: entry.id,
@@ -134,7 +138,7 @@ const services = {
 function Fixture() {
   const { order, refresh } = usePluginStoreOrder();
   const [query, setQuery] = useState("");
-  const [segment, setSegment] = useState<PluginStoreSegment>("public");
+  const [segment, setSegment] = useState<PluginStoreSegment>("builtin");
   const [enabled, setEnabled] = useState(true);
   const [action, setAction] = useState("");
   const visibleItems =

@@ -139,6 +139,7 @@ import type {
   RemoteConnectionOpenPreference,
 } from "@/app-shell/types.js";
 import { DEFAULT_LUCIDE_STROKE_WIDTH } from "@/components/icons/windowIcons.js";
+import { setTrustedServerOrigin } from "@/lib/trustedServerOrigin.js";
 
 type WelcomeScreenOpenReason =
   | "startup-provider-required"
@@ -752,6 +753,8 @@ function RootInner({
     if (!enterpriseSession.status?.loggedIn) {
       // 登出/未登录：本地独立使用，放行开发能力；企业登录后策略会覆盖。
       policySyncedRef.current = false;
+      // 登出即撤销受信来源：否则退出登录后仍会信任上一台服务端的明文地址。
+      setTrustedServerOrigin(null);
       applyServerDevelopmentAllowed(true);
       // 未登录 = 无组织策略：电脑控制与浏览器控制按默认禁止（fail-closed）。
       applyServerComputerUseAllowed(false);
@@ -759,6 +762,9 @@ function RootInner({
       applyServerBlockedPlugins([]);
       return;
     }
+    // 受信来源放在策略同步的一次性守卫之前：地址变化（换服务端）也要刷新，
+    // 否则仍按旧 origin 放行明文图标与插件包。
+    setTrustedServerOrigin(enterpriseSession.status.serverUrl);
     if (policySyncedRef.current) return;
     policySyncedRef.current = true;
     // 本地定制的企业服务端在 accessor 里是可选服务（Web host 不提供），这里取一次非空局部常量。
@@ -871,7 +877,6 @@ function RootInner({
     handleOpenFolderFromWorkspaceMenu,
     handleCreateTask,
     handleBackFromSettings,
-    handleOpenTaskFromSettings,
   } = useRootWorkspaceActions({
     intl,
     platform,
@@ -1727,7 +1732,6 @@ function RootInner({
     isWebRemoteControl: Boolean(webRemoteControlWorkspaceSwitcher),
     captionWorkspacePath: activeWorkspacePath,
     onBack: activeWorkspacePath ? handleBackFromSettings : undefined,
-    onOpenTask: handleOpenTaskFromSettings,
     onCreateTask: handleCreateTask,
     onOpenWorkspace: handleOpenWorkspace,
     allowOpenWorkspace,
@@ -1877,7 +1881,6 @@ function RootInner({
               remoteWorkspaceSessions={remoteWorkspaceSessions}
               allowRemoteWorkspace={allowRemoteWorkspace}
               handleBackFromSettings={handleBackFromSettings}
-              handleOpenTaskFromSettings={handleOpenTaskFromSettings}
               handleLogout={user ? handleLogout : undefined}
               onLogin={!user ? handleOpenLoginEntry : undefined}
               user={user}

@@ -195,8 +195,9 @@ export function PluginUiLauncherItems(props: PluginUiLauncherItemsProps) {
               surface ? resolveItemDisplayName(item, locale) : resolveItemDescription(item, locale)
             }
             descriptionTag={
-              resolvePluginStoreSegment(item) === "community"
-                ? intl.formatMessage({ id: "settings.plugins.store.segment.community" })
+              // 分段改为内置 / 公开 / 个人后，个人来源仍需要标记，避免与内置插件混淆。
+              resolvePluginStoreSegment(item) === "personal"
+                ? intl.formatMessage({ id: "settings.plugins.store.segment.personal" })
                 : undefined
             }
             actionLabel={actionLabel}

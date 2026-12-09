@@ -1,5 +1,5 @@
 import { useUiPluginRecommendations } from "@/plugin-ui/index.js";
-/* eslint-disable max-lines -- 商店列表页把搜索/公开-社区-个人分段/Featured/分类折叠聚合成一个连贯浏览面，拆散反而难以维持 1:1 布局。 */
+/* eslint-disable max-lines -- 商店列表页把搜索/内置-公开-个人分段/Featured/分类折叠聚合成一个连贯浏览面，拆散反而难以维持 1:1 布局。 */
 import { useMemo, useState } from "react";
 import type { PluginStoreOrder, ZCodePluginMarketplaceSummary } from "@zcode/shared";
 import { isPluginStoreVisible } from "@zcode/shared";
@@ -78,11 +78,11 @@ export function PluginStoreListView({
         (left, right) => (ranks.get(left.id) ?? ranks.size) - (ranks.get(right.id) ?? ranks.size),
       );
   }, [segmentItems, recommendations]);
-  const publicItems = useMemo(
+  const listingItems = useMemo(
     () => segmentItems.filter((item) => !isUiPluginItem(item)),
     [segmentItems],
   );
-  const personalItems = publicItems;
+  const personalItems = listingItems;
   const resolveCategoryLabel = useMemo(() => {
     return (category: string): string => {
       const labelId = KNOWN_CATEGORY_LABEL_IDS[category];
@@ -91,12 +91,12 @@ export function PluginStoreListView({
   }, [intl]);
 
   const featuredItems = useMemo(
-    () => selectFeaturedItems(publicItems, marketplaces),
-    [marketplaces, publicItems],
+    () => selectFeaturedItems(listingItems, marketplaces),
+    [marketplaces, listingItems],
   );
   const categoryGroups = useMemo(
-    () => groupItemsByCategory(publicItems, locale, modeOrder),
-    [locale, publicItems, modeOrder],
+    () => groupItemsByCategory(listingItems, locale, modeOrder),
+    [locale, listingItems, modeOrder],
   );
 
   // 个人分段：按市场分组，最近刷新的市场排最前（见 sortPersonalMarketplaceGroups）。
@@ -147,18 +147,18 @@ export function PluginStoreListView({
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <div className="flex flex-wrap items-center gap-1.5">
           <SegmentPill
+            active={segment === "builtin"}
+            testId="plugin-store-segment-builtin"
+            label={intl.formatMessage({ id: "settings.plugins.store.segment.builtin" })}
+            onClick={() => onSegmentChange("builtin")}
+          />
+          <SegmentPill
             active={segment === "public"}
             testId="plugin-store-segment-public"
             label={intl.formatMessage({
               id: "settings.plugins.store.segment.public",
             })}
             onClick={() => onSegmentChange("public")}
-          />
-          <SegmentPill
-            active={segment === "community"}
-            testId="plugin-store-segment-community"
-            label={intl.formatMessage({ id: "settings.plugins.store.segment.community" })}
-            onClick={() => onSegmentChange("community")}
           />
           <SegmentPill
             active={segment === "personal"}
@@ -220,31 +220,16 @@ export function PluginStoreListView({
           )}
         </StoreSection>
       ) : segment !== "personal" ? (
-        <>
-          {segment === "community" && segmentItems.length === 0 && !loading ? (
-            <p
-              data-testid="plugin-store-community-empty"
-              className="py-8 text-center text-ui-base text-foreground-subtle"
-            >
-              {intl.formatMessage({ id: "settings.plugins.store.communityEmpty" })}
-            </p>
-          ) : null}
-          {loading ||
-          categoryGroups.length > 0 ||
-          featuredItems.length > 0 ||
-          (segment === "public" && uiItems.length === 0) ? (
-            <PublicSegment
-              actions={actions}
-              categoryGroups={categoryGroups}
-              expandedGroups={expandedGroups}
-              featuredItems={featuredItems}
-              loading={loading}
-              locale={locale}
-              resolveCategoryLabel={resolveCategoryLabel}
-              onToggleGroup={toggleGroup}
-            />
-          ) : null}
-        </>
+        <CategorySegment
+          actions={actions}
+          categoryGroups={categoryGroups}
+          expandedGroups={expandedGroups}
+          featuredItems={featuredItems}
+          loading={loading}
+          locale={locale}
+          resolveCategoryLabel={resolveCategoryLabel}
+          onToggleGroup={toggleGroup}
+        />
       ) : (
         <PersonalSegment
           actions={actions}
@@ -398,7 +383,7 @@ function CollapsibleCardGroup({
   );
 }
 
-function PublicSegment({
+function CategorySegment({
   actions,
   categoryGroups,
   expandedGroups,

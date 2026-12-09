@@ -2059,10 +2059,10 @@ function ConversationTimelineImpl({
                 // 不再随内容向上生长——推荐列表 + 审查卡比原场景 chips 高得多，
                 // 旧的 min-h-full 会让 29dvh 顶留白原样保留、内容整体向下溢出一屏，
                 // 页面出现上下滚动且审查区被裁掉。改为 h-full 后空间不足时先压缩
-                // 顶部留白（basis 29dvh，底线 52px）再压缩底部占位（min 16px），
+                // 顶部留白（basis 20dvh，底线 52px）再压缩底部占位（min 16px），
                 // 内容子树（空态 / composer dock）均 shrink-0 不变形；
                 // 只有超小窗口（内容本身就放不下）才回落外层滚动。
-                "flex h-full flex-col items-center px-2 before:block before:min-h-[52px] before:w-full before:shrink before:basis-[29dvh] before:content-[''] after:block after:min-h-4 after:w-full after:flex-1 after:content-['']"
+                "flex h-full flex-col items-center px-2 before:block before:min-h-[52px] before:w-full before:shrink before:basis-[20dvh] before:content-[''] after:block after:min-h-4 after:w-full after:flex-1 after:content-['']"
               : centeredEmptyLayout
                 ? "flex min-h-full flex-col items-center justify-center gap-4 px-2"
                 : "flex min-h-full flex-col",

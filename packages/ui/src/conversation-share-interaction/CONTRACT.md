@@ -9,4 +9,3 @@
 - 浮窗使用外部受控状态；发布时禁止关闭，选择期间 Esc 只取消范围草稿。手机远控不增加分享入口。
 - 有效期选择只展示预检返回的 `ttlOptions`（与发布同一权威），草稿值归 conversationShareSelectionStore；`resolveConversationSharePublishTtlMs` 是展示与发布共用的唯一取值规则，不在模块内缓存服务端范围。
 - 拆分入口避免 store 消费方为了加载动作工厂而加载 React 视图。共享 UI、国际化、日志与服务类型通过既有依赖访问。
-- 设置页分享管理（`SettingsShareManagement`，仅桌面端）：列表、游标、行状态由组件自身持有，服务端响应是唯一事实源，不做乐观更新；只提供复制、打开、跳转对话、停止/恢复、删除，不修改权限与有效期。跳转目标只读 Host 本地任务索引（`listTaskList` 的 `taskIds`），命中才显示，导航由 Root 注入的 `onOpenTask` 完成。

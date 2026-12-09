@@ -113,7 +113,7 @@ for (const [width, locale, theme] of [
       await page.goto(`${origin}fixture?uiGroups=1&locale=${locale}&theme=${theme}`);
       const section = page.getByTestId("plugin-store-ui-section");
       const cards = section.getByTestId("plugin-store-card");
-      for (const segment of ["public", "community", "personal"]) {
+      for (const segment of ["builtin", "public", "personal"]) {
         await page.getByTestId(`plugin-store-segment-${segment}`).click();
         await section.waitFor();
         assert.equal(await cards.count(), 8);
@@ -139,7 +139,7 @@ for (const [width, locale, theme] of [
         assert.equal(await cards.count(), 8);
         await toggle.click();
       }
-      await page.getByTestId("plugin-store-segment-public").click();
+      await page.getByTestId("plugin-store-segment-builtin").click();
       assert.equal(await cards.count(), 6);
       await section.getByTestId("plugin-store-group-toggle").click();
       assert.equal(await cards.count(), 8);
@@ -261,7 +261,7 @@ for (const [width, locale, theme] of [
       const searchOrder = await cards(page);
       assert.deepEqual(await cards(page), searchOrder);
       await page.getByTestId("plugin-store-search").fill("");
-      await page.getByTestId("plugin-store-segment-public").click();
+      await page.getByTestId("plugin-store-segment-builtin").click();
       // 失败刷新保留现有投影，成功撤销则恢复默认顺序。
       status = 503;
       const failed = page.waitForResponse((response) => response.url().endsWith("/order"));

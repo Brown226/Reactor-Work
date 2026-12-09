@@ -75,10 +75,6 @@ import {
   useOptionalProjectDirectory,
 } from "@/project-sidebar/index.js";
 import { resolveRecentRemoteProjectPreference } from "@/project-sidebar/remote-project-connection.js";
-import {
-  SettingsShareManagement,
-  type SettingsShareTaskTarget,
-} from "@/conversation-share-interaction/SettingsShareManagement.js";
 import { ModelProviderSection } from "@/settings/ModelProviderSection.js";
 import { AccountSection } from "@/settings/account/AccountSection.js";
 import { WalletSection } from "@/settings/wallet/WalletSection.js";
@@ -100,7 +96,6 @@ import { PersonalizationSection } from "@/settings/PersonalizationSection.js";
 import { BrowserSettingsSection } from "@/settings/BrowserSettingsSection.js";
 import { ComputerUseSection } from "@/settings/ComputerUseSection.js";
 import { ShortcutSettingsSection } from "@/settings/ShortcutSettingsSection.js";
-import { EngineeringSection } from "@/settings/EngineeringSection.js";
 import {
   SettingsSearch,
   SettingsSearchTargetContext,
@@ -315,7 +310,6 @@ export function SettingsPage({
   windowsWindowControlsRightPaddingPx: _windowsWindowControlsRightPaddingPx,
   captionWorkspacePath,
   onBack,
-  onOpenTask,
   onCreateTask,
   onOpenWorkspace,
   onOpenRemoteWorkspace,
@@ -331,8 +325,6 @@ export function SettingsPage({
   windowsWindowControlsRightPaddingPx?: number;
   captionWorkspacePath?: string | null;
   onBack?: () => void;
-  /** 设置页内跳转到指定会话（分享管理「跳转对话」）；Root 注入。 */
-  onOpenTask?: (target: SettingsShareTaskTarget) => void;
   onCreateTask?: (request?: CreateTaskRequest) => void;
   onOpenWorkspace?: () => void;
   onOpenRemoteWorkspace?: (preference?: RemoteConnectionOpenPreference) => void;
@@ -371,11 +363,6 @@ export function SettingsPage({
   const isLinuxDesktop = Boolean(isDesktop && !isMacDesktop && !isWindowsDesktop);
   const usesInlineWindowControls = Boolean(isWindowsDesktop || isLinuxDesktop);
   const platform = usePlatform();
-
-  // 工程软件环境诊断的数据源：只有桌面端 preload 暴露该端口，Web / 手机远控为 undefined。
-  // 直接取端口上的 diagnose 引用（平台对象在宿主侧只创建一次），保持引用稳定，
-  // 否则 EngineeringSection 的 useEffect 会因每次渲染新建闭包而反复触发诊断。
-  const loadEngineeringReport = platform.engineering?.diagnose;
 
   const remoteWorkspaceController = useOptionalRemoteWorkspaceController();
   const [activeSection, setActiveSection] = useState<SettingsSectionId>(() => {
@@ -2174,11 +2161,6 @@ export function SettingsPage({
                             onBack?.();
                           }}
                         />
-                      ) : activeSection === "engineering" ? (
-                        <EngineeringSection
-                          isDesktop={Boolean(isDesktop)}
-                          loadReport={loadEngineeringReport}
-                        />
                       ) : activeSection === "skill" ? (
                         <PluginsSection
                           key={`skill:${settingsSectionNavigationVersion}`}
@@ -2213,12 +2195,6 @@ export function SettingsPage({
                           />
                           <ArchiveManagement />
                         </div>
-                      ) : activeSection === "shares" ? (
-                        <SettingsShareManagement
-                          signedIn={Boolean(user)}
-                          onLogin={onLogin}
-                          onOpenTask={onOpenTask}
-                        />
                       ) : activeSection === "usage" ? (
                         <UsageStatsSection
                           activeTab={usageActiveTab}

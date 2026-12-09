@@ -3967,23 +3967,11 @@ const ruRU: Record<string, string> = {
   "settings.previewBadge.dark": "Тёмная",
   "settings.modelProviderTitle": "Настройки моделей",
   "settings.mcpTitle": "MCP-серверы",
-  "settings.engineering.title": "Инженерное ПО",
-  "settings.engineering.description":
-    "Проверяет состояние установки инженерного ПО и зависимости Python на этом компьютере. Страница выполняет только диагностику чтения и не запускает ПО и не изменяет настройки.",
-  "settings.engineering.refresh": "Проверить снова",
-  "settings.engineering.summaryHealthy": "Все проверки окружения пройдены",
-  "settings.engineering.summaryUnhealthy": "Есть пункты, требующие внимания",
-  "settings.engineering.summaryPending": "Проверки ещё не запускались",
   "settings.engineering.desktopOnly":
     "Диагностика окружения использует локальное обнаружение процессов и доступна только в настольной версии.",
-  "settings.engineering.notWired":
-    "Интерфейс диагностики окружения для настольной версии ещё не подключён.",
-  "settings.engineering.capabilities": "Возможности",
-  "settings.engineering.diagnostics": "Проверка среды",
   "settings.engineering.installed": "Установлено",
   "settings.engineering.notInstalled": "Не установлено",
   "settings.engineering.functionCount": "{count} функций",
-  "settings.engineering.skill": "Навык: {name}",
   "settings.engineering.bridge": "Интерфейс: {name}",
   "settings.mcp.trust.action": "Доверять",
   "settings.mcp.trust.revoke": "Отозвать доверие",
@@ -5526,8 +5514,7 @@ const ruRU: Record<string, string> = {
   "settings.plugins.store.searchEmpty": "Нет плагинов, соответствующих запросу",
   "settings.plugins.store.installedStrip": "Установленные",
   "settings.plugins.store.manageInstalled": "Управление плагинами",
-  "settings.plugins.store.segment.community": "Сообщество",
-  "settings.plugins.store.communityEmpty": "Плагинов сообщества пока нет",
+  "settings.plugins.store.segment.builtin": "Встроенные",
   "settings.plugins.store.ui.open": "Открыть",
   "settings.plugins.store.ui.unsupported":
     "Интерфейс плагинов доступен только в локальных десктопных проектах.",

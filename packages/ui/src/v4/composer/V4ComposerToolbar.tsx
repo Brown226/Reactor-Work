@@ -31,6 +31,7 @@ import {
   type ZCodeProviderAccountAccess,
   type ZCodeConfigOption,
   type ZCodeProvider,
+  type EngineeringCapability,
 } from "@zcode/shared";
 import { TID_V4_MODEL_CONFIG, TID_V4_COMPOSER_INPUT } from "@zcode/shared/test-ids";
 import type {
@@ -40,6 +41,7 @@ import type {
 } from "@zcode/shared/zcode-protocol-v4";
 import { ModelConfigSelect, type ModelConfigSelectGuide, type ModelSelectGroup } from "@/ModelConfigSelect.js";
 import { KnowledgeScopeToggle } from "@/v4/composer/KnowledgeScopeToggle.js";
+import { ConnectorQuickPick } from "@/v4/composer/ConnectorQuickPick.js";
 import { useReactorServer } from "@/hooks/useReactorServer.js";
 import { useDevModeUnlocked } from "@/lib/devMode.js";
 import { resolveEnterpriseModelScope, scopeModelSelectionView } from "@/lib/modelScope.js";
@@ -443,6 +445,13 @@ export interface V4ComposerToolbarProps {
   knowledgeEnabled?: boolean;
   knowledgeSelectedIds?: readonly string[];
   onKnowledgeScopeChange?: (next: { enabled: boolean; selectedIds: string[] }) => void;
+  /**
+   * 工程连接器快选。传了 `onConnectorSelect` 才渲染（宿主未接入时整块隐藏）。
+   * 与知识库开关不同：它不改会话配置，只把 `$技能名` 预填进草稿。
+   */
+  connectorSelectedServer?: string | null;
+  onConnectorSelect?: (capability: EngineeringCapability, prompt: string) => void;
+  onConnectorClear?: () => void;
 }
 
 /** 模型 / 思考深度 / context usage 簇（渲染在发送键左侧，与旧 UI 同位）。 */
@@ -479,6 +488,9 @@ function V4ComposerModelControlsImpl({
   knowledgeEnabled,
   knowledgeSelectedIds,
   onKnowledgeScopeChange,
+  connectorSelectedServer,
+  onConnectorSelect,
+  onConnectorClear,
 }: V4ComposerToolbarProps) {
   const { intl, locale } = useZCodeIntl();
   const { openCodingPlanUpgrade } = useCodingPlanUpgradeDialog();
@@ -1317,6 +1329,18 @@ function V4ComposerModelControlsImpl({
             enabled={knowledgeEnabled ?? false}
             onChange={onKnowledgeScopeChange}
             selectedIds={knowledgeSelectedIds ?? []}
+          />
+        </span>
+      ) : null}
+      {/* 工程连接器快选：同样只在宿主提供回调时渲染。放在知识库开关之后，
+          两者都是「本次对话要用什么外部能力」的入口，位置相邻更好找。 */}
+      {onConnectorSelect ? (
+        <span className="mr-1">
+          <ConnectorQuickPick
+            disabled={disabled}
+            onClear={onConnectorClear ?? (() => undefined)}
+            onSelect={onConnectorSelect}
+            selectedServer={connectorSelectedServer ?? null}
           />
         </span>
       ) : null}

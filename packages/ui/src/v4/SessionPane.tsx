@@ -15,7 +15,7 @@ import {
 import { buildConversationShareItems } from "@/v4/conversationShareItems.js";
 import { resolveSelectionSideInheritedModel } from "@/lib/selectionSideInheritedModel.js";
 import { useStartPlanRecommendation } from "@/hooks/useStartPlanRecommendation.js";
-import type { SessionCreateSource } from "@zcode/shared";
+import type { EngineeringCapability, SessionCreateSource } from "@zcode/shared";
 import { reportSessionCreate } from "@/lib/sessionCreateTelemetry.js";
 import { getLocalTtftObserver } from "@/v4/telemetry/local-ttft/contract.js";
 import { BotGroupDeliveryProvider } from "@/v4/BotGroupDeliveryAction.js";
@@ -3446,6 +3446,34 @@ export function SessionPane({
       ? knowledgeSelectedIds
       : null;
   const resolveKnowledgeKbIds = useCallback(() => knowledgeKbIdsRef.current, []);
+
+  /**
+   * 工程连接器快选：选中后把 `$技能名` + 示例句追加到当前草稿。
+   *
+   * 与知识库不同，这里**不写任何会话配置**——连接器是 Agent 运行时按需
+   * `connect_engineering_software` 才连的，客户端只需要在草稿里点明用哪套技能。
+   *
+   * 用 append 而不是 replace：用户在输入框里已经敲的字不能被吞掉。
+   * 纯文本 `$技能名` 在发送时由 INLINE_MENTION_TOKEN_PATTERN 解析成技能引用
+   * （见 mentions/mentionMarkdown.ts），所以不必构造结构化 mention 节点。
+   */
+  const [connectorSelectedServer, setConnectorSelectedServer] = useState<string | null>(null);
+  const handleConnectorSelect = useCallback(
+    (capability: EngineeringCapability, prompt: string) => {
+      const skillDir = capability.skillDir?.trim();
+      // 没有技能包就没有可插入的 `$技能名`，直接忽略——不给无意义的死入口。
+      if (!skillDir) return;
+      setConnectorSelectedServer(capability.server);
+      const text = prompt.trim() ? `$${skillDir} ${prompt.trim()}` : `$${skillDir}`;
+      void import("@/store/zcodeSessionStore.js").then(({ useZCodeSessionStore }) => {
+        useZCodeSessionStore
+          .getState()
+          .requestComposerTextInsert(workspacePath, text, workspaceIdentity, undefined, "append", sessionId);
+      });
+    },
+    [sessionId, workspaceIdentity, workspacePath],
+  );
+  const handleConnectorClear = useCallback(() => setConnectorSelectedServer(null), []);
   const handleKnowledgeScopeChange = useCallback(
     (next: { enabled: boolean; selectedIds: string[] }) => {
       setKnowledgeEnabled(next.enabled);
@@ -6376,6 +6404,9 @@ export function SessionPane({
       knowledgeEnabled={knowledgeEnabled}
       knowledgeSelectedIds={knowledgeSelectedIds}
       onKnowledgeScopeChange={stageAtLeast("1.6") ? handleKnowledgeScopeChange : undefined}
+      connectorSelectedServer={connectorSelectedServer}
+      onConnectorSelect={handleConnectorSelect}
+      onConnectorClear={handleConnectorClear}
       composerDraft={composerDraft}
       composerDraftScopeToken={composerDraftScopeToken}
       rootDraftScopeKey={composerScopeKey(newTaskComposerScope)}

@@ -1,12 +1,9 @@
 import { useEffect } from "react";
 import type { IServiceAccessor } from "@zcode/services";
 import { logger } from "@/logger.js";
+import { resolvePolicyBlockedPluginIds } from "@/lib/policyBlockedPlugins.js";
 import { usePluginManagementStore } from "@/store/pluginManagementStore.js";
 import { useZCodeStore } from "@/store/StoreProvider.js";
-
-/** 受组织策略管辖的敏感插件。 */
-const CUA_PLUGIN_ID = "computer-use@zcode-plugins-official";
-const BROWSER_USE_PLUGIN_ID = "browser-use@zcode-plugins-official";
 
 /**
  * 组织策略优先于用户偏好：策略关闭时强制停用对应插件。
@@ -28,21 +25,21 @@ export function useEnforcePolicyPluginGate(
   const browserUseAllowed = useZCodeStore((state) => state.browserUseAllowed);
   const blockedPlugins = useZCodeStore((state) => state.blockedPlugins);
   const pluginManagementService = services.pluginManagementService;
+  // 必须订阅插件列表：这个 effect 依赖「插件当前是否启用」，而列表由设置页/输入框按需初始化。
+  // 只读 getState() 且不把 plugins 放进依赖时，策略先于列表到达（启动即登录）会让 effect 空跑一次，
+  // 之后列表落地也不会重跑，策略关闭的插件就一直保持启用——这正是「面板没了但插件还能用」的原因。
+  const plugins = usePluginManagementStore((state) => state.plugins);
 
   useEffect(() => {
     if (!pluginManagementService) return;
-    const blocked = new Set(blockedPlugins);
-    const targets: Array<[string, boolean]> = [
-      [CUA_PLUGIN_ID, computerUseAllowed && !blocked.has(CUA_PLUGIN_ID)],
-      [BROWSER_USE_PLUGIN_ID, browserUseAllowed && !blocked.has(BROWSER_USE_PLUGIN_ID)],
-      // 服务端下架的插件：无论哪个能力开关，一律停用。
-      ...[...blocked].map((pluginId): [string, boolean] => [pluginId, false]),
-    ];
-    for (const [pluginId, allowed] of targets) {
-      if (allowed) continue;
-      const plugin = usePluginManagementStore
-        .getState()
-        .plugins.find((candidate) => candidate.id === pluginId);
+    if (plugins.length === 0) return;
+    const policyBlocked = resolvePolicyBlockedPluginIds({
+      blockedPlugins,
+      computerUseAllowed,
+      browserUseAllowed,
+    });
+    for (const pluginId of policyBlocked) {
+      const plugin = plugins.find((candidate) => candidate.id === pluginId);
       // 未安装或已关闭：无需动作。
       if (!plugin || plugin.enabled !== true) continue;
       void usePluginManagementStore
@@ -56,5 +53,5 @@ export function useEnforcePolicyPluginGate(
           });
         });
     }
-  }, [blockedPlugins, browserUseAllowed, computerUseAllowed, pluginManagementService]);
+  }, [blockedPlugins, browserUseAllowed, computerUseAllowed, pluginManagementService, plugins]);
 }

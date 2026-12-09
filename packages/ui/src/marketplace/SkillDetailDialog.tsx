@@ -13,6 +13,7 @@ import { formatBytes } from "@/resource-manager/resourceUsageView.js";
 import { Button } from "@/components/ui/button.js";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog.js";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
+import { SkillIcon } from "@/marketplace/SkillIcon.js";
 
 export interface SkillDetailDialogProps {
   item: ServerSkillCatalogItem | null;
@@ -100,9 +101,14 @@ export function SkillDetailDialog({
           <div className="flex min-w-0 items-start gap-3 pr-8">
             <div
               aria-hidden="true"
-              className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-background text-ui-lg text-foreground-subtle ring-1 ring-border"
+              className="flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-background text-ui-lg text-foreground-subtle ring-1 ring-border"
             >
-              {item.icon || item.title.slice(0, 1)}
+              <SkillIcon
+                icon={item.icon}
+                title={item.title}
+                className="size-full object-cover"
+                textClassName="text-ui-lg"
+              />
             </div>
             <DialogHeader className="min-w-0 flex-1">
               <DialogTitle className="truncate text-ui-lg font-semibold">{item.title}</DialogTitle>

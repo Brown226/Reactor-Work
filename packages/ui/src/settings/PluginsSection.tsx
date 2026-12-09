@@ -60,6 +60,8 @@ import {
   updatePluginsSerially,
 } from "@/settings/pluginStoreListing.js";
 import { useScopedPluginManagementStore } from "@/store/pluginManagementStore.js";
+import { useZCodeStore } from "@/store/StoreProvider.js";
+import { resolvePolicyBlockedPluginIds } from "@/lib/policyBlockedPlugins.js";
 import { useTabStore } from "@/store/TabStoreProvider.js";
 import type { ConfigWorkspaceTarget } from "@/workspace-config-catalog/index.js";
 import {
@@ -198,6 +200,18 @@ function PluginList({
   const resetPluginConfig = usePluginManagementStore((state) => state.resetPluginConfig);
   const togglingPluginId = usePluginManagementStore((state) => state.togglingPluginId);
   const activeOperations = usePluginManagementStore((state) => state.activeOperations);
+  const policyComputerUseAllowed = useZCodeStore((state) => state.computerUseAllowed);
+  const policyBrowserUseAllowed = useZCodeStore((state) => state.browserUseAllowed);
+  const policyBlockedPlugins = useZCodeStore((state) => state.blockedPlugins);
+  const policyBlockedPluginIds = useMemo(
+    () =>
+      resolvePolicyBlockedPluginIds({
+        blockedPlugins: policyBlockedPlugins,
+        computerUseAllowed: policyComputerUseAllowed,
+        browserUseAllowed: policyBrowserUseAllowed,
+      }),
+    [policyBlockedPlugins, policyBrowserUseAllowed, policyComputerUseAllowed],
+  );
   const [selectedPluginId, setSelectedPluginId] = useState<string | null>(null);
   const [pluginOptionsDrafts, setPluginOptionsDrafts] = useState<
     Record<string, Record<string, PluginOptionDraftValue>>
@@ -248,24 +262,30 @@ function PluginList({
   );
   const visiblePlugins = useMemo(() => {
     if (!storeMatchesTarget) return [];
-    return filterPluginsByQuery(
-      selectPluginsForScope(plugins, installedPlugins, configScope),
-      searchQuery,
-      storeItemById,
-      locale,
+    // 组织策略关闭的能力不进列表：强制停用是异步的，且卡片仍可被点开重新启用，
+    // 所以这里按策略直接过滤（执行侧另有独立门禁）。
+    const scoped = selectPluginsForScope(plugins, installedPlugins, configScope).filter(
+      (plugin) => !policyBlockedPluginIds.has(plugin.id),
     );
+    return filterPluginsByQuery(scoped, searchQuery, storeItemById, locale);
   }, [
     configScope,
     installedPlugins,
     locale,
     plugins,
+    policyBlockedPluginIds,
     searchQuery,
     storeItemById,
     storeMatchesTarget,
   ]);
   const scopedPlugins = useMemo(
-    () => (storeMatchesTarget ? selectPluginsForScope(plugins, installedPlugins, configScope) : []),
-    [configScope, installedPlugins, plugins, storeMatchesTarget],
+    () =>
+      storeMatchesTarget
+        ? selectPluginsForScope(plugins, installedPlugins, configScope).filter(
+            (plugin) => !policyBlockedPluginIds.has(plugin.id),
+          )
+        : [],
+    [configScope, installedPlugins, plugins, policyBlockedPluginIds, storeMatchesTarget],
   );
   const builtInPluginIds = useMemo(
     () => new Set(selectBuiltInPlugins(plugins, installedPlugins).map((plugin) => plugin.id)),

@@ -30,6 +30,7 @@ import { buildSkillUsePrefill, shouldShowSkillUseAction } from "@/marketplace/sk
 import { ConnectorDetailDialog } from "@/marketplace/ConnectorDetailDialog.js";
 import { ExpertDetailDialog } from "@/marketplace/ExpertDetailDialog.js";
 import { SkillDetailDialog } from "@/marketplace/SkillDetailDialog.js";
+import { SkillIcon } from "@/marketplace/SkillIcon.js";
 import { PluginsSection } from "@/settings/PluginsSection.js";
 import { SubagentsSection } from "@/settings/SubagentsSection.js";
 import { Bot, Plug, Sparkles } from "lucide-react";
@@ -156,9 +157,14 @@ function SkillCard({
         >
           <span
             aria-hidden="true"
-            className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-background text-ui-base text-foreground-subtle ring-1 ring-border"
+            className="flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-background text-ui-base text-foreground-subtle ring-1 ring-border"
           >
-            {item.icon || item.title.slice(0, 1)}
+            <SkillIcon
+              icon={item.icon}
+              title={item.title}
+              className="size-full object-cover"
+              textClassName="text-ui-base"
+            />
           </span>
           <span className="min-w-0 truncate text-ui-base font-semibold text-foreground">
             {item.title}
@@ -816,8 +822,13 @@ export function MarketPage({
                     className="flex w-40 shrink-0 flex-col gap-1 rounded-xl border border-card-border bg-card p-3 text-left transition-colors hover:border-border-hover hover:bg-card-selected focus-visible:ring-2 focus-visible:ring-input-border-focused focus-visible:outline-none"
                   >
                     <span className="flex min-w-0 items-center gap-2">
-                      <span aria-hidden="true" className="shrink-0">
-                        {item.icon || item.title.slice(0, 1)}
+                      <span aria-hidden="true" className="size-6 shrink-0 overflow-hidden rounded-md">
+                        <SkillIcon
+                          icon={item.icon}
+                          title={item.title}
+                          className="size-full object-cover"
+                          textClassName="text-ui-sm"
+                        />
                       </span>
                       <span className="truncate text-ui-sm font-medium text-foreground">
                         {item.title}

@@ -3991,23 +3991,11 @@ const jaJP: Record<string, string> = {
   "settings.previewBadge.dark": "ダーク",
   "settings.modelProviderTitle": "モデル設定",
   "settings.mcpTitle": "MCP サーバー",
-  "settings.engineering.title": "エンジニアリングソフト",
-  "settings.engineering.description":
-    "本機のエンジニアリングソフトのインストール状態と Python 依存関係を確認します。このページは読み取り専用の診断で、ソフトの起動や設定変更は行いません。",
-  "settings.engineering.refresh": "再チェック",
-  "settings.engineering.summaryHealthy": "環境チェックはすべて合格しました",
-  "settings.engineering.summaryUnhealthy": "対応が必要な項目があります",
-  "settings.engineering.summaryPending": "まだチェックを実行していません",
   "settings.engineering.desktopOnly":
     "環境診断は本機のプロセス検出に依存するため、デスクトップ版でのみ利用できます。",
-  "settings.engineering.notWired":
-    "デスクトップ版の環境診断インターフェースはまだ接続されていません。",
-  "settings.engineering.capabilities": "機能一覧",
-  "settings.engineering.diagnostics": "環境チェック",
   "settings.engineering.installed": "インストール済み",
   "settings.engineering.notInstalled": "未インストール",
   "settings.engineering.functionCount": "{count} 個の関数",
-  "settings.engineering.skill": "スキル：{name}",
   "settings.engineering.bridge": "インターフェース：{name}",
   "settings.mcp.trust.action": "信頼する",
   "settings.mcp.trust.revoke": "信頼を取り消す",
@@ -5542,8 +5530,7 @@ const jaJP: Record<string, string> = {
   "settings.plugins.store.searchEmpty": "検索に一致するプラグインはありません",
   "settings.plugins.store.installedStrip": "インストール済み",
   "settings.plugins.store.manageInstalled": "プラグインを管理",
-  "settings.plugins.store.segment.community": "コミュニティ",
-  "settings.plugins.store.communityEmpty": "コミュニティプラグインはまだありません",
+  "settings.plugins.store.segment.builtin": "内蔵",
   "settings.plugins.store.ui.open": "開く",
   "settings.plugins.store.ui.unsupported":
     "プラグイン UI はローカルのデスクトッププロジェクトでのみ利用できます。",

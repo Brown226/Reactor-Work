@@ -46,6 +46,7 @@ import { cn } from "@/components/lib/utils.js";
 import { HighspeedComposerBackground } from "@/highspeed/HighspeedActivationVisual.js";
 import { useHighspeedComposerEntrance } from "@/highspeed/useHighspeedComposerEntrance.js";
 import {
+  type EngineeringCapability,
   type HighspeedCardSnapshot,
   type PlanIdentitySnapshot,
   type ZCodeProvider,
@@ -214,6 +215,7 @@ import {
 import { deleteConversationAnnotationWithUndo } from "@/selection-comment/index.js";
 import { ConversationBackgroundWorkTrigger } from "@/v4/composer/ConversationBackgroundWorkTrigger.js";
 import { KnowledgeScopeToggle } from "@/v4/composer/KnowledgeScopeToggle.js";
+import { ConnectorQuickPick } from "@/v4/composer/ConnectorQuickPick.js";
 import { V4ComposerCuaEntry } from "@/v4/composer/V4ComposerCuaEntry.js";
 import {
   V4ComposerModeSwitch,
@@ -412,6 +414,10 @@ export interface ConversationComposerProps {
   knowledgeEnabled?: boolean;
   knowledgeSelectedIds?: readonly string[];
   onKnowledgeScopeChange?: (next: { enabled: boolean; selectedIds: string[] }) => void;
+  /** 工程连接器快选：选中后把 `$技能名` 预填进草稿，不改会话配置。 */
+  connectorSelectedServer?: string | null;
+  onConnectorSelect?: (capability: EngineeringCapability, prompt: string) => void;
+  onConnectorClear?: () => void;
   /** SessionPane 注入的完整 Draft owner；生产路径不再由编辑器直接覆盖持久记录。 */
   composerDraft: V4ComposerDraft;
   rootDraftScopeKey?: string;
@@ -590,6 +596,9 @@ function ConversationComposerImpl({
   knowledgeEnabled,
   knowledgeSelectedIds,
   onKnowledgeScopeChange,
+  connectorSelectedServer,
+  onConnectorSelect,
+  onConnectorClear,
   composerDraft,
   composerDraftScopeToken,
   rootDraftScopeKey,
@@ -2875,6 +2884,16 @@ function ConversationComposerImpl({
             enabled={knowledgeEnabled ?? false}
             onChange={onKnowledgeScopeChange}
             selectedIds={knowledgeSelectedIds ?? []}
+          />
+        ) : null}
+        {/* 工程连接器快选：紧邻知识库开关——两者都是「本次对话用什么外部能力」的入口。
+            与知识库不同，它不改会话配置，只把 `$技能名` 预填进草稿。 */}
+        {onConnectorSelect ? (
+          <ConnectorQuickPick
+            disabled={disabled || runtimeBlocked}
+            onClear={onConnectorClear ?? (() => undefined)}
+            onSelect={onConnectorSelect}
+            selectedServer={connectorSelectedServer ?? null}
           />
         ) : null}
         {/* Bug 原因：附件画廊 rebase 曾整段覆盖 leadingActions，误删 staging 的 CUA 常驻入口。

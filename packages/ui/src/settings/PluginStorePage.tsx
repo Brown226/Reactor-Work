@@ -149,7 +149,7 @@ export function PluginStorePage({
   }, [pluginManagementService, embedded, isWebRemoteControl, view]);
 
   const [detailPluginId, setDetailPluginId] = useState<string | null>(null);
-  const [segment, setSegment] = useState<PluginStoreSegment>("public");
+  const [segment, setSegment] = useState<PluginStoreSegment>("builtin");
   const [query, setQuery] = useState("");
   const [refreshing, setRefreshing] = useState(false);
   const [sourcesOpen, setSourcesOpen] = useState(false);
@@ -489,7 +489,7 @@ export function PluginStorePage({
       setAddMarketplaceError(
         succeeded ? null : (usePluginManagementStore.getState().error ?? null),
       );
-      // 自定义市场不属于公开分段；添加成功后直接切到「个人」，让用户立刻看到刚加的来源。
+      // 自定义市场不属于内置/公开分段；添加成功后直接切到「个人」，让用户立刻看到刚加的来源。
       if (succeeded) setSegment("personal");
       return succeeded;
     },

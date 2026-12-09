@@ -99,8 +99,8 @@ function initialsOf(productName: string): string {
 export interface ConnectorIconProps {
   server: string;
   productName: string;
-  /** 图标边长；卡片用 40，紧凑变体用 32。 */
-  size?: 32 | 40;
+  /** 图标边长；卡片用 40，紧凑变体用 32，输入框内联用 16。 */
+  size?: 16 | 32 | 40;
 }
 
 /**
@@ -129,15 +129,17 @@ const BRAND_GLYPH_CLASS: Record<string, string> = {
 export function ConnectorIcon({ server, productName, size = 40 }: ConnectorIconProps): JSX.Element {
   const image = BRAND_IMAGES[server];
   const paths = BRAND_PATHS[server];
-  const dimension = size === 40 ? "size-10" : "size-8";
-  const glyph = size === 40 ? "size-6" : "size-5";
+  // 16 是输入框内联尺寸：圆角与 glyph 同步收小，否则小图标会显得糊成一团。
+  const dimension = size === 40 ? "size-10" : size === 32 ? "size-8" : "size-4";
+  const glyph = size === 40 ? "size-6" : size === 32 ? "size-5" : "size-3";
+  const radius = size === 16 ? "rounded-md" : "rounded-xl";
 
   if (image) {
     const cover = image.fit === "cover";
     return (
       <span
         aria-hidden="true"
-        className={`${dimension} relative flex shrink-0 items-center justify-center overflow-hidden rounded-xl ${
+        className={`${dimension} relative flex shrink-0 items-center justify-center overflow-hidden ${radius} ${
           cover ? "" : "bg-surface"
         } ring-1 ring-border`}
       >
@@ -158,7 +160,7 @@ export function ConnectorIcon({ server, productName, size = 40 }: ConnectorIconP
     return (
       <span
         aria-hidden="true"
-        className={`flex ${dimension} shrink-0 items-center justify-center rounded-xl bg-surface ring-1 ring-border`}
+        className={`flex ${dimension} shrink-0 items-center justify-center ${radius} bg-surface ring-1 ring-border`}
       >
         <svg
           viewBox="0 0 24 24"
@@ -178,7 +180,7 @@ export function ConnectorIcon({ server, productName, size = 40 }: ConnectorIconP
   return (
     <span
       aria-hidden="true"
-      className={`flex ${dimension} shrink-0 items-center justify-center rounded-xl ${color.bg} ring-1 ring-border`}
+      className={`flex ${dimension} shrink-0 items-center justify-center ${radius} ${color.bg} ring-1 ring-border`}
     >
       <span className={`${color.fg} text-ui-base font-semibold`}>{initialsOf(productName)}</span>
     </span>
