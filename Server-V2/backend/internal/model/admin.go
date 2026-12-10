@@ -54,6 +54,8 @@ func (s *Service) RegisterAdmin(router chi.Router) {
 		})
 	})
 	router.Post("/models/discover", s.discoverModels)
+	// Reactor：按模型名推断上下文/最大输出与能力位，供新增表单自动填写。
+	router.Get("/models/profile", s.modelProfile)
 	router.Post("/models/{modelID}/probe", s.probeModel)
 	router.Post("/models/import", s.importModels)
 	router.Patch("/models/bulk", s.bulkPatchModels)
@@ -82,6 +84,17 @@ func (s *Service) fallbackCandidates(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	modelJSON(w, http.StatusOK, map[string]any{"models": items})
+}
+
+// modelProfile 按模型名返回推断出的上下文、最大输出与能力位。
+// 管理台新增模型时用它在管理员输入模型 id 后自动填写表单。
+func (s *Service) modelProfile(w http.ResponseWriter, r *http.Request) {
+	modelID := strings.TrimSpace(r.URL.Query().Get("model_id"))
+	if modelID == "" || len(modelID) > 512 {
+		modelError(r.Context(), w, http.StatusBadRequest, "model_id 不能为空")
+		return
+	}
+	modelJSON(w, http.StatusOK, InferModelProfile(modelID))
 }
 
 func (s *Service) importModels(w http.ResponseWriter, r *http.Request) {
@@ -284,15 +297,6 @@ func (s *Service) importProviderModels(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	allUsers := input.AllUsers == nil || *input.AllUsers
-	// text 模型的上下文/输出上限必填：批量导入用默认值，管理台可逐模型调整。
-	contextTokens := input.ContextWindowTokens
-	if contextTokens <= 0 {
-		contextTokens = 128000
-	}
-	outputTokens := input.MaxOutputTokens
-	if outputTokens <= 0 {
-		outputTokens = 8192
-	}
 	actor, _ := identity.UserFromContext(r.Context())
 	items := make([]map[string]any, 0, len(input.ModelIDs))
 	created, failed := 0, 0
@@ -302,16 +306,21 @@ func (s *Service) importProviderModels(w http.ResponseWriter, r *http.Request) {
 		if modelID == "" {
 			continue
 		}
+		// text 模型的上下文/输出上限必填：按模型名推断，调用方显式指定时以调用方为准。
+		advanced := InferModelProfile(modelID)
+		if input.ContextWindowTokens > 0 {
+			advanced.ContextWindowTokens = input.ContextWindowTokens
+		}
+		if input.MaxOutputTokens > 0 {
+			advanced.MaxOutputTokens = input.MaxOutputTokens
+		}
 		_, err := s.Create(r.Context(), actor.ID, SaveInput{
 			ModelID:     modelID,
 			DisplayName: modelID,
 			Protocol:    Protocol(protocol),
 			Kind:        KindText,
 			ProviderRef: providerID,
-			AdvancedConfig: AdvancedConfig{
-				ContextWindowTokens: contextTokens,
-				MaxOutputTokens:     outputTokens,
-			},
+			AdvancedConfig: advanced,
 			CreditMultiplier: 1,
 			Authorization:    Authorization{AllUsers: allUsers},
 		})

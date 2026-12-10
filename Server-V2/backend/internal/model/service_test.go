@@ -22,6 +22,8 @@ func TestNormalizeAuthorizationRoot(t *testing.T) {
 
 type repositoryStub struct {
 	models []Model
+	// providerBaseURL 非空时 GetProviderConnection 返回可用连接，供供应商引用链路测试。
+	providerBaseURL string
 }
 
 func (r *repositoryStub) List(context.Context, string) ([]Model, error)     { return r.models, nil }
@@ -97,7 +99,10 @@ func (r *repositoryStub) SetDirectEnabled(context.Context, string, bool) error {
 
 // Reactor：供应商引用的桩实现。
 func (r *repositoryStub) GetProviderConnection(context.Context, string) (string, string, error) {
-	return "", "", ErrProviderUnavailable
+	if r.providerBaseURL == "" {
+		return "", "", ErrProviderUnavailable
+	}
+	return r.providerBaseURL, "provider-secret", nil
 }
 func (r *repositoryStub) SetProviderRef(context.Context, string, string) error {
 	return nil
