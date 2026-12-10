@@ -4,7 +4,8 @@ import { defineConfig } from "vite"
 
 const backend = process.env.MONKEYAI_DEV_BACKEND_URL ?? "http://localhost:8080"
 // 模型网关（/v1）与知识库 MCP（/mcp）只挂在 proxy 角色上，生产由 nginx 分流。
-// 本地拆分部署时二者与 control 不同端口，必须单独指向，否则 /v1 会 404。
+// 本地开发不设 MONKEYAI_SERVICE_ROLE 时后端单进程同时提供 /api 与 /v1，
+// 三个变量指同一个地址即可；保留独立变量是为了仍能拆分调试。
 const gatewayBackend =
   process.env.MONKEYAI_DEV_GATEWAY_URL ?? "http://localhost:8801"
 const apiBackend =
@@ -43,6 +44,8 @@ export default defineConfig({
       "/oauth": backend,
       "/mcp": gatewayBackend,
       "/v1": gatewayBackend,
+      // control 角色还提供 /v2 前缀（旧 v2 API 兼容），漏了会 404 落到 SPA。
+      "/v2": backend,
       "/.well-known/oauth-authorization-server": {
         target: apiBackend,
         changeOrigin: true,

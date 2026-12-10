@@ -1,0 +1,163 @@
+# 两种用法，别混：
+#
+# 【开发】改代码 → scripts/dev.ps1（热更新）
+#   前端 Vite HMR 5173 + 后端 air 热重载 8083，对外只有 http://127.0.0.1:5173。
+#   这个 compose 只需要 db 和 rustfs 两个服务在跑。
+#
+# 【整包】想验证接近生产的形态 → 本文件全量 up
+#   对外只有 http://127.0.0.1:8082（admin 同源入口，挂 dist 构建产物，不热更新）。
+#   改了代码要重新 build 二进制和前端，见下面第 1、2 步。
+#
+# 用法（在 Server-V2 目录下）：
+#   1) 编 Linux 二进制（容器里跑不了 Windows 产物）：
+#        $env:GOOS='linux'; $env:GOARCH='amd64'; $env:CGO_ENABLED='0'
+#        go -C backend build -trimpath -o bin/monkeyai-server ./cmd/server
+#   2) 构建管理台前端：cd web; pnpm build
+#   3) docker compose -f docker-compose.dev.yml up -d
+#   4) 改了代码：重跑第 1、2 步，再 docker compose -f docker-compose.dev.yml restart control proxy
+#
+# 对外只有一个地址：http://127.0.0.1:8082（admin 同源入口）。
+# 页面、/api、/oauth、/v1、/mcp 全部走它，control/proxy 只在容器网络内监听，
+# 不再发布宿主端口——避免「服务端/前端/客户端各填一个地址」再次对不上。
+# 另外 db 5432、rustfs 9000/9001 供本机直连调试。
+# 配置值在 .env.dev（被 .gitignore 忽略，含本地口令，不要提交）。
+# 数据卷 reactor-dev-pgdata / reactor-dev-rustfs 是 external：compose 只挂载不创建，
+# down -v 也不会删，已迁好的数据不会丢。
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    container_name: reactor-dev-db
+    command: postgres
+    volumes:
+      - reactor-dev-pgdata:/var/lib/postgresql/data
+    env_file:
+      - .env.dev
+    ports:
+      - "5432:5432"
+    networks:
+      - reactor-dev
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U monkeyai -d monkeyai"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  rustfs:
+    image: rustfs/rustfs:latest
+    container_name: reactor-dev-rustfs
+    volumes:
+      - reactor-dev-rustfs:/data
+    env_file:
+      - .env.dev
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    networks:
+      - reactor-dev
+    restart: unless-stopped
+
+  control:
+    # 只借用本地已有的 alpine 运行时跑静态二进制，不跑 nginx。
+    image: nginx:alpine
+    container_name: reactor-dev-control
+    entrypoint: ["/app/monkeyai-server"]
+    working_dir: /app
+    volumes:
+      - ./backend/bin/monkeyai-server:/app/monkeyai-server:ro
+      - control-runtime:/app/runtime
+      # proxy 作为 relay 往这个卷里写 identity.json；control 的 OAuth 元数据从这里读，
+      # 两个服务必须共用同一个 runtime 卷，否则 /.well-known/* 会 503。
+      # 运行资源包产物：不挂卷会写进容器可写层，重建即丢，客户端下载报
+      # resource_pack_file_missing。必须用绝对路径，默认值 data/resource-packs 相对工作目录。
+      - reactor-dev-resource-packs:/app/data/resource-packs
+    env_file:
+      - .env.dev
+    environment:
+      MONKEYAI_HTTP_ADDR: ":8080"
+      MONKEYAI_RUNTIME_STATE_DIR: /app/runtime
+      REACTOR_RESOURCE_PACK_DIR: /app/data/resource-packs
+    # 不发布宿主端口：对外只有 admin 的 8082 一个地址，避免再出现「该填哪个端口」的分叉。
+    expose:
+      - "8080"
+    networks:
+      - reactor-dev
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/api/auth/v1/methods"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+  proxy:
+    # 执行面（/v1 模型调用、/mcp 隧道）：control 角色不处理这些路由，必须独立一份。
+    image: nginx:alpine
+    container_name: reactor-dev-proxy
+    entrypoint: ["/app/monkeyai-server"]
+    working_dir: /app
+    volumes:
+      - ./backend/bin/monkeyai-server:/app/monkeyai-server:ro
+      - control-runtime:/app/runtime
+    env_file:
+      - .env.dev
+    environment:
+      MONKEYAI_SERVICE_ROLE: proxy
+      MONKEYAI_HTTP_ADDR: ":8080"
+      MONKEYAI_RUNTIME_STATE_DIR: /app/runtime
+    # 同 control：只经 admin 的 8082 暴露，不单独占宿主端口。
+    expose:
+      - "8080"
+    networks:
+      - reactor-dev
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+  admin:
+    # 「正式形态」同源入口：一个地址（127.0.0.1:8082）同时提供管理台页面和全部 API。
+    # 挂的是构建产物 dist，**不支持热更新**——改前端要重新 pnpm build。
+    #
+    # 开发时不要用这个地址，用 scripts/dev.ps1 起的 http://127.0.0.1:5173：
+    # 那里前端是 Vite HMR、后端是 air 热重载，改代码即时生效。
+    # 两者可同时存在：8082 给你看「接近生产的整包」，5173 给你改代码。
+    image: nginx:alpine
+    container_name: reactor-dev-admin
+    volumes:
+      - ./web/standalone/nginx.conf.template:/etc/nginx/templates/standalone.conf.template:ro
+      - ./web/dist:/usr/share/nginx/html:ro
+    environment:
+      CONTROL_UPSTREAM: reactor-dev-control:8080
+      PROXY_UPSTREAM: reactor-dev-proxy:8080
+    ports:
+      - "127.0.0.1:8082:8080"
+    networks:
+      - reactor-dev
+    depends_on:
+      - control
+      - proxy
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+networks:
+  reactor-dev:
+    external: true
+
+volumes:
+  reactor-dev-pgdata:
+    external: true
+  reactor-dev-rustfs:
+    external: true
+  control-runtime:
+  reactor-dev-resource-packs:
+

@@ -1,0 +1,16 @@
+# 后端热重载（仅开发态用）。
+# air 监听 .go 变更 → 重编译 → 重启进程，改后端代码不用手动 build。
+# 由 scripts/dev.ps1 设置好环境变量后启动；单独跑需要自己先 export 那些变量。
+root = "."
+tmp_dir = "tmp"
+
+[build]
+  cmd = "go build -o ./tmp/monkeyai-server-dev.exe ./cmd/server"
+  entrypoint = ["./tmp/monkeyai-server-dev.exe"]
+  delay = 500
+  include_ext = ["go"]
+  exclude_dir = ["tmp", "data", "bin", "node_modules", "vendor"]
+  stop_on_error = true
+
+[misc]
+  clean_on_exit = true

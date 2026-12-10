@@ -405,10 +405,10 @@ echo "══════════ 6. 桌面面（Agent API）═════�
 # 注入一次性 OAuth token（只读验证）
 TOKEN="vf-$(date +%s)-$RANDOM"
 THASH=$(python -c "import hashlib,sys; print(hashlib.sha256(sys.argv[1].encode()).hexdigest())" "$TOKEN")
-UID_ADMIN=$(docker exec reactor-v2-pg psql -U monkeyai -d monkeyai -t -A -c \
+UID_ADMIN=$(docker exec reactor-dev-db psql -U monkeyai -d monkeyai -t -A -c \
   "SELECT id FROM users WHERE login_name='admin' AND deleted_at IS NULL LIMIT 1" 2>/dev/null | tr -d '\r')
 if [ -n "$UID_ADMIN" ]; then
-  docker exec reactor-v2-pg psql -U monkeyai -d monkeyai -q -c "
+  docker exec reactor-dev-db psql -U monkeyai -d monkeyai -q -c "
 INSERT INTO oauth_grants (user_id, client_id, scopes, audience, expires_at)
 SELECT '$UID_ADMIN','monkeyai-desktop','{profile,models,billing,desktop}','monkeyai-api', now() + interval '1 hour'
 WHERE NOT EXISTS (SELECT 1 FROM oauth_grants WHERE user_id='$UID_ADMIN' AND revoked_at IS NULL AND expires_at > now());
@@ -506,7 +506,7 @@ rm -f "$ENG_SKILL_ZIP"
 
   expect_json "electron manifest 非法平台应 400" "d.get('error',{}).get('code') is not None" "$BASE/api/v1/releases/electron/manifest?platform=bad&channel=1"
   expect_code "无 token 访问 /api/v1/me 应 401" 401 "$BASE/api/v1/me"
-  docker exec reactor-v2-pg psql -U monkeyai -d monkeyai -q -c \
+  docker exec reactor-dev-db psql -U monkeyai -d monkeyai -q -c \
     "DELETE FROM oauth_tokens WHERE access_token_hash='$THASH';" >/dev/null 2>&1
 else
   skip "Agent API 验证（未取到管理员 uid）"
