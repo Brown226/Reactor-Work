@@ -14,7 +14,13 @@ import (
 const addResourceTag = `-- name: AddResourceTag :execresult
 INSERT INTO resource_tags (resource_type, resource_id, tag_id, assigned_by_user_id)
 SELECT $1, $2, t.id, $3::uuid
-FROM tags t WHERE t.id = $4::uuid AND t.deleted_at IS NULL
+FROM tags t
+WHERE t.id = $4::uuid
+  AND t.deleted_at IS NULL
+  -- 技能/专家/插件/知识库的标签按类型分组，只能挂同类型标签；
+  -- 规则、连接器、模型暂无标签分组，保持原有行为。
+  AND (t.kind = $1
+       OR $1 NOT IN ('skill', 'expert', 'plugin', 'kb'))
 `
 
 type AddResourceTagParams struct {
@@ -188,19 +194,20 @@ func (q *Queries) CreateShares(ctx context.Context, arg CreateSharesParams) (pgc
 }
 
 const createTag = `-- name: CreateTag :one
-INSERT INTO tags (name, created_by_user_id)
-    VALUES ($1, $2)
+INSERT INTO tags (name, kind, created_by_user_id)
+    VALUES ($1, $2, $3)
 RETURNING
-    jsonb_build_object('id', id, 'name', name)
+    jsonb_build_object('id', id, 'name', name, 'kind', kind)
 `
 
 type CreateTagParams struct {
 	Name            string
+	Kind            string
 	CreatedByUserID string
 }
 
 func (q *Queries) CreateTag(ctx context.Context, arg CreateTagParams) ([]byte, error) {
-	row := q.db.QueryRow(ctx, createTag, arg.Name, arg.CreatedByUserID)
+	row := q.db.QueryRow(ctx, createTag, arg.Name, arg.Kind, arg.CreatedByUserID)
 	var jsonb_build_object []byte
 	err := row.Scan(&jsonb_build_object)
 	return jsonb_build_object, err
@@ -637,12 +644,13 @@ func (q *Queries) ListSharedUsers(ctx context.Context, arg ListSharedUsersParams
 
 const listTags = `-- name: ListTags :many
 SELECT
-    jsonb_build_object('id', id, 'name', name)
+    jsonb_build_object('id', id, 'name', name, 'kind', kind)
 FROM
     tags
 WHERE
     deleted_at IS NULL
 ORDER BY
+    kind,
     lower(name),
     id
 `
@@ -957,21 +965,23 @@ UPDATE
     tags
 SET
     name = $2,
+    kind = $3,
     updated_at = now()
 WHERE
     id = $1
     AND deleted_at IS NULL
 RETURNING
-    jsonb_build_object('id', id, 'name', name)
+    jsonb_build_object('id', id, 'name', name, 'kind', kind)
 `
 
 type UpdateTagParams struct {
 	ID   string
 	Name string
+	Kind string
 }
 
 func (q *Queries) UpdateTag(ctx context.Context, arg UpdateTagParams) ([]byte, error) {
-	row := q.db.QueryRow(ctx, updateTag, arg.ID, arg.Name)
+	row := q.db.QueryRow(ctx, updateTag, arg.ID, arg.Name, arg.Kind)
 	var jsonb_build_object []byte
 	err := row.Scan(&jsonb_build_object)
 	return jsonb_build_object, err

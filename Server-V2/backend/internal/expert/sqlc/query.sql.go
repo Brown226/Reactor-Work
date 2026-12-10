@@ -435,6 +435,13 @@ WHERE
             SELECT cursor_resource.origin = 'package', cursor_resource.id
             FROM experts cursor_resource
             WHERE cursor_resource.id::text = $1::jsonb ->> 'cursor'))
+    -- 按标签筛选：服务端过滤，避免前端只筛当前页导致翻页后漏数据。
+    AND ($1::jsonb ->> 'tag' = ''
+        OR EXISTS (
+            SELECT 1 FROM resource_tags rt
+            WHERE rt.resource_type = 'expert'
+              AND rt.resource_id = t.id
+              AND rt.tag_id::text = $1::jsonb ->> 'tag'))
 ORDER BY
     (t.origin = 'package'),
     t.id

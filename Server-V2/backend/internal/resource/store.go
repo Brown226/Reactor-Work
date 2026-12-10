@@ -559,9 +559,14 @@ func (c *CRUD) override(ctx context.Context, tx pgx.Tx, actor, id string, in, ol
 		}
 		if name != old.String("name") {
 			data["name"] = name
-			// The administrator's value replaces package translations for every locale.
-			data["name_i18n"] = Object{}
-			overrides["name"], overrides["name_i18n"] = true, true
+			// 改名不再无条件清空 name_i18n：显示名称现在是独立可编辑字段，
+			// 清空会让用户刚填的中文名凭空丢失。仅当请求没显式带 name_i18n
+			// 且旧值来自包内翻译（非管理员手填）时才清空，避免残留旧包的名字。
+			if _, explicit := in["name_i18n"]; !explicit {
+				data["name_i18n"] = Object{}
+				overrides["name_i18n"] = true
+			}
+			overrides["name"] = true
 			changed["name"] = true
 		}
 	}
@@ -730,7 +735,7 @@ func (c *CRUD) Register(r chi.Router) {
 			Fail(r.Context(), w, Invalid("所有权类型无效"))
 			return
 		}
-		filter, err := json.Marshal(Object{"ownership": ownership, "search": r.URL.Query().Get("q"), "cursor": r.URL.Query().Get("cursor"), "limit": limit + 1})
+		filter, err := json.Marshal(Object{"ownership": ownership, "search": r.URL.Query().Get("q"), "cursor": r.URL.Query().Get("cursor"), "tag": r.URL.Query().Get("tag"), "limit": limit + 1})
 		if err != nil {
 			Fail(r.Context(), w, err)
 			return

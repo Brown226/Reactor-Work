@@ -23,12 +23,13 @@ ORDER BY
 
 -- name: ListTags :many
 SELECT
-    jsonb_build_object('id', id, 'name', name)
+    jsonb_build_object('id', id, 'name', name, 'kind', kind)
 FROM
     tags
 WHERE
     deleted_at IS NULL
 ORDER BY
+    kind,
     lower(name),
     id;
 
@@ -44,25 +45,32 @@ DELETE FROM resource_tags WHERE resource_type = $1 AND resource_id = $2;
 -- name: AddResourceTag :execresult
 INSERT INTO resource_tags (resource_type, resource_id, tag_id, assigned_by_user_id)
 SELECT sqlc.arg(resource_type), sqlc.arg(resource_id), t.id, sqlc.arg(actor_id)::uuid
-FROM tags t WHERE t.id = sqlc.arg(tag_id)::uuid AND t.deleted_at IS NULL;
+FROM tags t
+WHERE t.id = sqlc.arg(tag_id)::uuid
+  AND t.deleted_at IS NULL
+  -- 技能/专家/插件/知识库的标签按类型分组，只能挂同类型标签；
+  -- 规则、连接器、模型暂无标签分组，保持原有行为。
+  AND (t.kind = sqlc.arg(resource_type)
+       OR sqlc.arg(resource_type) NOT IN ('skill', 'expert', 'plugin', 'kb'));
 
 -- name: CreateTag :one
-INSERT INTO tags (name, created_by_user_id)
-    VALUES ($1, $2)
+INSERT INTO tags (name, kind, created_by_user_id)
+    VALUES ($1, $2, $3)
 RETURNING
-    jsonb_build_object('id', id, 'name', name);
+    jsonb_build_object('id', id, 'name', name, 'kind', kind);
 
 -- name: UpdateTag :one
 UPDATE
     tags
 SET
     name = $2,
+    kind = $3,
     updated_at = now()
 WHERE
     id = $1
     AND deleted_at IS NULL
 RETURNING
-    jsonb_build_object('id', id, 'name', name);
+    jsonb_build_object('id', id, 'name', name, 'kind', kind);
 
 -- name: DeleteTag :one
 UPDATE

@@ -2,6 +2,7 @@ package resource
 
 import (
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/chaitin/MonkeyCode/monkeyai/backend/internal/identity"
@@ -10,6 +11,9 @@ import (
 
 	"github.com/go-chi/chi/v5"
 )
+
+// TagKinds 是标签分组，与资源类型一一对应：一个标签只属于一类。
+var TagKinds = []string{"skill", "expert", "plugin", "kb"}
 
 func (s *Store) RegisterAdmin(r chi.Router) {
 	r.Get("/resources/authorization-subjects", func(w http.ResponseWriter, r *http.Request) {
@@ -63,6 +67,12 @@ func (s *Store) RegisterAdmin(r chi.Router) {
 			Fail(r.Context(), w, Invalid("标签名称无效"))
 			return
 		}
+		// 标签按资源类型分组，一个标签只属于一类。
+		kind := strings.TrimSpace(in.String("kind"))
+		if !slices.Contains(TagKinds, kind) {
+			Fail(r.Context(), w, Invalid("标签分组无效"))
+			return
+		}
 		u, _ := identity.UserFromContext(r.Context())
 		tx, err := s.Pool.Begin(r.Context())
 		if err != nil {
@@ -73,9 +83,9 @@ func (s *Store) RegisterAdmin(r chi.Router) {
 		id := chi.URLParam(r, "id")
 		var out Object
 		if id == "" {
-			out, err = DecodeObject(sqlc.New(tx).CreateTag(r.Context(), sqlc.CreateTagParams{Name: name, CreatedByUserID: u.ID}))
+			out, err = DecodeObject(sqlc.New(tx).CreateTag(r.Context(), sqlc.CreateTagParams{Name: name, Kind: kind, CreatedByUserID: u.ID}))
 		} else {
-			out, err = DecodeObject(sqlc.New(tx).UpdateTag(r.Context(), sqlc.UpdateTagParams{ID: id, Name: name}))
+			out, err = DecodeObject(sqlc.New(tx).UpdateTag(r.Context(), sqlc.UpdateTagParams{ID: id, Name: name, Kind: kind}))
 		}
 		if err == nil {
 			err = Audit(r.Context(), tx, u.ID, "tag", out.String("id"), "save")
