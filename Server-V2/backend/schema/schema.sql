@@ -3063,7 +3063,10 @@ ALTER TABLE resource_access_grants
     CHECK (role IS NULL OR role IN ('admin', 'user', 'group_admin'));
 
 ALTER TABLE resource_access_grants
-    ADD CONSTRAINT resource_access_grants_single_scope_check
+    DROP CONSTRAINT IF EXISTS resource_access_grants_subject_check;
+
+ALTER TABLE resource_access_grants
+    ADD CONSTRAINT resource_access_grants_subject_check
     CHECK (
         (CASE WHEN role IS NOT NULL THEN 1 ELSE 0 END)
       + (CASE WHEN user_id IS NOT NULL THEN 1 ELSE 0 END)
@@ -3071,3 +3074,30 @@ ALTER TABLE resource_access_grants
       + (CASE WHEN all_users THEN 1 ELSE 0 END)
       = 1
     );
+
+CREATE TABLE reactor_resource_pack (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    version text NOT NULL,
+    platform text NOT NULL,
+    notes text,
+    file_name text,
+    stored_name text,
+    size_bytes bigint CHECK (size_bytes IS NULL OR size_bytes > 0),
+    sha256_hex text,
+    published boolean NOT NULL DEFAULT false,
+    published_at timestamptz,
+    created_by text,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT uq_reactor_resource_pack_platform_version UNIQUE (platform, version)
+);
+
+ALTER TABLE tags ADD COLUMN kind text NOT NULL DEFAULT 'skill';
+
+ALTER TABLE tags ADD CONSTRAINT tags_kind_check
+    CHECK (kind IN ('skill', 'expert', 'plugin', 'kb'));
+
+ALTER TABLE resource_tags DROP CONSTRAINT IF EXISTS resource_tags_resource_type_check;
+
+ALTER TABLE resource_tags ADD CONSTRAINT resource_tags_resource_type_check
+    CHECK (resource_type IN ('model', 'skill', 'rule', 'connector', 'expert', 'kb', 'plugin'));
