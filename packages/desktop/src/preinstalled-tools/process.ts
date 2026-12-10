@@ -67,10 +67,11 @@ async function initialize(
     tools: message.tools,
     appStartup: message.autoPrepare,
     windowsEntryShim: message.windowsEntryShim,
-    // 内网部署：main 传随包归档根目录；未打包该资源时由 download 回退 CDN。
-    findBundledArchive: message.bundledArchiveRoot
-      ? createBundledArchiveLookup(message.bundledArchiveRoot)
-      : undefined,
+    // 内网部署：main 传随包归档根目录（安装包 + 资源包）；未命中时由 download 回退 CDN。
+    findBundledArchive:
+      message.bundledArchiveRoots && message.bundledArchiveRoots.length > 0
+        ? createBundledArchiveLookup(message.bundledArchiveRoots)
+        : undefined,
     readAutoInstall: async () => (await settings.get()).preinstalledToolsAutoInstall ?? true,
     persistAutoInstall: (enabled) => settings.update({ preinstalledToolsAutoInstall: enabled }),
     readAgentDisabled: async () => (await settings.get()).preinstalledToolsAgentDisabled ?? [],

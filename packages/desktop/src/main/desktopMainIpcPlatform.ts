@@ -1,6 +1,8 @@
 import { decorateRequestSecurityLogArgs } from "./request-security-edition/index.js";
 /* eslint-disable max-lines -- 桌面平台 IPC 集中装配，拆散会让权限边界更难审计；行数随平台能力增长。 */
-import { BrowserWindow, dialog, ipcMain, nativeTheme } from "electron";
+import { BrowserWindow, app, dialog, ipcMain, nativeTheme } from "electron";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import { engineering, readZCodeStdioTapDevState } from "@zcode/services/node";
 import {
   DesktopCommandIds,
@@ -172,6 +174,9 @@ export function registerPlatformIpcHandlers(options: {
    * 不 try/catch 成「假报告」：diagnose 自身保证不抛异常；真出错说明是 bug，
    * 让错误冒到 renderer 显示，比伪装成「环境正常」更容易定位。
    */
+  // services 被打进 main bundle 后技能根目录会指向 out/main，必须先注入真实路径，
+  // 否则能力清单里只有服务端显式带 skillDir 的条目（见 resolveEngineeringSkillsRoot）。
+  engineering.setEngineeringSkillsRoot(resolveEngineeringSkillsRoot());
   ipcMain.handle(PlatformChannels.EngineeringDiagnose, () => engineering.diagnose());
 
   registerDesktopSaveFileIpcHandler(options.logger);
@@ -500,4 +505,30 @@ export function registerPlatformIpcHandlers(options: {
     executeDesktopCommand: options.executeDesktopCommand,
     logger: options.logger,
   });
+}
+
+/**
+ * 内置工程技能根目录（22 份技能，技能包与 API 目录都从这里解析）。
+ *
+ * 为什么必须由 main 解析：services 被 tsup 内联进 `out/main`，模块内的
+ * `import.meta.url` 指向产物目录，那里没有 skills —— 不注入的话
+ * `resolveSkillDirName` / `resolveApiCatalogPath` 全部落空，连接器入口只剩
+ * 服务端显式下发 skillDir 的两个建模内核。
+ *
+ * 打包态用随包落盘的 `resources/glm/packages/engineering/skills`
+ * （prepare-agent-node-bundle 与工程 MCP 子进程共用同一份），开发态回退仓库源码。
+ */
+function resolveEngineeringSkillsRoot(): string | undefined {
+  const candidates = [
+    app.isPackaged
+      ? join(process.resourcesPath, "glm", "packages", "engineering", "skills")
+      : null,
+    // 开发态 cwd 可能是仓库根，也可能是 packages/desktop。
+    join(process.cwd(), "packages", "services", "src", "engineering", "skills"),
+    join(process.cwd(), "..", "services", "src", "engineering", "skills"),
+    join(import.meta.dirname, "..", "..", "..", "services", "src", "engineering", "skills"),
+  ].filter((candidate): candidate is string => Boolean(candidate));
+
+  // 用一个必然存在的技能目录校验：拼错时宁可回退旧行为，也不要注入空目录。
+  return candidates.find((candidate) => existsSync(join(candidate, "AutoCAD-Link")));
 }

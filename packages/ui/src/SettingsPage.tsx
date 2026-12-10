@@ -1,4 +1,5 @@
 import { DataSyncSection } from "@/data-sync/index.js";
+import { ResourcePackSettingsSection } from "@/settings/ResourcePackSettingsSection.js";
 import { getWorkspaceSourceServerId } from "@/conversation-workspace-target/sourceIdentity.js";
 /* oxlint-disable eslint(max-lines) */
 import { ArrowLeft, type LucideIcon } from "lucide-react";
@@ -1922,6 +1923,8 @@ export function SettingsPage({
                             onOpenMigration={requestMigrationDialog}
                           />
                         ) : null
+                      ) : activeSection === "resourceManager" ? (
+                        <ResourcePackSettingsSection />
                       ) : activeSection === "remoteDevices" ? (
                         sharedSettings && isDesktop && sourceManagement ? (
                           <SourceServerManagementPanel

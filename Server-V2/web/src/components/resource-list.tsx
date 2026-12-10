@@ -33,6 +33,8 @@ type Props = {
   error?: string
   pending?: boolean
   actions?: ReactNode
+  /** 分类筛选栏：渲染在页签行下方，切换时由调用方重置分页。 */
+  filters?: ReactNode
   /** 覆盖「用户」页签内容（模型页用它挂供应商设置）。不传则回落到 children。 */
   userContent?: ReactNode
   children: ReactNode
@@ -50,6 +52,7 @@ export function ResourceList({
   error = "",
   pending = false,
   actions,
+  filters,
   userContent,
   children,
 }: Props) {
@@ -106,6 +109,9 @@ export function ResourceList({
           </form>
           {page.type === "system" && !analysisOpen && actions}
         </div>
+        {filters && page.type === "system" && !analysisOpen && (
+          <div className="shrink-0">{filters}</div>
+        )}
         <TabsContent
           key={analysisOpen ? "analysis" : page.type}
           value={analysisOpen ? "analysis" : page.type}

@@ -89,6 +89,25 @@ configuredMcpServers = { ...pluginMcpServers, ...userConfig, ...builtInMcpServer
 权限模式与 Python 解释器由环境变量下发（`ZCODE_ENGINEERING_PERMISSION_MODE` /
 `ZCODE_ENGINEERING_PYTHON`）；内置注入不设默认值，由 services 侧回落 `auto`。
 
+### 危险操作的确认（elicitation）
+
+权限层判定 `needsConfirmation` 时，服务端不能只把「需要确认」当工具错误回给模型——
+那样模型会转述成「弹了确认框」，而用户界面上什么都没有，再调一次也还是拒绝。
+
+正确路径是 MCP elicitation：
+
+1. 客户端在 `initialize` 里宣告 `capabilities.elicitation`（CLI 侧见
+   `zcode-protocol-entrypoint.ts` 注入的端口 → `interaction-broker.ts` → `ElicitationDialog`）。
+2. 服务端对 `tools/call` 的判定若为 `needsConfirmation`，发 `elicitation/create`
+   （`{ confirm: boolean }`），等客户端回复。
+3. `accept` 且 `confirm === true` → 带 `approved` 重跑同一次调用；`decline` /
+   `cancel` / 通道异常 → 原样返回拒绝文案。
+
+没有宣告 elicitation 的客户端保持旧行为（只回文案），协议上不会倒退。
+
+`approved` 只作用于「刚被人工放行的那一次调用」：不进入 `alwaysAllow`，也不改变
+危险等级分类，下一次调用仍要重新确认。
+
 ### 技能根
 
 以 `SkillRoot` 形式加入 `extraResolvedRoots`：

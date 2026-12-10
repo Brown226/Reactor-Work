@@ -260,8 +260,10 @@ export class PreinstalledToolOwner {
     const { paths, toolId } = this.options;
     await mkdir(paths.stagingDir, { recursive: true });
     // staging 从未发布程序；旧 worker 已退出，残留归档和临时文件直接清理。
+    // 修复原因：直接 rm 无重试，Windows 删除上万条目的残留（如 LibreOffice 失败或取消后）会瞬时
+    // 报 ENOTEMPTY，初始化随之失败，该工具此后永久停在 failed。改走带重试的删除。
     for (const name of await readdir(paths.stagingDir))
-      await rm(join(paths.stagingDir, name), { recursive: true, force: true });
+      await removePreinstalledDirectory(join(paths.stagingDir, name));
     await mkdir(paths.versionsDir, { recursive: true });
     this.record = undefined;
     try {
@@ -338,7 +340,8 @@ export class PreinstalledToolOwner {
             await rm(paths.recordPath, { force: true });
             this.record = undefined;
             this.update({ status: "not-installed", deletionBlocked: false, error: undefined });
-            await rm(paths.versionsDir, { recursive: true, force: true });
+            // 同一原因：这里删的是整份已解压资源，条目更多，瞬时 ENOTEMPTY 必须靠重试收敛。
+            await removePreinstalledDirectory(paths.versionsDir);
             await mkdir(paths.versionsDir, { recursive: true });
             log.info(undefined, "工具资源已删除", { toolId });
           } catch (error) {

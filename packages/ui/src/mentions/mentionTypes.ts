@@ -25,6 +25,8 @@ export interface MentionItemData {
   model?: string;
   /** Plugin 引用的稳定身份（`name@marketplace`），canonical 链接目标；label 不参与身份。 */
   pluginId?: string;
+  /** 技能来源插件名（技能目录只下发名字，不含 marketplace 身份）。 */
+  pluginName?: string;
   /**
    * plugins：商店 listing 原始图标，仅用于 UI，必须经 HTTPS 校验后加载。
    * extensions：候选项给的 Lucide 图标名，只渲染扩展图标白名单里的（其余显示通用插件图标）。

@@ -22,6 +22,8 @@ export interface ServerAgentDefinition {
   readonly title: string;
   readonly description: string | null;
   readonly emoji: string | null;
+  /** 专家头像的绝对地址；服务端未上传头像时为 null/undefined，UI 回落到 emoji/首字。 */
+  readonly avatarUrl?: string | null;
   readonly persona: string | null;
   /** 网关逻辑名——**禁止**字面写进 subagent frontmatter 的 `model`（§4.4）。 */
   readonly provider: string | null;
@@ -126,6 +128,11 @@ export function normalizeServerAgentDefinition(raw: unknown): ServerAgentDefinit
     title: title && title.length > 0 ? title : name,
     description: asString(item.description),
     emoji: asString(item.emoji),
+    avatarUrl:
+      asString(item.avatarUrl) ??
+      asString(item.avatar_url) ??
+      asString(item.avatar) ??
+      asString(item.avatar_path),
     persona: asString(item.persona),
     provider: asString(item.provider),
     modelId: asString(item.modelId),

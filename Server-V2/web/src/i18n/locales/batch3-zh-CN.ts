@@ -114,7 +114,7 @@ export const batch3ZhCN = {
     columns: {
       name: "插件",
       version: "版本",
-      category: "分类",
+      tags: "标签",
       size: "大小",
       downloads: "下载量",
       status: "状态",
@@ -132,7 +132,8 @@ export const batch3ZhCN = {
     fileReplaceHint: "替换包须保持 name 与 version 不变。",
     displayName: "显示名称",
     displayNameHint: "留空用包内名称",
-    category: "分类",
+    category: "标签",
+    tags: "标签",
     fieldDescription: "描述",
     author: "作者",
     icon: "图标",

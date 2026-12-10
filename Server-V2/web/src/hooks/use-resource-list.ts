@@ -26,7 +26,8 @@ export function useResourcePage<T = ResourceRow>(
   cursor: string,
   search: string,
   itemsKey: "items" | "models" = "items",
-  pageSize = RESOURCE_PAGE_SIZE
+  pageSize = RESOURCE_PAGE_SIZE,
+  tag = ""
 ) {
   const { t } = useTranslation()
   const { showToast } = useAppToast()
@@ -40,6 +41,7 @@ export function useResourcePage<T = ResourceRow>(
   })
   if (cursor) query.set("cursor", cursor)
   if (search) query.set("q", search)
+  if (tag) query.set("tag", tag)
   const path = `${base}${endpoint}?${query}`
   const key = `${path}:${revision}`
   const current = result?.key === key ? result : undefined
@@ -112,6 +114,8 @@ export function useResourceList<T = ResourceRow>(
   const [pageSize, setPageSize] = useState(RESOURCE_PAGE_SIZE)
   const [searchDraft, setSearchDraft] = useState("")
   const [search, setSearch] = useState("")
+  // 标签筛选走服务端：翻页、搜索与筛选共用同一份游标，改筛选要回到第一页。
+  const [tag, setTag] = useState("")
   const [cursors, setCursors] = useState<Record<ResourceType, string[]>>({
     system: [""],
     user: [""],
@@ -123,7 +127,8 @@ export function useResourceList<T = ResourceRow>(
     pageCursors.at(-1) ?? "",
     search,
     itemsKey,
-    pageSize
+    pageSize,
+    tag
   )
   const previousPage = (ownership: ResourceType = type) => {
     setCursors((current) => ({
@@ -164,5 +169,10 @@ export function useResourceList<T = ResourceRow>(
     previousPage,
     nextPage,
     page: pageCursors.length,
+    tag,
+    setTag: (next: string) => {
+      setTag(next)
+      setCursors({ system: [""], user: [""] })
+    },
   }
 }

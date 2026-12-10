@@ -3127,6 +3127,9 @@ function ConversationComposerImpl({
           onSubmit={handleEditorSubmit}
           onWhiteboardMentionSelected={attachmentsApi.handleWhiteboardMentionSelected}
           onPaste={attachmentsApi.handlePaste}
+          onConnectorSelect={onConnectorSelect}
+          planEnabled={draftConfig?.planEnabled ?? false}
+          onTogglePlan={() => onSwitchMode(draftConfig?.planEnabled ? "plan-off" : "plan")}
         />
         {attachmentsApi.attachmentError ? (
           <p className="flex items-start gap-2 p-3 text-ui-base text-warning">

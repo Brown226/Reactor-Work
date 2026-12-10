@@ -2,10 +2,9 @@
 /**
  * 独立资源包（Resource Pack）打包。
  *
- * 把体积大、跨版本基本不变的资产从主安装包剥离，打成
- * `Reactor-Resources-<appVersion>.zip`：
- *   bundled-preinstalled-tools / office-engines / wordcraft /
- *   file-tools / dwg-tools / knowledge-engines / engineering
+ * 只装**体积上不可能随安装包一起发**的那一坨：LibreOffice / Pandoc / Poppler / QPDF
+ * （约 602MB）。其余资产（office-engines / knowledge-engines / file-tools / dwg-tools /
+ * wordcraft / Python 归档）默认由安装包内置——内网要求「装完即用」，拆包只会让能力倒退。
  *
  * 运行时定位见 packages/shared/src/node/externalResources.ts
  * （默认 %LOCALAPPDATA%\Reactor\resources\current）。
@@ -65,32 +64,25 @@ const outDir = resolve(
     ),
 );
 const toolsRoot = join(repoRoot, "packages", "desktop", "bundled-tools", platformKey);
-const engineeringRoot = join(
-  repoRoot,
-  "packages",
-  "desktop",
-  "bundled-agents",
-  platformKey,
-  "glm",
-  "packages",
-  "engineering",
-);
 
-/** 资源包内容：目录名 → 源目录。 */
+/**
+ * 资源包内容：目录名 → 源目录（+ 可选的逐文件过滤）。
+ *
+ * 只剩 office 四件套的归档：Python 与其余组件都已随安装包内置。
+ */
 const entries = [
-  ["bundled-preinstalled-tools", join(toolsRoot, "bundled-preinstalled-tools")],
-  ["office-engines", join(toolsRoot, "office-engines")],
-  ["wordcraft", join(toolsRoot, "wordcraft")],
-  ["file-tools", join(toolsRoot, "file-tools")],
-  ["dwg-tools", join(toolsRoot, "dwg-tools")],
-  ["knowledge-engines", join(toolsRoot, "knowledge-engines")],
-  ["engineering", engineeringRoot],
+  {
+    name: "bundled-preinstalled-tools",
+    source: join(toolsRoot, "bundled-preinstalled-tools"),
+    // Python 归档随安装包内置（工程技能与知识库的硬依赖），资源包不带它。
+    include: (fileName) => !/^python-.*\.tar\.gz$/.test(fileName),
+  },
 ];
 
-const missing = entries.filter(([, source]) => !existsSync(source));
-if (missing.some(([name]) => name !== "engineering")) {
-  // engineering 属于 2.0，尚未构建时允许缺省；其余缺一不可，避免产出残缺资源包。
-  throw new Error(`资源目录缺失：${missing.map(([name]) => name).join(", ")}`);
+const missing = entries.filter(({ source }) => !existsSync(source));
+if (missing.length > 0) {
+  // 缺一不可：产出残缺资源包比打包失败更难排查。
+  throw new Error(`资源目录缺失：${missing.map(({ name }) => name).join(", ")}`);
 }
 
 const stagingRoot = join(repoRoot, ".tmp-resource-pack", "Reactor-Resources");
@@ -98,14 +90,24 @@ rmSync(stagingRoot, { recursive: true, force: true });
 mkdirSync(stagingRoot, { recursive: true });
 
 const items = [];
-for (const [name, source] of entries) {
-  if (!existsSync(source)) continue;
-  const target = join(stagingRoot, name);
+for (const entry of entries) {
+  const target = join(stagingRoot, entry.name);
   mkdirSync(target, { recursive: true });
-  cpSync(source, target, { recursive: true });
+  cpSync(entry.source, target, {
+    recursive: true,
+    ...(entry.include
+      ? {
+          filter: (source) => {
+            const fileName = source.split(/[\\/]/).pop() ?? "";
+            if (!fileName || !/\.[a-z0-9]+$/i.test(fileName)) return true; // 目录或未知后缀：保留
+            return entry.include(fileName);
+          },
+        }
+      : {}),
+  });
   const fileCount = countFiles(target);
-  items.push({ name, fileCount });
-  console.log(`[resources] ${name} (${fileCount} files)`);
+  items.push({ name: entry.name, fileCount });
+  console.log(`[resources] ${entry.name} (${fileCount} files)`);
 }
 
 writeFileSync(

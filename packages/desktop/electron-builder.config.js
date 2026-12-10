@@ -60,8 +60,19 @@ const releaseStageAtLeast = (min) => {
   if (releaseStage === "latest") return true;
   return order.indexOf(releaseStage) >= order.indexOf(min);
 };
-// 独立资源包模式：大资产不在主安装包里，由 Reactor-Resources 安装到用户数据目录。
+// 独立资源包模式：按组件决定哪些大资产不进主安装包。
+//
+// 内网部署希望「装完即用」，所以默认全部内置；只有体积上不可能一起发的组件
+// （LibreOffice 四件套 602MB）才外置到 Reactor-Resources。
+// 兼容旧开关：REACTOR_EXTERNAL_RESOURCES=1 仍表示「全部外置」。
+const externalResourceComponents = new Set(
+  (process.env.REACTOR_EXTERNAL_RESOURCES_COMPONENTS ?? "")
+    .split(",")
+    .map((name) => name.trim())
+    .filter(Boolean),
+);
 const externalResources = process.env.REACTOR_EXTERNAL_RESOURCES === "1";
+const isExternalResource = (name) => externalResources || externalResourceComponents.has(name);
 // 修复原因：Windows Chrome 导入入口已暂时隐藏，默认安装包不应继续携带、签名或校验原生 helper。
 // 代码和完整供应链保留在显式 opt-in 后，便于未来恢复而不影响当前发布流程。
 const shouldPackageWindowsBrowserImportHelper =
@@ -943,7 +954,7 @@ export default {
       to: "tools/ripgrep",
       filter: ["**/*"],
     },
-    ...(externalResources
+    ...(isExternalResource("file-tools")
       ? []
       : [
           {
@@ -953,6 +964,10 @@ export default {
             to: "tools/file-tools",
             filter: ["**/*"],
           },
+        ]),
+    ...(isExternalResource("dwg-tools")
+      ? []
+      : [
           {
             // dwg-tools：ACadSharp sidecar（自包含 .NET）。
             from: `bundled-tools/${targetPlatform.key}/dwg-tools`,
@@ -960,13 +975,14 @@ export default {
             filter: ["**/*"],
           },
         ]),
-    // 办公四件套 skill 的本地引擎树（LibreOffice / 便携 Python + wheels / CJK 字体）。
+    // 办公四件套 skill 的本地引擎树（便携 Python + wheels / CJK 字体 / OCR 模型）。
     // 资产由 scripts/prepare-office-engines-assets.mjs 生成（版本 + sha256 固定，
     // bundled-tools 不进 git，CI/发布流水线负责准备）。electron-builder 对不存在的
     // from 目录会直接报错，因此未准备的平台/机器整体跳过该项：安装器与运行时都按
     // 「无内置引擎」降级（skill env_check 走 on-demand 报告），不影响其他能力。
-    ...(!externalResources &&
-    existsSync(resolve(desktopPackageRoot, "bundled-tools", targetPlatform.key, "office-engines"))
+    //
+    // 默认内置：1.1.1 起四件套的生成内核就在这里，外置会让内网能力倒退。
+    ...(existsSync(resolve(desktopPackageRoot, "bundled-tools", targetPlatform.key, "office-engines"))
       ? [
           {
             from: `bundled-tools/${targetPlatform.key}/office-engines`,
@@ -983,8 +999,7 @@ export default {
     //
     // electron-builder 对不存在的 from 目录会直接报错，因此未准备的平台整体跳过该项
     // （与 office-engines 的历史处置一致），避免开发机没 staging 就打不出包。
-    ...(!externalResources &&
-    releaseStageAtLeast("1.6") &&
+    ...(releaseStageAtLeast("1.6") &&
     existsSync(
       resolve(desktopPackageRoot, "bundled-tools", targetPlatform.key, "knowledge-engines"),
     )
@@ -996,21 +1011,17 @@ export default {
           },
         ]
       : []),
-    ...(externalResources
-      ? []
-      : [
-          {
-            // 预装文档工具（python/qpdf/pandoc/poppler/libreoffice）的归档。
-            // 本仓库纯内网部署，安装环境访问不到上游 CDN，故改为构建期随包分发
-            // （scripts/prepare-preinstalled-tools-assets.mjs staging）。运行时由
-            // resolvePreinstalledArchiveRoot() 按 resourcesPath 找到这里，本地拷贝并校验；
-            // 未打包该资源时预装进程回退 manifest.downloadUrls。
-            from: `bundled-tools/${targetPlatform.key}/bundled-preinstalled-tools`,
-            to: "bundled-preinstalled-tools",
-            filter: ["**/*"],
-          },
-        ]),
-    ...(!externalResources && targetPlatform.os === "win32"
+    {
+      // 预装文档工具的归档。默认只内置 Python（工程技能与知识库的硬依赖），
+      // 其余四个（libreoffice/pandoc/poppler/qpdf，602MB）由资源包分发。
+      // 本仓库纯内网部署，安装环境访问不到上游 CDN，故构建期 staging
+      // （scripts/prepare-preinstalled-tools-assets.mjs）；运行时由
+      // resolvePreinstalledArchiveRoots() 依次查安装包与资源包两个根。
+      from: `bundled-tools/${targetPlatform.key}/bundled-preinstalled-tools`,
+      to: "bundled-preinstalled-tools",
+      filter: ["python-*.tar.gz"],
+    },
+    ...(targetPlatform.os === "win32"
       ? [
           {
             // WordCraft CLI：docx 技能「编辑已有文档」的命令级引擎（docs/plugins/2026-11-25-wordcraft-docx-editing-engine.md）。

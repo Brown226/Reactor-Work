@@ -3,15 +3,16 @@
  * 点击专家卡片打开；动作全部转发给 P3 `IServerAgentSyncService`（经 MarketPage），
  * 安装关系真相在服务端，本组件只渲染与发命令。
  */
-import { Lightbulb, MessageCircle, Send } from "lucide-react";
+import { ExternalLink, Lightbulb, List, MessageCircle, UserRound, Zap } from "lucide-react";
 import type { ServerAgentDefinition } from "@zcode/shared";
 import { Button } from "@/components/ui/button.js";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog.js";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
+import { ExpertAvatar } from "@/marketplace/ExpertAvatar.js";
 import {
-  formatExpertTags,
+  buildExpertSummonPrompt,
+  formatCompactCount,
   isExpertModelUnavailable,
-  summonDraftMessageId,
 } from "@/marketplace/expertSummon.js";
 
 export interface ExpertDetailDialogProps {
@@ -32,13 +33,6 @@ export interface ExpertDetailDialogProps {
   availableModels?: readonly string[] | null;
 }
 
-function formatUses(count: number, locale: string): string {
-  return new Intl.NumberFormat(locale, {
-    notation: "compact",
-    maximumFractionDigits: 1,
-  }).format(count);
-}
-
 export function ExpertDetailDialog({
   agent,
   busy,
@@ -55,6 +49,10 @@ export function ExpertDetailDialog({
   const summonAvailable = Boolean(onSummon && agent && agent.installed);
   // M2 #1 如实提示：专家指定模型不在服务端可用列表时提示但不禁用（由用户判断）。
   const modelUnavailable = isExpertModelUnavailable(agent?.modelId ?? null, availableModels);
+  const description =
+    agent?.description ||
+    (agent?.persona ? agent.persona.slice(0, 160) : "") ||
+    intl.formatMessage({ id: "marketplace.dialog.noDescription" });
 
   return (
     <Dialog
@@ -64,92 +62,71 @@ export function ExpertDetailDialog({
       }}
     >
       {agent ? (
-        <DialogContent className="max-w-lg">
-          <div className="flex min-w-0 items-start gap-3 pr-8">
-            <div
-              aria-hidden="true"
-              className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-background text-ui-lg text-foreground-subtle ring-1 ring-border"
-            >
-              {agent.emoji || agent.title.slice(0, 1)}
-            </div>
-            <DialogHeader className="min-w-0 flex-1">
-              <DialogTitle className="truncate text-ui-lg font-semibold">
-                {agent.title}
-                {agent.author ? (
-                  <span className="text-ui-base font-normal text-foreground-subtle">
-                    {" │ "}
-                    {agent.author}
-                  </span>
-                ) : null}
-              </DialogTitle>
-              <p className="text-ui-sm text-foreground-subtlest">
-                {intl.formatMessage(
-                  { id: "marketplace.dialog.uses" },
-                  { count: formatUses(agent.uses, locale) },
+        <DialogContent className="max-h-[85vh] max-w-3xl gap-6 overflow-y-auto rounded-3xl p-8">
+          <div className="flex min-w-0 items-start gap-5 pr-8">
+            <ExpertAvatar agent={agent} className="size-20" textClassName="text-2xl" />
+            <div className="min-w-0 flex-1">
+              <DialogHeader className="gap-1">
+                <DialogTitle className="flex min-w-0 flex-wrap items-baseline gap-2 text-2xl font-semibold">
+                  <span className="truncate">{agent.title}</span>
+                  {agent.author ? (
+                    <span className="text-ui-lg font-normal text-foreground-subtle">
+                      │ {agent.author}
+                    </span>
+                  ) : null}
+                </DialogTitle>
+              </DialogHeader>
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                {agent.installed ? (
+                  <>
+                    {summonAvailable ? (
+                      <Button
+                        type="button"
+                        className="h-9 rounded-lg bg-foreground px-4 text-background hover:bg-foreground/90"
+                        disabled={busy}
+                        onClick={() =>
+                          onSummon?.(buildExpertSummonPrompt(agent, intl, locale))
+                        }
+                      >
+                        {intl.formatMessage({ id: "marketplace.dialog.summon" })}
+                      </Button>
+                    ) : null}
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={busy}
+                      onClick={() =>
+                        onToggleEnabled(agent.name, !(agent.installed && agent.installEnabled))
+                      }
+                    >
+                      {agent.installEnabled
+                        ? intl.formatMessage({ id: "marketplace.dialog.disable" })
+                        : intl.formatMessage({ id: "marketplace.dialog.enable" })}
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      disabled={busy}
+                      onClick={() => onUninstall(agent.name)}
+                    >
+                      {intl.formatMessage({ id: "marketplace.dialog.uninstall" })}
+                    </Button>
+                  </>
+                ) : (
+                  <Button
+                    type="button"
+                    variant="default"
+                    size="sm"
+                    disabled={busy}
+                    onClick={() => onInstall(agent.name)}
+                  >
+                    {intl.formatMessage({ id: "marketplace.dialog.install" })}
+                  </Button>
                 )}
-              </p>
-            </DialogHeader>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            {agent.installed ? (
-              <>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  disabled={busy}
-                  onClick={() =>
-                    onToggleEnabled(agent.name, !(agent.installed && agent.installEnabled))
-                  }
-                >
-                  {agent.installEnabled
-                    ? intl.formatMessage({ id: "marketplace.dialog.disable" })
-                    : intl.formatMessage({ id: "marketplace.dialog.enable" })}
-                </Button>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  disabled={busy}
-                  onClick={() => onUninstall(agent.name)}
-                >
-                  {intl.formatMessage({ id: "marketplace.dialog.uninstall" })}
-                </Button>
-              </>
-            ) : (
-              <Button
-                type="button"
-                variant="default"
-                size="sm"
-                disabled={busy}
-                onClick={() => onInstall(agent.name)}
-              >
-                {intl.formatMessage({ id: "marketplace.dialog.install" })}
-              </Button>
-            )}
-            {/* M2 #1 召唤专家：与 starters 同通道预填新会话草稿（绝不自动发送）；仅已安装专家提供。 */}
-            {summonAvailable ? (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={busy}
-                onClick={() => {
-                  if (!agent) return;
-                  const tags = formatExpertTags(agent.tags, locale);
-                  onSummon?.(
-                    intl.formatMessage(
-                      { id: summonDraftMessageId(tags.length > 0) },
-                      { title: agent.title, tags },
-                    ),
-                  );
-                }}
-              >
-                <Send className="size-4" aria-hidden="true" />
-                {intl.formatMessage({ id: "marketplace.dialog.summon" })}
-              </Button>
-            ) : null}
+              </div>
+            </div>
           </div>
 
           {summonAvailable && modelUnavailable && agent ? (
@@ -161,24 +138,48 @@ export function ExpertDetailDialog({
             </p>
           ) : null}
 
-          <p className="text-ui-base text-foreground-subtle">
-            {agent.description ||
-              (agent.persona ? agent.persona.slice(0, 160) : "") ||
-              intl.formatMessage({ id: "marketplace.dialog.noDescription" })}
-          </p>
+          <p className="text-ui-base text-foreground-subtle">{description}</p>
 
           {agent.tags.length > 0 ? (
             <div className="flex flex-wrap gap-1.5">
               {agent.tags.map((tag) => (
                 <span
                   key={tag}
-                  className="inline-flex min-h-5 items-center rounded-md bg-surface px-1.5 py-0.5 text-ui-sm text-foreground-subtle ring-1 ring-border"
+                  className="inline-flex min-h-6 items-center rounded-md bg-surface px-2 text-ui-sm text-foreground-subtle"
                 >
                   {tag}
                 </span>
               ))}
             </div>
           ) : null}
+
+          <div className="grid grid-cols-3 divide-x divide-border border-y border-border py-4 text-center">
+            <div className="px-3">
+              <div className="text-ui-base font-medium text-foreground">—</div>
+              <div className="mt-1 text-ui-xs text-foreground-subtle">
+                {intl.formatMessage({ id: "marketplace.dialog.version" })}
+              </div>
+            </div>
+            <div className="px-3">
+              <div className="flex items-center justify-center gap-1 text-ui-base font-medium text-foreground">
+                <Zap className="size-4" aria-hidden="true" />
+                {agent.uses > 0 ? formatCompactCount(agent.uses, locale) : "—"}
+              </div>
+              <div className="mt-1 text-ui-xs text-foreground-subtle">
+                {intl.formatMessage({ id: "marketplace.dialog.usesLabel" })}
+              </div>
+            </div>
+            <div className="px-3">
+              <div className="flex items-center justify-center gap-1 text-ui-base font-medium text-foreground">
+                <UserRound className="size-4" aria-hidden="true" />
+                <span className="truncate">{agent.author || "—"}</span>
+                {agent.author ? <ExternalLink className="size-3.5" aria-hidden="true" /> : null}
+              </div>
+              <div className="mt-1 text-ui-xs text-foreground-subtle">
+                {intl.formatMessage({ id: "marketplace.dialog.developer" })}
+              </div>
+            </div>
+          </div>
 
           {showStarters ? (
             <div className="space-y-2">
@@ -192,9 +193,11 @@ export function ExpertDetailDialog({
                   type="button"
                   disabled={busy}
                   onClick={() => onStarter?.(starter)}
-                  className="flex w-full items-center justify-between gap-2 rounded-lg bg-surface px-3 py-2 text-left transition-colors hover:bg-surface-hover disabled:opacity-60"
+                  className="flex w-full items-center justify-between gap-3 rounded-xl bg-surface px-4 py-3 text-left transition-colors hover:bg-surface-hover disabled:opacity-60"
                 >
-                  <span className="min-w-0 truncate text-ui-base text-foreground">“{starter}”</span>
+                  <span className="min-w-0 truncate text-ui-base text-foreground">
+                    “{starter}”
+                  </span>
                   <MessageCircle
                     className="size-4 shrink-0 text-foreground-subtle"
                     aria-hidden="true"
@@ -203,6 +206,16 @@ export function ExpertDetailDialog({
               ))}
             </div>
           ) : null}
+
+          <div className="space-y-2">
+            <h4 className="flex items-center gap-1.5 text-ui-base font-medium text-foreground">
+              <List className="size-4 text-foreground-subtle" aria-hidden="true" />
+              {intl.formatMessage({ id: "marketplace.dialog.more" })}
+            </h4>
+            <div className="rounded-xl bg-surface px-4 py-3 text-ui-sm text-foreground-subtle">
+              ID: {agent.name}
+            </div>
+          </div>
         </DialogContent>
       ) : null}
     </Dialog>

@@ -35,6 +35,8 @@ SELECT
             tags
         WHERE
             id = $1
+            -- 标签按资源类型分组，技能只能挂技能标签。
+            AND kind = 'skill'
             AND deleted_at IS NULL);
 
 -- name: CreateTagLink :execresult

@@ -76,3 +76,18 @@ export async function saveSkillCuration(
   )
   return { ...EMPTY_CURATION, ...normalize(raw), skillId }
 }
+
+/** 上传技能图标：独立端点，立即写入 curation.icon，不需要再保存策展表单。 */
+export async function uploadSkillIcon(
+  skillId: string,
+  icon: File
+): Promise<string | null> {
+  const form = new FormData()
+  form.set("icon", icon)
+  const raw = await api<unknown>(
+    `${ADMIN_API}/skills/${encodeURIComponent(skillId)}/icon`,
+    { method: "PUT", body: form }
+  )
+  const root = asRecord(raw)
+  return asText(asRecord(root.data ?? root).icon)
+}

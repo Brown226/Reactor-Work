@@ -269,8 +269,8 @@ export const mainToPreinstalledToolsSchema = z.discriminatedUnion("type", [
     tools: z.array(preinstalledToolConfigurationSchema).nullable(),
     /** Windows 入口 shim 的绝对路径；见 docs/preinstalled-tools/windows-entry-shim.md。 */
     windowsEntryShim: absolutePathSchema.optional(),
-    /** 随包归档根目录（内网部署）：运行时从这里拷贝，未传则回退 downloadUrls。 */
-    bundledArchiveRoot: absolutePathSchema.optional(),
+    /** 随包归档根目录（内网）：按顺序探测安装包内（python）与资源包；未命中回退 downloadUrls。 */
+    bundledArchiveRoots: z.array(absolutePathSchema).optional(),
   }),
   z.strictObject({ type: z.literal("get-state"), requestId: z.uuid() }),
   z.strictObject({

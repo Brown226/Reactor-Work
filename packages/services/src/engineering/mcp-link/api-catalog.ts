@@ -14,9 +14,8 @@ import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
-import { USER_DATA_DIR_NAME } from "@zcode/shared";
-
 import { builtinEngineeringSkillsRoot } from "../skills/builtin-skills.js";
+import { USER_DATA_DIR_NAME } from "../userDataDir.js";
 import type { McpToolDescriptor } from "./injection.js";
 
 /** 一个本地 API 目录的定位参数。 */

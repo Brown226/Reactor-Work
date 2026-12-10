@@ -41,11 +41,15 @@ export interface MentionPanelSection {
   noticeText?: string | null;
   /** 项目名称在单组搜索结果中也需要可见。 */
   showHeader?: boolean;
+  /** 在分组上方画一条分隔线（多段无标题清单用它分段）。 */
+  dividerBefore?: boolean;
 }
 
 interface MentionPanelProps {
   title: string;
   description: string;
+  /** 列表上方的固定区域（「+」菜单子面板的搜索框）；不参与虚拟滚动。 */
+  header?: ReactNode;
   footer?: ReactNode;
   listMaxHeight?: string;
   trigger: string;
@@ -56,9 +60,15 @@ interface MentionPanelProps {
   selectionScope?: string | null;
   hasActiveQuery: boolean;
   onSelect: (index: number) => void;
+  /** 悬停候选行（或离开列表）时上报 option id，供「+」菜单切换右侧分组子面板。 */
+  onHoverOption?: (optionId: string | null) => void;
 }
 
 type VirtualRow =
+  | {
+      kind: "divider";
+      sectionId: string;
+    }
   | {
       kind: "section_header";
       sectionId: string;
@@ -79,6 +89,7 @@ type VirtualRow =
 
 const OPTION_ROW_HEIGHT = 34;
 const STATUS_ROW_HEIGHT = 40;
+const DIVIDER_ROW_HEIGHT = 9;
 const LOADING_ROW_COUNT = 4;
 export const SECTION_HEADER_ROW_HEIGHT = 34;
 
@@ -93,6 +104,11 @@ export function buildVirtualRows(sections: MentionPanelSection[]): VirtualRow[] 
   const shouldRenderSectionHeader = sections.length > 1;
 
   for (const section of sections) {
+    // 分隔线只在非首段渲染：空清单或首段没有前置内容时不画多余的线。
+    if (section.dividerBefore && rows.length > 0) {
+      rows.push({ kind: "divider", sectionId: section.id });
+    }
+
     if ((shouldRenderSectionHeader || section.showHeader) && section.title.trim().length > 0) {
       rows.push({
         kind: "section_header",
@@ -148,6 +164,7 @@ export function buildVirtualRows(sections: MentionPanelSection[]): VirtualRow[] 
 export function MentionPanel({
   title,
   description,
+  header,
   footer,
   listMaxHeight,
   sections,
@@ -156,6 +173,7 @@ export function MentionPanel({
   selectionScope,
   hasActiveQuery,
   onSelect,
+  onHoverOption,
   trigger,
 }: MentionPanelProps) {
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
@@ -163,6 +181,20 @@ export function MentionPanel({
   const [scrollMaskState, setScrollMaskState] = useState<ScrollMaskState>(EMPTY_SCROLL_MASK_STATE);
 
   const virtualRows = useMemo(() => buildVirtualRows(sections), [sections]);
+
+  // 悬停上报按 option id 而不是扁平序号：上层用它识别「悬停的是哪个分组行」。
+  const handleHover = useCallback(
+    (index: number | null) => {
+      setHoveredOptionIndex(index);
+      if (!onHoverOption) return;
+      const hovered =
+        index === null
+          ? null
+          : virtualRows.find((row) => row.kind === "option" && row.flatOptionIndex === index);
+      onHoverOption(hovered?.kind === "option" ? hovered.option.id : null);
+    },
+    [onHoverOption, virtualRows],
+  );
 
   // 加载占位与结果行高度不同；同数量切换时也必须让虚拟列表重新计算布局。
   const getItemKey = useCallback(
@@ -179,14 +211,16 @@ export function MentionPanel({
     getItemKey,
     count: virtualRows.length,
     getScrollElement: () => scrollContainerRef.current,
-    estimateSize: (index) =>
-      virtualRows[index]?.kind === "option"
-        ? OPTION_ROW_HEIGHT
-        : virtualRows[index]?.kind === "section_header"
-          ? SECTION_HEADER_ROW_HEIGHT
-          : virtualRows[index]?.kind === "status" && virtualRows[index].content === "loading"
-            ? OPTION_ROW_HEIGHT * LOADING_ROW_COUNT
-            : STATUS_ROW_HEIGHT,
+    estimateSize: (index) => {
+      const row = virtualRows[index];
+      if (row?.kind === "option") return OPTION_ROW_HEIGHT;
+      if (row?.kind === "divider") return DIVIDER_ROW_HEIGHT;
+      if (row?.kind === "section_header") return SECTION_HEADER_ROW_HEIGHT;
+      if (row?.kind === "status" && row.content === "loading") {
+        return OPTION_ROW_HEIGHT * LOADING_ROW_COUNT;
+      }
+      return STATUS_ROW_HEIGHT;
+    },
     overscan: 8,
   });
   const totalVirtualSize = virtualizer.getTotalSize();
@@ -310,13 +344,14 @@ export function MentionPanel({
       data-testid={TID_PROMPT_SUGGESTION_PANEL}
       data-trigger={trigger}
     >
+      {header ? <div className="shrink-0">{header}</div> : null}
       {virtualRows.length > 0 ? (
         <div
           ref={scrollContainerRef}
           className="max-h-56 overflow-y-auto px-1 py-0.75 [overflow-anchor:none]"
           role="listbox"
           aria-label={title}
-          onMouseLeave={() => setHoveredOptionIndex(null)}
+          onMouseLeave={() => handleHover(null)}
           style={{ ...scrollMaskStyle, ...(listMaxHeight ? { maxHeight: listMaxHeight } : {}) }}
         >
           <div
@@ -344,6 +379,10 @@ export function MentionPanel({
                 >
                   {row.kind === "status" ? (
                     <StatusRow row={row} />
+                  ) : row.kind === "divider" ? (
+                    <div aria-hidden="true" className="px-3 py-1">
+                      <div className="h-px bg-border" />
+                    </div>
                   ) : row.kind === "section_header" ? (
                     <SectionHeaderRow row={row} />
                   ) : (
@@ -352,7 +391,7 @@ export function MentionPanel({
                       isSelected={row.flatOptionIndex === selectedIndex}
                       isHovered={row.flatOptionIndex === hoveredOptionIndex}
                       onSelect={onSelect}
-                      onHover={setHoveredOptionIndex}
+                      onHover={handleHover}
                     />
                   )}
                 </div>

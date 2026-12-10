@@ -2,6 +2,7 @@ package reactorpluginmarket
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -49,14 +50,24 @@ func (s *Service) adminListPlugins(w http.ResponseWriter, r *http.Request) {
 	}
 	items, total, err := s.store.List(r.Context(), listFilter{
 		Page: page.Page, PageSize: page.PageSize, Search: page.Search, Published: published,
+		TagID: strings.TrimSpace(r.URL.Query().Get("tag")),
 	})
 	if err != nil {
 		failStore(r.Context(), w, err)
 		return
 	}
 	result := make([]adminPlugin, 0, len(items))
+	ids := make([]string, 0, len(items))
 	for _, item := range items {
-		result = append(result, serializeAdminPlugin(item, s.publicURL))
+		ids = append(ids, item.ID)
+	}
+	tags, err := s.store.TagsFor(r.Context(), ids)
+	if err != nil {
+		failStore(r.Context(), w, err)
+		return
+	}
+	for _, item := range items {
+		result = append(result, withTags(serializeAdminPlugin(item, s.publicURL), tags[item.ID]))
 	}
 	resource.JSON(r.Context(), w, http.StatusOK, map[string]any{
 		"items": result, "total": total, "page": page.Page, "pageSize": page.PageSize,
@@ -99,9 +110,14 @@ func (s *Service) adminGetPlugin(w http.ResponseWriter, r *http.Request) {
 		failStore(r.Context(), w, err)
 		return
 	}
+	tags, err := s.store.Tags(r.Context(), value.ID)
+	if err != nil {
+		failStore(r.Context(), w, err)
+		return
+	}
 	w.Header().Set("ETag", fmt.Sprintf(`"%d"`, value.Revision))
 	w.Header().Set("Cache-Control", "private, no-cache")
-	resource.JSON(r.Context(), w, http.StatusOK, serializeAdminPlugin(value, s.publicURL))
+	resource.JSON(r.Context(), w, http.StatusOK, withTags(serializeAdminPlugin(value, s.publicURL), tags))
 }
 
 // adminUploadPlugin 接收插件 ZIP，解析元数据后落库并写对象存储。
@@ -230,8 +246,25 @@ func (s *Service) adminUploadPlugin(w http.ResponseWriter, r *http.Request) {
 		failStore(r.Context(), w, err)
 		return
 	}
+	// 新建时可选带标签；失败不回滚插件本身，标签可稍后在编辑里补。
+	if raw, ok := r.MultipartForm.Value["tag_ids"]; ok && len(raw) > 0 {
+		var ids []string
+		if err := json.Unmarshal([]byte(raw[0]), &ids); err != nil {
+			resource.Fail(r.Context(), w, resource.InvalidCode("tags_invalid", "tag_ids 必须是标签 ID 数组"))
+			return
+		}
+		if err := s.store.SaveTags(r.Context(), value.ID, actor, ids); err != nil {
+			resource.Fail(r.Context(), w, err)
+			return
+		}
+	}
+	tags, err := s.store.Tags(r.Context(), value.ID)
+	if err != nil {
+		failStore(r.Context(), w, err)
+		return
+	}
 	w.Header().Set("ETag", fmt.Sprintf(`"%d"`, value.Revision))
-	resource.JSON(r.Context(), w, http.StatusCreated, serializeAdminPlugin(value, s.publicURL))
+	resource.JSON(r.Context(), w, http.StatusCreated, withTags(serializeAdminPlugin(value, s.publicURL), tags))
 }
 
 // adminUpdatePlugin 更新展示元数据，可选替换插件包。
@@ -252,6 +285,7 @@ func (s *Service) adminUpdatePlugin(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var patch pluginPatch
+	var tagIDs *[]string
 	contentType := r.Header.Get("Content-Type")
 	if strings.HasPrefix(contentType, "multipart/form-data") {
 		r.Body = http.MaxBytesReader(w, r.Body, MaxPackage+(1<<20))
@@ -269,6 +303,14 @@ func (s *Service) adminUpdatePlugin(w http.ResponseWriter, r *http.Request) {
 			resource.Fail(r.Context(), w, err)
 			return
 		}
+		if raw, ok := r.MultipartForm.Value["tag_ids"]; ok {
+			var ids []string
+			if err := json.Unmarshal([]byte(raw[0]), &ids); err != nil {
+				resource.Fail(r.Context(), w, resource.InvalidCode("tags_invalid", "tag_ids 必须是标签 ID 数组"))
+				return
+			}
+			tagIDs = &ids
+		}
 	} else {
 		var input struct {
 			Description *string   `json:"description"`
@@ -278,11 +320,13 @@ func (s *Service) adminUpdatePlugin(w http.ResponseWriter, r *http.Request) {
 			Keywords    *[]string `json:"keywords"`
 			Published   *bool     `json:"published"`
 			SortWeight  *int      `json:"sort_weight"`
+			TagIDs      *[]string `json:"tag_ids"`
 		}
 		if err := resource.Decode(w, r, &input); err != nil {
 			resource.Fail(r.Context(), w, err)
 			return
 		}
+		tagIDs = input.TagIDs
 		if patch, err = buildPatch(input.Description, input.DisplayName, input.Category, input.Author, input.Keywords, input.Published, input.SortWeight); err != nil {
 			resource.Fail(r.Context(), w, resource.Invalid(err.Error()))
 			return
@@ -293,8 +337,23 @@ func (s *Service) adminUpdatePlugin(w http.ResponseWriter, r *http.Request) {
 		failStore(r.Context(), w, err)
 		return
 	}
+	if tagIDs != nil {
+		actor := ""
+		if user, ok := identity.UserFromContext(r.Context()); ok {
+			actor = user.ID
+		}
+		if err := s.store.SaveTags(r.Context(), value.ID, actor, *tagIDs); err != nil {
+			resource.Fail(r.Context(), w, err)
+			return
+		}
+	}
+	tags, err := s.store.Tags(r.Context(), value.ID)
+	if err != nil {
+		failStore(r.Context(), w, err)
+		return
+	}
 	w.Header().Set("ETag", fmt.Sprintf(`"%d"`, value.Revision))
-	resource.JSON(r.Context(), w, http.StatusOK, serializeAdminPlugin(value, s.publicURL))
+	resource.JSON(r.Context(), w, http.StatusOK, withTags(serializeAdminPlugin(value, s.publicURL), tags))
 }
 
 // patchFromMultipart 从 multipart 表单构造 patch；带 package 时同时替换插件包。

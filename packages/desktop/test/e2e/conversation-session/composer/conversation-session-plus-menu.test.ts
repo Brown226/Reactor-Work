@@ -9,9 +9,23 @@ import {
 } from "#e2e/helpers/v4-conversation";
 
 const panel = '[data-trigger="+"]';
+const PLUGIN_OPTION_ID = "plugin:skill-creator@zcode-plugins-official";
+
+/** 分组子面板的容器选择器；分组项在顶层菜单里，候选移到了各自的子面板。 */
+function submenu(group: "experts" | "skills" | "plugins" | "connectors") {
+  return `[data-trigger="+${group}"]`;
+}
+function groupOption(group: "experts" | "skills" | "plugins" | "connectors") {
+  return `${panel} [data-option-id="open-${group}"]`;
+}
+
 async function openMenu() {
   await $(`[data-testid="${TID_CHAT_ATTACHMENT_BUTTON}"]`).click();
   await $(panel).waitForDisplayed();
+}
+async function openGroup(group: "experts" | "skills" | "plugins" | "connectors") {
+  await $(groupOption(group)).click();
+  await $(submenu(group)).waitForDisplayed();
 }
 async function clearDraft(text = "") {
   await setInputValueByTestIdDom(TID_V4_COMPOSER_INPUT, text, { stabilizeLexicalCaretAtEnd: true });
@@ -41,6 +55,8 @@ describe("PLUS composer context menu", () => {
     expect(await getV4ComposerText()).toBe("before after");
     await clearDraft();
     await openMenu();
+    // 「计划」行与「目标」并列在附件之后，切换的是草稿计划模式。
+    expect(await $(`${panel} [data-option-id="toggle-plan"]`).isExisting()).toBe(true);
     await $(`${panel} [data-option-id="add-goal"]`).click();
     await $(panel).waitForDisplayed({ reverse: true });
     await browser.keys("E2E_PLUS_MENU objective");
@@ -82,13 +98,15 @@ describe("PLUS composer context menu", () => {
 
   it("PLUS01/03 shares the enabled plugin candidate with @ and supports Escape", async () => {
     await clearDraft("@skill-creator");
-    const plugin = '[data-option-id="plugin:skill-creator@zcode-plugins-official"]';
+    const plugin = `[data-option-id="${PLUGIN_OPTION_ID}"]`;
     await $(`[data-trigger="@"] ${plugin}`).waitForDisplayed({ timeout: 30000 });
     await browser.keys("Escape");
     await clearDraft("E2E_PLUS_MENU ");
     await openMenu();
-    await $(`${panel} ${plugin}`).waitForDisplayed({ timeout: 30000 });
-    await $(`${panel} ${plugin}`).click();
+    // 插件候选现在只出现在「插件」分组子面板里。
+    await openGroup("plugins");
+    await $(`${submenu("plugins")} ${plugin}`).waitForDisplayed({ timeout: 30000 });
+    await $(`${submenu("plugins")} ${plugin}`).click();
     await browser.waitUntil(
       async () =>
         (await getV4ComposerText())?.includes("plugin://skill-creator@zcode-plugins-official") ===
@@ -105,7 +123,8 @@ describe("PLUS composer context menu", () => {
   it("PLUS02 inserts into the current draft after the saved selection becomes stale", async () => {
     await clearDraft("E2E_PLUS_MENU old draft");
     await openMenu();
-    const plugin = `${panel} [data-option-id="plugin:skill-creator@zcode-plugins-official"]`;
+    const plugin = `${submenu("plugins")} [data-option-id="${PLUGIN_OPTION_ID}"]`;
+    await openGroup("plugins");
     await $(plugin).waitForDisplayed({ timeout: 30000 });
     // 通过现有 E2E bridge 模拟程序回填；菜单应关闭，重开后使用新草稿。
     await browser.execute((testId) => {
@@ -119,6 +138,7 @@ describe("PLUS composer context menu", () => {
     );
     await $(panel).waitForDisplayed({ reverse: true });
     await openMenu();
+    await openGroup("plugins");
     await $(plugin).click();
     await browser.waitUntil(
       async () =>
@@ -129,23 +149,21 @@ describe("PLUS composer context menu", () => {
     expect(await getV4ComposerText()).not.toContain("old draft");
   });
 
-  it("PLUS04 keeps the composer anchor across repeated opens", async () => {
+  it("PLUS04 keeps the compact menu anchored across repeated opens", async () => {
     await clearDraft();
     for (let attempt = 0; attempt < 4; attempt++) {
       await openMenu();
       // 旧按钮锚点卸载后会得到零尺寸；必须检查真实宽度，不能仅以 displayed 判定打开成功。
       await browser.waitUntil(async () => {
-        const layout = await readLayout();
-        return (
-          layout.settled && layout.width > 100 && Math.abs(layout.width - layout.composerWidth) < 2
-        );
+        const layout = await readLayout(panel);
+        return layout.settled && layout.width >= 200 && layout.right <= layout.viewport;
       });
       await browser.keys("Escape");
       await $(panel).waitForDisplayed({ reverse: true });
     }
   });
 
-  it("PLUS04 lays out a single desktop footer row and wraps inside a narrow viewport", async () => {
+  it("PLUS04 opens the group submenu beside the menu and stacks it in a narrow viewport", async () => {
     const size = await browser.electron.execute((electron) =>
       electron.BrowserWindow.getAllWindows()
         .find((w) => w.isVisible())!
@@ -155,28 +173,43 @@ describe("PLUS composer context menu", () => {
       await resizeWindow(1440, 1000);
       await clearDraft();
       await openMenu();
-      await $(
-        `${panel} [data-option-id="plugin:skill-creator@zcode-plugins-official"]`,
-      ).waitForDisplayed({ timeout: 30000 });
-      // 候选异步加载且 Popover 有打开动画，需等待实际列表扩展后再检查布局。
-      await browser.waitUntil(async () => (await readLayout()).listHeight > 224, {
+      await openGroup("plugins");
+      await $(`${submenu("plugins")} [data-option-id="${PLUGIN_OPTION_ID}"]`).waitForDisplayed({
+        timeout: 30000,
+      });
+      // 候选异步加载且子面板有展开动画，需等待真实列表尺寸再测量。
+      await browser.waitUntil(async () => (await readLayout(submenu("plugins"))).listHeight > 96, {
         timeout: 10000,
       });
-      const wide = await readLayout();
-      expect(wide.footerY.every((y) => Math.abs(y - wide.footerY[0]!) < 2)).toBe(true);
-      expect(wide.listHeight).toBeGreaterThan(224);
+      const menu = await readLayout(panel);
+      const group = await readLayout(submenu("plugins"));
+      // 宽视口：子面板贴在菜单右侧，不覆盖顶层清单。
+      expect(group.left).toBeGreaterThanOrEqual(menu.right - 1);
+      expect(group.right).toBeLessThanOrEqual(group.viewport);
+      expect(group.top).toBeGreaterThanOrEqual(0);
       await browser.keys("Escape");
+      await $(submenu("plugins")).waitForDisplayed({ reverse: true });
+      await browser.keys("Escape");
+      await $(panel).waitForDisplayed({ reverse: true });
+
       await resizeWindow(540, 900);
       await openMenu();
+      await openGroup("plugins");
       await browser.waitUntil(async () => {
-        const layout = await readLayout();
+        const layout = await readLayout(panel);
         return layout.left >= 0 && layout.right <= layout.viewport && layout.settled;
       });
-      const narrow = await readLayout();
-      expect(narrow.left).toBeGreaterThanOrEqual(0);
-      expect(narrow.right).toBeLessThanOrEqual(narrow.viewport);
-      expect(narrow.scrollWidth).toBeLessThanOrEqual(narrow.width + 1);
+      const narrowMenu = await readLayout(panel);
+      const narrowGroup = await readLayout(submenu("plugins"));
+      // 窄视口没有侧向空间：子面板原地堆叠，两者都不能横向溢出。
+      expect(narrowMenu.left).toBeGreaterThanOrEqual(0);
+      expect(narrowMenu.right).toBeLessThanOrEqual(narrowMenu.viewport);
+      expect(narrowGroup.left).toBeGreaterThanOrEqual(narrowMenu.left - 1);
+      expect(narrowGroup.right).toBeLessThanOrEqual(narrowGroup.viewport);
       await browser.keys("Escape");
+      await $(submenu("plugins")).waitForDisplayed({ reverse: true });
+      await browser.keys("Escape");
+      await $(panel).waitForDisplayed({ reverse: true });
     } finally {
       await browser.electron.execute(
         (electron, bounds) =>
@@ -189,28 +222,22 @@ describe("PLUS composer context menu", () => {
   });
 });
 
-async function readLayout() {
-  return browser.execute((selector) => {
-    const element = document.querySelector<HTMLElement>(selector)!;
+async function readLayout(selector: string) {
+  return browser.execute((target) => {
+    const element = document.querySelector<HTMLElement>(target)!;
     const rect = element.getBoundingClientRect();
-    const codes = [...element.querySelectorAll("code")];
-    const footer = codes[0]?.parentElement?.parentElement;
+    const listbox = element.querySelector<HTMLElement>('[role="listbox"]');
     return {
-      footerY: [...(footer?.children ?? [])].map((child) => child.getBoundingClientRect().y),
-      listHeight: element.querySelector('[role="listbox"]')!.getBoundingClientRect().height,
+      listHeight: listbox?.getBoundingClientRect().height ?? 0,
       // scrollWidth 不含 transform，必须等 Popover 缩放动画结束后与 rect 比较。
       settled: Math.abs(rect.width - element.offsetWidth) < 1,
       left: rect.left,
       right: rect.right,
+      top: rect.top,
       width: rect.width,
-      composerWidth: document
-        .querySelector(`[data-testid="chat-attachment-button"]`)!
-        .closest("form")!
-        .getBoundingClientRect().width,
-      scrollWidth: element.scrollWidth,
       viewport: window.innerWidth,
     };
-  }, panel);
+  }, selector);
 }
 
 async function resizeWindow(width: number, height: number) {

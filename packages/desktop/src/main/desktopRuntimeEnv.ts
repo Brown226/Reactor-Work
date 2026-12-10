@@ -647,19 +647,26 @@ export function resolvePreinstalledEntryShimPath(): string | undefined {
 }
 
 /**
- * 随包预装工具归档的根目录（内网部署）。
+ * 随包预装工具归档的根目录（内网部署），按优先级返回多个。
  *
- * 本仓库不访问 `cdn-zcode.z.ai`：构建期把工具归档打进安装包（见
+ * 本仓库不访问 `cdn-zcode.z.ai`：构建期把工具归档打进安装包/资源包（见
  * `scripts/prepare-preinstalled-tools-assets.mjs`），运行时优先从这里拷贝。
- * 目录不存在时返回 undefined，预装进程会回退到 manifest.downloadUrls（联网环境可用）。
+ *
+ * 为什么是多个：Python 归档随安装包内置（工程技能与知识库的硬依赖），
+ * LibreOffice / Pandoc / Poppler / QPDF（602MB）走资源包。两边都是「随包」，
+ * 但不在同一个目录，预装进程要按顺序探测。
+ *
+ * 全部不存在时返回空数组，预装进程回退 manifest.downloadUrls（联网环境可用）。
  */
-export function resolvePreinstalledArchiveRoot(): string | undefined {
+export function resolvePreinstalledArchiveRoots(): string[] {
   const platformKey = resolvePlatformKeyForPackagedApp();
   const candidates = [
-    externalResourceDir(BUNDLED_PREINSTALLED_TOOLS_DIR),
+    // 安装包内置：extraResources 落在 resources/bundled-preinstalled-tools（不再带平台层）。
     isElectronAppPackaged()
-      ? join(process.resourcesPath, BUNDLED_PREINSTALLED_TOOLS_DIR, platformKey)
+      ? join(process.resourcesPath, BUNDLED_PREINSTALLED_TOOLS_DIR)
       : null,
+    // 资源包：office 四件套归档。
+    externalResourceDir(BUNDLED_PREINSTALLED_TOOLS_DIR),
     join(import.meta.dirname, "../../bundled-tools", platformKey, BUNDLED_PREINSTALLED_TOOLS_DIR),
     join(process.cwd(), "bundled-tools", platformKey, BUNDLED_PREINSTALLED_TOOLS_DIR),
     join(
@@ -671,5 +678,5 @@ export function resolvePreinstalledArchiveRoot(): string | undefined {
       BUNDLED_PREINSTALLED_TOOLS_DIR,
     ),
   ].filter((candidate): candidate is string => Boolean(candidate));
-  return candidates.find((candidate) => existsSync(candidate));
+  return [...new Set(candidates)].filter((candidate) => existsSync(candidate));
 }

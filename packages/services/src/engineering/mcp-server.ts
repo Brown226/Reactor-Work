@@ -18,6 +18,7 @@ import { fileURLToPath } from "node:url";
 import type { McpServerConfig } from "@zcode/shared";
 
 import { listMcpTools, callMcpTool } from "./mcp-adapter.js";
+import type { McpToolResult } from "./mcp-adapter.js";
 import { EngineeringExecutor } from "./executor/engineering-executor.js";
 import { disconnectAll } from "./mcp-link/registry.js";
 import type { PermissionMode } from "./permission/permission.js";
@@ -33,14 +34,29 @@ const INVALID_REQUEST = -32600;
 const METHOD_NOT_FOUND = -32601;
 const INTERNAL_ERROR = -32603;
 
+/** server → client 请求：请用户确认一次危险调用。 */
+const ELICITATION_CREATE = "elicitation/create";
+
 interface JsonRpcId {
   jsonrpc: "2.0";
   id?: number | string | null;
 }
 
+/**
+ * 一条入站消息。请求带 `method`，对 server 请求的响应只有 `id` + `result`/`error`，
+ * 两种都在同一条 stdin 流上，靠有没有 `method` 区分。
+ */
 interface JsonRpcRequest extends JsonRpcId {
-  method: string;
+  method?: string;
   params?: Record<string, unknown>;
+  result?: unknown;
+  error?: { code?: number; message?: string };
+}
+
+/** 一个等待客户端回复的 server 请求。 */
+interface PendingRequest {
+  resolve: (result: unknown) => void;
+  reject: (error: Error) => void;
 }
 
 export interface EngineeringMcpServerOptions {
@@ -60,6 +76,21 @@ function reply(id: JsonRpcRequest["id"], result: unknown): void {
 
 function replyError(id: JsonRpcRequest["id"], code: number, message: string): void {
   writeMessage({ jsonrpc: "2.0", id: id ?? null, error: { code, message } });
+}
+
+/**
+ * 剥掉进程内字段，只把 MCP 规范的 content/isError 回给客户端。
+ *
+ * `needsConfirmation` / `dangerLevel` 是服务端自用的判定结果，不属于协议。
+ */
+function toProtocolResult(result: McpToolResult): {
+  content: McpToolResult["content"];
+  isError?: boolean;
+} {
+  return {
+    content: result.content,
+    ...(result.isError ? { isError: true } : {}),
+  };
 }
 
 /** 从环境变量读权限模式，非法值回落到 auto。 */
@@ -82,20 +113,79 @@ export function startEngineeringMcpServer(
     : new EngineeringExecutor();
   const mode = options.mode ?? resolveMode();
 
+  // server → client 请求的 id 用字符串前缀，避免与客户端自己的数字 id 撞车。
+  let nextRequestSeq = 1;
+  const pendingRequests = new Map<string, PendingRequest>();
+  // 客户端在 initialize 里宣告了 elicitation 能力才发确认请求；否则退回「只回文案」。
+  let clientSupportsElicitation = false;
+
+  function requestFromClient(method: string, params: unknown): Promise<unknown> {
+    const id = `srv-${nextRequestSeq++}`;
+    return new Promise<unknown>((resolve, reject) => {
+      pendingRequests.set(id, { resolve, reject });
+      writeMessage({ jsonrpc: "2.0", id, method, params });
+    });
+  }
+
+  /**
+   * 请用户确认一次危险调用。
+   *
+   * 拿不到明确同意（拒绝、取消、通道异常）一律按不同意处理——这里不能猜。
+   */
+  async function confirmWithUser(
+    toolName: string,
+    dangerLevel: string | undefined,
+  ): Promise<boolean> {
+    try {
+      const response = await requestFromClient(ELICITATION_CREATE, {
+        message:
+          `允许执行「${toolName}」吗？它会修改模型或触发计算。` +
+          `（危险等级：${dangerLevel ?? "danger"}）`,
+        requestedSchema: {
+          type: "object",
+          properties: {
+            confirm: {
+              type: "boolean",
+              title: "允许执行",
+              description: "选 Yes 才会真正运行；选 No 或关闭弹窗都视为拒绝。",
+            },
+          },
+          required: ["confirm"],
+        },
+      });
+      const payload = response as
+        | { action?: string; content?: Record<string, unknown> }
+        | null
+        | undefined;
+      if (payload?.action !== "accept") return false;
+      return payload.content?.confirm === true;
+    } catch {
+      return false;
+    }
+  }
+
   const handle = async (request: JsonRpcRequest): Promise<void> => {
-    const { id, method, params } = request;
+    const { id, params } = request;
+    const method = request.method;
+    if (typeof method !== "string") return;
 
     // 通知（无 id）不回复；MCP 的 initialized 就属于这类。
     if (method === "notifications/initialized" || method === "initialized") return;
 
     switch (method) {
-      case "initialize":
+      case "initialize": {
+        const capabilities = params?.capabilities as Record<string, unknown> | undefined;
+        clientSupportsElicitation =
+          Boolean(capabilities) &&
+          typeof capabilities === "object" &&
+          "elicitation" in (capabilities as Record<string, unknown>);
         reply(id, {
           protocolVersion: PROTOCOL_VERSION,
           capabilities: { tools: {} },
           serverInfo: { name: SERVER_NAME, version: SERVER_VERSION },
         });
         return;
+      }
 
       case "tools/list":
         reply(id, { tools: listMcpTools() });
@@ -112,7 +202,16 @@ export function startEngineeringMcpServer(
           return;
         }
         const result = await callMcpTool(name, args, { executor, mode });
-        reply(id, result);
+        // 需要人工确认且客户端支持 elicitation：问一次，同意后带 approved 重跑。
+        if (result.needsConfirmation && clientSupportsElicitation) {
+          const approved = await confirmWithUser(name, result.dangerLevel);
+          if (approved) {
+            const retried = await callMcpTool(name, args, { executor, mode, approved: true });
+            reply(id, toProtocolResult(retried));
+            return;
+          }
+        }
+        reply(id, toProtocolResult(result));
         return;
       }
 
@@ -139,8 +238,22 @@ export function startEngineeringMcpServer(
       return;
     }
 
-    if (request.jsonrpc !== "2.0" || typeof request.method !== "string") {
+    if (request.jsonrpc !== "2.0") {
       replyError(request.id, INVALID_REQUEST, "需要 JSON-RPC 2.0 请求");
+      return;
+    }
+
+    // 客户端对 server 请求（elicitation）的响应：没有 method，只有 id + result/error。
+    if (typeof request.method !== "string") {
+      const responseId = request.id == null ? "" : String(request.id);
+      const pending = pendingRequests.get(responseId);
+      if (!pending) return;
+      pendingRequests.delete(responseId);
+      if (request.error) {
+        pending.reject(new Error(request.error.message ?? "客户端返回错误"));
+      } else {
+        pending.resolve(request.result);
+      }
       return;
     }
 

@@ -112,10 +112,14 @@ function FieldContent({ className, ...props }: React.ComponentProps<"div">) {
   )
 }
 
+// required 只用于视觉标记：Label 元素没有原生 required 属性，星号必须由调用方显式传，
+// 不能从同级 Input 的 required 推断（FieldLabel 与 Input 是兄弟节点，读不到）。
 function FieldLabel({
   className,
+  required,
+  children,
   ...props
-}: React.ComponentProps<typeof Label>) {
+}: React.ComponentProps<typeof Label> & { required?: boolean }) {
   return (
     <Label
       data-slot="field-label"
@@ -125,7 +129,14 @@ function FieldLabel({
         className
       )}
       {...props}
-    />
+    >
+      {children}
+      {required && (
+        <span aria-hidden="true" className="text-destructive">
+          *
+        </span>
+      )}
+    </Label>
   )
 }
 

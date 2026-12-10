@@ -35,7 +35,7 @@ func NewService(store *resource.Store) *Service {
 		if path := o.String("avatar_path"); path != "" {
 			o["avatar_path"] = strings.Replace(path, "/api/admin/v1/", "/api/v1/", 1)
 		}
-	}, OverrideFields: []string{"name", "description"}, AllowImportedEnabled: true, Hidden: []string{"avatar_s3_key"}, Validate: s.validate, Persist: s.links, Decorate: s.decorate})
+	}, OverrideFields: []string{"name", "description", "name_i18n"}, AllowImportedEnabled: true, Hidden: []string{"avatar_s3_key"}, Validate: s.validate, Persist: s.links, Decorate: s.decorate})
 	return s
 }
 func (s *Service) validate(ctx context.Context, tx pgx.Tx, in, old resource.Object) error {

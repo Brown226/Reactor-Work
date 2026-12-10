@@ -134,6 +134,12 @@ export function useResourceBatch(
           remote.setPageSize(...args)
         }
       },
+      setTag: (...args: Parameters<typeof remote.setTag>) => {
+        if (!remote.pending) {
+          exit()
+          remote.setTag(...args)
+        }
+      },
       nextPage: () => {
         if (!remote.pending) {
           exit()

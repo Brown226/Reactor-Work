@@ -46,6 +46,18 @@ export function createDesktopPlatform(options: {
     engineering: diagnoseEngineeringEnvironment
       ? { diagnose: () => diagnoseEngineeringEnvironment() }
       : undefined,
+    // 旧版 preload 没有资源包 bridge 时整个端口缺席，设置页据此不渲染安装区。
+    resourcePack: window.zcode.resourcePack
+      ? {
+          getState: () => window.zcode.resourcePack!.getState(),
+          list: (baseUrl) => window.zcode.resourcePack!.list(baseUrl),
+          install: (input) => window.zcode.resourcePack!.install(input),
+          cancel: () => window.zcode.resourcePack!.cancel(),
+          uninstall: () => window.zcode.resourcePack!.uninstall(),
+          reveal: () => window.zcode.resourcePack!.reveal(),
+          onProgress: (handler) => window.zcode.resourcePack!.onProgress(handler),
+        }
+      : undefined,
     createTempTextAttachment: (payload) => window.zcode.createTempTextAttachment(payload),
     materializeWorkflowArtifactFile: (payload) =>
       window.zcode.materializeWorkflowArtifactFile(payload),

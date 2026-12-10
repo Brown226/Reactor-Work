@@ -12,7 +12,7 @@
 
 import type { EngineeringExecutor } from "./executor/engineering-executor.js";
 import { ENGINEERING_TOOLS, invokeEngineeringTool } from "./agent-tools.js";
-import type { PermissionMode } from "./permission/permission.js";
+import type { DangerLevel, PermissionMode } from "./permission/permission.js";
 
 /** MCP 工具定义，字段名对齐 MCP 规范。 */
 export interface McpToolDefinition {
@@ -29,6 +29,12 @@ export interface McpToolDefinition {
 export interface McpToolResult {
   content: { type: "text"; text: string }[];
   isError?: boolean;
+  /**
+   * 权限层判定「等人确认」。这两个字段只在进程内使用，由 mcp-server 决定是否
+   * 发起 elicitation；回给客户端前会被剥掉，不进入协议。
+   */
+  needsConfirmation?: boolean;
+  dangerLevel?: DangerLevel;
 }
 
 /** 工程 MCP 服务的选项。 */
@@ -36,6 +42,8 @@ export interface EngineeringMcpOptions {
   executor: EngineeringExecutor;
   mode: PermissionMode;
   alwaysAllow?: ReadonlySet<string>;
+  /** 用户已在 elicitation 里放行，本次调用跳过确认。 */
+  approved?: boolean;
 }
 
 /**
@@ -81,11 +89,14 @@ export async function callMcpTool(
       executor: options.executor,
       mode: options.mode,
       alwaysAllow: options.alwaysAllow,
+      approved: options.approved,
     },
   );
 
   return {
     content: [{ type: "text", text: result.content }],
     ...(result.ok ? {} : { isError: true }),
+    ...(result.needsConfirmation ? { needsConfirmation: true } : {}),
+    ...(result.dangerLevel ? { dangerLevel: result.dangerLevel } : {}),
   };
 }

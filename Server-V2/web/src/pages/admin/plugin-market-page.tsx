@@ -8,6 +8,9 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import { useTranslation } from "react-i18next"
 
 import { useAppToast } from "@/components/animated-toast-provider"
+import { SkillTagSelect } from "@/components/skill-tag-select"
+import { TagFilterBar } from "@/components/tag-filter-bar"
+import { useTagsOfKind } from "@/hooks/use-skill-tags"
 import { TableLoadError } from "@/components/table-load-error"
 import { getCreatorInitial } from "@/lib/utils"
 import { TableLoading } from "@/components/table-loading"
@@ -73,18 +76,18 @@ const PAGE_SIZE = 20
 
 type PluginForm = {
   displayName: string
-  category: string
   description: string
   author: string
+  tagIds: string[]
 }
 
 type DialogState = { mode: "create" } | { mode: "edit"; plugin: AdminPlugin }
 
 const EMPTY_FORM: PluginForm = {
   displayName: "",
-  category: "",
   description: "",
   author: "",
+  tagIds: [],
 }
 
 function messageOf(error: unknown): string {
@@ -153,6 +156,8 @@ function formatBytes(value: number, formatter: Intl.NumberFormat): string {
 export function PluginMarketPage() {
   const { t, i18n } = useTranslation()
   const { showToast } = useAppToast()
+  const availableTags = useTagsOfKind("plugin")
+  const [tagsOpen, setTagsOpen] = useState(false)
   const locale = i18n.resolvedLanguage ?? i18n.language
   const numberFormatter = useMemo(
     () => new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }),
@@ -177,6 +182,7 @@ export function PluginMarketPage() {
   }>()
   const [searchDraft, setSearchDraft] = useState("")
   const [search, setSearch] = useState("")
+  const [tag, setTag] = useState("")
   const [page, setPage] = useState(1)
   const [marketplace, setMarketplace] = useState<PluginMarketplaceURL | null>(null)
 
@@ -198,7 +204,7 @@ export function PluginMarketPage() {
   const fileInputRef = useRef<HTMLInputElement>(null)
   const iconInputRef = useRef<HTMLInputElement>(null)
 
-  const requestKey = `${revision}:${page}:${search}`
+  const requestKey = `${revision}:${page}:${search}:${tag}`
   const loading = response?.key !== requestKey
   const error = response?.key === requestKey ? (response.error ?? "") : ""
   const items = response?.key === requestKey ? (response.items ?? []) : []
@@ -207,7 +213,7 @@ export function PluginMarketPage() {
 
   useEffect(() => {
     let cancelled = false
-    listPlugins({ page, pageSize: PAGE_SIZE, q: search || undefined })
+    listPlugins({ page, pageSize: PAGE_SIZE, q: search || undefined, tag: tag || undefined })
       .then((result) => {
         if (cancelled) return
         setResponse({
@@ -225,7 +231,7 @@ export function PluginMarketPage() {
     return () => {
       cancelled = true
     }
-  }, [requestKey, page, search, showToast])
+  }, [requestKey, page, search, tag, showToast])
 
   useEffect(() => {
     let cancelled = false
@@ -273,21 +279,23 @@ export function PluginMarketPage() {
     setIconFile(null)
     setIconPreview(null)
     setClearIcon(false)
+    setTagsOpen(false)
   }
 
   const openEdit = (plugin: AdminPlugin) => {
     setDialog({ mode: "edit", plugin })
     setForm({
       displayName: plugin.displayName,
-      category: plugin.category,
       description: plugin.description,
       author: plugin.author,
+      tagIds: plugin.tags.map((tag) => tag.id),
     })
     setFile(null)
     setAnalysis(null)
     setIconFile(null)
     setIconPreview(null)
     setClearIcon(false)
+    setTagsOpen(false)
   }
 
   const closeDialog = () => {
@@ -298,10 +306,10 @@ export function PluginMarketPage() {
     setIconFile(null)
     setIconPreview(null)
     setClearIcon(false)
+    setTagsOpen(false)
   }
 
-  /** 选包后立即预检：把包结构问题挡在上传之前。 */
-  const handleFile = async (picked: File | null) => {
+  /** 选包后立即预检：把包结构问题挡在上传之前。 */  const handleFile = async (picked: File | null) => {
     setFile(picked)
     setAnalysis(null)
     if (!picked) return
@@ -383,9 +391,9 @@ export function PluginMarketPage() {
     try {
       const metadata = {
         displayName: form.displayName.trim(),
-        category: form.category.trim(),
         description: form.description.trim(),
         author: form.author.trim(),
+        tagIds: form.tagIds,
       }
       if (dialog.mode === "create" && file) {
         await uploadPlugin(file, metadata, iconFile)
@@ -401,11 +409,14 @@ export function PluginMarketPage() {
         } else if (iconFile) {
           current = await uploadPluginIcon(current, iconFile)
         }
+        const currentTagIds = current.tags.map((tag) => tag.id).sort()
+        const nextTagIds = [...form.tagIds].sort()
         const hasMetadata =
           metadata.displayName !== current.displayName ||
-          metadata.category !== current.category ||
           metadata.description !== current.description ||
-          metadata.author !== current.author
+          metadata.author !== current.author ||
+          currentTagIds.length !== nextTagIds.length ||
+          currentTagIds.some((id, index) => id !== nextTagIds[index])
         if (file || hasMetadata) {
           await updatePlugin(current, metadata, file ?? undefined)
         }
@@ -420,6 +431,7 @@ export function PluginMarketPage() {
       setIconFile(null)
       setIconPreview(null)
       setClearIcon(false)
+      setTagsOpen(false)
       reload()
     } catch (reason) {
       showToast({ status: "error", title: messageOf(reason) })
@@ -508,6 +520,17 @@ export function PluginMarketPage() {
               </Button>
             </div>
           </div>
+          <div className="shrink-0">
+            <TagFilterBar
+              disabled={loading}
+              tags={availableTags}
+              value={tag}
+              onChange={(next) => {
+                setPage(1)
+                setTag(next)
+              }}
+            />
+          </div>
 
           <ScrollArea
             horizontal
@@ -527,7 +550,7 @@ export function PluginMarketPage() {
                     {t("pages.batch3.pluginMarket.columns.version")}
                   </TableHead>
                   <TableHead>
-                    {t("pages.batch3.pluginMarket.columns.category")}
+                    {t("pages.batch3.pluginMarket.columns.tags")}
                   </TableHead>
                   <TableHead>
                     {t("pages.batch3.pluginMarket.columns.size")}
@@ -581,7 +604,17 @@ export function PluginMarketPage() {
                           {plugin.version}
                         </TableCell>
                         <TableCell className="align-top text-sm">
-                          {plugin.category || "—"}
+                          {plugin.tags.length > 0 ? (
+                            <div className="flex flex-wrap gap-1">
+                              {plugin.tags.map((tag) => (
+                                <Badge key={tag.id} variant="secondary">
+                                  {tag.name}
+                                </Badge>
+                              ))}
+                            </div>
+                          ) : (
+                            "—"
+                          )}
                         </TableCell>
                         <TableCell className="align-top text-xs tabular-nums">
                           {formatBytes(plugin.packageSize, numberFormatter)}
@@ -830,15 +863,17 @@ export function PluginMarketPage() {
                     </FieldDescription>
                   </Field>
                   <Field>
-                    <FieldLabel htmlFor="plugin-category">
-                      {t("pages.batch3.pluginMarket.category")}
+                    <FieldLabel htmlFor="plugin-tags">
+                      {t("pages.batch3.pluginMarket.tags")}
                     </FieldLabel>
-                    <Input
-                      id="plugin-category"
-                      value={form.category}
-                      onChange={(event) =>
-                        setForm({ ...form, category: event.target.value })
-                      }
+                    <SkillTagSelect
+                      id="plugin-tags"
+                      open={tagsOpen}
+                      options={availableTags}
+                      placeholder={t("pages.skills.tagsPlaceholder")}
+                      value={form.tagIds}
+                      onOpenChange={setTagsOpen}
+                      onValueChange={(tagIds) => setForm({ ...form, tagIds })}
                     />
                   </Field>
                   <Field>

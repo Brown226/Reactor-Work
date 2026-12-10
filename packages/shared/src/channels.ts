@@ -383,6 +383,20 @@ export const PlatformChannels = {
   ExecutePreinstalledToolsCommand: "zcode:preinstalled-tools:command",
   /** Main → Renderer：预装工具状态变化（进度、完成、失败）。 */
   PreinstalledToolsState: "zcode:preinstalled-tools:state",
+  /** Renderer → Main：读取本机运行资源包安装记录与当前进度（不触网）。 */
+  GetResourcePackState: "zcode:resource-pack:get-state",
+  /** Renderer → Main：按服务端地址拉取已发布资源包列表。 */
+  ListResourcePacks: "zcode:resource-pack:list",
+  /** Renderer → Main：下载、校验、解压并原子替换资源包目录。 */
+  InstallResourcePack: "zcode:resource-pack:install",
+  /** Renderer → Main：取消进行中的资源包下载/安装。 */
+  CancelResourcePackInstall: "zcode:resource-pack:cancel",
+  /** Renderer → Main：删除本机资源包目录。 */
+  UninstallResourcePack: "zcode:resource-pack:uninstall",
+  /** Renderer → Main：在系统文件管理器中定位资源包目录。 */
+  RevealResourcePack: "zcode:resource-pack:reveal",
+  /** Main → Renderer：资源包下载进度与结束状态。 */
+  ResourcePackProgress: "zcode:resource-pack:progress",
   /**
    * Renderer → Main：取本地知识库网关的地址与本次启动的 token。
    *

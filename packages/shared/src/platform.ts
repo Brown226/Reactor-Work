@@ -7,6 +7,13 @@ import type {
 } from "./remoteTarget.js";
 import type { PluginSandboxPlatformPort } from "./mcp-apps/contract.js";
 import type {
+  InstalledResourcePack,
+  ResourcePackError,
+  ResourcePackProgress,
+  ResourcePackRelease,
+  ResourcePackSnapshot,
+} from "./resource-pack.js";
+import type {
   LoadCliMcpFromUserDirectoryRequest,
   LoadCliMcpFromUserDirectoryResult,
   MigrateLegacyCommonMcpRequest,
@@ -859,7 +866,31 @@ export interface EngineeringPlatformPort {
   diagnose(): Promise<EngineeringDiagnosticReport>;
 }
 
+/**
+ * 运行资源包平台端口（仅桌面端）。
+ *
+ * 为什么放在 main：下载要流式写盘、校验 SHA-256、解压并原子替换目录，
+ * renderer 没有文件系统能力；写成 RPC service 又会让几百 MB 的下载占用 Host 请求通道。
+ */
+export interface ResourcePackPlatformPort {
+  /** 本机安装记录 + 当前进度/错误；不触网。 */
+  getState(): Promise<ResourcePackSnapshot>;
+  /** 拉取服务端已发布版本（`${baseUrl}/api/v1/resource-packs?platform=…`）。 */
+  list(baseUrl: string): Promise<{ releases: ResourcePackRelease[]; error?: ResourcePackError }>;
+  install(input: {
+    baseUrl: string;
+    release: ResourcePackRelease;
+  }): Promise<{ installed: InstalledResourcePack } | { error: ResourcePackError }>;
+  cancel(): Promise<void>;
+  uninstall(): Promise<void>;
+  /** 在系统文件管理器中定位资源包目录；目录不存在时什么都不做。 */
+  reveal(): Promise<void>;
+  onProgress(handler: (progress: ResourcePackProgress | null) => void): () => void;
+}
+
 export interface IPlatformService {
+  /** 运行资源包（外部资源包）的安装与升级；只有桌面端实现。 */
+  resourcePack?: ResourcePackPlatformPort;
   /**
    * 预装文档工具（python / qpdf / pandoc / poppler / libreoffice）的状态与操作。
    * 只有桌面端实现；Web 与纯 CLI 缺席，设置页据此不显示该卡片。

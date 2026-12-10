@@ -3,6 +3,8 @@ package reactorpluginmarket
 import (
 	"strconv"
 	"time"
+
+	"github.com/chaitin/MonkeyCode/monkeyai/backend/internal/resource"
 )
 
 // plugin 是 plugin_marketplace 的一行。
@@ -52,6 +54,8 @@ type adminPlugin struct {
 	CreatedAt       string   `json:"created_at"`
 	UpdatedAt       string   `json:"updated_at"`
 	Revision        int64    `json:"revision"`
+	// Tags 是管理台维护的插件标签，与 category（客户端商店分组）互相独立。
+	Tags []resource.Object `json:"tags"`
 }
 
 func serializeAdminPlugin(value *plugin, publicURL string) adminPlugin {
@@ -80,7 +84,16 @@ func serializeAdminPlugin(value *plugin, publicURL string) adminPlugin {
 		CreatedAt:       value.CreatedAt.UTC().Format(time.RFC3339),
 		UpdatedAt:       value.UpdatedAt.UTC().Format(time.RFC3339),
 		Revision:        value.Revision,
+		Tags:            []resource.Object{},
 	}
+}
+
+// withTags 补上插件标签；标签单独查询，避免主查询出现聚合子查询。
+func withTags(value adminPlugin, tags []resource.Object) adminPlugin {
+	if tags != nil {
+		value.Tags = tags
+	}
+	return value
 }
 
 // iconURLFor 计算客户端可用的图标地址。

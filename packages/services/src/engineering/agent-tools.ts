@@ -13,7 +13,7 @@
 
 import type { ToolCallSummary } from "./permission/permission.js";
 import { decidePermission, describeDecision } from "./permission/permission.js";
-import type { PermissionMode } from "./permission/permission.js";
+import type { DangerLevel, PermissionMode } from "./permission/permission.js";
 import type { EngineeringExecutor } from "./executor/engineering-executor.js";
 import type { FunctionSearchAction } from "./mcp-link/function-search.js";
 import { evaluateEvidence, describeVerdict, verifiedRun } from "./determinism/index.js";
@@ -109,12 +109,23 @@ export interface EngineeringToolResult {
   content: string;
   /** 权限层拒绝时的说明；正常执行时为空。 */
   deniedReason?: string;
+  /**
+   * 拒绝原因是「等人确认」而不是硬拒绝。MCP 服务据此发起 elicitation，
+   * 用户点允许后带 `approved` 重跑同一次调用。
+   */
+  needsConfirmation?: boolean;
+  /** 判定依据的危险等级，供确认弹窗展示。 */
+  dangerLevel?: DangerLevel;
 }
 
 /**
  * 执行一次工具调用。
  *
  * 权限判定在本层完成：拒绝时返回说明而不是抛错，让模型能向用户解释。
+ *
+ * `approved` 只用于「用户刚在 elicitation 弹窗里点了允许」的同一次重试：
+ * 它放行 needsConfirmation 的调用（含 destructive 的硬规则），但不改变分类，
+ * 也不进入 alwaysAllow——下一次调用仍要重新确认。
  */
 export async function invokeEngineeringTool(
   call: EngineeringToolCall,
@@ -122,6 +133,7 @@ export async function invokeEngineeringTool(
     executor: EngineeringExecutor;
     mode: PermissionMode;
     alwaysAllow?: ReadonlySet<string>;
+    approved?: boolean;
   },
 ): Promise<EngineeringToolResult> {
   const tool = ENGINEERING_TOOLS.find((item) => item.name === call.name);
@@ -134,11 +146,14 @@ export async function invokeEngineeringTool(
     context.mode,
     context.alwaysAllow,
   );
-  if (!decision.allowed) {
+  const approvedByUser = context.approved === true && decision.needsConfirmation;
+  if (!decision.allowed && !approvedByUser) {
     return {
       ok: false,
       content: describeDecision(decision),
       deniedReason: decision.reason,
+      needsConfirmation: decision.needsConfirmation,
+      dangerLevel: decision.dangerLevel,
     };
   }
 

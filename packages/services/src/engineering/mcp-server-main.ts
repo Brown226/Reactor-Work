@@ -12,7 +12,11 @@
 
 import { startEngineeringMcpServer } from "./mcp-server.js";
 
-const stop = startEngineeringMcpServer();
+// 宿主用 ZCODE_ENGINEERING_PYTHON 指定解释器（自带 pywin32/pyautocad 的那份）；
+// 缺省留空，由执行器按 PATH 的 python / py / python3 依次探测。
+const interpreter = process.env.ZCODE_ENGINEERING_PYTHON?.trim() || undefined;
+
+const stop = startEngineeringMcpServer({ interpreter });
 
 function shutdown(): void {
   try {

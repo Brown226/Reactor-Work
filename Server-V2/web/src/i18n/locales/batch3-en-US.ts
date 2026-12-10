@@ -118,7 +118,7 @@ export const batch3EnUS = {
     columns: {
       name: "Plugin",
       version: "Version",
-      category: "Category",
+      tags: "Tags",
       size: "Size",
       downloads: "Downloads",
       status: "Status",
@@ -136,7 +136,8 @@ export const batch3EnUS = {
     fileReplaceHint: "Replacement must keep the same name and version.",
     displayName: "Display name",
     displayNameHint: "Defaults to the manifest name",
-    category: "Category",
+    category: "Tags",
+    tags: "Tags",
     fieldDescription: "Description",
     author: "Author",
     icon: "Icon",

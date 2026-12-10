@@ -137,6 +137,7 @@ export * from "./zcode-source-headers.js";
 export * from "./zcode-agent-policy.js";
 export * from "./zcode-media-policy.js";
 export * from "./media-preview.js";
+export * from "./resource-pack.js";
 export * from "./plugin-display-name.js";
 export * from "./zcode-agent-runtime.js";
 export * from "./runtimeEnv.js";

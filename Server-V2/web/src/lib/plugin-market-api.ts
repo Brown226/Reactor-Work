@@ -25,6 +25,14 @@ export type AdminPlugin = {
   createdAt: string
   updatedAt: string
   revision: number
+  /** 管理台维护的插件标签，与 category（客户端商店分组）互相独立。 */
+  tags: PluginTag[]
+}
+
+export type PluginTag = {
+  id: string
+  name: string
+  kind?: string
 }
 
 type RawPlugin = {
@@ -48,6 +56,7 @@ type RawPlugin = {
   created_at?: string
   updated_at?: string
   revision?: number
+  tags?: { id?: string; name?: string; kind?: string }[]
 }
 
 function normalizePlugin(raw: unknown): AdminPlugin {
@@ -73,6 +82,11 @@ function normalizePlugin(raw: unknown): AdminPlugin {
     createdAt: value.created_at ?? "",
     updatedAt: value.updated_at ?? "",
     revision: value.revision ?? 0,
+    tags: (value.tags ?? []).map((tag) => ({
+      id: tag.id ?? "",
+      name: tag.name ?? "",
+      kind: tag.kind,
+    })),
   }
 }
 
@@ -81,6 +95,8 @@ export type PluginListQuery = {
   pageSize?: number
   q?: string
   published?: boolean
+  /** 只返回挂了这个标签的插件；空串表示不筛选。 */
+  tag?: string
 }
 
 export type PluginListResult = {
@@ -98,6 +114,7 @@ export async function listPlugins(
   if (query.pageSize !== undefined) params.set("pageSize", String(query.pageSize))
   if (query.q) params.set("q", query.q)
   if (query.published !== undefined) params.set("published", String(query.published))
+  if (query.tag) params.set("tag", query.tag)
   const suffix = params.toString()
   const raw = await api<{
     items?: unknown[]
@@ -139,6 +156,7 @@ export type PluginMetadataInput = {
   category?: string
   description?: string
   author?: string
+  tagIds?: string[]
 }
 
 /** 上传新插件。元数据留空时后端回落到包内 plugin.json。 */
@@ -153,6 +171,7 @@ export async function uploadPlugin(
   if (metadata.category) form.set("category", metadata.category)
   if (metadata.description) form.set("description", metadata.description)
   if (metadata.author) form.set("author", metadata.author)
+  if (metadata.tagIds) form.set("tag_ids", JSON.stringify(metadata.tagIds))
   if (icon) form.set("icon", icon)
   const raw = await api<unknown>(`${ADMIN_API}/plugins`, {
     method: "POST",
@@ -178,6 +197,8 @@ export async function updatePlugin(
     if (metadata.description !== undefined)
       form.set("description", metadata.description)
     if (metadata.author !== undefined) form.set("author", metadata.author)
+    if (metadata.tagIds !== undefined)
+      form.set("tag_ids", JSON.stringify(metadata.tagIds))
     if (icon) form.set("icon", icon)
     const raw = await api<unknown>(`${ADMIN_API}/plugins/${plugin.id}`, {
       method: "PUT",
@@ -194,6 +215,7 @@ export async function updatePlugin(
       category: metadata.category,
       description: metadata.description,
       author: metadata.author,
+      tag_ids: metadata.tagIds,
     }),
   })
   return normalizePlugin(raw)

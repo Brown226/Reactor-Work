@@ -16,6 +16,7 @@ export function mapSkillsToMentionItemsForTest(
     path: string;
     scope: SkillScope;
     pluginName?: string;
+    pluginId?: string;
   }>,
   locale?: Locale,
 ): MentionItem[] {
@@ -54,6 +55,9 @@ export function mapSkillsToMentionItemsForTest(
       data: {
         path: skill.path,
         scope: skill.scope,
+        // 插件来源的技能用插件图标；技能目录只有 pluginName，没有 marketplace 身份。
+        ...(skill.pluginId ? { pluginId: skill.pluginId } : {}),
+        ...(skill.pluginName ? { pluginName: skill.pluginName } : {}),
       },
     };
   });

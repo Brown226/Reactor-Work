@@ -21,7 +21,7 @@ const oauthErrorKeys: Record<string, string> = {
 }
 
 export function LoginPage() {
-  const { t, i18n } = useTranslation()
+  const { t } = useTranslation()
   const { showToast } = useAppToast()
   const { isLoading, sessionFailed, refresh, acceptLogin, logout, user } = useAuth()
   const location = useLocation()

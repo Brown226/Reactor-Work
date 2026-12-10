@@ -7,7 +7,7 @@
  * 与 useServerSkillSync 的差异：动作失败**向上抛**（服务端 409 等原文需要调用方 toast），
  * 因此各回调均返回稳定的 Promise，失败时调用方自行 try/catch。
  */
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import type { ServerAgentDefinition } from "@zcode/shared";
 import type { IServerAgentSyncService, ServerAgentSyncResult } from "@zcode/services";
 import { useServices } from "./useServices.js";
@@ -101,4 +101,41 @@ export function useServerAgentSync(): UseServerAgentSyncResult {
     uninstall,
     setInstallEnabled,
   };
+}
+
+/**
+ * 已安装专家（只读投影）。
+ *
+ * 「专家」入口回答的是「我装了哪些专家」，与市场页「我的」同一份判定：安装且启用。
+ * 未登录/离线时目录为空，不报错——入口本来就没有可用专家。
+ */
+export function useInstalledExperts(): readonly ServerAgentDefinition[] | null {
+  const { available, getCatalog } = useServerAgentSync();
+  const [catalog, setCatalog] = useState<readonly ServerAgentDefinition[] | null>(null);
+
+  useEffect(() => {
+    // 宿主没有该服务（Web / 远程 / 测试 double）时直接给空目录，避免入口一直停在加载态。
+    if (!available) {
+      setCatalog([]);
+      return;
+    }
+    if (catalog !== null) return;
+    let cancelled = false;
+    void getCatalog()
+      .then((next) => {
+        if (!cancelled) setCatalog(next);
+      })
+      .catch(() => {
+        if (!cancelled) setCatalog([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [available, catalog, getCatalog]);
+
+  return useMemo(
+    () =>
+      catalog === null ? null : catalog.filter((agent) => agent.installed && agent.installEnabled),
+    [catalog],
+  );
 }

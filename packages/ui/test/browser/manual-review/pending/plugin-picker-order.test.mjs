@@ -184,6 +184,8 @@ for (const [width, locale, theme] of [
       assert.deepEqual(await names(), ["dev"]);
       await editor.fill("");
       await page.getByRole("button", { name: "Add", exact: true }).click();
+      // 插件候选已收进「插件」分组子面板；顶层只保留分组入口。
+      await page.locator('[data-option-id="open-plugins"]').click();
       await options().first().waitFor();
       assert.deepEqual(await names(), ["alpha", "beta", "conflict", "dev", "personal"]);
       const afterOpen = requests;

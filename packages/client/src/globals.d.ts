@@ -141,6 +141,30 @@ declare global {
       diagnoseEngineeringEnvironment?(): Promise<
         import("@zcode/shared").EngineeringDiagnosticReport
       >;
+      /**
+       * 运行资源包（外部资源包）的安装与升级（仅桌面端）。
+       * 下载、校验与解压都在 main 进程完成，renderer 只拿到进度与结果。
+       */
+      resourcePack?: {
+        getState(): Promise<import("@zcode/shared").ResourcePackSnapshot>;
+        list(baseUrl: string): Promise<{
+          releases: import("@zcode/shared").ResourcePackRelease[];
+          error?: import("@zcode/shared").ResourcePackError;
+        }>;
+        install(input: {
+          baseUrl: string;
+          release: import("@zcode/shared").ResourcePackRelease;
+        }): Promise<
+          | { installed: import("@zcode/shared").InstalledResourcePack }
+          | { error: import("@zcode/shared").ResourcePackError }
+        >;
+        cancel(): Promise<void>;
+        uninstall(): Promise<void>;
+        reveal(): Promise<void>;
+        onProgress(
+          handler: (progress: import("@zcode/shared").ResourcePackProgress | null) => void,
+        ): () => void;
+      };
       /** 通过系统原生另存为对话框保存文件 */
       saveFile?(
         payload: import("@zcode/shared").SaveFileRequest,

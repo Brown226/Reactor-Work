@@ -16,14 +16,13 @@
  * 所以这里**只做两件事**：把 `$技能名` 预填进草稿（告诉 Agent 该用哪套技能），
  * 以及展示当前选择。不写任何会话配置，也不需要后端配合。
  *
- * ## 为什么未安装的也列出来
+ * ## 为什么只列已安装的
  *
- * 服务端下发的是「这家企业能用哪些软件」，不是「这台机器装了什么」。只列已安装
- * 会让没装 CAD 的机器整个入口消失，用户根本不知道有这能力。未安装的照常可点：
- * 预填 `$技能名` 后若软件确实不在，Agent 会在对话里说明原因——这正是产品口径
- * （不为「连不上」另做界面）。只在条目上标一句「未安装」作为提示。
+ * 这个入口回答的是「本次对话用哪个软件干活」，没装的软件点了也干不了，列出来只是
+ * 噪音；未安装的完整目录仍在市场页「连接器」里可查（那里如实标注安装状态）。
+ * 因此过滤条件是「本机已安装 + 有技能包」——两者缺一都是死入口。
  *
- * 只有服务端一个连接器都不下发时才整块不渲染。
+ * 本机一个可用的都没有时整块不渲染。
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -69,9 +68,11 @@ export function ConnectorQuickPick({
     void diagnose()
       .then((report) => {
         if (cancelled) return;
-        // 服务端下发的全部列出（含未安装）；没有 skillDir 的条目点了也插不进
-        // `$技能名`，属于死入口，直接过滤掉。
-        setCapabilities((report.capabilities ?? []).filter((item) => item.skillDir?.trim()));
+        // 只列本机已安装且有技能包的条目：未安装的点不了，没有 skillDir 的插不进
+        // `$技能名`，两者都是死入口。未安装的完整目录在市场页「连接器」。
+        setCapabilities(
+          (report.capabilities ?? []).filter((item) => item.installed && item.skillDir?.trim()),
+        );
       })
       .catch((error: unknown) => {
         logger.warn("[connector-quick-pick] 读取工程软件清单失败", error);

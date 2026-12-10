@@ -126,20 +126,16 @@ export function AppSidebar({
           url: CONSOLE_ROUTES.models,
         },
         {
-          title: t("pages.knowledgeBases.title"),
-          url: CONSOLE_ROUTES.kb,
-        },
-        ...(user?.role === "admin"
-          ? [
-              {
-                title: t("pages.kbCollab.title"),
-                url: CONSOLE_ROUTES.kbCollaboration,
-              },
-            ]
-          : []),
-        {
           title: t("pages.skills.title"),
           url: CONSOLE_ROUTES.skills,
+        },
+        {
+          title: t("pages.experts.title"),
+          url: CONSOLE_ROUTES.experts,
+        },
+        {
+          title: t("pages.tools.title"),
+          url: CONSOLE_ROUTES.tools,
         },
         // 插件市场只对管理员开放：group_admin 没有 admin:plugin-market 权限，
         // 显式隐藏入口而不是让点进去 403。
@@ -152,13 +148,17 @@ export function AppSidebar({
             ]
           : []),
         {
-          title: t("pages.experts.title"),
-          url: CONSOLE_ROUTES.experts,
+          title: t("pages.knowledgeBases.title"),
+          url: CONSOLE_ROUTES.kb,
         },
-        {
-          title: t("pages.tools.title"),
-          url: CONSOLE_ROUTES.tools,
-        },
+        ...(user?.role === "admin"
+          ? [
+              {
+                title: t("pages.kbCollab.title"),
+                url: CONSOLE_ROUTES.kbCollaboration,
+              },
+            ]
+          : []),
         {
           title: t("pages.rules.title"),
           url: CONSOLE_ROUTES.rules,
@@ -166,6 +166,10 @@ export function AppSidebar({
         {
           title: t("pages.resourceImports.title"),
           url: CONSOLE_ROUTES.resourceImports,
+        },
+        {
+          title: t("pages.resourcePacks.title"),
+          url: CONSOLE_ROUTES.resourcePacks,
         },
       ],
     },

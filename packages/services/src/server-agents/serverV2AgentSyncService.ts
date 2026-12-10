@@ -32,7 +32,8 @@ import { IServerAgentSyncService, type ServerAgentSyncResult } from "./serverAge
  * 目标集 = `installed && enabled`，落盘仍只写 `resolveServerAgentsRoot()` 下的 `<name>.md`，
  * 复用 `serializeSubagentMarkdown`，不新增第二套 markdown 格式。
  *
- * V2 没有 hot/uses/updatedAt/emoji/title：映射时填显式的 0/null/name 缺省，不伪造数据；
+ * V2 没有 hot/uses/updatedAt/emoji：映射时填显式的 0/null 缺省，不伪造数据；
+ * title 由服务端按 name_i18n 下发（中文展示名），缺字段时回退 name；
  * UUID 通过进程内稳定数字映射适配旧 UI 的 number id。
  */
 
@@ -181,9 +182,10 @@ export function mapServerV2ExpertItem(
   return {
     id: ids.get(uuid),
     name,
-    title: name,
+    title: asTrimmedString(item.title) ?? name,
     description,
     emoji: null,
+    avatarUrl: asTrimmedString(item.avatar),
     persona: prompt,
     provider: null,
     modelId: asTrimmedString(preset.model_id) ?? asTrimmedString(manifestRecord?.model_id),

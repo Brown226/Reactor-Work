@@ -7,6 +7,7 @@ import {
   SkillTagsContext,
   type SkillTag,
   type SkillTagsContextValue,
+  type TagKind,
 } from "@/lib/skill-tags"
 export function SkillTagsProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth()
@@ -36,13 +37,17 @@ export function SkillTagsProvider({ children }: { children: ReactNode }) {
   }, [showToast, user])
   const visibleTags =
     user?.role === "admin" && loadedForUser === user ? tags : []
-  const save = async (id: string | undefined, name: string) => {
+  const save = async (
+    id: string | undefined,
+    name: string,
+    kind: TagKind
+  ) => {
     try {
       const normalized = name.trim().replace(/\s+/g, " ")
       if (!normalized) return "failed" as const
       const tag = await api<SkillTag>(base + "/tags" + (id ? `/${id}` : ""), {
         method: id ? "PUT" : "POST",
-        body: JSON.stringify({ name: normalized }),
+        body: JSON.stringify({ name: normalized, kind }),
       })
       setTags((current) =>
         id ? current.map((t) => (t.id === id ? tag : t)) : [...current, tag]
@@ -59,7 +64,7 @@ export function SkillTagsProvider({ children }: { children: ReactNode }) {
   }
   const value: SkillTagsContextValue = {
     tags: visibleTags,
-    addTag: (name) => save(undefined, name),
+    addTag: (name, kind) => save(undefined, name, kind),
     renameTag: save,
     deleteTag: async (id) => {
       try {

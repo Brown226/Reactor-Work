@@ -1,9 +1,10 @@
 import { useMemo } from "react";
-import type { ZCodeProvider, AgentSummary } from "@zcode/shared";
+import type { Locale, ZCodeProvider, AgentSummary } from "@zcode/shared";
 import { useSubagents } from "@/hooks/useSubagents.js";
 import { buildSubagentMentionMarkdown } from "@/mentions/mentionMarkdown.js";
 import { filterMentionItemsWithOptions } from "@/mentions/mentionSearch.js";
 import type { MentionCategoryResult, MentionItem } from "@/mentions/mentionTypes.js";
+import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 
 type SubagentMentionInput = Pick<
   AgentSummary,
@@ -24,23 +25,47 @@ function getSubagentSourcePriority(agent: SubagentMentionInput): number {
   return 2;
 }
 
-function getSubagentSourceLabel(agent: SubagentMentionInput): string {
+function getSubagentSourceLabel(agent: SubagentMentionInput, locale?: Locale): string {
+  const zh = locale === "zh-CN";
   if (agent.source === "server") {
-    return "Enterprise";
+    return zh ? "企业" : "Enterprise";
   }
   if (agent.scope === "workspace") {
-    return "Workspace";
+    return zh ? "工作区" : "Workspace";
   }
   if (agent.source === "plugin") {
-    return "Plugin";
+    return zh ? "插件" : "Plugin";
   }
   if (agent.source === "built-in") {
-    return "Built-in";
+    return zh ? "内置" : "Built-in";
   }
-  return "User";
+  return zh ? "用户" : "User";
 }
 
-export function mapSubagentsToMentionItemsForTest(agents: SubagentMentionInput[]): MentionItem[] {
+/**
+ * 内置专家的中文展示名与说明。
+ *
+ * 运行时下发的是英文名称（`general-purpose` / `Explore`）和英文描述，这两条是内置
+ * profile 的固定文案；插入载体仍然是 `@name`，所以只改展示层（displayLabel），
+ * 与插件 `displayLabel` 同一套语义。其它语言回退运行时原文。
+ */
+const BUILTIN_SUBAGENT_ZH: Record<string, { name: string; description: string }> = {
+  "general-purpose": {
+    name: "通用",
+    description:
+      "通用子智能体：研究复杂问题、搜索代码并执行多步骤任务；不确定能否在前几次就找到目标时，交给它搜索。",
+  },
+  explore: {
+    name: "探索",
+    description:
+      "只读检索子智能体：在大量文件、目录和命名约定中做广度搜索，只返回结论而不读全文，不做评审。",
+  },
+};
+
+export function mapSubagentsToMentionItemsForTest(
+  agents: SubagentMentionInput[],
+  locale?: Locale,
+): MentionItem[] {
   const uniqueAgentsByName = new Map<string, SubagentMentionInput>();
   for (const agent of agents) {
     if (!agent.enabled) {
@@ -57,15 +82,21 @@ export function mapSubagentsToMentionItemsForTest(agents: SubagentMentionInput[]
   }
 
   return [...uniqueAgentsByName.values()].map((agent) => {
-    const sourceLabel = getSubagentSourceLabel(agent);
+    const sourceLabel = getSubagentSourceLabel(agent, locale);
+    const builtinZh =
+      locale === "zh-CN" && agent.source === "built-in"
+        ? BUILTIN_SUBAGENT_ZH[agent.name.trim().toLowerCase()]
+        : undefined;
     const model = agent.modelSelection
       ? `${agent.modelSelection.providerId}/${agent.modelSelection.modelId}`
       : undefined;
+    const descriptionText = builtinZh?.description ?? agent.description;
     return {
       id: `subagent:${agent.id}`,
       category: "subagents",
       label: agent.name,
-      description: agent.description ? `${sourceLabel} · ${agent.description}` : sourceLabel,
+      ...(builtinZh ? { displayLabel: builtinZh.name } : {}),
+      description: descriptionText ? `${sourceLabel} · ${descriptionText}` : sourceLabel,
       value: agent.name,
       markdown: buildSubagentMentionMarkdown(agent.name),
       keywords: [
@@ -74,6 +105,8 @@ export function mapSubagentsToMentionItemsForTest(agents: SubagentMentionInput[]
         agent.scope,
         agent.source,
         sourceLabel,
+        builtinZh?.name ?? "",
+        builtinZh?.description ?? "",
         model ?? "",
         agent.path,
       ],
@@ -96,8 +129,12 @@ export function useSubagentsMentionProvider(
   title: string,
 ): MentionCategoryResult {
   const { agents, loading, error } = useSubagents(workspacePath, provider);
+  const { locale } = useZCodeIntl();
 
-  const allItems = useMemo(() => mapSubagentsToMentionItemsForTest(agents), [agents]);
+  const allItems = useMemo(
+    () => mapSubagentsToMentionItemsForTest(agents, locale),
+    [agents, locale],
+  );
 
   const items = useMemo(
     () =>

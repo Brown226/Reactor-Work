@@ -32,6 +32,7 @@ import {
   PlayIcon,
   PlusSignIcon,
   UnfoldMoreIcon,
+  Upload04Icon,
   UserGroupIcon,
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
@@ -39,6 +40,7 @@ import { useTranslation } from "react-i18next"
 
 import { AuthorizationSelect } from "@/components/authorization-select"
 import { ResourceGrantDialog } from "@/components/resource-grant-dialog"
+import { ExpertImportWizard } from "@/components/expert-import-wizard"
 import {
   ExpertAvatarField,
   type ExpertAvatarDraft,
@@ -48,7 +50,8 @@ import { SkillTagSelect } from "@/components/skill-tag-select"
 import { ResourceTagSummary } from "@/components/resource-tag-summary"
 import { ResourcePackageBadge } from "@/components/resource-package-badge"
 import { ResourceAuthorizationBadge } from "@/components/resource-authorization-badge"
-import { useSkillTags } from "@/hooks/use-skill-tags"
+import { TagFilterBar } from "@/components/tag-filter-bar"
+import { useTagsOfKind } from "@/hooks/use-skill-tags"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -117,6 +120,8 @@ type Expert = {
   revision: number
   id: string
   name: string
+  // 显示名称（name_i18n['zh-CN']），非必填；留空时展示回退到 name。
+  title: string
   description: string
   prompt: string
   tagIds: string[]
@@ -150,7 +155,6 @@ type ExpertForm = Omit<
   presetStarters: string
   presetOfficial: boolean
   presetAuthor: string
-  presetCategory: string
   presetPublished: boolean
   presetPublishedAt: string | null
 }
@@ -210,6 +214,12 @@ type AssociationOption = {
   disabled?: boolean
 }
 
+// 显示名称只写 name_i18n 的 zh-CN 键；清空时写空对象，让 localized() 回退到 name。
+function titleI18nPatch(title: string): { name_i18n: Record<string, string> } {
+  const trimmed = title.trim()
+  return { name_i18n: trimmed ? { "zh-CN": trimmed } : {} }
+}
+
 function toExpert(row: ResourceRow, language: string): Expert {
   const text = localized(row, language)
   return {
@@ -222,7 +232,10 @@ function toExpert(row: ResourceRow, language: string): Expert {
     owner: row.user.name || row.user.email || row.user.id,
     avatarPath: row.avatar_path?.trim() || "",
     revision: row.revision,
-    name: text.name,
+    // name 是安装目录名，必须取原始 ASCII 值；text.name 是本地化展示名，
+    // 填进 name 会在保存时撞上名称格式校验。
+    name: row.name,
+    title: row.name_i18n?.["zh-CN"] ?? "",
     description: text.description,
     prompt: row.prompt,
     tagIds: (row.tags ?? []).map((tag) => tag.id),
@@ -239,6 +252,7 @@ function toExpert(row: ResourceRow, language: string): Expert {
 }
 const EMPTY_FORM: ExpertForm = {
   name: "",
+  title: "",
   description: "",
   prompt: "",
   tagIds: [],
@@ -258,7 +272,6 @@ const EMPTY_FORM: ExpertForm = {
   presetStarters: "",
   presetOfficial: false,
   presetAuthor: "",
-  presetCategory: "",
   presetPublished: false,
   presetPublishedAt: null,
 }
@@ -409,7 +422,7 @@ function ExpertAssociationSelect({
 
 export function ExpertsPage() {
   const { t, i18n } = useTranslation()
-  const { tags: availableTags } = useSkillTags()
+  const availableTags = useTagsOfKind("expert")
   const { showToast } = useAppToast()
   const remote = useResourceList("/experts")
   const batch = useResourceBatch("expert", remote)
@@ -428,6 +441,7 @@ export function ExpertsPage() {
   const [optionRevision, setOptionRevision] = useState(0)
 
   const [editorOpen, setEditorOpen] = useState(false)
+  const [importOpen, setImportOpen] = useState(false)
   const [editingExpert, setEditingExpert] = useState<Expert | null>(null)
   // 可用范围弹窗：列表上直接改授权。
   const [grantTarget, setGrantTarget] = useState<Expert | null>(null)
@@ -515,6 +529,7 @@ export function ExpertsPage() {
     setAvatarDraft(null)
     setForm({
       name: expert.name,
+      title: expert.title,
       description: expert.description,
       prompt: expert.prompt,
       tagIds: expert.tagIds,
@@ -531,7 +546,6 @@ export function ExpertsPage() {
       presetStarters: expert.preset.starters.join("\n"),
       presetOfficial: expert.preset.official,
       presetAuthor: expert.preset.author ?? "",
-      presetCategory: expert.preset.category ?? "",
       presetPublished:
         expert.preset.published || expert.preset.published_at !== null,
       presetPublishedAt: expert.preset.published_at,
@@ -570,10 +584,13 @@ export function ExpertsPage() {
     if (remote.pending) return
     await remote.run(async () => {
       if (editingExpert?.origin === "package") {
-        const overrides: Record<string, string> = {}
+        const overrides: Record<string, unknown> = {}
         if (form.name !== editingExpert.name) overrides.name = form.name
         if (form.description !== editingExpert.description) {
           overrides.description = form.description
+        }
+        if (form.title.trim() !== editingExpert.title) {
+          Object.assign(overrides, titleI18nPatch(form.title))
         }
         const resource = Object.keys(overrides).length
           ? await saveResource(
@@ -586,6 +603,7 @@ export function ExpertsPage() {
       } else {
         const metadata = {
           name: form.name,
+          ...titleI18nPatch(form.title),
           description: form.description,
           prompt: form.prompt,
           tag_ids: form.tagIds,
@@ -620,7 +638,6 @@ export function ExpertsPage() {
             starters: splitStarters(form.presetStarters),
             official: form.presetOfficial,
             author: form.presetAuthor.trim() || null,
-            category: form.presetCategory.trim() || null,
             published_at: form.presetPublished
               ? (form.presetPublishedAt ?? new Date().toISOString())
               : null,
@@ -689,6 +706,14 @@ export function ExpertsPage() {
           resource: t("pages.experts.title"),
         })}
         searchClassName="sm:max-w-44 sm:flex-none"
+        filters={
+          <TagFilterBar
+            disabled={remote.loading}
+            tags={availableTags}
+            value={remote.tag}
+            onChange={batch.page.setTag}
+          />
+        }
         actions={
           <div className="ms-auto flex shrink-0 items-center gap-2">
             <ResourceBatchActions
@@ -705,6 +730,16 @@ export function ExpertsPage() {
             >
               <HugeiconsIcon icon={PlusSignIcon} data-icon="inline-start" />
               {t("pages.experts.createExpert")}
+            </Button>
+            <Button
+              className="shrink-0"
+              type="button"
+              variant="outline"
+              disabled={remote.pending}
+              onClick={() => setImportOpen(true)}
+            >
+              <HugeiconsIcon icon={Upload04Icon} data-icon="inline-start" />
+              {t("pages.experts.import")}
             </Button>
           </div>
         }
@@ -748,8 +783,12 @@ export function ExpertsPage() {
                   </Avatar>
                   <div className="min-w-0 flex-1">
                     <CardTitle className="flex min-w-0 items-center gap-2">
-                      <span className="truncate" title={expert.name}>
-                        {expert.name}
+                      {/* 卡片展示显示名称；未填时回退到安装目录名。 */}
+                      <span
+                        className="truncate"
+                        title={expert.title || expert.name}
+                      >
+                        {expert.title || expert.name}
                       </span>
                       {expert.ownership === "user" && (
                         <Badge variant="outline">
@@ -984,6 +1023,20 @@ export function ExpertsPage() {
                     />
                   </Field>
                   <Field className="contents">
+                    <FieldLabel htmlFor="expert-title">
+                      {t("pages.skills.displayName")}
+                    </FieldLabel>
+                    <Input
+                      id="expert-title"
+                      className="sm:mb-1"
+                      value={form.title}
+                      onChange={(event) =>
+                        updateForm("title", event.target.value)
+                      }
+                      placeholder={t("pages.skills.displayNamePlaceholder")}
+                    />
+                  </Field>
+                  <Field className="contents">
                     <FieldLabel htmlFor="expert-description">
                       {t("pages.experts.expertDescription")}
                     </FieldLabel>
@@ -1189,18 +1242,6 @@ export function ExpertsPage() {
                           }
                         />
                       </Field>
-                      <Field>
-                        <FieldLabel htmlFor="expert-preset-category">
-                          {t("pages.experts.presetCategory")}
-                        </FieldLabel>
-                        <Input
-                          id="expert-preset-category"
-                          value={form.presetCategory}
-                          onChange={(event) =>
-                            updateForm("presetCategory", event.target.value)
-                          }
-                        />
-                      </Field>
                     </div>
                     <div className="flex flex-wrap items-center gap-6">
                       <label className="flex items-center gap-2 text-sm">
@@ -1374,6 +1415,20 @@ export function ExpertsPage() {
               </Button>
             </ResourceEditorFooter>
           </form>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={importOpen} onOpenChange={setImportOpen}>
+        <DialogContent
+          className="flex max-h-[calc(100vh-2rem)] flex-col overflow-hidden sm:max-w-xl"
+          closeLabel={t("common.close")}
+        >
+          <ExpertImportWizard
+            onComplete={() => {
+              setImportOpen(false)
+              void remote.reload()
+            }}
+          />
         </DialogContent>
       </Dialog>
 

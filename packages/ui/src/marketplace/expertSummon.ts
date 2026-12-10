@@ -7,12 +7,41 @@
  * 发送通道与 starters 完全同源（`onCreateTask({initialPrompt, initialPromptMention})`，
  * 只写草稿，**绝不自动发送**）。
  */
+import type { ServerAgentDefinition } from "@zcode/shared";
+
+type SummonIntl = {
+  formatMessage: (
+    descriptor: { id: string },
+    values?: Record<string, string | number>,
+  ) => string;
+};
 
 /** 与 locale 文件里 `marketplace.dialog.summonDraft.*` 的键约定（选择器，避免组件里写三元）。 */
 export function summonDraftMessageId(hasTags: boolean): string {
   return hasTags
     ? "marketplace.dialog.summonDraft.withTags"
     : "marketplace.dialog.summonDraft.plain";
+}
+
+/** 卡片悬浮「召唤」与详情弹层共用同一句草稿文案。 */
+export function buildExpertSummonPrompt(
+  agent: ServerAgentDefinition,
+  intl: SummonIntl,
+  locale: string,
+): string {
+  const tags = formatExpertTags(agent.tags, locale);
+  return intl.formatMessage(
+    { id: summonDraftMessageId(tags.length > 0) },
+    { title: agent.title, tags },
+  );
+}
+
+/** 使用量按 locale 紧凑显示（中文 308.18 万，英文 3.1M）。 */
+export function formatCompactCount(count: number, locale: string): string {
+  return new Intl.NumberFormat(locale, {
+    notation: "compact",
+    maximumFractionDigits: 1,
+  }).format(count);
 }
 
 /** 擅长领域词按 locale 连接：CJK 用「、」，其余用逗号（Intl.ListFormat 在 zh 下无分隔，不采用）。 */

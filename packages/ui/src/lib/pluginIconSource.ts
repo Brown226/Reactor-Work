@@ -46,6 +46,19 @@ export function resolvePluginIconSource(
   return isTrustedImageUrl(icon) ? icon : undefined;
 }
 
+/**
+ * 按插件名解析官方内置插件的完整身份。
+ *
+ * 技能目录只下发 `pluginName`（不含 marketplace 身份），要让插件来源的技能行复用插件图标，
+ * 只能按名字对官方内置表；非官方插件返回 undefined，由调用方回退通用技能图标。
+ */
+export function resolveOfficialPluginIdByName(pluginName: string | undefined): string | undefined {
+  const name = pluginName?.trim();
+  if (!name) return undefined;
+  const pluginId = `${name}@zcode-plugins-official`;
+  return OFFICIAL_PLUGIN_ICON_BY_ID[pluginId] ? pluginId : undefined;
+}
+
 /** Session 投影已完成身份匹配；仅放行固定打包资源，不放宽任意本地 URL。 */
 export function isTrustedPluginIconSource(icon: string | undefined): icon is string {
   return Boolean(icon && TRUSTED_BUNDLED_PLUGIN_ICONS.has(icon)) || isTrustedImageUrl(icon);

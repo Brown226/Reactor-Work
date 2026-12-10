@@ -82,6 +82,7 @@ import {
 } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
 import { useSkillTags } from "@/hooks/use-skill-tags"
+import { TAG_KINDS, type TagKind } from "@/lib/skill-tags"
 import { api } from "@/lib/api"
 import { ProxySettings } from "@/components/proxy-settings"
 import { PaidLicenseCard } from "@/components/paid-license-card"
@@ -287,6 +288,8 @@ export function OtherSettingsPage() {
   const [tagDialogOpen, setTagDialogOpen] = useState(false)
   const [editingTagId, setEditingTagId] = useState<string | null>(null)
   const [tagName, setTagName] = useState("")
+  // 标签按资源类型分组；新建时必须选一个分组，编辑时沿用原分组。
+  const [tagKind, setTagKind] = useState<TagKind>("skill")
   const [tagError, setTagError] = useState("")
   const [tagPendingDeletionId, setTagPendingDeletionId] = useState<
     string | null
@@ -701,14 +704,16 @@ export function OtherSettingsPage() {
     if (!open) {
       setEditingTagId(null)
       setTagName("")
+      setTagKind("skill")
       setTagError("")
     }
   }
 
-  const openTagDialog = (tagId?: string) => {
+  const openTagDialog = (tagId?: string, kind: TagKind = "skill") => {
     const tag = skillTags.find((candidate) => candidate.id === tagId)
     setEditingTagId(tag?.id ?? null)
     setTagName(tag?.name ?? "")
+    setTagKind(tag?.kind ?? kind)
     setTagError("")
     setTagDialogOpen(true)
   }
@@ -719,8 +724,8 @@ export function OtherSettingsPage() {
     setTagSaving(true)
     try {
       const result = editingTagId
-        ? await renameTag(editingTagId, tagName)
-        : await addTag(tagName)
+        ? await renameTag(editingTagId, tagName, tagKind)
+        : await addTag(tagName, tagKind)
 
       if (result === "conflict") {
         setTagError(t("pages.otherSettings.skillTags.duplicate"))
@@ -860,67 +865,105 @@ export function OtherSettingsPage() {
             </Button>
           </CardAction>
         </CardHeader>
-        <CardContent>
+        <CardContent className="flex flex-col gap-6">
           {skillTags.length > 0 ? (
-            <ItemGroup className="grid grid-cols-[repeat(auto-fit,minmax(13rem,1fr))] gap-2">
-              {skillTags.map((tag) => (
-                <Item
-                  className="w-full"
-                  key={tag.id}
-                  size="sm"
-                  variant="outline"
-                >
-                  <ItemMedia variant="icon">
-                    <HugeiconsIcon icon={TagsIcon} strokeWidth={2} />
-                  </ItemMedia>
-                  <ItemContent className="min-w-0">
-                    <ItemTitle title={tag.name}>{tag.name}</ItemTitle>
-                  </ItemContent>
-                  <ItemActions>
-                    <DropdownMenu>
-                      <DropdownMenuTrigger
-                        render={
-                          <Button
-                            aria-label={t("common.more")}
-                            size="icon-sm"
-                            type="button"
-                            variant="ghost"
-                          />
-                        }
-                      >
-                        <HugeiconsIcon
-                          icon={MoreHorizontalIcon}
-                          strokeWidth={2}
-                        />
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end">
-                        <DropdownMenuGroup>
-                          <DropdownMenuItem
-                            onClick={() => openTagDialog(tag.id)}
-                          >
-                            <HugeiconsIcon icon={Edit02Icon} strokeWidth={2} />
-                            {t("pages.otherSettings.skillTags.edit")}
-                          </DropdownMenuItem>
-                        </DropdownMenuGroup>
-                        <DropdownMenuSeparator />
-                        <DropdownMenuGroup>
-                          <DropdownMenuItem
-                            variant="destructive"
-                            onClick={() => setTagPendingDeletionId(tag.id)}
-                          >
-                            <HugeiconsIcon
-                              icon={Delete02Icon}
-                              strokeWidth={2}
-                            />
-                            {t("pages.otherSettings.skillTags.delete")}
-                          </DropdownMenuItem>
-                        </DropdownMenuGroup>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  </ItemActions>
-                </Item>
-              ))}
-            </ItemGroup>
+            TAG_KINDS.map((kind) => {
+              const groupTags = skillTags.filter((tag) => tag.kind === kind)
+              return (
+                <section className="flex flex-col gap-2" key={kind}>
+                  <div className="flex items-center justify-between gap-3">
+                    <h3 className="text-sm font-medium">
+                      {t(`pages.otherSettings.skillTags.kinds.${kind}`)}
+                      <span className="ms-2 text-xs font-normal text-muted-foreground">
+                        {groupTags.length}
+                      </span>
+                    </h3>
+                    <Button
+                      size="xs"
+                      type="button"
+                      variant="ghost"
+                      onClick={() => openTagDialog(undefined, kind)}
+                    >
+                      <HugeiconsIcon
+                        icon={PlusSignIcon}
+                        data-icon="inline-start"
+                      />
+                      {t("pages.otherSettings.skillTags.add")}
+                    </Button>
+                  </div>
+                  {groupTags.length > 0 ? (
+                    <ItemGroup className="grid grid-cols-[repeat(auto-fit,minmax(13rem,1fr))] gap-2">
+                      {groupTags.map((tag) => (
+                        <Item
+                          className="w-full"
+                          key={tag.id}
+                          size="sm"
+                          variant="outline"
+                        >
+                          <ItemMedia variant="icon">
+                            <HugeiconsIcon icon={TagsIcon} strokeWidth={2} />
+                          </ItemMedia>
+                          <ItemContent className="min-w-0">
+                            <ItemTitle title={tag.name}>{tag.name}</ItemTitle>
+                          </ItemContent>
+                          <ItemActions>
+                            <DropdownMenu>
+                              <DropdownMenuTrigger
+                                render={
+                                  <Button
+                                    aria-label={t("common.more")}
+                                    size="icon-sm"
+                                    type="button"
+                                    variant="ghost"
+                                  />
+                                }
+                              >
+                                <HugeiconsIcon
+                                  icon={MoreHorizontalIcon}
+                                  strokeWidth={2}
+                                />
+                              </DropdownMenuTrigger>
+                              <DropdownMenuContent align="end">
+                                <DropdownMenuGroup>
+                                  <DropdownMenuItem
+                                    onClick={() => openTagDialog(tag.id)}
+                                  >
+                                    <HugeiconsIcon
+                                      icon={Edit02Icon}
+                                      strokeWidth={2}
+                                    />
+                                    {t("pages.otherSettings.skillTags.edit")}
+                                  </DropdownMenuItem>
+                                </DropdownMenuGroup>
+                                <DropdownMenuSeparator />
+                                <DropdownMenuGroup>
+                                  <DropdownMenuItem
+                                    variant="destructive"
+                                    onClick={() =>
+                                      setTagPendingDeletionId(tag.id)
+                                    }
+                                  >
+                                    <HugeiconsIcon
+                                      icon={Delete02Icon}
+                                      strokeWidth={2}
+                                    />
+                                    {t("pages.otherSettings.skillTags.delete")}
+                                  </DropdownMenuItem>
+                                </DropdownMenuGroup>
+                              </DropdownMenuContent>
+                            </DropdownMenu>
+                          </ItemActions>
+                        </Item>
+                      ))}
+                    </ItemGroup>
+                  ) : (
+                    <p className="text-sm text-muted-foreground">
+                      {t("pages.otherSettings.skillTags.empty")}
+                    </p>
+                  )}
+                </section>
+              )
+            })
           ) : (
             <p className="py-6 text-center text-muted-foreground">
               {t("pages.otherSettings.skillTags.empty")}
@@ -965,6 +1008,32 @@ export function OtherSettingsPage() {
                   }}
                 />
                 <FieldError>{tagError}</FieldError>
+              </Field>
+              <Field>
+                <FieldLabel htmlFor="skill-tag-kind">
+                  {t("pages.otherSettings.skillTags.kind")}
+                </FieldLabel>
+                <Select
+                  items={TAG_KINDS.map((kind) => ({
+                    value: kind,
+                    label: t(`pages.otherSettings.skillTags.kinds.${kind}`),
+                  }))}
+                  value={tagKind}
+                  onValueChange={(value) => setTagKind(value as TagKind)}
+                >
+                  <SelectTrigger id="skill-tag-kind">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectGroup>
+                      {TAG_KINDS.map((kind) => (
+                        <SelectItem key={kind} value={kind}>
+                          {t(`pages.otherSettings.skillTags.kinds.${kind}`)}
+                        </SelectItem>
+                      ))}
+                    </SelectGroup>
+                  </SelectContent>
+                </Select>
               </Field>
             </FieldGroup>
             <DialogFooter>

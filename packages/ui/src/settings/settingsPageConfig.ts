@@ -200,6 +200,12 @@ const BASE_SETTINGS_SECTIONS: SettingsSectionDefinition[] = [
     groupId: "dataAndStats",
   },
   {
+    id: "resourceManager",
+    icon: Package,
+    titleId: "settings.resourcePack.title",
+    groupId: "dataAndStats",
+  },
+  {
     id: "usage",
     icon: BarChart3,
     titleId: "settings.usageTitle",
@@ -288,7 +294,11 @@ export const SETTINGS_SECTION_GROUPS = BASE_SETTINGS_SECTION_GROUPS.map((group) 
 export type { SettingsSectionId };
 
 /** 依赖本机 Source Server 管理与设备连接的设置页，Web 与手机远控不显示。 */
-const DESKTOP_ONLY_SETTINGS_SECTIONS = new Set<SettingsSectionId>(["remoteDevices", "dataSync"]);
+const DESKTOP_ONLY_SETTINGS_SECTIONS = new Set<SettingsSectionId>([
+  "remoteDevices",
+  "dataSync",
+  "resourceManager",
+]);
 
 export function isSettingsSectionAvailable(
   section: SettingsSectionId,

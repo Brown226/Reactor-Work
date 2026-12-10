@@ -204,7 +204,7 @@ import {
   runtimeHomePath,
   runtimeSessionDataPath,
   runtimeUserDataPath,
-  resolvePreinstalledArchiveRoot,
+  resolvePreinstalledArchiveRoots,
   resolvePreinstalledEntryShimPath,
   shouldUseElectronDefaultUserDataPath,
 } from "./desktopRuntimeEnv.js";
@@ -221,6 +221,10 @@ import {
   spawnPreinstalledToolsProcess,
   type PreinstalledToolsProcessHandle,
 } from "@desktop/preinstalled-tools/index.js";
+import {
+  createResourcePackBridge,
+  type ResourcePackHandle,
+} from "@desktop/main/resource-pack/mainBridge.js";
 import { resolvePreinstalledToolsRelease } from "@zcode/shared/preinstalled-tools";
 import { createExtensionHostSupervisor } from "#src/main/extensionHostSupervisor.js";
 import {
@@ -769,6 +773,7 @@ const windowsCuaOperationIndicator = createWindowsCuaOperationIndicator({
 // 常驻 cron scheduler 进程句柄；app ready 后拉起，退出前销毁。
 let cronScheduler: CronSchedulerHandle | null = null;
 let preinstalledToolsProcess: PreinstalledToolsProcessHandle | undefined;
+let resourcePackBridge: ResourcePackHandle | undefined;
 // 全 App 唯一的扩展进程监管器（docs/plugins/extension-host.md §12.1）。
 // 先于任何窗口创建，以便登记每个 Window Host；扩展进程在首个 Window Host 就绪时才拉起。
 // 每次启动扩展进程前读一次设置页的网络出口（§18.1 H3）；读取发生在拉起时，晚于 mainSettingService 初始化。
@@ -1432,6 +1437,8 @@ async function prepareAppQuit(reason: string, kind: AppShutdownKind = "normal"):
 
   const preinstalledToolsToDispose = preinstalledToolsProcess;
   preinstalledToolsProcess = undefined;
+  resourcePackBridge?.dispose();
+  resourcePackBridge = undefined;
   const cronSchedulerToDispose = cronScheduler;
   cronScheduler = null;
   const extensionHostToDispose = extensionHostSupervisor;
@@ -2483,8 +2490,8 @@ app.whenReady().then(async () => {
     }),
     tools,
     windowsEntryShim: resolvePreinstalledEntryShimPath(),
-    // 内网部署：随包归档优先于 CDN；目录不存在时预装进程回退 downloadUrls。
-    bundledArchiveRoot: resolvePreinstalledArchiveRoot(),
+    // 内网部署：随包归档优先于 CDN；按顺序查安装包与资源包两个根。
+    bundledArchiveRoots: resolvePreinstalledArchiveRoots(),
   }));
   preinstalledToolsProcess = spawnPreinstalledToolsProcess({
     configuration: preinstalledToolsConfiguration,
@@ -2492,6 +2499,8 @@ app.whenReady().then(async () => {
     logger,
     windows: getMainApplicationWindows,
   });
+  // 运行资源包（LibreOffice 等）由服务端分发；只有桌面端有安装目录与文件系统。
+  resourcePackBridge = createResourcePackBridge({ logger });
 
   // scheduler 也会打开 tasks-index；等 Host 完成统一准备，避免在启动页出现前抢先迁移。
   configureDatabaseStartupQuit(() => {

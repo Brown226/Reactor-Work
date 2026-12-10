@@ -25,6 +25,7 @@ import (
 	reactorplatformops "github.com/chaitin/MonkeyCode/monkeyai/backend/reactor/platformops"
 	reactorpluginmarket "github.com/chaitin/MonkeyCode/monkeyai/backend/reactor/pluginmarket"
 	reactorquotaalert "github.com/chaitin/MonkeyCode/monkeyai/backend/reactor/quotaalert"
+	reactorresourcepack "github.com/chaitin/MonkeyCode/monkeyai/backend/reactor/resourcepack"
 	reactorrolepermissions "github.com/chaitin/MonkeyCode/monkeyai/backend/reactor/rolepermissions"
 	reactorskillmarket "github.com/chaitin/MonkeyCode/monkeyai/backend/reactor/skillmarket"
 	reactorstandards "github.com/chaitin/MonkeyCode/monkeyai/backend/reactor/standards"
@@ -94,6 +95,7 @@ func run(logger *slog.Logger) error {
 			reactordesktoppolicy.New().WithInterfaceMode(interfaceMode),
 			reactordesktoppaudit.New(),
 			reactorupdates.New(),
+			reactorresourcepack.New(),
 			reactorskillmarket.New(),
 			// 服务端托管插件市场：内网部署下客户端官方 CDN 不可达，由本模块
 			// 提供 marketplace.json 与插件 ZIP 下载（见 REACTOR-PATCHES #47）。

@@ -79,6 +79,7 @@ export {
   builtinEngineeringSkillsRoot,
   listBuiltinEngineeringSkills,
   getBuiltinEngineeringSkill,
+  setEngineeringSkillsRoot,
 } from "./skills/builtin-skills.js";
 export type { BuiltinSkillSummary } from "./skills/builtin-skills.js";
 

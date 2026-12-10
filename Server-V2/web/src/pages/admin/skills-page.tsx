@@ -33,6 +33,7 @@ import {
   PauseIcon,
   PlayIcon,
   PlusSignIcon,
+  Upload04Icon,
   UserGroupIcon,
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
@@ -53,7 +54,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
-import { Avatar, AvatarFallback } from "@/components/ui/avatar"
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -98,7 +99,8 @@ import { ResourceList } from "@/components/resource-list"
 import { MarketUsagePanel } from "@/components/market-usage-panel"
 import { useResourceList } from "@/hooks/use-resource-list"
 import { Textarea } from "@/components/ui/textarea"
-import { useSkillTags } from "@/hooks/use-skill-tags"
+import { TagFilterBar } from "@/components/tag-filter-bar"
+import { useTagsOfKind } from "@/hooks/use-skill-tags"
 import type { AuthorizationSelection } from "@/lib/authorization-groups"
 import {
   inspectSkillPackage,
@@ -110,6 +112,7 @@ import {
 import {
   getSkillCuration,
   saveSkillCuration,
+  uploadSkillIcon,
   type SkillCuration,
 } from "@/lib/skill-curation-api"
 import { Switch } from "@/components/ui/switch"
@@ -120,10 +123,13 @@ type AgentSkill = {
   origin?: ResourceRow["origin"]
   publisher?: string
   retired?: boolean
+  icon?: string | null
   grants: ResourceRow["grants"]
   revision: number
   id: string
   name: string
+  // 显示名称（name_i18n['zh-CN']），非必填；留空时展示回退到 name。
+  title: string
   description: string
   content: string
   tagIds: string[]
@@ -137,9 +143,18 @@ type AgentSkill = {
 
 type SkillDraft = {
   name: string
+  // 显示名称写 name_i18n['zh-CN']，非必填；留空时展示回退到 name。
+  title: string
   description: string
   content: string
   tagIds: string[]
+}
+
+// 显示名称只写 name_i18n 的 zh-CN 键；清空时写空串，让 localized() 回退到 name。
+// 不传 name_i18n 时后端保持原值，所以这里只在用户改过显示名时才带字段。
+function titleI18nPatch(title: string): { name_i18n?: Record<string, string> } {
+  const trimmed = title.trim()
+  return { name_i18n: trimmed ? { "zh-CN": trimmed } : {} }
 }
 
 function toSkill(row: ResourceRow, language: string): AgentSkill {
@@ -149,9 +164,13 @@ function toSkill(row: ResourceRow, language: string): AgentSkill {
     origin: row.origin,
     publisher: row.publisher,
     retired: row.retired,
+    icon: row.icon,
     grants: row.grants,
     revision: row.revision,
-    name: text.name,
+    // name 是安装目录名，必须取原始 ASCII 值；text.name 是本地化展示名，
+    // 填进 name 会在保存时撞上 SKILL_NAME_PATTERN 校验。
+    name: row.name,
+    title: row.name_i18n?.["zh-CN"] ?? "",
     description: text.description,
     content: "",
     tagIds: (row.tags ?? []).map((t) => t.id),
@@ -165,10 +184,14 @@ function toSkill(row: ResourceRow, language: string): AgentSkill {
 }
 const EMPTY_SKILL_DRAFT: SkillDraft = {
   name: "",
+  title: "",
   description: "",
   content: "",
   tagIds: [],
 }
+
+// 与后端 Package.namePattern 保持一致：name 是安装目录名，不是展示名。
+const SKILL_NAME_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/
 
 const EMPTY_CURATION: SkillCuration = {
   skillId: "",
@@ -208,7 +231,7 @@ function formatBytes(bytes: number) {
 export function SkillsPage() {
   const { t, i18n } = useTranslation()
   const { showToast } = useAppToast()
-  const { tags: availableTags } = useSkillTags()
+  const availableTags = useTagsOfKind("skill")
   const remote = useResourceList("/skills")
   const skills = remote.items.map((row) => toSkill(row, i18n.language))
   const subjects = useSubjects()
@@ -231,6 +254,7 @@ export function SkillsPage() {
   })
   const selectionKey = `${remote.type}:${remote.search}:${remote.page}:${remote.pageSize}`
   const [dialogOpen, setDialogOpen] = useState(false)
+  const [importOpen, setImportOpen] = useState(false)
   const [editingSkill, setEditingSkill] = useState<AgentSkill | null>(null)
   const [skillPendingDeletion, setSkillPendingDeletion] =
     useState<AgentSkill | null>(null)
@@ -246,13 +270,16 @@ export function SkillsPage() {
   const [packageAnalysis, setPackageAnalysis] =
     useState<SkillPackageAnalysis | null>(null)
   // Reactor：打包技能（一个 ZIP 多个子技能）——与单技能互斥。
-  const [packAnalysis, setPackAnalysis] = useState<SkillPackAnalysis | null>(null)
+  const [packAnalysis, setPackAnalysis] = useState<SkillPackAnalysis | null>(
+    null
+  )
   const [packageFile, setPackageFile] = useState<File | null>(null)
   const [packageError, setPackageError] = useState("")
   const [packageParsing, setPackageParsing] = useState(false)
   const [fileInputKey, setFileInputKey] = useState(0)
   const packageRequestId = useRef(0)
   const packageInputRef = useRef<HTMLInputElement>(null)
+  const iconInputRef = useRef<HTMLInputElement>(null)
   const importedSkill = editingSkill?.origin === "package"
 
   const exitSelection = () => {
@@ -354,6 +381,7 @@ export function SkillsPage() {
     setAuthorization(skill.authorization)
     setDraft({
       name: skill.name,
+      title: skill.title,
       description: skill.description,
       content: skill.content,
       tagIds: skill.tagIds,
@@ -364,6 +392,15 @@ export function SkillsPage() {
     setPackageError("")
     setTagsOpen(false)
     setDialogOpen(true)
+  }
+
+  // 图标上传是独立端点：上传即写库，后续保存策展表单只覆盖其它字段。
+  const handleUploadSkillIcon = async (file: File) => {
+    if (!editingSkill) return
+    await remote.run(async () => {
+      const icon = await uploadSkillIcon(editingSkill.id, file)
+      if (icon) setCuration((current) => ({ ...current, icon }))
+    }, t("pages.skills.curationIconUploaded"))
   }
 
   const handlePackageChange = async (event: ChangeEvent<HTMLInputElement>) => {
@@ -398,7 +435,7 @@ export function SkillsPage() {
       if (pack) {
         setPackAnalysis(pack)
         setPackageFile(file)
-        setDraft({ name: "", description: "", content: "", tagIds: [] })
+        setDraft({ name: "", title: "", description: "", content: "", tagIds: [] })
         return
       }
       const analysis = await inspectSkillPackage(file)
@@ -409,6 +446,8 @@ export function SkillsPage() {
       setPackageFile(file)
       setDraft({
         name: analysis.name,
+        // 显示名留空：服务端解析 SKILL.md 的 display_name 写入 name_i18n。
+        title: "",
         description: analysis.description,
         content: analysis.content.replace(
           /^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/,
@@ -450,13 +489,60 @@ export function SkillsPage() {
   }
   const handleSubmitSkill = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    if (!editingSkill) return
+    const editableName = editingSkill === null || importedSkill
+    if (editableName && !SKILL_NAME_PATTERN.test(draft.name.trim())) {
+      showToast({
+        status: "error",
+        title: t("pages.skills.namePatternError"),
+      })
+      return
+    }
+    if (!draft.description.trim()) {
+      showToast({
+        status: "error",
+        title: t("pages.skills.descriptionRequired"),
+      })
+      return
+    }
     await remote.run(async () => {
+      if (!editingSkill) {
+        if (!packageFile) {
+          setPackageError(t("pages.skills.packageErrors.invalidZip"))
+          return
+        }
+        const form = new FormData()
+        form.set("package", packageFile)
+        form.set(
+          "metadata",
+          JSON.stringify({
+            name: draft.name,
+            description: draft.description,
+            content: draft.content,
+            tag_ids: draft.tagIds,
+            grants: grants(authorization),
+            ...titleI18nPatch(draft.title),
+          })
+        )
+        const row = await api<ResourceRow>(base + "/skills", {
+          method: "POST",
+          body: form,
+        })
+        try {
+          await saveSkillCuration(row.id, curationInput(curation))
+        } finally {
+          // 技能已创建成功；策展失败不能把弹窗留在原地，否则重试会重复建技能。
+          handleDialogOpenChange(false)
+        }
+        return
+      }
       if (editingSkill.origin === "package") {
-        const overrides: Record<string, string> = {}
+        const overrides: Record<string, unknown> = {}
         if (draft.name !== editingSkill.name) overrides.name = draft.name
         if (draft.description !== editingSkill.description) {
           overrides.description = draft.description
+        }
+        if (draft.title.trim() !== editingSkill.title) {
+          Object.assign(overrides, titleI18nPatch(draft.title))
         }
         const resource = Object.keys(overrides).length
           ? await saveResource(
@@ -465,11 +551,14 @@ export function SkillsPage() {
               editingSkill.revision
             )
           : editingSkill
-        await savePackageGrants("skill", resource, authorization)
-        await saveSkillCuration(
-          editingSkill.id,
-          curationInput(curation)
+        // 保存成功后版本号已 +1；若后续策展保存失败，用户重试不能再用旧版本号。
+        setEditingSkill((current) =>
+          current && current.id === resource.id
+            ? { ...current, revision: resource.revision }
+            : current
         )
+        await savePackageGrants("skill", resource, authorization)
+        await saveSkillCuration(editingSkill.id, curationInput(curation))
         handleDialogOpenChange(false)
         return
       }
@@ -483,10 +572,21 @@ export function SkillsPage() {
         )
         item = toSkill(row, i18n.language)
       }
-      await saveResource(
+      const saved = await saveResource(
         `/skills/${item.id}`,
-        { ...draft, tag_ids: draft.tagIds, grants: grants(authorization) },
+        {
+          ...draft,
+          tag_ids: draft.tagIds,
+          grants: grants(authorization),
+          ...titleI18nPatch(draft.title),
+        },
         item.revision
+      )
+      // 同上：技能已保存但策展失败时，重试必须用新版本号，否则 412。
+      setEditingSkill((current) =>
+        current && current.id === saved.id
+          ? { ...current, revision: saved.revision }
+          : current
       )
       await saveSkillCuration(item.id, curationInput(curation))
       handleDialogOpenChange(false)
@@ -538,6 +638,17 @@ export function SkillsPage() {
           resource: t("pages.skills.title"),
         })}
         searchClassName="sm:max-w-44 sm:flex-none"
+        filters={
+          <TagFilterBar
+            disabled={remote.loading}
+            tags={availableTags}
+            value={remote.tag}
+            onChange={(tagId) => {
+              exitSelection()
+              remote.setTag(tagId)
+            }}
+          />
+        }
         actions={
           <div className="ms-auto flex shrink-0 items-center gap-2">
             <SkillBatchActions
@@ -569,33 +680,36 @@ export function SkillsPage() {
               onExit={exitSelection}
             />
             {activeSkillType === "system" && (
-              <Dialog open={dialogOpen} onOpenChange={handleDialogOpenChange}>
-                <DialogTrigger
-                  render={
-                    <Button
-                      className="shrink-0"
-                      disabled={remote.pending}
-                      onClick={() => {
-                        exitSelection()
-                        setEditingSkill(null)
-                        resetSkillOptions()
-                      }}
+              <>
+                <Dialog open={dialogOpen} onOpenChange={handleDialogOpenChange}>
+                  <DialogTrigger
+                    render={
+                      <Button
+                        className="shrink-0"
+                        disabled={remote.pending}
+                        onClick={() => {
+                          exitSelection()
+                          setEditingSkill(null)
+                          resetSkillOptions()
+                        }}
+                      />
+                    }
+                  >
+                    <HugeiconsIcon
+                      icon={PlusSignIcon}
+                      data-icon="inline-start"
                     />
-                  }
-                >
-                  <HugeiconsIcon icon={PlusSignIcon} data-icon="inline-start" />
-                  {t("pages.skills.add")}
-                </DialogTrigger>
-                <DialogContent
-                  className="max-h-[calc(100vh-2rem)] grid-cols-1 overflow-y-auto sm:max-w-xl"
-                  closeLabel={t("common.close")}
-                  aria-describedby={
-                    importedSkill ? "imported-skill-readonly" : undefined
-                  }
-                >
-                  {editingSkill ? (
+                    {t("pages.skills.add")}
+                  </DialogTrigger>
+                  <DialogContent
+                    className="max-h-[calc(100vh-2rem)] grid-cols-1 overflow-y-auto sm:max-w-xl"
+                    closeLabel={t("common.close")}
+                    aria-describedby={
+                      importedSkill ? "imported-skill-readonly" : undefined
+                    }
+                  >
                     <form
-                      key={editingSkill.id}
+                      key={editingSkill?.id ?? "new"}
                       className="flex flex-col gap-6"
                       onSubmit={handleSubmitSkill}
                     >
@@ -608,15 +722,20 @@ export function SkillsPage() {
                       </DialogHeader>
                       <FieldGroup className="gap-4">
                         <Field>
-                          <FieldLabel htmlFor="skill-name">
+                          <FieldLabel
+                            htmlFor="skill-name"
+                            required={editingSkill === null || importedSkill}
+                          >
                             {t("pages.skills.name")}
                           </FieldLabel>
                           <Input
-                            aria-readonly={!importedSkill}
+                            aria-readonly={
+                              editingSkill !== null && !importedSkill
+                            }
                             id="skill-name"
                             placeholder={t("pages.skills.namePlaceholder")}
-                            readOnly={!importedSkill}
-                            required={!importedSkill}
+                            readOnly={editingSkill !== null && !importedSkill}
+                            required={editingSkill === null || importedSkill}
                             value={draft.name}
                             onChange={(event) =>
                               setDraft((current) => ({
@@ -625,19 +744,46 @@ export function SkillsPage() {
                               }))
                             }
                           />
+                          <p className="text-xs text-muted-foreground">
+                            {t("pages.skills.nameHint")}
+                          </p>
                         </Field>
                         <Field>
-                          <FieldLabel htmlFor="skill-description">
+                          <FieldLabel htmlFor="skill-title">
+                            {t("pages.skills.displayName")}
+                          </FieldLabel>
+                          <Input
+                            id="skill-title"
+                            placeholder={t("pages.skills.displayNamePlaceholder")}
+                            value={draft.title}
+                            onChange={(event) =>
+                              setDraft((current) => ({
+                                ...current,
+                                title: event.target.value,
+                              }))
+                            }
+                          />
+                          <p className="text-xs text-muted-foreground">
+                            {t("pages.skills.displayNameHint")}
+                          </p>
+                        </Field>
+                        <Field>
+                          <FieldLabel
+                            htmlFor="skill-description"
+                            required={editingSkill === null || importedSkill}
+                          >
                             {t("pages.skills.skillDescription")}
                           </FieldLabel>
                           <Input
-                            aria-readonly={!importedSkill}
+                            aria-readonly={
+                              editingSkill !== null && !importedSkill
+                            }
                             id="skill-description"
                             placeholder={t(
                               "pages.skills.skillDescriptionPlaceholder"
                             )}
-                            readOnly={!importedSkill}
-                            required={!importedSkill}
+                            readOnly={editingSkill !== null && !importedSkill}
+                            required={editingSkill === null || importedSkill}
                             value={draft.description}
                             onChange={(event) =>
                               setDraft((current) => ({
@@ -702,7 +848,7 @@ export function SkillsPage() {
                               value={authorization}
                               onValueChange={setAuthorization}
                             />
-                            {importedSkill && editingSkill.retired && (
+                            {importedSkill && editingSkill?.retired && (
                               <p className="text-sm text-amber-700 dark:text-amber-400">
                                 {t("resources.retiredGrantsOnly")}
                               </p>
@@ -725,16 +871,53 @@ export function SkillsPage() {
                                 <FieldLabel htmlFor="skill-curation-icon">
                                   {t("pages.skills.curationIcon")}
                                 </FieldLabel>
-                                <Input
-                                  id="skill-curation-icon"
-                                  value={curation.icon ?? ""}
-                                  onChange={(event) =>
-                                    setCuration((current) => ({
-                                      ...current,
-                                      icon: event.target.value || null,
-                                    }))
-                                  }
+                                <div className="flex items-center gap-2">
+                                  <Input
+                                    id="skill-curation-icon"
+                                    value={curation.icon ?? ""}
+                                    onChange={(event) =>
+                                      setCuration((current) => ({
+                                        ...current,
+                                        icon: event.target.value || null,
+                                      }))
+                                    }
+                                  />
+                                  <Button
+                                    type="button"
+                                    variant="outline"
+                                    disabled={!editingSkill || remote.pending}
+                                    onClick={() =>
+                                      iconInputRef.current?.click()
+                                    }
+                                  >
+                                    {t("pages.skills.curationIconUpload")}
+                                  </Button>
+                                </div>
+                                <input
+                                  ref={iconInputRef}
+                                  type="file"
+                                  accept="image/png,image/jpeg,image/webp,image/svg+xml"
+                                  className="hidden"
+                                  onChange={(event) => {
+                                    const file = event.currentTarget.files?.[0]
+                                    event.currentTarget.value = ""
+                                    if (file) void handleUploadSkillIcon(file)
+                                  }}
                                 />
+                                {curation.icon &&
+                                  (curation.icon.startsWith("/") ||
+                                    curation.icon.startsWith("http")) && (
+                                    <div className="flex items-center gap-2">
+                                      <img
+                                        src={curation.icon}
+                                        alt=""
+                                        className="size-10 rounded-md border object-cover"
+                                      />
+                                      <span className="text-xs text-muted-foreground">
+                                        {t("pages.skills.curationIconPreview")}
+                                      </span>
+                                    </div>
+                                  )}
                               </Field>
                               <Field>
                                 <FieldLabel htmlFor="skill-curation-category">
@@ -796,8 +979,7 @@ export function SkillsPage() {
                                   onChange={(event) =>
                                     setCuration((current) => ({
                                       ...current,
-                                      weight:
-                                        Number(event.target.value) || 0,
+                                      weight: Number(event.target.value) || 0,
                                     }))
                                   }
                                 />
@@ -867,7 +1049,9 @@ export function SkillsPage() {
                                 count: packAnalysis.skills.length,
                               })}
                             </ItemTitle>
-                            <ItemDescription>{packageFile.name}</ItemDescription>
+                            <ItemDescription>
+                              {packageFile.name}
+                            </ItemDescription>
                             <ItemDescription>
                               {packAnalysis.skills
                                 .map((skill) => skill.name)
@@ -915,25 +1099,30 @@ export function SkillsPage() {
                             >
                               {t("pages.skills.uploadPackage")}
                             </Button>
-                            <Button
-                              nativeButton={false}
-                              variant="outline"
-                              render={
-                                <a
-                                  href={
-                                    base + `/skills/${editingSkill.id}/package`
-                                  }
-                                />
-                              }
-                            >
-                              {t("resources.downloadPackage")}
-                            </Button>
+                            {editingSkill && (
+                              <Button
+                                nativeButton={false}
+                                variant="outline"
+                                render={
+                                  <a
+                                    href={
+                                      base +
+                                      `/skills/${editingSkill.id}/package`
+                                    }
+                                  />
+                                }
+                              >
+                                {t("resources.downloadPackage")}
+                              </Button>
+                            )}
                           </div>
                         }
                         reason={
                           importedSkill
                             ? t("resources.importedSkillReadOnly")
-                            : undefined
+                            : !editingSkill && !packageFile
+                              ? t("pages.skills.packageRequired")
+                              : undefined
                         }
                       >
                         <DialogClose
@@ -959,9 +1148,36 @@ export function SkillsPage() {
                         </Button>
                       </ResourceEditorFooter>
                     </form>
-                  ) : (
+                  </DialogContent>
+                </Dialog>
+                <Dialog
+                  open={importOpen}
+                  onOpenChange={(open) => {
+                    setImportOpen(open)
+                    if (open) exitSelection()
+                  }}
+                >
+                  <DialogTrigger
+                    render={
+                      <Button
+                        className="shrink-0"
+                        variant="outline"
+                        disabled={remote.pending}
+                      />
+                    }
+                  >
+                    <HugeiconsIcon
+                      icon={Upload04Icon}
+                      data-icon="inline-start"
+                    />
+                    {t("pages.skills.import")}
+                  </DialogTrigger>
+                  <DialogContent
+                    className="max-h-[calc(100vh-2rem)] grid-cols-1 overflow-y-auto sm:max-w-xl"
+                    closeLabel={t("common.close")}
+                  >
                     <SkillImportWizard
-                      onComplete={() => handleDialogOpenChange(false)}
+                      onComplete={() => setImportOpen(false)}
                       availableTags={availableTags}
                       onImport={async (values) => {
                         for (const value of values) {
@@ -982,9 +1198,9 @@ export function SkillsPage() {
                         await remote.reload()
                       }}
                     />
-                  )}
-                </DialogContent>
-              </Dialog>
+                  </DialogContent>
+                </Dialog>
+              </>
             )}
           </div>
         }
@@ -1021,7 +1237,7 @@ export function SkillsPage() {
                 aria-label={
                   selectable
                     ? t("resources.skillBatch.selectSkill", {
-                        skill: skill.name,
+                        skill: skill.title || skill.name,
                       })
                     : undefined
                 }
@@ -1030,6 +1246,11 @@ export function SkillsPage() {
                 <CardHeader>
                   <div className="flex min-w-0 items-start gap-3">
                     <Avatar size="lg">
+                      {skill.icon &&
+                        (skill.icon.startsWith("/") ||
+                          skill.icon.startsWith("http")) && (
+                          <AvatarImage src={skill.icon} alt="" />
+                        )}
                       <AvatarFallback
                         className={
                           skill.type === "user"
@@ -1050,8 +1271,12 @@ export function SkillsPage() {
                     </Avatar>
                     <div className="min-w-0 flex-1">
                       <CardTitle className="flex min-w-0 items-center gap-2">
-                        <span className="truncate" title={skill.name}>
-                          {skill.name}
+                        {/* 卡片展示显示名称；未填时回退到安装目录名。 */}
+                        <span
+                          className="truncate"
+                          title={skill.title || skill.name}
+                        >
+                          {skill.title || skill.name}
                         </span>
                         {!skill.enabled && (
                           <Badge variant="outline">

@@ -8,6 +8,7 @@ import type {
   ReactNode,
 } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import type { EngineeringCapability } from "@zcode/shared";
 import { TID_CHAT_SEND_BUTTON } from "@zcode/shared/test-ids";
 import { ArrowUpIcon, Hand, XIcon } from "lucide-react";
 import { ControlHintTooltip } from "@/ControlHintTooltip.js";
@@ -92,6 +93,9 @@ export function ChatPromptEditor({
   onDragOver,
   onDragLeave,
   onDrop,
+  onConnectorSelect,
+  planEnabled,
+  onTogglePlan,
   excludedSlashCommandNames,
   appSlashCommands,
   extraPlugins,
@@ -129,6 +133,12 @@ export function ChatPromptEditor({
     testId?: string;
     menuItemTestId?: string;
   };
+  /** 工程连接器选择：由宿主决定插入文案并同步工具栏选中态；缺省时「+」菜单不提供连接器分组。 */
+  onConnectorSelect?: (capability: EngineeringCapability, prompt: string) => void;
+  /** 草稿的计划模式；「+」菜单的「计划」行据此显示勾选态。 */
+  planEnabled?: boolean;
+  /** 「+」菜单的「计划」行：切换草稿计划模式；缺省时不显示该行。 */
+  onTogglePlan?: () => void;
   /** 行内编辑专用：固定插在取消与主提交之间的第二动作。 */
   betweenCancelAndSubmitAction?: ReactNode;
   submitControl?: ReactNode;
@@ -403,6 +413,9 @@ export function ChatPromptEditor({
         sessionId={taskId}
         container={resolvedTriggerPanelContainer}
         showPlugins={enableMentionPanel !== false}
+        onConnectorSelect={onConnectorSelect}
+        planEnabled={planEnabled}
+        onTogglePlan={onTogglePlan}
       />
     </span>
   ) : null;

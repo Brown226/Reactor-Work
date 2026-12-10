@@ -78,7 +78,7 @@ import {
 } from "@/components/ui/alert-dialog"
 import { SortableTree, TreeItemWrapper, type TreeItemComponentProps, type TreeItems } from "@/components/tree-drag-sortable"
 import "@/components/tree-drag-sortable/index.css"
-import { useSkillTags } from "@/hooks/use-skill-tags"
+import { useTagsOfKind } from "@/hooks/use-skill-tags"
 import { api } from "@/lib/api"
 import { toggleKbSelection } from "@/lib/kb-selection"
 import { CONSOLE_ROUTES } from "@/lib/routes"
@@ -132,7 +132,7 @@ export default function KbDetailPage() {
   const { t, i18n } = useTranslation()
   const navigate = useNavigate()
   const { showToast } = useAppToast()
-  const { tags: availableTags } = useSkillTags()
+  const availableTags = useTagsOfKind("kb")
   const subjects = useSubjects()
   const [kb, setKb] = useState<Kb | null>(null)
   const [documents, setDocuments] = useState<KbDocument[]>([])

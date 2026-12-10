@@ -7,7 +7,7 @@
  * 动作经 P3 `IServerAgentSyncService` 与 P2 `IServerSkillSyncService`（写后 re-GET），
  * 本页不新建 store、不碰文件；未登录企业服务端时渲染登录引导而不是空列表。
  */
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { stageAtLeast } from "@zcode/shared";
 import type {
   EngineeringCapability,
@@ -27,13 +27,16 @@ import { useServerAgentSync } from "@/hooks/useServerAgentSync.js";
 import { useServerSkillMarket } from "@/hooks/useServerSkillMarket.js";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 import { buildSkillUsePrefill, shouldShowSkillUseAction } from "@/marketplace/skillUsage.js";
+import { deriveCategories } from "@/marketplace/categories.js";
 import { ConnectorDetailDialog } from "@/marketplace/ConnectorDetailDialog.js";
+import { ExpertAvatar } from "@/marketplace/ExpertAvatar.js";
 import { ExpertDetailDialog } from "@/marketplace/ExpertDetailDialog.js";
+import { buildExpertSummonPrompt, formatCompactCount } from "@/marketplace/expertSummon.js";
 import { SkillDetailDialog } from "@/marketplace/SkillDetailDialog.js";
 import { SkillIcon } from "@/marketplace/SkillIcon.js";
 import { PluginsSection } from "@/settings/PluginsSection.js";
 import { SubagentsSection } from "@/settings/SubagentsSection.js";
-import { Bot, Plug, Sparkles } from "lucide-react";
+import { Bot, MessageCircle, MoreHorizontal, Plug, Plus, Sparkles, Zap } from "lucide-react";
 
 export interface MarketPageProps {
   workspacePath?: string | null;
@@ -72,57 +75,98 @@ function toMessage(error: unknown): string {
 function ExpertCard({
   agent,
   onOpen,
+  onSummon,
 }: {
   agent: ServerAgentDefinition;
   onOpen: (name: string) => void;
+  /** 已安装且宿主有新建会话通道时提供；卡片悬浮时显示「召唤」。 */
+  onSummon?: (agent: ServerAgentDefinition) => void;
 }) {
-  const { intl } = useZCodeIntl();
+  const { intl, locale } = useZCodeIntl();
+  const canSummon = Boolean(onSummon && agent.installed);
+  const description = agent.description || agent.persona?.slice(0, 120) || "";
   return (
-    <button
-      type="button"
+    <div
       data-testid={`expert-card-${agent.name}`}
-      onClick={() => onOpen(agent.name)}
-      className="flex min-w-0 flex-col gap-2 rounded-xl border border-card-border bg-card p-3.5 text-left transition-colors hover:border-border-hover hover:bg-card-selected focus-visible:ring-2 focus-visible:ring-input-border-focused focus-visible:outline-none"
+      className="group relative flex min-w-0 flex-col gap-3 rounded-2xl border border-card-border bg-card p-5 text-left transition-all hover:border-border-hover hover:shadow-sm"
     >
-      <div className="flex min-w-0 items-center gap-2.5">
-        <span
-          aria-hidden="true"
-          className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-background text-ui-base text-foreground-subtle ring-1 ring-border"
-        >
-          {agent.emoji || agent.title.slice(0, 1)}
-        </span>
-        <span className="min-w-0">
-          <span className="block truncate text-ui-base font-semibold text-foreground">
-            {agent.title}
-          </span>
-          {agent.author ? (
-            <span className="block truncate text-ui-sm text-foreground-subtlest">
-              {agent.author}
-            </span>
-          ) : null}
-        </span>
-        {agent.installed ? (
-          <span className="ml-auto inline-flex min-w-0 shrink-0 items-center rounded-md bg-surface px-1.5 py-0.5 text-ui-xs text-foreground-subtle ring-1 ring-border">
-            {intl.formatMessage({ id: "marketplace.card.installed" })}
-          </span>
-        ) : null}
+      {/* 整卡点击区独立成透明按钮，内容不拦截指针；悬浮「召唤」按钮单独置顶。 */}
+      <button
+        type="button"
+        onClick={() => onOpen(agent.name)}
+        aria-label={agent.title}
+        className="absolute inset-0 z-0 rounded-2xl focus-visible:ring-2 focus-visible:ring-input-border-focused focus-visible:outline-none"
+      />
+      <div className="pointer-events-none relative z-10 flex min-w-0 items-start gap-3">
+        <ExpertAvatar agent={agent} className="size-12" />
+        <div className="min-w-0 flex-1">
+          <div className="flex min-w-0 items-center gap-2 pr-12">
+            <span className="truncate text-ui-lg font-semibold text-foreground">{agent.title}</span>
+            {agent.installed ? (
+              <span className="inline-flex shrink-0 items-center rounded-md bg-surface px-1.5 py-0.5 text-ui-xs text-foreground-subtle ring-1 ring-border">
+                {intl.formatMessage({ id: "marketplace.card.installed" })}
+              </span>
+            ) : null}
+          </div>
+          <p className="mt-1 line-clamp-2 text-ui-sm text-foreground-subtle">{description}</p>
+        </div>
       </div>
-      <p className="line-clamp-2 text-ui-sm text-foreground-subtle">
-        {agent.description || agent.persona?.slice(0, 120) || ""}
-      </p>
       {agent.tags.length > 0 ? (
-        <div className="flex min-w-0 flex-wrap gap-1">
+        <div className="pointer-events-none relative z-10 flex min-w-0 flex-wrap gap-1.5">
           {agent.tags.slice(0, 3).map((tag) => (
             <span
               key={tag}
-              className="inline-flex min-h-5 items-center rounded-md bg-surface px-1.5 text-ui-xs text-foreground-subtle ring-1 ring-border"
+              className="inline-flex min-h-5 items-center rounded-md bg-surface px-2 text-ui-xs text-foreground-subtle"
             >
               {tag}
             </span>
           ))}
         </div>
       ) : null}
-    </button>
+      {agent.uses > 0 ? (
+        <div className="pointer-events-none relative z-10 flex items-center gap-1 text-ui-xs text-foreground-subtle">
+          <Zap className="size-3.5" aria-hidden="true" />
+          {formatCompactCount(agent.uses, locale)}
+        </div>
+      ) : null}
+      {canSummon ? (
+        <button
+          type="button"
+          onClick={() => onSummon?.(agent)}
+          className="absolute right-5 top-5 z-20 inline-flex h-7 items-center rounded-lg bg-foreground px-2.5 text-ui-xs font-medium text-background opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-none"
+        >
+          {intl.formatMessage({ id: "marketplace.card.summon" })}
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
+function CardAction({
+  label,
+  onClick,
+  children,
+}: {
+  label: string;
+  onClick: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <span className="group/action relative inline-flex">
+      <button
+        type="button"
+        onClick={(event) => {
+          event.stopPropagation();
+          onClick();
+        }}
+        className="flex size-8 items-center justify-center rounded-lg bg-surface text-foreground-subtle transition-colors hover:bg-surface-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-input-border-focused focus-visible:outline-none"
+      >
+        {children}
+      </button>
+      <span className="pointer-events-none absolute -top-8 right-0 whitespace-nowrap rounded-md bg-foreground px-2 py-1 text-ui-xs font-medium text-background opacity-0 transition-opacity group-hover/action:opacity-100">
+        {label}
+      </span>
+    </span>
   );
 }
 
@@ -130,68 +174,100 @@ function SkillCard({
   item,
   onOpen,
   onUse,
+  onInstall,
 }: {
   item: ServerSkillCatalogItem;
   onOpen: (name: string) => void;
-  /** 宿主提供新建会话通道时传入；安装且启用才渲染「使用」。 */
+  /** 宿主提供新建会话通道时传入；安装且启用才渲染「去试试」。 */
   onUse?: (item: ServerSkillCatalogItem) => void;
+  /** 未安装时的「+ 安装」；宿主未提供时隐藏。 */
+  onInstall?: (name: string) => void;
 }) {
-  const { intl } = useZCodeIntl();
-  // 外壳不能是 <button>：内嵌「使用」按钮在 HTML 非法。主体点击区独立成 button，
-  // 焦点/hover 样式随它走，卡片外壳只承担视觉（DESIGN.md 卡片外壳约定不变）。
+  const { intl, locale } = useZCodeIntl();
   const showUse = shouldShowSkillUseAction({
     installed: item.installed,
     enabled: item.enabled,
     hasCreateTask: Boolean(onUse),
   });
+  const showStats = item.uses > 0 || item.hot > 0;
   return (
     <div
       data-testid={`skill-card-${item.name}`}
-      className="flex min-w-0 flex-col gap-2 rounded-xl border border-card-border bg-card p-3.5 transition-colors hover:border-border-hover hover:bg-card-selected"
+      className="group relative flex min-w-0 flex-col gap-3 rounded-2xl border border-card-border bg-card p-5 text-left transition-all hover:border-border-hover hover:shadow-sm"
     >
-      <div className="flex min-w-0 items-center gap-2.5">
-        <button
-          type="button"
-          onClick={() => onOpen(item.name)}
-          className="flex min-w-0 flex-1 items-center gap-2.5 rounded-lg text-left focus-visible:ring-2 focus-visible:ring-input-border-focused focus-visible:outline-none"
-        >
-          <span
-            aria-hidden="true"
-            className="flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-background text-ui-base text-foreground-subtle ring-1 ring-border"
-          >
-            <SkillIcon
-              icon={item.icon}
-              title={item.title}
-              className="size-full object-cover"
-              textClassName="text-ui-base"
-            />
-          </span>
-          <span className="min-w-0 truncate text-ui-base font-semibold text-foreground">
-            {item.title}
-          </span>
-        </button>
-        <span className="flex shrink-0 items-center gap-1.5">
-          {showUse ? (
-            <Button type="button" size="sm" onClick={() => onUse?.(item)}>
-              {intl.formatMessage({ id: "marketplace.card.use" })}
-            </Button>
-          ) : null}
-          {item.installed ? (
-            <span className="inline-flex min-h-5 items-center rounded-md bg-surface px-1.5 text-ui-xs text-foreground-subtle ring-1 ring-border">
-              {intl.formatMessage({ id: "marketplace.card.installed" })}
-            </span>
-          ) : null}
-        </span>
-      </div>
+      {/* 整卡点击区独立成透明按钮，内容不拦截指针；右上角动作按钮单独置顶。 */}
       <button
         type="button"
         onClick={() => onOpen(item.name)}
-        className="rounded-lg text-left focus-visible:ring-2 focus-visible:ring-input-border-focused focus-visible:outline-none"
-      >
-        <span className="line-clamp-2 block text-ui-sm text-foreground-subtle">
-          {item.description || ""}
+        aria-label={item.title}
+        className="absolute inset-0 z-0 rounded-2xl focus-visible:ring-2 focus-visible:ring-input-border-focused focus-visible:outline-none"
+      />
+      <div className="pointer-events-none relative z-10 flex min-w-0 items-start gap-3 pr-20">
+        <span
+          aria-hidden="true"
+          className="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-surface"
+        >
+          <SkillIcon
+            icon={item.icon}
+            title={item.title}
+            className="size-full object-cover"
+            textClassName="text-2xl"
+          />
         </span>
-      </button>
+        <div className="min-w-0 flex-1">
+          <div className="truncate text-ui-lg font-semibold text-foreground">{item.title}</div>
+          <p className="mt-1 line-clamp-1 text-ui-sm text-foreground-subtle">
+            {item.description || ""}
+          </p>
+        </div>
+      </div>
+      {showStats ? (
+        <div className="pointer-events-none relative z-10 flex items-center gap-3 text-ui-xs text-foreground-subtle">
+          {item.uses > 0 ? (
+            <span>
+              {intl.formatMessage(
+                { id: "marketplace.card.uses" },
+                { count: formatCompactCount(item.uses, locale) },
+              )}
+            </span>
+          ) : null}
+          {item.hot > 0 ? (
+            <span>
+              {intl.formatMessage(
+                { id: "marketplace.card.installs" },
+                { count: formatCompactCount(item.hot, locale) },
+              )}
+            </span>
+          ) : null}
+        </div>
+      ) : null}
+      <div className="absolute right-5 top-5 z-20 flex items-center gap-1.5">
+        {item.installed ? (
+          <>
+            <CardAction
+              label={intl.formatMessage({ id: "marketplace.dialog.more" })}
+              onClick={() => onOpen(item.name)}
+            >
+              <MoreHorizontal className="size-4" aria-hidden="true" />
+            </CardAction>
+            {showUse ? (
+              <CardAction
+                label={intl.formatMessage({ id: "marketplace.card.try" })}
+                onClick={() => onUse?.(item)}
+              >
+                <MessageCircle className="size-4" aria-hidden="true" />
+              </CardAction>
+            ) : null}
+          </>
+        ) : onInstall ? (
+          <CardAction
+            label={intl.formatMessage({ id: "marketplace.dialog.install" })}
+            onClick={() => onInstall(item.name)}
+          >
+            <Plus className="size-4" aria-hidden="true" />
+          </CardAction>
+        ) : null}
+      </div>
     </div>
   );
 }
@@ -314,7 +390,7 @@ export function MarketPage({
   onOpenModelProviderSettings,
   onOpenMcpSettings,
 }: MarketPageProps) {
-  const { intl } = useZCodeIntl();
+  const { intl, locale } = useZCodeIntl();
   const reactor = useReactorServer();
   const experts = useServerAgentSync();
   const skillsMarket = useServerSkillMarket();
@@ -460,6 +536,13 @@ export function MarketPage({
     [onCreateTask],
   );
 
+  const handleExpertSummon = useCallback(
+    (agent: ServerAgentDefinition) => {
+      handleExpertStarter(agent, buildExpertSummonPrompt(agent, intl, locale));
+    },
+    [handleExpertStarter, intl, locale],
+  );
+
   const handleSkillStarter = useCallback(
     (item: ServerSkillCatalogItem) => {
       if (!onCreateTask) return;
@@ -493,28 +576,24 @@ export function MarketPage({
     [onCreateTask],
   );
 
-  const expertCategories = useMemo(() => {
-    const categories = [
-      ...new Set(
-        expertCatalog
-          .map((agent) => agent.category)
-          .filter((value): value is string => Boolean(value)),
+  // 分类 chips 完全由服务端数据派生：词表不再写死，服务端新增/改名/下架分类后
+  // 下一次目录同步就会反映到 chips 上（顺序按该分类下的条目数，多的在前）。
+  const expertCategories = useMemo(
+    () =>
+      deriveCategories(
+        expertCatalog.map((agent) => [agent.category, ...agent.tags]),
+        locale,
       ),
-    ];
-    if (categories.length > 0) return ["all", ...categories];
-    return ["all", ...new Set(expertCatalog.flatMap((agent) => agent.tags))];
-  }, [expertCatalog]);
+    [expertCatalog, locale],
+  );
 
   const skillCategories = useMemo(
-    () => [
-      "all",
-      ...new Set(
-        skillsMarket.catalog
-          .map((item) => item.category)
-          .filter((value): value is string => Boolean(value)),
+    () =>
+      deriveCategories(
+        skillsMarket.catalog.map((item) => [item.category, ...item.tags]),
+        locale,
       ),
-    ],
-    [skillsMarket.catalog],
+    [locale, skillsMarket.catalog],
   );
 
   const categoryLabel = useCallback(
@@ -567,7 +646,7 @@ export function MarketPage({
 
   const skillItems = useMemo(() => {
     const normalizedQuery = query.trim().toLowerCase();
-    return skillsMarket.catalog.filter((item) => {
+    const filtered = skillsMarket.catalog.filter((item) => {
       if (category !== "all" && item.category !== category && !item.tags.includes(category)) {
         return false;
       }
@@ -577,11 +656,23 @@ export function MarketPage({
         .toLowerCase()
         .includes(normalizedQuery);
     });
-  }, [category, query, skillsMarket.catalog]);
+    // 之前技能侧完全没应用排序：切「最热 / 最新」只有专家列表会变。
+    if (sort === "hot") return [...filtered].sort((left, right) => right.hot - left.hot);
+    if (sort === "new")
+      return [...filtered].sort((left, right) =>
+        (right.updatedAt ?? "").localeCompare(left.updatedAt ?? ""),
+      );
+    return filtered;
+  }, [category, query, skillsMarket.catalog, sort]);
 
   const expertInstalledCount = expertCatalog.filter((agent) => agent.installed).length;
   const skillInstalledCount = skillsMarket.catalog.filter((item) => item.installed).length;
   const categories = view === "expert" ? expertCategories : skillCategories;
+
+  // 切换「专家 / 技能」时两套分类不同，选中项不属于当前词表就回到全部。
+  useEffect(() => {
+    if (!categories.includes(category)) setCategory("all");
+  }, [categories, category]);
 
   const noticeId = (() => {
     const expertResult = experts.result;
@@ -822,7 +913,10 @@ export function MarketPage({
                     className="flex w-40 shrink-0 flex-col gap-1 rounded-xl border border-card-border bg-card p-3 text-left transition-colors hover:border-border-hover hover:bg-card-selected focus-visible:ring-2 focus-visible:ring-input-border-focused focus-visible:outline-none"
                   >
                     <span className="flex min-w-0 items-center gap-2">
-                      <span aria-hidden="true" className="size-6 shrink-0 overflow-hidden rounded-md">
+                      <span
+                        aria-hidden="true"
+                        className="size-6 shrink-0 overflow-hidden rounded-md"
+                      >
                         <SkillIcon
                           icon={item.icon}
                           title={item.title}
@@ -852,13 +946,19 @@ export function MarketPage({
               {intl.formatMessage({ id: "marketplace.empty" })}
             </p>
           ) : (
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+            <div
+              className={cn(
+                "grid grid-cols-1 gap-4 sm:grid-cols-2",
+                view === "expert" ? "xl:grid-cols-4" : "xl:grid-cols-3",
+              )}
+            >
               {view === "expert"
                 ? expertItems.map((agent) => (
                     <ExpertCard
                       key={agent.id}
                       agent={agent}
                       onOpen={(name) => setExpertOpenName(name)}
+                      onSummon={agent.installed && onCreateTask ? handleExpertSummon : undefined}
                     />
                   ))
                 : skillItems.map((item) => (
@@ -867,6 +967,7 @@ export function MarketPage({
                       item={item}
                       onOpen={(name) => setSkillOpenName(name)}
                       onUse={onCreateTask ? handleSkillStarter : undefined}
+                      onInstall={(name) => void skillsMarket.install(name)}
                     />
                   ))}
             </div>

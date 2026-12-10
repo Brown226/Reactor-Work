@@ -19,15 +19,33 @@ import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
 
 /**
+ * 宿主注入的技能根目录。
+ *
+ * 为什么需要：desktop main 用 tsup 把 services 内联进 `out/main`，`import.meta.url`
+ * 指向打包产物目录，HERE 下没有 skills —— 22 份技能与 API 目录全部解析不到，
+ * 连接器入口因此只剩服务端显式下发 skillDir 的两个建模内核。由宿主在启动时注入
+ * 真实路径（打包态 `resources/glm/packages/engineering/skills`，开发态仓库源码）。
+ */
+let injectedRoot: string | undefined;
+
+/** 注入内置工程技能根目录；传 undefined 清除。 */
+export function setEngineeringSkillsRoot(root: string | undefined): void {
+  injectedRoot = root?.trim() || undefined;
+}
+
+/**
  * 内置工程技能根目录。
  *
  * Bugfix 原因：本文件自身就在 `engineering/skills/` 下，技能目录（`PKPM-Link`、
  * `Abaqus-Link` …）是 HERE 的直接子目录。此前再拼一层 `skills` 得到
  * `engineering/skills/skills`，该路径不存在，导致 22 份技能一份都枚举不到。
  * 修复依据：`listBuiltinEngineeringSkills()` 实跑返回 0 条，而 HERE 下确有 22 个目录。
+ *
+ * 注意 HERE 只对「模块以真实文件存在」的形态成立（services dist、工程 MCP 子进程）；
+ * 被打进 desktop main bundle 时由 `setEngineeringSkillsRoot` 覆盖。
  */
 export function builtinEngineeringSkillsRoot(): string {
-  return HERE;
+  return injectedRoot ?? HERE;
 }
 
 /** 一份内置技能的概要。 */

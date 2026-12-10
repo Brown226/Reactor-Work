@@ -25,12 +25,32 @@ import { mkdir, rename, writeFile } from "node:fs/promises"
 import { homedir } from "node:os"
 import { dirname, join } from "node:path"
 
-import { USER_DATA_DIR_NAME } from "@zcode/shared"
-
-import { createServiceLogger } from "../logger/serviceLogger.js"
+import { USER_DATA_DIR_NAME } from "./userDataDir.js"
 import type { IServerV2ReactorServerService } from "../reactor-server/index.js"
 
-const logger = createServiceLogger("engineeringConnectorSync")
+/**
+ * 工程运行时自带的极简日志。
+ *
+ * 为什么不用 services 的 `createServiceLogger`：工程 MCP 服务由 CLI 以独立进程启动
+ * （`process.execPath` + `mcp-server-main.js`），那条链路会 import `@zcode/shared`
+ * 与 `#src/*` 映射，独立进程解析不到，服务启动即崩——模型侧因此看不到
+ * `mcp__engineering__run_engineering_script` 等工具。
+ *
+ * 只写 stderr：stdio 传输下 stdout 是 JSON-RPC 帧，写日志会污染协议。
+ */
+function logEngineering(
+  level: "debug" | "warn",
+  message: string,
+  fields?: Record<string, unknown>,
+): void {
+  const suffix = fields && Object.keys(fields).length > 0 ? ` ${JSON.stringify(fields)}` : ""
+  process.stderr.write(`[engineering] ${level} ${message}${suffix}\n`)
+}
+
+/** Error 直接 JSON 序列化会得到 `{}`，这里取可读信息。 */
+function describeError(error: unknown): string {
+  return error instanceof Error ? error.message : String(error)
+}
 
 /** 与服务端 `GET /api/v1/engineering/connectors` 的响应一一对应。 */
 export interface EngineeringConnectorSpec {
@@ -189,12 +209,12 @@ export function createServerV2EngineeringConnectorSync(options: {
       payload = await requestCatalog()
     } catch (error) {
       // 未登录是正常态（未启用企业服务端 / 已登出）：保留既有缓存。
-      logger.debug(undefined, "工程连接器目录拉取跳过", { error })
+      logEngineering("debug", "工程连接器目录拉取跳过", { error: describeError(error) })
       return readEngineeringConnectorCatalogSync()
     }
     const catalog = normalizeCatalog(payload)
     if (!catalog) {
-      logger.warn(undefined, "工程连接器目录形状无效，保留上一份", {})
+      logEngineering("warn", "工程连接器目录形状无效，保留上一份")
       return readEngineeringConnectorCatalogSync()
     }
     const cached: CachedCatalog = {
@@ -211,7 +231,7 @@ export function createServerV2EngineeringConnectorSync(options: {
       onCatalogUpdated?.()
     } catch (error) {
       // 落盘失败不影响本次会话：内存里没有第二份状态，读路径会回退到旧文件。
-      logger.warn(undefined, "工程连接器目录落盘失败", { error })
+      logEngineering("warn", "工程连接器目录落盘失败", { error: describeError(error) })
     }
     return catalog
   }

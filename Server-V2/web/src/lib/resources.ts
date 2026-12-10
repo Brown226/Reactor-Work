@@ -35,6 +35,8 @@ export type ResourceRow = {
   id: string
   name: string
   revision: number
+  /** 服务端策展图标：相对路径、绝对地址或 emoji；无图标时为空。 */
+  icon?: string | null
   ownership_type: "system" | "user"
   origin?: "admin" | "package" | "user"
   publisher?: string

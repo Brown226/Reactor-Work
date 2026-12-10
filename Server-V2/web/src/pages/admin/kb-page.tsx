@@ -64,7 +64,7 @@ import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Textarea } from "@/components/ui/textarea"
 import { Input } from "@/components/ui/input"
 import { useResourceList } from "@/hooks/use-resource-list"
-import { useSkillTags } from "@/hooks/use-skill-tags"
+import { useTagsOfKind } from "@/hooks/use-skill-tags"
 import { api } from "@/lib/api"
 import { CONSOLE_ROUTES } from "@/lib/routes"
 import {
@@ -104,7 +104,7 @@ function toSearchableKb(kb: Kb, language: string) {
 export function KbPage() {
   const { i18n, t } = useTranslation()
   const navigate = useNavigate()
-  const { tags: availableTags } = useSkillTags()
+  const availableTags = useTagsOfKind("kb")
   const subjects = useSubjects()
   const remote = useResourceList<Kb>("/kb")
   const knowledgeBases = useMemo(

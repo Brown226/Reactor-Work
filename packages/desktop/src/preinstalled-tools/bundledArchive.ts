@@ -27,19 +27,31 @@ export const BUNDLED_PREINSTALLED_TOOLS_DIR = "bundled-preinstalled-tools";
 /**
  * 创建一个「先查随包、再查 CDN」的解析器。
  *
- * @param bundledRoot 随包归档根目录；运行时由 main 按 resourcesPath 推导。
+ * 归档可能分两处：Python 随安装包（`resources/bundled-preinstalled-tools`），
+ * LibreOffice / Pandoc / Poppler / QPDF 在资源包（`%LOCALAPPDATA%\Reactor\resources\current`）。
+ * 因此根目录按数组传入，依次探测，先命中先返回。
+ *
+ * @param bundledRoots 随包归档根目录（按优先级）；运行时由 main 推导。
  */
-export function createBundledArchiveLookup(bundledRoot: string): BundledArchiveLookup {
+export function createBundledArchiveLookup(
+  bundledRoots: string | readonly string[],
+): BundledArchiveLookup {
+  const roots = (typeof bundledRoots === "string" ? [bundledRoots] : bundledRoots).filter(
+    (root): root is string => typeof root === "string" && root.length > 0,
+  );
   return async (manifest) => {
     // 归档名用 resourceId：catalog 保证 resourceId 的内容不可变，改名即新资源。
-    const candidate = join(bundledRoot, `${manifest.resourceId}.tar.gz`);
-    try {
-      const info = await stat(candidate);
-      if (!info.isFile() || info.size === 0) return undefined;
-      return candidate;
-    } catch {
-      return undefined;
+    for (const root of roots) {
+      const candidate = join(root, `${manifest.resourceId}.tar.gz`);
+      try {
+        const info = await stat(candidate);
+        if (!info.isFile() || info.size === 0) continue;
+        return candidate;
+      } catch {
+        continue;
+      }
     }
+    return undefined;
   };
 }
 

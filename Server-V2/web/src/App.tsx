@@ -10,7 +10,6 @@ import {
 } from "react-router-dom"
 
 import { SkillTagsProvider } from "@/components/skill-tags-provider"
-import { useBranding } from "@/hooks/use-branding"
 import { Dashboard } from "@/components/dashboard"
 import { LicenseGuard } from "@/components/license-guard"
 import { useAuth } from "@/hooks/use-auth"
@@ -49,6 +48,7 @@ import { RolePermissionsPage } from "@/pages/admin/role-permissions-page"
 import { SecurityPage } from "@/pages/admin/security-page"
 import { RulesPage } from "@/pages/admin/rules-page"
 import { ResourceImportsPage } from "@/pages/admin/resource-imports-page"
+import { ResourcePacksPage } from "@/pages/admin/resource-packs-page"
 import { StandardsPage } from "@/pages/admin/standards-page"
 import { SyncLogsPage } from "@/pages/admin/sync-logs-page"
 import { TerminologyPage } from "@/pages/admin/terminology-page"
@@ -123,8 +123,6 @@ function RequireAdminPage({ children }: { children: ReactNode }) {
 export function App() {
   const { i18n, t } = useTranslation()
   const location = useLocation()
-
-  const { branding } = useBranding()
 
   useEffect(() => {
     if (location.pathname !== LOGIN_PATH && location.pathname !== "/") {
@@ -275,6 +273,14 @@ export function App() {
               element={
                 <RequireAdminPage>
                   <PluginMarketPage />
+                </RequireAdminPage>
+              }
+            />
+            <Route
+              path={CONSOLE_ROUTES.resourcePacks.slice(CONSOLE_PATH.length + 1)}
+              element={
+                <RequireAdminPage>
+                  <ResourcePacksPage />
                 </RequireAdminPage>
               }
             />

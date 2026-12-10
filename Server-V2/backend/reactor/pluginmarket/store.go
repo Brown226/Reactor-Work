@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/chaitin/MonkeyCode/monkeyai/backend/internal/resource"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -65,6 +66,8 @@ type listFilter struct {
 	PageSize  int
 	Search    string
 	Published *bool
+	// TagID 非空时只返回挂了这个标签的插件。
+	TagID string
 }
 
 type store interface {
@@ -76,6 +79,9 @@ type store interface {
 	FindPublished(context.Context, string, string) (*plugin, error)
 	ListPublished(context.Context) ([]*plugin, error)
 	IncrementDownload(context.Context, string) error
+	Tags(context.Context, string) ([]resource.Object, error)
+	TagsFor(context.Context, []string) (map[string][]resource.Object, error)
+	SaveTags(context.Context, string, string, any) error
 }
 
 type postgresStore struct {
@@ -155,6 +161,15 @@ func (s *postgresStore) List(ctx context.Context, filter listFilter) ([]*plugin,
 	if filter.Published != nil {
 		args = append(args, *filter.Published)
 		conditions = append(conditions, fmt.Sprintf("published = $%d", len(args)))
+	}
+	// 标签筛选走 EXISTS 子查询：插件与标签是多对多，JOIN 会让分页计数重复。
+	if filter.TagID != "" {
+		args = append(args, filter.TagID)
+		conditions = append(conditions, fmt.Sprintf(`EXISTS (
+			SELECT 1 FROM resource_tags rt
+			WHERE rt.resource_type = 'plugin'
+			  AND rt.resource_id = plugin_marketplace.id
+			  AND rt.tag_id::text = $%d)`, len(args)))
 	}
 	where := strings.Join(conditions, " AND ")
 
@@ -323,6 +338,49 @@ func (s *postgresStore) IncrementDownload(ctx context.Context, id string) error 
 	_, err := s.pool.Exec(ctx,
 		"UPDATE plugin_marketplace SET download_count = download_count + 1 WHERE id = $1", id)
 	return err
+}
+
+// Tags 读取插件挂的标签；插件标签只属于 plugin 分组。
+func (s *postgresStore) Tags(ctx context.Context, id string) ([]resource.Object, error) {
+	return resource.Tags(ctx, s.pool, "plugin", id)
+}
+
+// TagsFor 批量读取多个插件的标签，供列表页一次取回，避免逐行查询。
+func (s *postgresStore) TagsFor(ctx context.Context, ids []string) (map[string][]resource.Object, error) {
+	out := map[string][]resource.Object{}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	rows, err := s.pool.Query(ctx, `
+		SELECT rt.resource_id, jsonb_build_object('id', t.id, 'name', t.name, 'kind', t.kind)
+		FROM resource_tags rt
+		JOIN tags t ON t.id = rt.tag_id
+		WHERE rt.resource_type = 'plugin'
+		  AND rt.resource_id::text = ANY ($1)
+		  AND t.deleted_at IS NULL
+		ORDER BY lower(t.name), t.id`, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id string
+		var raw []byte
+		if err := rows.Scan(&id, &raw); err != nil {
+			return nil, err
+		}
+		object, err := resource.DecodeObject(raw, nil)
+		if err != nil {
+			return nil, err
+		}
+		out[id] = append(out[id], object)
+	}
+	return out, rows.Err()
+}
+
+// SaveTags 覆盖插件的标签关联，语义与资源标签保存一致。
+func (s *postgresStore) SaveTags(ctx context.Context, id, actor string, raw any) error {
+	return resource.SaveTags(ctx, s.pool, "plugin", id, actor, raw)
 }
 
 // keywordArray 把 nil 切片转成空数组，避免 pgx 把 nil 当成 NULL 写进 NOT NULL 列。

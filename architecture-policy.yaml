@@ -2686,3 +2686,12 @@ exceptions:
       - packages/services/src/server-skills/serverV2SkillSyncService.ts
       - packages/services/src/reactor-server/serverV2ManagedMcp.ts
     reason: Server-V2 P5 的资源同步适配器复用既有 server-agents/server-skills 未受管目录与公开接口，完成技能 ZIP/专家 manifest 到旧落盘契约的桥接；接管整个 services 未受管模块需要单独的边界重构，不在本次切换内展开。
+  - id: resource-pack-distribution
+    rule: unmanaged-new-file
+    paths:
+      - packages/shared/src/resource-pack.ts
+      - packages/desktop/src/main/resource-pack/paths.ts
+      - packages/desktop/src/main/resource-pack/installer.ts
+      - packages/desktop/src/main/resource-pack/mainBridge.ts
+      - packages/ui/src/settings/ResourcePackSettingsSection.tsx
+    reason: 桌面设置页「资源管理」新增的服务端资源包（LibreOffice/Pandoc 等）下载安装链路（docs/product/resource-pack-management.md）：shared 只放类型与 zod 校验，desktop/main 只放列表/下载/校验/解压/原子替换，ui 只放设置页展示与卸载确认，三者分别落在未受管的 shared / desktop / ui 包；接管整目录需要单独的模块边界整理，不在本次范围内。
