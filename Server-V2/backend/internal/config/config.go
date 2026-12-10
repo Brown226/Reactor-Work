@@ -91,6 +91,11 @@ type Config struct {
 	InitialAdminEmail            string
 	InitialAdminPassword         string
 	LogLevel                     slog.Level
+
+	// SeedBuiltinConnectors 在初始管理员创建后补种内置工程连接器。
+	// 全新部署先跑迁移再启动后端，000112 因库中无管理员整段跳过；启动期补跑一次。
+	// 默认开启，测试里构造 Config 字面量时为零值，不会插入额外连接器。
+	SeedBuiltinConnectors bool
 }
 
 func Load(args []string) (Config, error) {
@@ -185,6 +190,7 @@ func Load(args []string) (Config, error) {
 		InitialAdminLoginName:        envOr("MONKEYAI_INITIAL_ADMIN_LOGIN_NAME", "admin"),
 		InitialAdminEmail:            envOr("MONKEYAI_INITIAL_ADMIN_EMAIL", "admin@reactor.local"),
 		InitialAdminPassword:         envOr("MONKEYAI_INITIAL_ADMIN_PASSWORD", "Admin@12345"),
+		SeedBuiltinConnectors:        envOr("MONKEYAI_SEED_BUILTIN_CONNECTORS", "true") != "false",
 	}
 
 	if cfg.AnyDocSigningKey != "" && len(cfg.AnyDocSigningKey) < 32 {

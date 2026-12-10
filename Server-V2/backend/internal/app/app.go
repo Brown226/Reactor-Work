@@ -261,6 +261,10 @@ func newApplicationHandlerWithMembers(ctx context.Context, logger *slog.Logger, 
 		if err := identities.EnsureInitialAdmin(ctx, cfg.InitialAdminName, cfg.InitialAdminLoginName, cfg.InitialAdminEmail, cfg.InitialAdminPassword); err != nil && !errors.Is(err, member.ErrWriterUnavailable) {
 			return nil, fmt.Errorf("初始化管理员: %w", err)
 		}
+		// 全新部署的迁移早于管理员创建，000112 会跳过内置连接器；这里补种一次。
+		if cfg.SeedBuiltinConnectors {
+			seedBuiltinConnectors(ctx, pool, logger)
+		}
 		if cfg.LDAP.Enabled() {
 			ldapService = reactorldap.New(cfg.LDAP, pool)
 			identities.WithExternalAuthenticator(ldapService)
