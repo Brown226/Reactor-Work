@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -30,7 +31,7 @@ type Service struct {
 
 func NewService(store *resource.Store, storage resource.Storage) *Service {
 	s := &Service{store: store, storage: storage}
-	s.CRUD = resource.NewCRUD(store, resource.Definition{Kind: "skill", Repository: func(q resource.Queryer) resource.Repository { return sqlc.New(q) }, Path: "/skills", Fields: []string{"name", "description", "package_file_name", "package_s3_key", "package_size_bytes", "package_sha256", "file_count", "enabled", "package_kind", "package_contents"}, UserFields: []string{"name", "description", "content", "tag_ids", "package_bytes"}, OverrideFields: []string{"name", "description"}, AllowImportedEnabled: true, Hidden: []string{"package_s3_key"}, Validate: s.validate, Decorate: s.decorate, Persist: s.tags, References: func(ctx context.Context, tx pgx.Tx, id string) ([]resource.Object, error) {
+	s.CRUD = resource.NewCRUD(store, resource.Definition{Kind: "skill", Repository: func(q resource.Queryer) resource.Repository { return sqlc.New(q) }, Path: "/skills", Fields: []string{"name", "description", "package_file_name", "package_s3_key", "package_size_bytes", "package_sha256", "file_count", "enabled", "package_kind", "package_contents", "name_i18n", "description_i18n"}, UserFields: []string{"name", "description", "content", "tag_ids", "package_bytes"}, OverrideFields: []string{"name", "description", "name_i18n"}, AllowImportedEnabled: true, Hidden: []string{"package_s3_key"}, Validate: s.validate, Decorate: s.decorate, Persist: s.tags, References: func(ctx context.Context, tx pgx.Tx, id string) ([]resource.Object, error) {
 		return resource.DecodeObjects(sqlc.New(tx).ListReferences(ctx, id))
 	}})
 	return s
@@ -132,6 +133,39 @@ func (s *Service) validate(ctx context.Context, tx pgx.Tx, in, old resource.Obje
 		return nil
 	}
 	p := single
+	if uploaded {
+		// 新建时表单允许覆盖包内名称/描述；必须同步重写 SKILL.md，
+		// 否则库里的 name 与包内目录名不一致，客户端安装后会错位。
+		name := strings.TrimSpace(in.String("name"))
+		description := strings.TrimSpace(in.String("description"))
+		content := p.Content
+		if c, ok := in["content"].(string); ok {
+			content = c
+		}
+		if (name != "" && name != p.Name) || (description != "" && description != p.Description) || content != p.Content {
+			if name == "" {
+				name = p.Name
+			}
+			if description == "" {
+				description = p.Description
+			}
+			p, err = p.Rewrite(name, description, content)
+			if err != nil {
+				return resource.InvalidCode("skill_package_invalid", err.Error())
+			}
+		}
+		// 包内展示字段只在换包时写入：管理员改名称/描述时不应被包里的旧中文名覆盖。
+		if len(p.NameI18n) > 0 {
+			if b, marshalErr := json.Marshal(p.NameI18n); marshalErr == nil {
+				in["name_i18n"] = json.RawMessage(b)
+			}
+		}
+		if len(p.DescriptionI18n) > 0 {
+			if b, marshalErr := json.Marshal(p.DescriptionI18n); marshalErr == nil {
+				in["description_i18n"] = json.RawMessage(b)
+			}
+		}
+	}
 	if !uploaded {
 		if _, ok := in["description"]; !ok {
 			in["description"] = p.Description
@@ -174,6 +208,12 @@ func (s *Service) decorate(ctx context.Context, q resource.Queryer, o resource.O
 		return err
 	}
 	o["tags"] = tags
+	// 管理台卡片直接展示上传的图标；策展表没有记录时保持 null，前端回落到首字/文档图标。
+	icon, err := sqlc.New(q).GetSkillIcon(ctx, o.String("id"))
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return err
+	}
+	o["icon"] = icon
 	return nil
 }
 func (s *Service) tags(ctx context.Context, tx pgx.Tx, in resource.Object) error {
@@ -296,7 +336,11 @@ func (s *Service) upload(w http.ResponseWriter, r *http.Request, personal bool) 
 			return
 		}
 	} else {
-		in["name"] = single.Name
+		// 表单给了名称就用表单的（validate 会同步重写包内 SKILL.md）；
+		// 导入向导不传名称时才回落到包内名称。
+		if strings.TrimSpace(in.String("name")) == "" {
+			in["name"] = single.Name
+		}
 	}
 	in["package_bytes"] = b
 	u, _ := identity.UserFromContext(r.Context())

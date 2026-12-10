@@ -22,6 +22,40 @@ func archive(entries map[string]string) []byte {
 
 const manifest = "---\nname: review\ndescription: Review\ncustom: kept\n---\nOriginal\n"
 
+func TestParseReadsI18nFields(t *testing.T) {
+	p, err := Parse(archive(map[string]string{
+		"SKILL.md": "---\nname: demo\ndisplay_name: 演示技能\ndisplay_name_en: Demo Skill\n" +
+			"description: English description\ndescription_zh: 中文描述\ndescription_en: English description\n---\nBody\n",
+	}))
+	if err != nil {
+		t.Fatalf("解析失败: %v", err)
+	}
+	if p.NameI18n["zh-CN"] != "演示技能" || p.NameI18n["en-US"] != "Demo Skill" {
+		t.Fatalf("名称 i18n 不符: %#v", p.NameI18n)
+	}
+	if p.DescriptionI18n["zh-CN"] != "中文描述" || p.DescriptionI18n["en-US"] != "English description" {
+		t.Fatalf("描述 i18n 不符: %#v", p.DescriptionI18n)
+	}
+}
+
+func TestParseI18nFallsBackToMarketMeta(t *testing.T) {
+	p, err := Parse(archive(map[string]string{
+		"SKILL.md": "---\nname: fullstack-dev\ndisplay_name: fullstack-dev\ndescription: Full stack\n" +
+			"description_zh: 全栈中文描述\n---\nBody\n",
+		"_skillhub_meta.json": `{"name":"全栈开发","description_zh":"元数据中文描述","description_en":"Meta English"}`,
+	}))
+	if err != nil {
+		t.Fatalf("解析失败: %v", err)
+	}
+	// display_name 与目录名相同（英文）时用市场元数据里的中文名兜底。
+	if p.NameI18n["zh-CN"] != "全栈开发" {
+		t.Fatalf("中文名未回落到元数据: %#v", p.NameI18n)
+	}
+	if p.DescriptionI18n["zh-CN"] != "全栈中文描述" || p.DescriptionI18n["en-US"] != "Meta English" {
+		t.Fatalf("描述未回落到元数据: %#v", p.DescriptionI18n)
+	}
+}
+
 func TestPackageSizeLimits(t *testing.T) {
 	if MaxPackage != 500<<20 || MaxExpanded != 1<<30 {
 		t.Fatalf("技能包应允许 500 MiB 压缩、1 GiB 解压: %d, %d", MaxPackage, MaxExpanded)

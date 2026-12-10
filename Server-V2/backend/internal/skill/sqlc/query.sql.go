@@ -13,7 +13,7 @@ import (
 
 const createResource = `-- name: CreateResource :exec
 INSERT INTO skills (name, description, package_file_name, package_s3_key, package_size_bytes, package_sha256,
-    file_count, enabled, package_kind, package_contents, id, owner_user_id, ownership_type)
+    file_count, enabled, package_kind, package_contents, name_i18n, description_i18n, id, owner_user_id, ownership_type)
     VALUES (
         CASE WHEN $1::jsonb ? 'name' THEN
             ($1::jsonb ->> 'name')::text
@@ -52,6 +52,8 @@ INSERT INTO skills (name, description, package_file_name, package_s3_key, packag
         ELSE
             'single'
         END, COALESCE($1::jsonb -> 'package_contents', '{}'::jsonb),
+	COALESCE($1::jsonb -> 'name_i18n', '{}'::jsonb),
+	COALESCE($1::jsonb -> 'description_i18n', '{}'::jsonb),
 	($1::jsonb ->> 'id')::uuid, ($1::jsonb ->>
 	    'actor_id')::uuid, COALESCE($1::jsonb ->> 'ownership_type', 'system'))
 `
@@ -134,6 +136,22 @@ func (q *Queries) GetSkill(ctx context.Context, id string) ([]byte, error) {
 	var to_jsonb []byte
 	err := row.Scan(&to_jsonb)
 	return to_jsonb, err
+}
+
+const getSkillIcon = `-- name: GetSkillIcon :one
+SELECT
+    icon
+FROM
+    skill_curation
+WHERE
+    skill_id = $1
+`
+
+func (q *Queries) GetSkillIcon(ctx context.Context, skillID string) (*string, error) {
+	row := q.db.QueryRow(ctx, getSkillIcon, skillID)
+	var icon *string
+	err := row.Scan(&icon)
+	return icon, err
 }
 
 const listReferences = `-- name: ListReferences :many
@@ -267,6 +285,13 @@ WHERE
             SELECT cursor_resource.origin = 'package', cursor_resource.id
             FROM skills cursor_resource
             WHERE cursor_resource.id::text = $1::jsonb ->> 'cursor'))
+    -- 按标签筛选：服务端过滤，避免前端只筛当前页导致翻页后漏数据。
+    AND ($1::jsonb ->> 'tag' = ''
+        OR EXISTS (
+            SELECT 1 FROM resource_tags rt
+            WHERE rt.resource_type = 'skill'
+              AND rt.resource_id = t.id
+              AND rt.tag_id::text = $1::jsonb ->> 'tag'))
 ORDER BY
     (t.origin = 'package'),
     t.id

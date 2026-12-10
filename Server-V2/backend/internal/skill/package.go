@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"io"
 	"log/slog"
@@ -33,6 +34,10 @@ type Package struct {
 	Files                           map[string][]byte
 	Front                           map[string]any
 	Bytes                           []byte
+	// NameI18n / DescriptionI18n 来自 SKILL.md 的 display_name/description_zh 等字段，
+	// 导入时写入 skills.name_i18n / description_i18n，客户端按语言展示。
+	NameI18n        map[string]string
+	DescriptionI18n map[string]string
 }
 
 func Parse(b []byte) (Package, error) {
@@ -114,6 +119,7 @@ func Parse(b []byte) (Package, error) {
 	}
 	p.Name, _ = p.Front["name"].(string)
 	p.Description, _ = p.Front["description"].(string)
+	p.NameI18n, p.DescriptionI18n = parsePackageI18n(p)
 	p.Content = text[4+end+5:]
 	if !namePattern.MatchString(p.Name) || strings.TrimSpace(p.Description) == "" {
 		return p, fmt.Errorf("技能名称必须为安全目录名，description 不能为空")
@@ -121,6 +127,54 @@ func Parse(b []byte) (Package, error) {
 	sum := sha256.Sum256(b)
 	p.SHA = hex.EncodeToString(sum[:])
 	return p, nil
+}
+
+// parsePackageI18n 从 SKILL.md 的展示字段生成 name_i18n / description_i18n。
+//
+// 源包通常写 display_name/description_zh；部分包的 display_name 直接是英文目录名
+// （fullstack-dev、humanizer），此时用 _skillhub_meta.json 里的中文名兜底。
+func parsePackageI18n(p Package) (map[string]string, map[string]string) {
+	displayName := frontString(p.Front, "display_name")
+	displayNameEn := frontString(p.Front, "display_name_en")
+	descriptionZh := frontString(p.Front, "description_zh")
+	descriptionEn := frontString(p.Front, "description_en")
+
+	var meta struct {
+		Name          string `json:"name"`
+		DescriptionZh string `json:"description_zh"`
+		DescriptionEn string `json:"description_en"`
+	}
+	if data, ok := p.Files["_skillhub_meta.json"]; ok {
+		if err := json.Unmarshal(data, &meta); err != nil {
+			slog.Warn("解析技能市场元数据失败", "module", "skill", "operation", "Parse", "error", err)
+		}
+	}
+	if meta.Name != "" && (displayName == "" || displayName == p.Name) {
+		displayName = meta.Name
+	}
+	if descriptionZh == "" {
+		descriptionZh = meta.DescriptionZh
+	}
+	if descriptionEn == "" {
+		descriptionEn = meta.DescriptionEn
+	}
+	return buildI18n(displayName, displayNameEn), buildI18n(descriptionZh, descriptionEn)
+}
+
+func frontString(front map[string]any, key string) string {
+	value, _ := front[key].(string)
+	return strings.TrimSpace(value)
+}
+
+func buildI18n(zh, en string) map[string]string {
+	out := map[string]string{}
+	if zh != "" {
+		out["zh-CN"] = zh
+	}
+	if en != "" {
+		out["en-US"] = en
+	}
+	return out
 }
 
 // ParseAny 统一入口：先按打包技能解析，失败再按单技能解析。
@@ -143,8 +197,11 @@ func ParseAny(b []byte) (kind string, single Package, pack PackPackage, err erro
 	return PackageKindSingle, single, PackPackage{}, nil
 }
 func (p Package) Rewrite(name, description, content string) (Package, error) {
-	if !namePattern.MatchString(name) || strings.TrimSpace(description) == "" {
-		return Package{}, fmt.Errorf("技能名称或描述无效")
+	if !namePattern.MatchString(name) {
+		return Package{}, fmt.Errorf("技能名称必须为字母或数字开头，只允许字母、数字、下划线和短横线（最长 64 字符）")
+	}
+	if strings.TrimSpace(description) == "" {
+		return Package{}, fmt.Errorf("技能描述不能为空")
 	}
 	p.Front["name"] = name
 	p.Front["description"] = description
