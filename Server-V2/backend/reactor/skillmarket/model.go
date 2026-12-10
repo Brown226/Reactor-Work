@@ -31,8 +31,11 @@ type SkillCuration struct {
 }
 
 type SkillItem struct {
-	ID          string        `json:"id"`
-	Name        string        `json:"name"`
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	// Title 是展示名（name_i18n 的 zh-CN/en-US），缺译文时等于 Name。
+	// name 是安装目录/URL 标识，不可本地化；客户端卡片渲染 title。
+	Title       string        `json:"title"`
 	Description string        `json:"description"`
 	Tags        []string      `json:"tags"`
 	Enabled     bool          `json:"enabled"`
@@ -40,6 +43,9 @@ type SkillItem struct {
 	Curation    SkillCuration `json:"curation"`
 	// Reactor：技能内容（SKILL.md/附件）最近更新时间；与 state.installedAt 比对得出 hasUpdate。
 	ContentUpdatedAt *time.Time `json:"contentUpdatedAt,omitempty"`
+	// 市场卡片统计：安装人数（user_skill_state.installed）与使用次数（resource_usage）。
+	Hot  int64 `json:"hot"`
+	Uses int64 `json:"uses"`
 }
 
 type ExpertState struct {
@@ -64,11 +70,15 @@ type ExpertPreset struct {
 }
 
 type ExpertItem struct {
-	ID          string       `json:"id"`
-	Name        string       `json:"name"`
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	// Title 同 SkillItem：展示名来自 name_i18n，缺译文时回退 Name。
+	Title       string       `json:"title"`
 	Description string       `json:"description"`
 	Tags        []string     `json:"tags"`
 	Enabled     bool         `json:"enabled"`
 	State       ExpertState  `json:"state"`
 	Preset      ExpertPreset `json:"preset"`
+	// Avatar 是专家头像的绝对地址（管理台上传后由公开端点下发）；无头像时为空。
+	Avatar string `json:"avatar,omitempty"`
 }

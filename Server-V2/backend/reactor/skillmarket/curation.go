@@ -114,7 +114,10 @@ func normalizeCurationIcon(value *string) (*string, error) {
 		return nil, errors.New("icon 含损坏字符，拒绝写入")
 	}
 	limit := maxCurationIcon
-	if strings.HasPrefix(strings.ToLower(icon), "http://") || strings.HasPrefix(strings.ToLower(icon), "https://") {
+	lower := strings.ToLower(icon)
+	// 服务端图标是相对路径（/api/v1/skill-market/icons/{id}?v=...），
+	// 与绝对地址共用 512 字符上限；否则上传成功后保存策展会被 8 字符限制拒掉。
+	if strings.HasPrefix(lower, "http://") || strings.HasPrefix(lower, "https://") || strings.HasPrefix(icon, "/") {
 		limit = maxCurationIconURL
 	}
 	if utf8.RuneCountInString(icon) > limit {

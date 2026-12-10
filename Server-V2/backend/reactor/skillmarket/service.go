@@ -57,9 +57,10 @@ func (s *Service) RegisterAgent(router chi.Router) {
 	s.registerAgent(router)
 }
 
-// RegisterPublic 挂免登录的技能图标端点（客户端 <img> 不带 Authorization）。
+// RegisterPublic 挂免登录的技能图标与专家头像端点（客户端 <img> 不带 Authorization）。
 func (s *Service) RegisterPublic(router chi.Router) {
 	router.Get("/api/v1/skill-market/icons/{id}", s.publicSkillIcon)
+	router.Get("/api/v1/expert-avatars/{id}", s.publicExpertAvatar)
 }
 func (s *Service) RegisterAuth(chi.Router) {}
 func (s *Service) Run(context.Context)     {}

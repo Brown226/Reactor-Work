@@ -81,7 +81,10 @@ const skillColumns = `s.id::text, s.name, s.description,
 	COALESCE(st.favorited, false), COALESCE(st.dismissed_at IS NOT NULL, false), st.used_at,
 	st.installed_at, s.updated_at,
 	COALESCE(sc.featured, false), COALESCE(sc.weight, 0), COALESCE(sc.auto_install, false),
-	sc.category, sc.author, sc.version, sc.icon, sc.updated_at`
+	sc.category, sc.author, sc.version, sc.icon, sc.updated_at,
+	COALESCE((SELECT count(*) FROM user_skill_state st2 WHERE st2.skill_id = s.id AND st2.installed), 0),
+	COALESCE((SELECT count(*) FROM resource_usage ru WHERE ru.kind = 'skill' AND ru.resource_name = s.name), 0),
+	COALESCE(s.name_i18n, '{}'::jsonb)::text`
 
 const expertColumns = `e.id::text, e.name, e.description,
 	COALESCE((
@@ -94,7 +97,9 @@ const expertColumns = `e.id::text, e.name, e.description,
 	COALESCE(st.installed, false), COALESCE(st.enabled, true),
 	COALESCE(st.favorited, false), st.used_at,
 	ep.model_id::text, ep.session_type, ep.policy_mode, ep.thinking_level, ep.starters,
-	COALESCE(ep.official, false), ep.author, ep.category, ep.published_at`
+	COALESCE(ep.official, false), ep.author, ep.category, ep.published_at,
+	COALESCE(e.avatar_s3_key, ''),
+	COALESCE(e.name_i18n, '{}'::jsonb)::text`
 
 type resourceFilter struct {
 	Search        string
@@ -199,7 +204,7 @@ func (s *Service) listExpertItems(ctx context.Context, v viewer, filter resource
 	defer rows.Close()
 	items := make([]ExpertItem, 0)
 	for rows.Next() {
-		item, err := scanExpertItem(rows)
+		item, err := s.scanExpertItem(rows)
 		if err != nil {
 			return nil, err
 		}
@@ -223,12 +228,28 @@ func resourceSearchSQL(alias string, arg int) string {
 		))`, arg, alias)
 }
 
+// localizedTitle 取 name_i18n 的展示名：中文优先、其次英文，都缺时回退 name。
+// 只服务展示（市场卡片/详情）；name 是安装目录与 URL 标识，不参与本地化。
+func localizedTitle(name, translations string) string {
+	var values map[string]string
+	if json.Unmarshal([]byte(translations), &values) != nil {
+		return name
+	}
+	for _, key := range []string{"zh-CN", "en-US"} {
+		if value := strings.TrimSpace(values[key]); value != "" {
+			return value
+		}
+	}
+	return name
+}
+
 func scanSkillItem(row pgx.Row) (SkillItem, error) {
 	var item SkillItem
 	var usedAt *time.Time
 	var installedAt *time.Time
 	var contentUpdatedAt *time.Time
 	var updatedAt *time.Time
+	var translations string
 	err := row.Scan(
 		&item.ID, &item.Name, &item.Description, &item.Tags, &item.Enabled,
 		&item.State.Installed, &item.State.Enabled, &item.State.Favorited,
@@ -237,7 +258,10 @@ func scanSkillItem(row pgx.Row) (SkillItem, error) {
 		&item.Curation.Featured, &item.Curation.Weight, &item.Curation.AutoInstall,
 		&item.Curation.Category, &item.Curation.Author, &item.Curation.Version,
 		&item.Curation.Icon, &updatedAt,
+		&item.Hot, &item.Uses,
+		&translations,
 	)
+	item.Title = localizedTitle(item.Name, translations)
 	item.State.UsedAt = usedAt
 	item.State.InstalledAt = installedAt
 	item.ContentUpdatedAt = contentUpdatedAt
@@ -267,17 +291,22 @@ func (s *Service) absolutizeIcon(item *SkillItem) {
 	item.Curation.Icon = &absolute
 }
 
-func scanExpertItem(row pgx.Row) (ExpertItem, error) {
+func (s *Service) scanExpertItem(row pgx.Row) (ExpertItem, error) {
 	var item ExpertItem
 	var usedAt *time.Time
 	var starters []byte
+	var avatarKey string
+	var translations string
 	err := row.Scan(
 		&item.ID, &item.Name, &item.Description, &item.Tags, &item.Enabled,
 		&item.State.Installed, &item.State.Enabled, &item.State.Favorited, &usedAt,
 		&item.Preset.ModelID, &item.Preset.SessionType, &item.Preset.PolicyMode,
 		&item.Preset.ThinkingLevel, &starters, &item.Preset.Official,
 		&item.Preset.Author, &item.Preset.Category, &item.Preset.PublishedAt,
+		&avatarKey,
+		&translations,
 	)
+	item.Title = localizedTitle(item.Name, translations)
 	if err == nil && len(starters) > 0 {
 		err = json.Unmarshal(starters, &item.Preset.Starters)
 	}
@@ -289,7 +318,19 @@ func scanExpertItem(row pgx.Row) (ExpertItem, error) {
 	if item.Tags == nil {
 		item.Tags = []string{}
 	}
+	if avatarKey != "" {
+		item.Avatar = s.expertAvatarURL(item.ID, avatarKey)
+	}
 	return item, err
+}
+
+// expertAvatarURL 拼专家头像的公开地址；?v= 让换头像后 URL 变化，避免客户端复用旧图。
+func (s *Service) expertAvatarURL(id, key string) string {
+	path := "/api/v1/expert-avatars/" + id + "?v=" + resource.Hash(key)
+	if s.publicURL == "" {
+		return path
+	}
+	return s.publicURL + path
 }
 
 type skillStateChange struct {

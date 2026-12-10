@@ -62,6 +62,20 @@ func TestAdminRoutesRegistered(t *testing.T) {
 	}
 }
 
+func TestPublicRoutesRegistered(t *testing.T) {
+	router := chi.NewRouter()
+	New().RegisterPublic(router)
+	id := "00000000-0000-0000-0000-000000000001"
+	for _, path := range []string{
+		"/api/v1/skill-market/icons/" + id,
+		"/api/v1/expert-avatars/" + id,
+	} {
+		if !router.Match(chi.NewRouteContext(), http.MethodGet, path) {
+			t.Fatalf("public route not registered: %s", path)
+		}
+	}
+}
+
 func TestAgentRoutesCoexistWithExistingResourceRoutes(t *testing.T) {
 	router := chi.NewRouter()
 	noop := func(http.ResponseWriter, *http.Request) {}

@@ -2,11 +2,13 @@ package reactorskillmarket
 
 import (
 	"bytes"
-
+	"context"
 	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
+	"strconv"
+	"time"
 
 	"github.com/chaitin/MonkeyCode/monkeyai/backend/internal/resource"
 	"github.com/go-chi/chi/v5"
@@ -126,6 +128,11 @@ func (s *Service) adminUploadSkillIcon(w http.ResponseWriter, r *http.Request) {
 		VALUES ($1, $2, now())
 		ON CONFLICT (skill_id) DO UPDATE SET icon = EXCLUDED.icon, updated_at = now()`,
 		id, path); err != nil {
+		// 库写失败就把刚写入的对象删掉：否则存储里会留下永远没人引用的图标。
+		// 用 WithoutCancel 保证客户端断开时回收仍然执行。
+		if deleteErr := s.storage.Delete(context.WithoutCancel(r.Context()), key); deleteErr != nil {
+			slog.WarnContext(r.Context(), "回收技能图标对象失败", "module", "skillmarket", "id", id, "error", deleteErr)
+		}
 		resource.Fail(r.Context(), w, err)
 		return
 	}
@@ -133,8 +140,9 @@ func (s *Service) adminUploadSkillIcon(w http.ResponseWriter, r *http.Request) {
 }
 
 // publicSkillIconPath 是 curation.icon 存的值：相对路径，客户端拼服务端 origin。
+// ?v= 取上传时刻：同一技能换图后 URL 随之变化，浏览器不会复用旧缓存。
 func publicSkillIconPath(id string) string {
-	return "/api/v1/skill-market/icons/" + id
+	return "/api/v1/skill-market/icons/" + id + "?v=" + strconv.FormatInt(time.Now().UnixNano(), 10)
 }
 
 // publicSkillIcon 免登录下发技能图标。
@@ -185,7 +193,12 @@ func (s *Service) publicSkillIcon(w http.ResponseWriter, r *http.Request) {
 		contentType = image.contentType
 	}
 	w.Header().Set("Content-Type", contentType)
-	w.Header().Set("Cache-Control", "public, max-age=3600")
+	w.Header().Set("Content-Length", strconv.Itoa(len(data)))
+	// 地址带 ?v= 上传时刻，换图即换 URL，因此可以长缓存。
+	w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	// SVG 由 <img> 加载不会执行脚本，但仍禁止被当作顶层文档执行。
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; sandbox")
 	if _, err := w.Write(data); err != nil {
 		slog.WarnContext(r.Context(), "技能图标写入响应失败", "module", "skillmarket", "id", id, "error", err)
 	}
