@@ -227,6 +227,15 @@ const DEFAULT_VIDEO_RATES = {
   "4k": "320",
 }
 
+// 后端按模型名推断出的规格，用于新增表单自动填写。
+type InferredModelProfile = {
+  context_window_tokens: number
+  max_output_tokens: number
+  supports_vision: boolean
+  supports_reasoning: boolean
+  supports_tools: boolean
+}
+
 type ModelBase = {
   id: string
   modelId: string
@@ -335,8 +344,10 @@ function fromApiModel(model: ApiModel): Model {
     supportsVision: model.advanced_config?.supports_vision ?? false,
     supportsReasoning: model.advanced_config?.supports_reasoning ?? false,
     supportsTools: model.advanced_config?.supports_tools ?? false,
-    supportsJsonSchemaOutput: model.advanced_config?.supports_json_schema_output ?? false,
-    supportsNativeWebSearch: model.advanced_config?.supports_native_web_search ?? false,
+    supportsJsonSchemaOutput:
+      model.advanced_config?.supports_json_schema_output ?? false,
+    supportsNativeWebSearch:
+      model.advanced_config?.supports_native_web_search ?? false,
     supportsMidConversationSystem:
       model.advanced_config?.supports_mid_conversation_system ?? false,
     supportsVideo: model.advanced_config?.supports_video ?? false,
@@ -497,9 +508,14 @@ export function ModelsPage() {
   const [supportsVision, setSupportsVision] = useState(true)
   const [supportsReasoning, setSupportsReasoning] = useState(true)
   const [supportsTools, setSupportsTools] = useState(true)
-  const [supportsJsonSchemaOutput, setSupportsJsonSchemaOutput] = useState(false)
+  // 上下文/最大输出用受控值：模型 id 变化时按后端推断结果自动回填。
+  const [contextSizeK, setContextSizeK] = useState("256")
+  const [maxOutputTokensK, setMaxOutputTokensK] = useState("16")
+  const [supportsJsonSchemaOutput, setSupportsJsonSchemaOutput] =
+    useState(false)
   const [supportsNativeWebSearch, setSupportsNativeWebSearch] = useState(false)
-  const [supportsMidConversationSystem, setSupportsMidConversationSystem] = useState(false)
+  const [supportsMidConversationSystem, setSupportsMidConversationSystem] =
+    useState(false)
   const [supportsVideo, setSupportsVideo] = useState(false)
   const [supportsAudio, setSupportsAudio] = useState(false)
   const [supportsPdf, setSupportsPdf] = useState(false)
@@ -817,10 +833,7 @@ export function ModelsPage() {
       await remote.reload()
       setBatchEnabled(null)
       exitSelection()
-      showBatchResult(
-        batchEnabled ? "批量启用结果" : "批量禁用结果",
-        result
-      )
+      showBatchResult(batchEnabled ? "批量启用结果" : "批量禁用结果", result)
       showToast({
         status: result.failed ? "error" : "success",
         title: `成功 ${result.updated} 个，跳过 ${result.skipped} 个，失败 ${result.failed} 个`,
@@ -873,7 +886,8 @@ export function ModelsPage() {
                 supports_tools: model.supportsTools,
                 supports_json_schema_output: model.supportsJsonSchemaOutput,
                 supports_native_web_search: model.supportsNativeWebSearch,
-                supports_mid_conversation_system: model.supportsMidConversationSystem,
+                supports_mid_conversation_system:
+                  model.supportsMidConversationSystem,
                 supports_video: model.supportsVideo,
                 supports_audio: model.supportsAudio,
                 supports_pdf: model.supportsPdf,
@@ -1001,6 +1015,8 @@ export function ModelsPage() {
     setSupportsVideo(false)
     setSupportsAudio(false)
     setSupportsPdf(false)
+    setContextSizeK("256")
+    setMaxOutputTokensK("16")
     setAuthorization(null)
     // Reactor：供应商引用随表单重置。
     setProviderRef("")
@@ -1077,6 +1093,8 @@ export function ModelsPage() {
     setSupportsVideo(model.supportsVideo)
     setSupportsAudio(model.supportsAudio)
     setSupportsPdf(model.supportsPdf)
+    setContextSizeK(String(model.contextSizeK || 256))
+    setMaxOutputTokensK(String(model.maxOutputTokensK || 16))
     setAuthorization(model.authorization)
     setDialogOpen(true)
   }
@@ -1136,15 +1154,45 @@ export function ModelsPage() {
     }
   }, [dialogOpen])
 
-  const chatProviders = providerEntities.filter(
-    (provider) => provider.base_url
-  )
+  const chatProviders = providerEntities.filter((provider) => provider.base_url)
 
   const handleProviderRefChange = (value: string) => {
     setProviderRef(value)
     setDiscovered(null)
     setImportSelected([])
   }
+
+  // 新增模型时按模型名推断规格自动填写；编辑已有模型保留库里的值。
+  useEffect(() => {
+    if (!dialogOpen || editingModel || kind !== "text") return
+    const inferred = modelId.trim()
+    if (!inferred) return
+    let active = true
+    const timer = setTimeout(() => {
+      api<InferredModelProfile>(
+        `/api/admin/v1/models/profile?model_id=${encodeURIComponent(inferred)}`
+      )
+        .then((profile) => {
+          if (!active) return
+          setContextSizeK(
+            String(Math.round(profile.context_window_tokens / 1000))
+          )
+          setMaxOutputTokensK(
+            String(Math.round(profile.max_output_tokens / 1000))
+          )
+          setSupportsVision(profile.supports_vision)
+          setSupportsReasoning(profile.supports_reasoning)
+          setSupportsTools(profile.supports_tools)
+        })
+        .catch(() => {
+          // 推断失败时保留管理员已填内容。
+        })
+    }, 400)
+    return () => {
+      active = false
+      clearTimeout(timer)
+    }
+  }, [dialogOpen, editingModel, kind, modelId])
 
   const pullProviderModels = async () => {
     if (!providerRef) return
@@ -1155,7 +1203,8 @@ export function ModelsPage() {
         { method: "POST" }
       )
       setDiscovered(result.models ?? [])
-      setImportSelected(result.models ?? [])
+      // 默认不预选：拉取到的模型全选后误点一次就会批量建库。
+      setImportSelected([])
     } catch (reason) {
       showToast({ status: "error", title: (reason as Error).message })
     } finally {
@@ -1214,9 +1263,7 @@ export function ModelsPage() {
         ? t("pages.models.displayName")
         : !baseUrl && !providerRef
           ? t("pages.models.baseUrl")
-          : !apiKey &&
-              !editingModel?.apiKeyConfigured &&
-              !providerRef
+          : !apiKey && !editingModel?.apiKeyConfigured && !providerRef
             ? t("pages.models.apiKey")
             : ""
     if (missingField)
@@ -1520,7 +1567,8 @@ export function ModelsPage() {
                               UserGroupIcon,
                               openBatchAuthorization,
                             ],
-                          ] as const                        ).map(([label, icon, action]) => (
+                          ] as const
+                        ).map(([label, icon, action]) => (
                           <DropdownMenuItem
                             key={label}
                             disabled={selectedIds.length === 0}
@@ -1694,7 +1742,10 @@ export function ModelsPage() {
                                 handleProviderRefChange(value ?? "")
                               }}
                             >
-                              <SelectTrigger id="model-provider" className="w-full">
+                              <SelectTrigger
+                                id="model-provider"
+                                className="w-full"
+                              >
                                 <SelectValue />
                               </SelectTrigger>
                               <SelectContent>
@@ -1703,7 +1754,10 @@ export function ModelsPage() {
                                     {t("pages.models.providerManual")}
                                   </SelectItem>
                                   {chatProviders.map((provider) => (
-                                    <SelectItem key={provider.id} value={provider.id}>
+                                    <SelectItem
+                                      key={provider.id}
+                                      value={provider.id}
+                                    >
                                       {provider.name}
                                     </SelectItem>
                                   ))}
@@ -1713,7 +1767,7 @@ export function ModelsPage() {
                           </Field>
                         )}
                         <FieldGroup className="gap-4">
-                        <FieldGroup className="grid gap-4 sm:grid-cols-2">
+                          <FieldGroup className="grid gap-4 sm:grid-cols-2">
                             <Field>
                               <FieldLabel htmlFor="model-base-url">
                                 {providerRef
@@ -1727,7 +1781,8 @@ export function ModelsPage() {
                                 defaultValue={
                                   providerRef
                                     ? (chatProviders.find(
-                                        (provider) => provider.id === providerRef
+                                        (provider) =>
+                                          provider.id === providerRef
                                       )?.base_url ?? "")
                                     : (formModel?.baseUrl ?? "")
                                 }
@@ -1755,7 +1810,8 @@ export function ModelsPage() {
                                 }
                                 type="password"
                                 required={
-                                  !editingModel?.apiKeyConfigured && !providerRef
+                                  !editingModel?.apiKeyConfigured &&
+                                  !providerRef
                                 }
                               />
                             </Field>
@@ -1780,6 +1836,11 @@ export function ModelsPage() {
                                   ) : null}
                                 </div>
                                 {discovered && discovered.length > 0 && (
+                                  <p className="text-xs text-muted-foreground">
+                                    {t("pages.models.importAutoDetectHint")}
+                                  </p>
+                                )}
+                                {discovered && discovered.length > 0 && (
                                   <div className="flex flex-wrap gap-2">
                                     {discovered.map((modelId) => {
                                       const selected =
@@ -1792,8 +1853,7 @@ export function ModelsPage() {
                                             setImportSelected((current) =>
                                               selected
                                                 ? current.filter(
-                                                    (entry) =>
-                                                      entry !== modelId
+                                                    (entry) => entry !== modelId
                                                   )
                                                 : [...current, modelId]
                                             )
@@ -2092,7 +2152,9 @@ export function ModelsPage() {
                                   <Switch
                                     checked={supportsJsonSchemaOutput}
                                     id="model-json-schema"
-                                    onCheckedChange={setSupportsJsonSchemaOutput}
+                                    onCheckedChange={
+                                      setSupportsJsonSchemaOutput
+                                    }
                                   />
                                 </ItemActions>
                               </Item>
@@ -2127,14 +2189,18 @@ export function ModelsPage() {
                                     htmlFor="model-mid-system"
                                     className="min-w-0 break-words"
                                   >
-                                    {t("pages.models.supportsMidConversationSystem")}
+                                    {t(
+                                      "pages.models.supportsMidConversationSystem"
+                                    )}
                                   </FieldLabel>
                                 </ItemContent>
                                 <ItemActions>
                                   <Switch
                                     checked={supportsMidConversationSystem}
                                     id="model-mid-system"
-                                    onCheckedChange={setSupportsMidConversationSystem}
+                                    onCheckedChange={
+                                      setSupportsMidConversationSystem
+                                    }
                                   />
                                 </ItemActions>
                               </Item>
@@ -2421,8 +2487,9 @@ export function ModelsPage() {
                                         id="model-context-size"
                                         min="1"
                                         name="contextSizeK"
-                                        defaultValue={
-                                          formModel?.contextSizeK ?? 256
+                                        value={contextSizeK}
+                                        onChange={(event) =>
+                                          setContextSizeK(event.target.value)
                                         }
                                         placeholder="256"
                                         step="1"
@@ -2438,8 +2505,11 @@ export function ModelsPage() {
                                         id="model-max-output-tokens"
                                         min="1"
                                         name="maxOutputTokensK"
-                                        defaultValue={
-                                          formModel?.maxOutputTokensK ?? 16
+                                        value={maxOutputTokensK}
+                                        onChange={(event) =>
+                                          setMaxOutputTokensK(
+                                            event.target.value
+                                          )
                                         }
                                         placeholder="16"
                                         step="1"
@@ -2748,7 +2818,7 @@ export function ModelsPage() {
                                                 onClick={() =>
                                                   setModelDirect(
                                                     model.id,
-                                                    !model.directEnabled,
+                                                    !model.directEnabled
                                                   )
                                                 }
                                               >
@@ -2895,8 +2965,10 @@ export function ModelsPage() {
                                           resolve_model 阶段以 401 拒绝所有调用，界面必须
                                           先暴露这个状态，否则表现为“模型已启用却用不了”。 */}
                                       {model.type === "system" &&
-                                        model.authorization.groupIds.length === 0 &&
-                                        model.authorization.memberIds.length === 0 && (
+                                        model.authorization.groupIds.length ===
+                                          0 &&
+                                        model.authorization.memberIds.length ===
+                                          0 && (
                                           <Badge
                                             variant="outline"
                                             className="border-destructive/50 bg-destructive/10 text-destructive"
