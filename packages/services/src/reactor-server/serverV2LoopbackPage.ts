@@ -17,7 +17,7 @@ function escapeHtml(value: string): string {
   return value.replace(/[&<>"']/g, (character) => HTML_ESCAPES[character] ?? character);
 }
 
-function callbackHtml(ok: boolean, message: string): string {
+export function callbackHtml(ok: boolean, message: string): string {
   const title = escapeHtml(ok ? "登录成功" : "登录失败");
   const safeMessage = escapeHtml(message);
   const state = ok ? "success" : "error";
