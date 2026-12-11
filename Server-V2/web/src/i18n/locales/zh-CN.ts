@@ -2813,7 +2813,7 @@ export const zhCN = {
       filterLabel: "权限类型",
       types: {
         all: "全部权限变更",
-        grants: "资源授权（技能 / 专家 / 连接器）",
+        grants: "资源授权（规则 / 技能 / 专家 / 连接器 / 知识库）",
         "interface-mode-policy": "开发者账号与客户端能力",
         "desktop-policy": "桌面端策略",
         "role-permissions": "角色权限",

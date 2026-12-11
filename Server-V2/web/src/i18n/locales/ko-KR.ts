@@ -1154,7 +1154,7 @@ export const koKR = {
         filterLabel: "권한 유형",
         types: {
           all: "모든 권한 변경",
-          grants: "리소스 부여(스킬 / 전문가 / 커넥터)",
+          grants: "리소스 부여(규칙 / 스킬 / 전문가 / 커넥터 / 지식 베이스)",
           "interface-mode-policy": "개발자 계정 및 클라이언트 기능",
           "desktop-policy": "데스크톱 정책",
           "role-permissions": "역할 권한",

@@ -1172,7 +1172,7 @@ export const jaJP = {
         filterLabel: "権限タイプ",
         types: {
           all: "すべての権限変更",
-          grants: "リソースの付与（スキル / エキスパート / コネクター）",
+          grants: "リソースの付与（ルール / スキル / エキスパート / コネクター / ナレッジベース）",
           "interface-mode-policy": "開発者アカウントとクライアント機能",
           "desktop-policy": "デスクトップポリシー",
           "role-permissions": "ロール権限",

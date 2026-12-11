@@ -1153,7 +1153,7 @@ export const zhTW = {
         filterLabel: "權限類型",
         types: {
           all: "全部權限變更",
-          grants: "資源授權（技能 / 專家 / 連接器）",
+          grants: "資源授權（規則 / 技能 / 專家 / 連接器 / 知識庫）",
           "interface-mode-policy": "開發者帳號與用戶端能力",
           "desktop-policy": "桌面端策略",
           "role-permissions": "角色權限",

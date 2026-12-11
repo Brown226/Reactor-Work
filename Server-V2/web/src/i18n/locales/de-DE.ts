@@ -1214,7 +1214,7 @@ export const deDE = {
         filterLabel: "Berechtigungstyp",
         types: {
           all: "Alle Berechtigungsänderungen",
-          grants: "Ressourcenfreigaben (Skills / Experten / Konnektoren)",
+          grants: "Ressourcenfreigaben (Regeln / Skills / Experten / Konnektoren / Wissensdatenbanken)",
           "interface-mode-policy": "Entwicklerkonten und Client-Funktionen",
           "desktop-policy": "Desktop-Richtlinie",
           "role-permissions": "Rollenberechtigungen",

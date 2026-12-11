@@ -2978,7 +2978,7 @@ export const enUS = {
       filterLabel: "Permission type",
       types: {
         all: "All permission changes",
-        grants: "Resource grants (skills, experts, connectors)",
+        grants: "Resource grants (rules, skills, experts, connectors, knowledge bases)",
         "interface-mode-policy": "Developer accounts & client capabilities",
         "desktop-policy": "Desktop policy",
         "role-permissions": "Role permissions",

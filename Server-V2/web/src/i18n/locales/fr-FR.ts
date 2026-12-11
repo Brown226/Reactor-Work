@@ -1213,7 +1213,7 @@ export const frFR = {
         filterLabel: "Type d'autorisation",
         types: {
           all: "Toutes les modifications d'autorisations",
-          grants: "Attributions de ressources (compétences / experts / connecteurs)",
+          grants: "Attributions de ressources (règles / compétences / experts / connecteurs / bases de connaissances)",
           "interface-mode-policy": "Comptes développeur et capacités client",
           "desktop-policy": "Politique de bureau",
           "role-permissions": "Autorisations des rôles",

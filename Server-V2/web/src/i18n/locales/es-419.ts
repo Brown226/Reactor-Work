@@ -1195,7 +1195,7 @@ export const es419 = {
         filterLabel: "Tipo de permiso",
         types: {
           all: "Todos los cambios de permisos",
-          grants: "Concesiones de recursos (habilidades / expertos / conectores)",
+          grants: "Concesiones de recursos (reglas / habilidades / expertos / conectores / bases de conocimiento)",
           "interface-mode-policy": "Cuentas de desarrollador y capacidades del cliente",
           "desktop-policy": "Política de escritorio",
           "role-permissions": "Permisos de roles",
