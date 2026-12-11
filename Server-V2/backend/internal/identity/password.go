@@ -131,7 +131,7 @@ func (s *Service) passwordLogin(w http.ResponseWriter, r *http.Request) {
 				if upsertErr == nil {
 					user := userFromMember(extUser)
 					if adminOnly && user.Role != "admin" {
-						writeError(r.Context(), w, http.StatusUnauthorized, "invalid_credentials", "邮箱或密码错误")
+						writeUserFacingError(r.Context(), w, http.StatusUnauthorized, "invalid_credentials", "账号或密码错误")
 						return
 					}
 					s.loginSession(w, r, user, "ldap", "", "")
@@ -141,7 +141,7 @@ func (s *Service) passwordLogin(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	writeError(r.Context(), w, http.StatusUnauthorized, "invalid_credentials", "邮箱或密码错误")
+	writeUserFacingError(r.Context(), w, http.StatusUnauthorized, "invalid_credentials", "账号或密码错误")
 }
 
 func (s *Service) loginSession(w http.ResponseWriter, r *http.Request, user User, method, passwordHash, upgradedHash string) {
@@ -163,7 +163,7 @@ func (s *Service) loginSession(w http.ResponseWriter, r *http.Request, user User
 		err = s.createBrowserSession(r.Context(), user.ID, tokenHash(token), method, s.now().Add(s.sessionTTL))
 	}
 	if errors.Is(err, pgx.ErrNoRows) {
-		writeError(r.Context(), w, http.StatusUnauthorized, "invalid_credentials", "邮箱或密码错误")
+		writeUserFacingError(r.Context(), w, http.StatusUnauthorized, "invalid_credentials", "账号或密码错误")
 		return
 	}
 	if err != nil {

@@ -706,6 +706,7 @@ user 搜索条件过长	The user search query is too long.
 邮件发送失败，请稍后重试或联系管理员	The email could not be sent. Try again later or contact your administrator.
 邮件服务未配置	The email service is not configured.
 邮箱或密码错误	The email address or password is incorrect.
+账号或密码错误	The account or password is incorrect.
 配对不存在或已过期	The pairing does not exist or has expired.
 配对已处理或尚未加入	The pairing has already been resolved or has not been joined.
 配对已被使用	The pairing has already been used.

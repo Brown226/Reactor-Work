@@ -31,6 +31,13 @@ func withTrace(ctx context.Context, message string) string {
 func Body(ctx context.Context, code, message string) map[string]any {
 	return map[string]any{"code": code, "message": Message(ctx, code, message)}
 }
+
+// BodyWithoutTrace 与 Body 相同，但不追加 trace_id 后缀。
+// 用于直接展示给终端用户的登录提示：trace_id 对用户是噪音，排查靠服务端日志。
+func BodyWithoutTrace(ctx context.Context, code, message string) map[string]any {
+	logging.ResponseError(ctx, code)
+	return map[string]any{"code": code, "message": i18n.Text(ctx, code, message)}
+}
 func Notice(ctx context.Context, code string) string { return i18n.Text(ctx, code, "") }
 func Locale(ctx context.Context) string              { return i18n.Locale(ctx) }
 

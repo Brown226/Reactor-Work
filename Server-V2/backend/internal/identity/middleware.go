@@ -227,3 +227,14 @@ func writeError(ctx context.Context, w http.ResponseWriter, status int, code, me
 		"error": web.Body(ctx, code, message),
 	})
 }
+
+// writeUserFacingError 与 writeError 相同，但不追加 trace_id 后缀。
+// 登录页等直接展示给终端用户的位置用这个，避免错误提示里带一段 ID。
+func writeUserFacingError(ctx context.Context, w http.ResponseWriter, status int, code, message string) {
+	if status < 500 {
+		logging.Expected(ctx)
+	}
+	writeJSON(ctx, w, status, map[string]any{
+		"error": web.BodyWithoutTrace(ctx, code, message),
+	})
+}

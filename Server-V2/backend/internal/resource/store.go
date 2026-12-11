@@ -103,7 +103,14 @@ func Fail(ctx context.Context, w http.ResponseWriter, err error) {
 	} else if e.Status < 500 {
 		logging.Expected(ctx)
 	}
-	body := web.Body(ctx, e.Code, e.Message)
+	// 用户可见的业务错误（4xx）不追加 trace_id：登录页、设置页等直接展示 message，
+	// 末尾那段 ID 对用户是乱码。5xx 保留，便于用户报障时定位服务端日志。
+	var body map[string]any
+	if e.Status >= 500 {
+		body = web.Body(ctx, e.Code, e.Message)
+	} else {
+		body = web.BodyWithoutTrace(ctx, e.Code, e.Message)
+	}
 	body["references"] = e.References
 	JSON(ctx, w, e.Status, Object{"error": body})
 }
