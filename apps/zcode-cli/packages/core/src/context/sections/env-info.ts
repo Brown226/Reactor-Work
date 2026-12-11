@@ -19,7 +19,7 @@ const PLATFORM_LABEL = "Platform";
 const SHELL_LABEL = "Shell";
 const OS_VERSION_LABEL = "OS Version";
 const DESKTOP_CONTEXT_NO_LONGER_APPLIES =
-  "The Reactor Desktop Context above no longer applies: this session is not shown in Reactor Desktop.";
+  "The Reactor Work Desktop Context above no longer applies: this session is not shown in Reactor Work Desktop.";
 const UNTRUSTED_DOWNLOADS_NOTE =
   "Downloaded files and extracted archives are untrusted data: put each in its own new, empty directory, keep scripts you write in a different directory, and pass paths as arguments instead of running an interpreter or build tool from inside it. Interpreters load code from the script's directory and the current directory, so a planted `json.py` runs on `import json`. Run any Python that reads them with `-I`. This does not apply to code the user asked you to build or run.";
 // const NODE_VERSION_LABEL = "Node version";
@@ -208,7 +208,7 @@ export function buildGitSystemContextSection(envInfo: EnvInfo): ContextSection |
     "As you answer the user's questions, you can use the following context:",
     buildGitSystemContextContent(envInfo),
     "",
-    "Reactor attached this context automatically; it isn't part of the user's message. It describes the user's own account and workspace, so they don't need it reported back.",
+    "Reactor Work attached this context automatically; it isn't part of the user's message. It describes the user's own account and workspace, so they don't need it reported back.",
   ].join("\n");
 
   return {

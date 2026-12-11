@@ -61,7 +61,7 @@ export async function buildXlsxReport(
   const counts = countBySeverity(input.issues);
   const workbook = new ExcelJS.Workbook();
   workbook.created = new Date(generatedAt);
-  workbook.creator = "Reactor";
+  workbook.creator = "睿核智伴";
   workbook.title = input.title;
 
   const sheet = workbook.addWorksheet("问题清单");

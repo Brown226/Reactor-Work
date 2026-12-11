@@ -66,9 +66,9 @@ export interface OfficialPluginDefinition {
   version: string;
 }
 
-// 自有插件统一署名 Reactor：界面上不再出现上游厂商名（2026-12-09）。
+// 自有插件统一署名睿核智伴：界面上不再出现上游厂商名（2026-12-09）。
 // url 一并去掉——指向上游官网会让用户以为这是上游产品。
-const ZAI_AUTHOR = { name: "Reactor" } as const;
+const ZAI_AUTHOR = { name: "睿核智伴" } as const;
 const OFFICIAL_PLUGIN_ASSETS_BASE_URL = "https://cdn-zcode.z.ai/zcode/official-plugin/assets";
 
 export const OFFICIAL_NODE_REPL_HOST_REQUIRED_SEED_PATHS = ["dist/mcp/server.js"] as const;
@@ -150,7 +150,7 @@ export const OFFICIAL_DESIGN_REQUIRED_SEED_PATHS = [
   "hooks/design-rules",
 ] as const;
 
-// review-skills 是 Reactor 自建的纯内容型插件（审查技能集）。逐个钉住 SKILL.md 与
+// review-skills 是睿核智伴自建的纯内容型插件（审查技能集）。逐个钉住 SKILL.md 与
 // references：审查技能缺一条规则文件时，技能会静默降级成「通用校对」，不报错也不可见。
 // 与 apps/zcode-cli/packages/cli/scripts/sea-official-plugin-assets.mjs 的 requiredSeedPaths 一致。
 export const OFFICIAL_REVIEW_SKILLS_REQUIRED_SEED_PATHS = [
@@ -196,7 +196,7 @@ export const OFFICIAL_PLUGIN_DEFINITIONS: readonly OfficialPluginDefinition[] = 
       displayName_i18n: { "zh-CN": "浏览器操作" },
       icon: `${OFFICIAL_PLUGIN_ASSETS_BASE_URL}/browser-use/icon.png`,
       description_i18n: {
-        "zh-CN": "操作 Reactor 内置浏览器，检查网页并验证交互。",
+        "zh-CN": "操作睿核智伴内置浏览器，检查网页并验证交互。",
       },
     },
     name: OFFICIAL_BROWSER_USE_PLUGIN_NAME,
@@ -264,7 +264,7 @@ export const OFFICIAL_PLUGIN_DEFINITIONS: readonly OfficialPluginDefinition[] = 
       displayName_i18n: { "zh-CN": "恢复旧版会话" },
       icon: `${OFFICIAL_PLUGIN_ASSETS_BASE_URL}/restore-legacy-sessions/icon.png`,
       description_i18n: {
-        "zh-CN": "将旧版会话恢复为 Reactor 任务与会话记录。",
+        "zh-CN": "将旧版会话恢复为睿核智伴任务与会话记录。",
       },
     },
     name: "restore-legacy-sessions",
@@ -287,7 +287,7 @@ export const OFFICIAL_PLUGIN_DEFINITIONS: readonly OfficialPluginDefinition[] = 
       // 创建器使用客户端自带图标，不再借用 skill-creator 的远端图片。
       displayName_i18n: { "zh-CN": "插件创建器" },
       description_i18n: {
-        "zh-CN": "开发、校验 Reactor 插件，完成本地 dev 市场安装、试用与更新。",
+        "zh-CN": "开发、校验睿核智伴插件，完成本地 dev 市场安装、试用与更新。",
       },
     },
     rootCandidates: [
@@ -315,7 +315,7 @@ export const OFFICIAL_PLUGIN_DEFINITIONS: readonly OfficialPluginDefinition[] = 
       displayName: "Skill Creator",
       displayName_i18n: { "zh-CN": "技能创建器" },
       icon: `${OFFICIAL_PLUGIN_ASSETS_BASE_URL}/skill-creator/icon.png`,
-      description_i18n: { "zh-CN": "创建、编辑和验证可复用的 Reactor 技能。" },
+      description_i18n: { "zh-CN": "创建、编辑和验证可复用的睿核智伴技能。" },
     },
     name: "skill-creator",
     rootCandidates: [
@@ -328,23 +328,23 @@ export const OFFICIAL_PLUGIN_DEFINITIONS: readonly OfficialPluginDefinition[] = 
   },
   {
     // 纯内容型插件（只有 commands + skills，无 MCP / 无系统依赖），默认启用，
-    // 让用户/agent 开箱即用地拿到 Reactor 配置指南、自诊断技能与 dynamic workflow 编写指南。
+    // 让用户/agent 开箱即用地拿到睿核智伴配置指南、自诊断技能与 dynamic workflow 编写指南。
     defaultEnabled: true,
     listing: {
       author: ZAI_AUTHOR,
       category: "utilities",
-      displayName: "Reactor Guide",
-      displayName_i18n: { "zh-CN": "Reactor 使用指南" },
+      displayName: "Reactor Work Guide",
+      displayName_i18n: { "zh-CN": "睿核智伴使用指南" },
       icon: `${OFFICIAL_PLUGIN_ASSETS_BASE_URL}/zcode-guide/icon.png`,
       description_i18n: {
-        "zh-CN": "提供 Reactor 配置指南与插件、技能、MCP、命令和钩子诊断。",
+        "zh-CN": "提供睿核智伴配置指南与插件、技能、MCP、命令和钩子诊断。",
       },
       examplePrompts: [
-        "How do I configure MCP servers in Reactor?",
-        "Diagnose my current Reactor setup",
+        "How do I configure MCP servers in Reactor Work?",
+        "Diagnose my current Reactor Work setup",
       ],
       examplePrompts_i18n: {
-        "zh-CN": ["Reactor 里怎么配置 MCP 服务器？", "帮我诊断当前的 Reactor 配置"],
+        "zh-CN": ["睿核智伴里怎么配置 MCP 服务器？", "帮我诊断当前的睿核智伴配置"],
       },
     },
     name: "zcode-guide",
@@ -424,7 +424,7 @@ export const OFFICIAL_PLUGIN_DEFINITIONS: readonly OfficialPluginDefinition[] = 
     // marketplace 条目都对齐；具体版本由原子 producer bump 工作流维护。
     version: "0.6.5",
   },
-  // ===== Reactor 自建插件（上游 v3.18.0 没有这些包，同步时不得清空）=====
+  // ===== 睿核智伴自建插件（上游 v3.18.0 没有这些包，同步时不得清空）=====
   // 2026-11-12 上游同步事故：`2c0fc9dd` 用「上游为基准」整块覆盖时把下面 4 个本地自建插件的
   // 定义删掉了（它们 100% 是 fork 自有，上游 b95ebaff 里根本没有这些目录），症状是
   // 图纸解析 / 扫描件识别 / 文件审查在插件市场和运行期一起消失，而编译和检查脚本都不报错。

@@ -387,7 +387,7 @@ export async function ensureDefaultPluginMarketplaces(
           ),
         },
         name: ZCODE_OFFICIAL_PLUGIN_MARKETPLACE,
-        description: existing?.description ?? "Built-in Reactor plugins",
+        description: existing?.description ?? "Built-in Reactor Work plugins",
         addedAt: existing?.addedAt ?? new Date().toISOString(),
         ...(existing?.lastUpdated ? { lastUpdated: existing.lastUpdated } : {}),
         pluginCount: bundled.plugins.length,

@@ -5,6 +5,7 @@ import {
   buildZCodeSourceHeadersFromContext,
   resolveRuntimeZCodeEndpointOrigin,
   resolveRuntimeZCodeEnv,
+  USER_DATA_DIR_NAME,
   ZCODE_APP_VERSION_ENV,
 } from "@zcode/shared";
 import {
@@ -47,7 +48,7 @@ function resolveClientTimezone(): string {
 
 function resolveTelemetryStateFile(env: NodeJS.ProcessEnv): string {
   const dataBaseDir = env[ZCODE_DATA_BASE_DIR_ENV_KEY]?.trim() || homedir();
-  return join(dataBaseDir, ".zcode", "v2", "telemetry-state.json");
+  return join(dataBaseDir, USER_DATA_DIR_NAME, "v2", "telemetry-state.json");
 }
 
 async function readExistingDeviceMid(

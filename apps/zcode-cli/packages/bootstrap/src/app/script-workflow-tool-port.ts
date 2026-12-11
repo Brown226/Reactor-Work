@@ -17,6 +17,7 @@ import {
   type WorkflowTaskSnapshot,
   type WorkflowTaskStatus,
 } from "@zcode/contracts";
+import { USER_DATA_DIR_NAME } from "@zcode/shared";
 import { readWorkflowScriptDocument } from "./script-workflow-meta.js";
 import type { ScriptWorkflowRuntime } from "./script-workflow-runtime.js";
 import { isScriptWorkflowStore } from "./script-workflow-utils.js";
@@ -349,8 +350,9 @@ async function resolveNamedWorkflowPath(
 ): Promise<string> {
   const fileName = workflowFileName(name);
   const candidates = [
+    // 工作区内 .zcode 是项目配置的产品语义，保持字面量；用户级走用户数据根常量。
     join(deps.workingDirectory, ".zcode", "workflows", fileName),
-    join(homedir(), ".zcode", "workflows", fileName),
+    join(homedir(), USER_DATA_DIR_NAME, "workflows", fileName),
   ];
   const builtIn = BUILTIN_WORKFLOW_ALLOWLIST.get(name);
   if (builtIn) candidates.push(builtIn);

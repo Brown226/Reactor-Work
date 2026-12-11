@@ -24,7 +24,7 @@ v0.18.1; use `wordcraft-cli commands --json` if you need to look up more.
 {
   "file": "input.docx",
   "commands": [
-    { "command": "file.setAuthor", "params": { "name": "Reactor AI" } },
+    { "command": "file.setAuthor", "params": { "name": "睿核智伴 AI" } },
     { "command": "review.trackChanges", "params": { "value": true } },
     { "command": "select.text", "params": { "text": "12 percent" } },
     { "command": "text.insert", "params": { "text": "15 percent" } },

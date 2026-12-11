@@ -133,13 +133,13 @@
 
 ## 多实例支持
 
-Reactor 支持同时管理**本机**、**Docker**、**远程**三类实例。
+睿核智伴支持同时管理**本机**、**Docker**、**远程**三类实例。
 
 | 特性 | 说明 |
 |------|------|
 | **设置独立存储** | 本机与远程互不冲突 |
 | **实例切换** | 左侧菜单顶部切换器 |
-| **远程实例添加** | 见 [Reactor 桌面端使用指南](evopanel-guide.md) |
+| **远程实例添加** | 见 [睿核智伴桌面端使用指南](evopanel-guide.md) |
 
 ---
 
@@ -149,6 +149,6 @@ Reactor 支持同时管理**本机**、**Docker**、**远程**三类实例。
 - [[tutorials/configure-models|配置模型]] — 第一次接对话模型
 - [[guides/configuration/resource-packs|资源包与资源市场]]
 - [[guides/configuration/asset-center|资产中心]]
-- [[guides/configuration/evopanel-guide|Reactor 桌面端使用指南]]
+- [[guides/configuration/evopanel-guide|睿核智伴桌面端使用指南]]
 - [[guides/configuration/tools-mcp|工具与 MCP]]
 - [[guides/integration/im-channels|IM 消息渠道配置]]

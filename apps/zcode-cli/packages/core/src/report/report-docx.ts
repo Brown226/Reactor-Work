@@ -186,9 +186,9 @@ export async function buildDocxReport(
   const document = new Document({
     title: input.title,
     subject: "文件审查报告",
-    creator: "Reactor",
-    lastModifiedBy: "Reactor",
-    keywords: "Reactor,审查报告",
+    creator: "睿核智伴",
+    lastModifiedBy: "睿核智伴",
+    keywords: "睿核智伴,审查报告",
     description: sanitizeReportText(input.summary ?? input.scope ?? REPORT_DISCLAIMER, 1_000),
     // 页码是域：不置 updateFields，Word 打开时「共 Y 页」可能是旧值。
     features: { updateFields: true },

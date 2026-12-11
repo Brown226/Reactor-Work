@@ -122,7 +122,7 @@ stdio 类会在本机起子进程，添加前先看清启动命令。
 
 ## MCP 是什么
 
-Model Context Protocol（MCP）用统一协议接外部工具与数据源。Reactor 启用后把 MCP 工具注册成 Agent 可调用的 function 工具，命名形如 ``mcp__<服务器>__<工具>``。
+Model Context Protocol（MCP）用统一协议接外部工具与数据源。睿核智伴启用后把 MCP 工具注册成 Agent 可调用的 function 工具，命名形如 ``mcp__<服务器>__<工具>``。
 
 | 面板类型 | 形态 | 适合 |
 |----------|------|------|

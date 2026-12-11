@@ -17,7 +17,7 @@
 >
 > 旧版入口（智能体页顶栏「技能」Tab、`#/skills`）已迁入上面的设置技能页，是同一个地方。
 
-技能（Skill）是 Reactor 让 Agent 具备**特定领域能力**的标准化打包形式——每个技能是一个文件夹 + 一份 `SKILL.md`，描述用途、触发时机、可用脚本与边界。Reactor 内置 50+ 个公开技能，覆盖文档、研究、媒体、开发流程等场景，并支持安装社区技能或上传自定义技能。
+技能（Skill）是睿核智伴让 Agent 具备**特定领域能力**的标准化打包形式——每个技能是一个文件夹 + 一份 `SKILL.md`，描述用途、触发时机、可用脚本与边界。睿核智伴内置 50+ 个公开技能，覆盖文档、研究、媒体、开发流程等场景，并支持安装社区技能或上传自定义技能。
 
 ---
 
@@ -135,7 +135,7 @@ skills/custom/my-skill/
 | **媒体** | `byted-ark-seedream-skill`（生图）、`agnes-media-generation`（多模态） |
 | **开发流程** | `superpowers-*` 系列（spec / plan / execute / debug） |
 | **交互** | `agent-browser`（浏览器自动化） |
-| **Reactor 自身** | `evoflow-admin`（含产品自介绍 + 治理 + 资产契约 + 预设角色创建；原 `evoflow-intro` / `evoflow-assets` / `preset-role-assistant` 已并入；**仅默认挂主 Agent**）、`evoflow-admin-external`（发行包见 GitHub Releases / 官网下载）、`evoflow-system-verification`、`evoflow-debugging`、`evoflow-plan-workflow` |
+| **睿核智伴自身** | `evoflow-admin`（含产品自介绍 + 治理 + 资产契约 + 预设角色创建；原 `evoflow-intro` / `evoflow-assets` / `preset-role-assistant` 已并入；**仅默认挂主 Agent**）、`evoflow-admin-external`（发行包见 GitHub Releases / 官网下载）、`evoflow-system-verification`、`evoflow-debugging`、`evoflow-plan-workflow` |
 
 完整清单见面板「技能管理」，或仓库内 `skills/public/`。
 

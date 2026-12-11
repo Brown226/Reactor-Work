@@ -126,7 +126,7 @@ export function reportDocumentStyles(): IStylesOptions {
     paragraphStyles: [
       {
         id: REPORT_STYLE_IDS.metaLabel,
-        name: "Reactor Meta Label",
+        name: "Reactor Work Meta Label",
         basedOn: "Normal",
         next: REPORT_STYLE_IDS.metaValue,
         quickFormat: true,
@@ -135,7 +135,7 @@ export function reportDocumentStyles(): IStylesOptions {
       },
       {
         id: REPORT_STYLE_IDS.metaValue,
-        name: "Reactor Meta Value",
+        name: "Reactor Work Meta Value",
         basedOn: "Normal",
         next: REPORT_STYLE_IDS.metaLabel,
         quickFormat: true,
@@ -144,7 +144,7 @@ export function reportDocumentStyles(): IStylesOptions {
       },
       {
         id: REPORT_STYLE_IDS.tableHeader,
-        name: "Reactor Table Header",
+        name: "Reactor Work Table Header",
         basedOn: "Normal",
         next: "Normal",
         quickFormat: true,
@@ -153,7 +153,7 @@ export function reportDocumentStyles(): IStylesOptions {
       },
       {
         id: REPORT_STYLE_IDS.tableBody,
-        name: "Reactor Table Body",
+        name: "Reactor Work Table Body",
         basedOn: "Normal",
         next: "Normal",
         quickFormat: true,
@@ -162,7 +162,7 @@ export function reportDocumentStyles(): IStylesOptions {
       },
       {
         id: REPORT_STYLE_IDS.tableMeta,
-        name: "Reactor Table Meta",
+        name: "Reactor Work Table Meta",
         basedOn: REPORT_STYLE_IDS.tableBody,
         next: "Normal",
         quickFormat: true,
@@ -173,7 +173,7 @@ export function reportDocumentStyles(): IStylesOptions {
         // 注释块：数据边界这类「不读会误判结论」的说明，不提升成标题（否则像章节），
         // 用浅底 + 左侧竖线做视觉隔离。
         id: REPORT_STYLE_IDS.note,
-        name: "Reactor Note",
+        name: "Reactor Work Note",
         basedOn: "Normal",
         next: "Normal",
         quickFormat: true,
@@ -187,7 +187,7 @@ export function reportDocumentStyles(): IStylesOptions {
       },
       {
         id: REPORT_STYLE_IDS.footer,
-        name: "Reactor Footer",
+        name: "Reactor Work Footer",
         basedOn: "Normal",
         next: "Normal",
         run: { size: halfPointsFromPt(T.sizePt.footer), color: T.color.subtle },
@@ -197,31 +197,31 @@ export function reportDocumentStyles(): IStylesOptions {
     characterStyles: [
       {
         id: REPORT_STYLE_IDS.severityError,
-        name: "Reactor Severity Error",
+        name: "Reactor Work Severity Error",
         basedOn: "DefaultParagraphFont",
         run: { bold: true, color: T.color.error },
       },
       {
         id: REPORT_STYLE_IDS.severityWarning,
-        name: "Reactor Severity Warning",
+        name: "Reactor Work Severity Warning",
         basedOn: "DefaultParagraphFont",
         run: { bold: true, color: T.color.warning },
       },
       {
         id: REPORT_STYLE_IDS.severityInfo,
-        name: "Reactor Severity Info",
+        name: "Reactor Work Severity Info",
         basedOn: "DefaultParagraphFont",
         run: { color: T.color.info },
       },
       {
         id: REPORT_STYLE_IDS.suggest,
-        name: "Reactor Suggest",
+        name: "Reactor Work Suggest",
         basedOn: "DefaultParagraphFont",
         run: { color: T.color.success },
       },
       {
         id: REPORT_STYLE_IDS.code,
-        name: "Reactor Code",
+        name: "Reactor Work Code",
         basedOn: "DefaultParagraphFont",
         run: { font: fontOf(T.font.mono), color: T.color.subtle },
       },

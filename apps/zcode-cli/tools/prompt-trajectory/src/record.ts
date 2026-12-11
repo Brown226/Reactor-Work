@@ -2,6 +2,7 @@ import { mkdir, mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { USER_DATA_DIR_NAME } from "@zcode/shared";
 import { writeDerivedTrajectories } from "./derive.js";
 import {
   createFixtureWorkspace,
@@ -145,7 +146,7 @@ function setIsolatedHome(home: string): () => void {
   const keys = [...HOME_ENV_KEYS, "ZCODE_STORAGE_DIR"] as const;
   const previous = new Map(keys.map((key) => [key, process.env[key]]));
   for (const key of HOME_ENV_KEYS) process.env[key] = home;
-  process.env.ZCODE_STORAGE_DIR = join(home, ".zcode");
+  process.env.ZCODE_STORAGE_DIR = join(home, USER_DATA_DIR_NAME);
   return () => {
     for (const [key, value] of previous) {
       if (value === undefined) delete process.env[key];

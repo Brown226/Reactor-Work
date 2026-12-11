@@ -20,7 +20,7 @@
 |------|------|----------|----------|
 | `/claude` | `/claude-code` | 开启代码助手（Claude Code）模式，使用原生 Claude Code 能力 | `/claude` |
 | `/claude [会话ID]` | `/claude-code [会话ID]` | 续接指定 ID 的历史 Claude Code 会话（IM 渠道） | `/claude sess_123456` |
-| `/lead` | `/main` | 关闭代码助手模式，切回 Reactor 主智能体 | `/lead` |
+| `/lead` | `/main` | 关闭代码助手模式，切回睿核智伴主智能体 | `/lead` |
 
 ---
 

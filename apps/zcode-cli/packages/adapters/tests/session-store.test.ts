@@ -24,6 +24,7 @@ import {
   type SessionId,
   type WorkspaceId,
 } from "@zcode/contracts";
+import { USER_DATA_DIR_NAME } from "@zcode/shared";
 import { OFFICIAL_CUA_PERMISSION_RULE_TOOL_NAME } from "@zcode/shared";
 import {
   SqliteSessionMigrationError,
@@ -683,7 +684,9 @@ describe("SQLite session store", () => {
   });
 
   it("defaults the session database under the db directory", () => {
-    expect(getDefaultSessionDbPath()).toBe(join(homedir(), ".zcode", "cli", "db", "db.sqlite"));
+    expect(getDefaultSessionDbPath()).toBe(
+      join(homedir(), USER_DATA_DIR_NAME, "cli", "db", "db.sqlite"),
+    );
   });
 
   it("can inject sqlite open failures for startup/recovery cases", async () => {

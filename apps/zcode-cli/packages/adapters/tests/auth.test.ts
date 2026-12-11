@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { HttpClientPort, HttpClientRequest, HttpClientResponse } from "@zcode/contracts";
+import { USER_DATA_DIR_NAME } from "@zcode/shared";
 import {
   CliOAuthError,
   SHARED_ZCODE_CREDENTIAL_KEYS,
@@ -196,7 +197,7 @@ describe("shared ZCode credentials", () => {
       });
 
       const raw = JSON.parse(await readFile(store.filePath, "utf-8")) as Record<string, string>;
-      expect(store.filePath).toBe(join(dir, ".zcode", "v2", "credentials.json"));
+      expect(store.filePath).toBe(join(dir, USER_DATA_DIR_NAME, "v2", "credentials.json"));
       expect(raw[SHARED_ZCODE_CREDENTIAL_KEYS.zaiAccessToken]?.startsWith("enc:v2:")).toBe(true);
       expect(await store.load(SHARED_ZCODE_CREDENTIAL_KEYS.activeProvider)).toBe("zai");
       expect(await store.load(SHARED_ZCODE_CREDENTIAL_KEYS.zaiAccessToken)).toBe(
@@ -216,7 +217,7 @@ describe("shared ZCode credentials", () => {
 
   it("reads legacy plaintext credential values", async () => {
     const dir = await mkdtemp(join(tmpdir(), "zcode-auth-"));
-    const credentialsDir = join(dir, ".zcode", "v2");
+    const credentialsDir = join(dir, USER_DATA_DIR_NAME, "v2");
     const credentialsPath = join(credentialsDir, "credentials.json");
 
     try {

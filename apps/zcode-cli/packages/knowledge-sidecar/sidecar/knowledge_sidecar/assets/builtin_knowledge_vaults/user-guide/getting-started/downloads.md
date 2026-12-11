@@ -9,7 +9,7 @@
 
 ## 桌面客户端
 
-**桌面客户端** 的安装包与 Reactor 本体一并发布在 **[Reactor/Reactor Releases](https://github.com/Reactor/Reactor/releases)**。
+**桌面客户端** 的安装包与睿核智伴本体一并发布在 **[Reactor/Reactor Releases](https://github.com/Reactor/Reactor/releases)**。
 
 ### 下载哪个文件？
 

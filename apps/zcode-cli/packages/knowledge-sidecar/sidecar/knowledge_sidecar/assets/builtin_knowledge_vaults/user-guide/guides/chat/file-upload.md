@@ -11,13 +11,13 @@
 > **功能关系**：文件上传是**当前会话的附件**。要长期检索，把文件放进 [知识库](../configuration/knowledge-base.md)：新建库、上传或整夹同步，再绑到员工或智能体。
 
 ## 适用场景
-向 Reactor **会话**上传文档文件（PDF、PPT、Excel、Word），让 Agent 基于文件内容回答问题或执行分析。
+向睿核智伴 **会话**上传文档文件（PDF、PPT、Excel、Word），让 Agent 基于文件内容回答问题或执行分析。
 
 > 这是**当前线程**的附件，不是长期知识库。  
 > - 要长期检索 PDF、Office、Markdown 或笔记目录 → [知识库](../configuration/knowledge-base.md)
 
 ## 前置条件
-- Reactor 已运行
+- 睿核智伴已运行
 - 已知目标 `thread_id`
 
 ## 方式一：通过聊天界面（推荐）

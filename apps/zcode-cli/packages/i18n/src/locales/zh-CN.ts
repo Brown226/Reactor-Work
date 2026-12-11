@@ -15,7 +15,7 @@ export const zhCN: ZCodeCopy = {
 不传 command 时，reactor 会打开全屏 TUI。
 
 命令:
-  app-server 运行 睿核智伴 Protocol stdio app server
+  app-server 运行睿核智伴 Protocol stdio app server
   commands   列出自定义 slash commands（\`commands list\`）
   doctor     检查运行时和打包假设
   login [zai|bigmodel]  通过浏览器授权登录
@@ -287,7 +287,7 @@ Slash Commands:
       turnFailed: "本轮失败。",
     },
     terminal: {
-      starting: "正在启动 睿核智伴… Ctrl+C 退出",
+      starting: "正在启动睿核智伴… Ctrl+C 退出",
       requiresInteractive: "TUI 需要交互式终端。",
     },
     transcript: {

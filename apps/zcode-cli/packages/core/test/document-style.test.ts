@@ -142,7 +142,7 @@ test("页面与页脚：横向 A4、版心按令牌，页脚是页码域", async
 
 test("文档属性：标题与作者必须写进去（此前是 Un-named 且无标题）", async () => {
   const parts = await docxParts();
-  assert.match(parts.core, /<dc:creator>Reactor<\/dc:creator>/);
+  assert.match(parts.core, /<dc:creator>睿核智伴<\/dc:creator>/);
   assert.match(parts.core, /<dc:title>[^<]*标准引用自检报告<\/dc:title>/);
 });
 

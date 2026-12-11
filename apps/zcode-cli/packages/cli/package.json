@@ -4,7 +4,8 @@
   "private": true,
   "description": "Main CLI application for zcode",
   "bin": {
-    "zcode": "./dist/zcode.cjs"
+    "zcode": "./dist/zcode.cjs",
+    "reactor": "./dist/zcode.cjs"
   },
   "files": [
     "dist"

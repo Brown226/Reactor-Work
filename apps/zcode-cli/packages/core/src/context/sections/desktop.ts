@@ -5,7 +5,7 @@ import { estimateTokens } from "../utils.js";
 // 而 system 由 prompt 快照冻结到压缩。section 只作开关与用量统计，正文见 buildDesktopContextContent。
 export function buildDesktopContextSection(hasGenUiOutputDirectory = false): ContextSection {
   return createDesktopSection(
-    "Reactor Desktop Context",
+    "Reactor Work Desktop Context",
     "desktop_context",
     buildDesktopContextContent(hasGenUiOutputDirectory),
   );
@@ -14,7 +14,7 @@ export function buildDesktopContextSection(hasGenUiOutputDirectory = false): Con
 /** Desktop 段正文；插件关闭时不提供输出目录，整段 Gen UI 上下文随之省略。 */
 export function buildDesktopContextContent(hasGenUiOutputDirectory: boolean): string {
   return [
-    "# Reactor Desktop Context",
+    "# Reactor Work Desktop Context",
     "",
     ...(hasGenUiOutputDirectory
       ? [

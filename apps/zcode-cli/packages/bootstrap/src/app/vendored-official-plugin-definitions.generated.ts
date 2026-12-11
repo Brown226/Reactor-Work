@@ -12,7 +12,7 @@ export const VENDORED_OFFICIAL_PLUGIN_DEFINITIONS: readonly OfficialPluginDefini
       displayName: "Mimosa",
       displayName_i18n: { "zh-CN": "安全护栏" },
       icon: "https://cdn-zcode.z.ai/zcode/official-plugin/assets/mimosa/icon.png",
-      description_i18n: { en: "Local-first security guardrails for Reactor with pre-write hooks, end-of-turn review, Git gates, commands, a security-scan skill, and an optional MCP server for sealed deep scans.", "zh-CN": "面向 Reactor 的本地优先代码安全防线，提供写入前 Hook、任务收尾复查、Git 门禁、命令、安全扫描 Skill，以及用于密封深扫的可选 MCP 服务。" },
+      description_i18n: { en: "Local-first security guardrails for Reactor Work with pre-write hooks, end-of-turn review, Git gates, commands, a security-scan skill, and an optional MCP server for sealed deep scans.", "zh-CN": "面向睿核智伴的本地优先代码安全防线，提供写入前 Hook、任务收尾复查、Git 门禁、命令、安全扫描 Skill，以及用于密封深扫的可选 MCP 服务。" },
     },
     name: "mimosa",
     requiredSeedPaths: [
@@ -30,7 +30,7 @@ export const VENDORED_OFFICIAL_PLUGIN_DEFINITIONS: readonly OfficialPluginDefini
     componentTypes: ["skill","mcp","ui"],
     defaultEnabled: false,
     listing: {
-      author: { name: "Reactor" },
+      author: { name: "睿核智伴" },
       category: "productivity",
       displayName: "Typst Workbench",
       displayName_i18n: { "zh-CN": "Typst 排版" },
@@ -50,7 +50,7 @@ export const VENDORED_OFFICIAL_PLUGIN_DEFINITIONS: readonly OfficialPluginDefini
     componentTypes: ["skill","mcp","ui"],
     defaultEnabled: false,
     listing: {
-      author: { name: "Reactor" },
+      author: { name: "睿核智伴" },
       category: "productivity",
       displayName: "Zotero",
       displayName_i18n: { "zh-CN": "Zotero 文献" },
@@ -70,7 +70,7 @@ export const VENDORED_OFFICIAL_PLUGIN_DEFINITIONS: readonly OfficialPluginDefini
     componentTypes: ["skill","mcp","ui"],
     defaultEnabled: false,
     listing: {
-      author: { name: "Reactor" },
+      author: { name: "睿核智伴" },
       category: "developer-tools",
       displayName: "Jupyter Notebook",
       displayName_i18n: { "zh-CN": "Jupyter 笔记" },
@@ -90,12 +90,12 @@ export const VENDORED_OFFICIAL_PLUGIN_DEFINITIONS: readonly OfficialPluginDefini
     componentTypes: ["command","skill","hook","mcp"],
     defaultEnabled: false,
     listing: {
-      author: { name: "Reactor" },
+      author: { name: "睿核智伴" },
       category: "productivity",
       displayName: "Video to Code",
       displayName_i18n: { "zh-CN": "视频转代码" },
       icon: "https://cdn-zcode.z.ai/zcode/official-plugin/assets/video2code/icon.png",
-      description_i18n: { en: "Records WebM through Reactor's built-in Browser Use WebView and converts it to MP4 with ffmpeg for video/URL replication; no Playwright or external Chromium required.", "zh-CN": "基于 Reactor 内置 Browser Use WebView 录制 WebM 并用 ffmpeg 转成 MP4/URL 复刻；无需 Playwright 或外部 Chromium" },
+      description_i18n: { en: "Records WebM through Reactor Work's built-in Browser Use WebView and converts it to MP4 with ffmpeg for video/URL replication; no Playwright or external Chromium required.", "zh-CN": "基于睿核智伴内置 Browser Use WebView 录制 WebM 并用 ffmpeg 转成 MP4/URL 复刻；无需 Playwright 或外部 Chromium" },
     },
     name: "video2code",
     requiredSeedPaths: [

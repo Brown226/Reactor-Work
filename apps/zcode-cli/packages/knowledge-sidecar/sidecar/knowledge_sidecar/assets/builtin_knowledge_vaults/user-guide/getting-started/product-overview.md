@@ -6,7 +6,7 @@
 > 2. **员工能配什么**：加人时填名称、系统提示词、部门、上级、知识库；更多设置里有能力来源、工作空间、工作模型、交工审核（需要审核 / 无需审核；编辑还可选「有风险才审」）、自动上班。编辑岗位还可配工作方式、模型思考、系统提示词注入、知识库检索和预算。工具、技能、连接器到「智能体」页改。
 > 3. **怎么操作**：侧栏「员工」→「加人」→ 填岗位和至少一条职责 →「确认加人」→ 打开自动上班，或点「现在开始工作」，急活用小V 派活。交工后到任务中心确认或打回。字段见 [智能体员工](../guides/configuration/smart-employees.md)。
 
-> **比如你刚知道 Reactor，想搞清"这玩意儿到底能帮我干嘛？"**：
+> **比如你刚知道睿核智伴，想搞清"这玩意儿到底能帮我干嘛？"**：
 >
 > - **写代码**：你让 AI"重构飞书渠道的消息格式化模块，拆文件、补单测、跑通过"——AI 自己拆步骤、写代码、跑测试
 > - **盯服务器**：设个目标"每小时检查 gateway 和 langgraph 是否健康，异常就推飞书"——跑 7 天自动停，中间不用管
@@ -21,7 +21,7 @@
 
 ## 一、产品一句话
 
-Reactor 是让 **Agent 把事做完** 的桌面/Web 产品：不只聊天，还能规划、授权执行、看板观测、定时值班、沉淀成可再跑的应用，并可接到飞书等 IM。
+睿核智伴是让 **Agent 把事做完** 的桌面/Web 产品：不只聊天，还能规划、授权执行、看板观测、定时值班、沉淀成可再跑的应用，并可接到飞书等 IM。
 
 特别适合两类用法：
 1. **个人固定业务** — 多节点工作流在工作流（旧名「应用中心」）产品化，填参再跑；  
@@ -188,7 +188,7 @@ flowchart TD
 | 功能怎么点 | [操作指南总目录](../guides/README.md) [[guides/README|操作指南总目录]] |
 | 面板有哪些入口 | [EvoPanel 指南](../guides/configuration/evopanel-guide.md) [[guides/configuration/evopanel-guide|EvoPanel 指南]] |
 | 产品定义与能力清单 | [项目介绍](introduction.md) [[introduction|项目介绍]] |
-| 设计为什么这样 | [为什么是 Reactor](../explanation/why-evoflow.md) [[explanation/why-evoflow|为什么是 Reactor]] |
+| 设计为什么这样 | [为什么是睿核智伴](../explanation/why-evoflow.md) [[explanation/why-evoflow|为什么是睿核智伴]] |
 | 踩坑 | [FAQ](../guides/faq.md) [[guides/faq|FAQ]] |
 
 ---
@@ -197,7 +197,7 @@ flowchart TD
 
 - [[getting-started/introduction|项目介绍]] — 产品定义、能力清单与目标人群
 - [[getting-started/quick-start|5 分钟快速上手]] — 从安装到第一次对话
-- [[explanation/why-evoflow|为什么是 Reactor]] — 设计理念与核心差异
+- [[explanation/why-evoflow|为什么是睿核智伴]] — 设计理念与核心差异
 - [[explanation/ecosystem-comparison|生态对照]] — 与 DF / 爱马仕 / Codex / 小龙虾的能力地图对照
 - [[guides/configuration/smart-employees|智能体员工]] — 编排值班岗与职责分配
 - [[tutorials/hire-first-smart-employee|雇佣第一个员工]] — 教程：从角色到值班
