@@ -8,8 +8,8 @@ export type Branding = {
 }
 
 export const DEFAULT_BRANDING: Branding = {
-  workspace_name: "Monkey AI",
-  product_name: "MonkeyAI",
+  workspace_name: "睿核智伴",
+  product_name: "睿核智伴",
   logo_url: "",
   has_commercial_license: false,
 }

@@ -1,17 +1,5 @@
 import { useMemo, useState, type ComponentProps } from "react"
-import {
-  ar,
-  de,
-  enUS,
-  es,
-  fr,
-  ja,
-  ko,
-  ru,
-  zhCN,
-  zhTW,
-  type Locale,
-} from "date-fns/locale"
+import { enUS, zhCN, type Locale } from "date-fns/locale"
 
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
@@ -23,18 +11,11 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover"
 
+// 界面语言已精简为中英，日期本地化随之只保留两套。
 const DATE_LOCALES: Record<string, Locale> = {
-  ar,
-  de,
   en: enUS,
-  es,
-  fr,
-  ja,
-  ko,
-  ru,
   zh: zhCN,
   "zh-CN": zhCN,
-  "zh-TW": zhTW,
 }
 
 export function DatePickerField({

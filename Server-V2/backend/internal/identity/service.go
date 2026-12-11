@@ -36,16 +36,16 @@ type Client struct {
 }
 
 var Clients = map[string]Client{
-	webClientID:        {ID: webClientID, Name: "MonkeyAI Web"},
-	"monkeyai-runtime": {ID: RuntimeClientID, Name: "MonkeyAI Runtime"},
+	webClientID:        {ID: webClientID, Name: "Reactor Work Web"},
+	"monkeyai-runtime": {ID: RuntimeClientID, Name: "Reactor Work Runtime"},
 	"monkeyai-desktop": {
 		ID:          "monkeyai-desktop",
-		Name:        "MonkeyAI Desktop",
+		Name:        "Reactor Work Desktop",
 		RedirectURI: "monkeyai-desktop://oauth/callback",
 	},
 	"monkeyai-mobile": {
 		ID:          "monkeyai-mobile",
-		Name:        "MonkeyAI Mobile",
+		Name:        "Reactor Work Mobile",
 		RedirectURI: "monkeyai-mobile://oauth/callback",
 	},
 }

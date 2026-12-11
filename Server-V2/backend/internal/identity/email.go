@@ -149,7 +149,7 @@ func (s *Service) sendCode(w http.ResponseWriter, r *http.Request) {
 	}
 	if eligible {
 		labels := map[string]string{"login": "登录", "reset": "重置密码"}
-		err = s.email.Send(r.Context(), input.Email, "MonkeyAI "+labels[input.Purpose]+"验证码", fmt.Sprintf("你的%s验证码为：%s\n\n验证码 10 分钟内有效，仅可使用一次。如非本人操作，请忽略此邮件。", labels[input.Purpose], code))
+		err = s.email.Send(r.Context(), input.Email, "睿核智伴 "+labels[input.Purpose]+"验证码", fmt.Sprintf("你的%s验证码为：%s\n\n验证码 10 分钟内有效，仅可使用一次。如非本人操作，请忽略此邮件。", labels[input.Purpose], code))
 		if err != nil {
 			logging.Event(r.Context(), slog.Default(), slog.LevelError, "identity.request.failed", "发送验证码邮件失败", "module", "identity", "operation", "sendCode", "purpose", input.Purpose, "error", err)
 			writeError(r.Context(), w, 502, "email_failed", "邮件发送失败，请稍后重试或联系管理员")

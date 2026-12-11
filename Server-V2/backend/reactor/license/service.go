@@ -55,7 +55,7 @@ const (
 
 // defaultBranding 与 internal/setting 的默认值保持一致：没有配置时前端看到的
 // 就是这套默认文案，避免两处各自维护一份。
-const defaultBranding = `{"workspace_name":"Monkey AI","product_name":"MonkeyAI","logo_url":""}`
+const defaultBranding = `{"workspace_name":"睿核智伴","product_name":"睿核智伴","logo_url":""}`
 
 // Service 实现 extension.Module、license.Reader，并补上品牌写入接口。
 type Service struct {

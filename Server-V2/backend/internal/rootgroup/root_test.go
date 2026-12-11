@@ -16,9 +16,9 @@ func TestNamesOnlyUseEffectiveBranding(t *testing.T) {
 		reader BrandingReader
 		want   string
 	}{
-		{nil, "Monkey AI"},
+		{nil, "睿核智伴"},
 		{brandingSource{json.RawMessage(`{"workspace_name":"示例团队"}`)}, "示例团队"},
-		{brandingSource{json.RawMessage(`{"workspace_name":"Monkey AI"}`)}, "Monkey AI"},
+		{brandingSource{json.RawMessage(`{"workspace_name":"睿核智伴"}`)}, "睿核智伴"},
 	} {
 		handler := Middleware(tc.reader)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			name, err := Name(r.Context(), nil)
@@ -28,7 +28,7 @@ func TestNamesOnlyUseEffectiveBranding(t *testing.T) {
 		}))
 		handler.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("GET", "/", nil))
 	}
-	if name, err := Name(t.Context(), nil); err != nil || name != "Monkey AI" {
+	if name, err := Name(t.Context(), nil); err != nil || name != "睿核智伴" {
 		t.Fatal("没有扩展上下文时未使用默认团队名")
 	}
 }

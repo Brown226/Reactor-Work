@@ -3193,7 +3193,7 @@ func (q *Queries) WalletUser(ctx context.Context, userID string) (string, error)
 }
 
 const workspaceName = `-- name: WorkspaceName :one
-SELECT 'Monkey AI'::text
+SELECT '睿核智伴'::text
 `
 
 func (q *Queries) WorkspaceName(ctx context.Context) (string, error) {

@@ -12,8 +12,8 @@ import (
 )
 
 const (
-	defaultWorkspaceName = "Monkey AI"
-	defaultProductName   = "MonkeyAI"
+	defaultWorkspaceName = "睿核智伴"
+	defaultProductName   = "睿核智伴"
 )
 
 // PublicLicenseReader returns only deployment information intended for anonymous

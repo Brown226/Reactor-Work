@@ -179,7 +179,7 @@ func openRemoteWithClient(ctx context.Context, target string, headers map[string
 			c.close()
 		}
 	}()
-	result, err := c.call(ctx, 1, "initialize", map[string]any{"protocolVersion": c.version, "capabilities": map[string]any{}, "clientInfo": map[string]string{"name": "MonkeyAI", "version": "1"}})
+	result, err := c.call(ctx, 1, "initialize", map[string]any{"protocolVersion": c.version, "capabilities": map[string]any{}, "clientInfo": map[string]string{"name": "睿核智伴", "version": "1"}})
 	if err != nil {
 		return nil, err
 	}

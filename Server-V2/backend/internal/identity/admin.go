@@ -62,17 +62,29 @@ func (s *Service) RegisterAgent(router chi.Router) {
 			// 分组只用于客户端「部门」字段回填；读不到则保持 null，不阻断身份读取。
 			groups = nil
 		}
-		// 内嵌 User 保持原有顶层字段不变，只增量补 groups/has_password，避免破坏既有客户端契约。
+		// 内嵌 User 保持原有顶层字段不变，只增量补 groups/has_password/login_name，避免破坏既有客户端契约。
+		// login_name 单独取：User 来自鉴权上下文，不含账号名，而强制改密弹窗要显示「账号 gaosj」而不是 users.id 的 UUID。
 		writeJSON(r.Context(), w, http.StatusOK, struct {
 			User
 			Groups      []profileGroup `json:"groups,omitempty"`
 			HasPassword bool           `json:"has_password"`
-		}{User: user, Groups: groups, HasPassword: s.hasLocalPassword(r.Context(), user.ID)})
+			LoginName   string         `json:"login_name,omitempty"`
+		}{User: user, Groups: groups, HasPassword: s.hasLocalPassword(r.Context(), user.ID), LoginName: s.loginName(r.Context(), user.ID)})
 	})
 	// 桌面端自改昵称/邮箱：浏览器 profile 接口要求会话 + CSRF，Bearer 客户端走这里。
 	router.Patch("/me", s.updateSelf)
 	// 桌面端内联改密：Bearer 会话即可，不要求浏览器会话/CSRF。
 	router.Post("/me/password", s.changeMyPassword)
+}
+
+// loginName 读取账号名（users.login_name），供客户端把「账号」展示成 gaosj 而不是 UUID。
+// LDAP/SSO 账号可能没有本地账号名，读不到时返回空串，由客户端回落到姓名。
+func (s *Service) loginName(ctx context.Context, userID string) string {
+	var value *string
+	if err := s.db.QueryRow(ctx, `SELECT login_name FROM users WHERE id = $1 AND deleted_at IS NULL`, userID).Scan(&value); err != nil || value == nil {
+		return ""
+	}
+	return strings.TrimSpace(*value)
 }
 
 // hasLocalPassword 判断账号是否具备本地密码（LDAP/SSO 账号没有）。

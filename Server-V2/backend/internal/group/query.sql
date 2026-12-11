@@ -255,7 +255,7 @@ DELETE FROM resource_access_grants
 WHERE group_id = $1;
 
 -- name: RootName :one
-SELECT 'Monkey AI'::text;
+SELECT '睿核智伴'::text;
 
 -- name: RootDirectMemberIDs :many
 SELECT u.id::text FROM users u

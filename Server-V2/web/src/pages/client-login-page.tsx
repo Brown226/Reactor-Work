@@ -75,8 +75,8 @@ export function ClientLoginPage() {
   const requestId = search.get("request_id") ?? ""
   const callbackError = search.get("error") ?? ""
   const [request, setRequest] = useState<ClientRequest | null>(null)
-  const [productName, setProductName] = useState("MonkeyAI")
-  const [workspaceName, setWorkspaceName] = useState("Monkey AI")
+  const [productName, setProductName] = useState("睿核智伴")
+  const [workspaceName, setWorkspaceName] = useState("睿核智伴")
   const [hasEmailLogin, setHasEmailLogin] = useState(false)
   const [oauthSubmitting, setOauthSubmitting] = useState("")
   const [failedAvatarURL, setFailedAvatarURL] = useState("")
@@ -106,8 +106,8 @@ export function ClientLoginPage() {
     )
       .then(({ product_name, workspace_name }) => {
         if (controller.signal.aborted) return
-        setProductName(product_name.trim() || "MonkeyAI")
-        setWorkspaceName(workspace_name.trim() || "Monkey AI")
+        setProductName(product_name.trim() || "睿核智伴")
+        setWorkspaceName(workspace_name.trim() || "睿核智伴")
       })
       .catch(() => undefined)
     return () => controller.abort()
@@ -437,7 +437,7 @@ export function ClientLoginPage() {
               size="lg"
               className="w-full cursor-pointer"
             >
-              打开 {request?.client.name ?? "MonkeyAI"}
+              打开 {request?.client.name ?? "睿核智伴"}
             </Button>
           )}
         </CardContent>

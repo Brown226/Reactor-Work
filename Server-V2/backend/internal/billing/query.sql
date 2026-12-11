@@ -106,7 +106,7 @@ ORDER BY
     u.id;
 
 -- name: WorkspaceName :one
-SELECT 'Monkey AI'::text;
+SELECT '睿核智伴'::text;
 
 -- name: SetRootQuota :execresult
 UPDATE

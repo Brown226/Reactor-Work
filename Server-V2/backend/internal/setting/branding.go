@@ -10,7 +10,7 @@ type BrandingReader interface {
 	AdminValue(context.Context, json.RawMessage) (json.RawMessage, error)
 }
 
-var defaultBranding = json.RawMessage(`{"workspace_name":"Monkey AI","product_name":"MonkeyAI","logo_url":""}`)
+var defaultBranding = json.RawMessage(`{"workspace_name":"睿核智伴","product_name":"睿核智伴","logo_url":""}`)
 
 func (s *Service) WithBranding(reader BrandingReader) *Service { s.branding = reader; return s }
 

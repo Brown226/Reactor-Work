@@ -137,7 +137,7 @@ func TestLooksLikeSVG(t *testing.T) {
 // 两处各自维护一份默认文案时，任何一处改动都会让「未配置」状态显示不同内容。
 func TestFallbackBrandingMatchesCoreDefault(t *testing.T) {
 	value := fallbackBranding()
-	if value.WorkspaceName != "Monkey AI" || value.ProductName != "MonkeyAI" {
+	if value.WorkspaceName != "睿核智伴" || value.ProductName != "睿核智伴" {
 		t.Fatalf("默认品牌与 internal/setting 不一致: %+v", value)
 	}
 	if value.LogoURL != "" {

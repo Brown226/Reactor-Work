@@ -224,7 +224,7 @@ const INITIAL_LOGIN_METHOD_SETTINGS: LoginMethodSettings = {
 }
 
 const INITIAL_EMAIL_SETTINGS: EmailSettings = {
-  senderName: "Monkey AI",
+  senderName: "睿核智伴",
   senderEmail: "no-reply@example.com",
   smtpHost: "smtp.example.com",
   smtpPort: "587",
@@ -240,10 +240,10 @@ export function OtherSettingsPage() {
   const capabilities = useCapabilities()
   const canCustomizeBranding = capabilities?.allow_custom_branding === true
   const { tags: skillTags, addTag, deleteTag, renameTag } = useSkillTags()
-  const [teamName, setTeamName] = useState("Monkey AI")
-  const [savedTeamName, setSavedTeamName] = useState("Monkey AI")
-  const [toolName, setToolName] = useState("MonkeyAI")
-  const [savedToolName, setSavedToolName] = useState("MonkeyAI")
+  const [teamName, setTeamName] = useState("睿核智伴")
+  const [savedTeamName, setSavedTeamName] = useState("睿核智伴")
+  const [toolName, setToolName] = useState("睿核智伴")
+  const [savedToolName, setSavedToolName] = useState("睿核智伴")
   const [logoDraft, setLogoDraft] = useState<BrandLogoDraft>(null)
   const [brandSaving, setBrandSaving] = useState(false)
   const [oauthConnections, setOauthConnections] = useState(
@@ -331,9 +331,9 @@ export function OtherSettingsPage() {
         for (const setting of settings) {
           if (setting.key === "branding") {
             const workspaceName = String(
-              setting.value.workspace_name ?? "Monkey AI"
+              setting.value.workspace_name ?? "睿核智伴"
             )
-            const productName = String(setting.value.product_name ?? "MonkeyAI")
+            const productName = String(setting.value.product_name ?? "睿核智伴")
             setTeamName(workspaceName)
             setSavedTeamName(workspaceName)
             setToolName(productName)

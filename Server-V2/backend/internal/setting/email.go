@@ -170,7 +170,7 @@ func (s *Service) testEmail(w http.ResponseWriter, r *http.Request) {
 		settingError(r.Context(), w, 400, "收件邮箱无效")
 		return
 	}
-	if err := s.Send(r.Context(), input.Recipient, "MonkeyAI 测试邮件", "这是一封 MonkeyAI 测试邮件，SMTP 发件配置已生效。"); err != nil {
+	if err := s.Send(r.Context(), input.Recipient, "睿核智伴测试邮件", "这是一封睿核智伴测试邮件，SMTP 发件配置已生效。"); err != nil {
 		logging.Event(r.Context(), slog.Default(), slog.LevelError, "setting.operation.error", "测试邮件发送失败", "module", "setting", "operation", "testEmail", "error", err)
 		settingError(r.Context(), w, http.StatusBadGateway, "邮件发送失败，请检查已保存的 SMTP 配置和服务连接")
 		return

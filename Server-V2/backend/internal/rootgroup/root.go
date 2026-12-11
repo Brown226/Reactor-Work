@@ -24,7 +24,7 @@ type resolvedName struct {
 func Middleware(reader BrandingReader) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			value := resolvedName{name: "Monkey AI"}
+			value := resolvedName{name: "睿核智伴"}
 			if reader != nil {
 				raw, err := reader.GetValue(r.Context(), "branding")
 				value.err = err
@@ -45,7 +45,7 @@ func Middleware(reader BrandingReader) func(http.Handler) http.Handler {
 func Name(ctx context.Context, _ *pgxpool.Pool) (string, error) {
 	value, ok := ctx.Value(nameKey{}).(resolvedName)
 	if !ok {
-		return "Monkey AI", nil
+		return "睿核智伴", nil
 	}
 	return value.name, value.err
 }

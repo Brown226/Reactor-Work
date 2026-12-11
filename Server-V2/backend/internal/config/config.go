@@ -184,7 +184,7 @@ func Load(args []string) (Config, error) {
 		PublicURL:                    envOr("MONKEYAI_PUBLIC_URL", "http://localhost:8080"),
 		GatewayPublicURL:             os.Getenv("MONKEYAI_GATEWAY_PUBLIC_URL"),
 		ConsolePublicURL:             os.Getenv("MONKEYAI_CONSOLE_PUBLIC_URL"),
-		InitialAdminName:             envOr("MONKEYAI_INITIAL_ADMIN_NAME", "MonkeyAI Admin"),
+		InitialAdminName:             envOr("MONKEYAI_INITIAL_ADMIN_NAME", "Reactor Work Admin"),
 		// Reactor：内置默认管理员为账号 admin / 密码 Admin@12345（账号模式登录），
 		// 邮箱仅作内部标识；均可用环境变量覆盖。
 		InitialAdminLoginName:        envOr("MONKEYAI_INITIAL_ADMIN_LOGIN_NAME", "admin"),

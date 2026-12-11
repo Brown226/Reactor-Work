@@ -729,7 +729,7 @@ export const zhCN = {
       "复制此地址并登记为 OAuth 应用的回调地址。每个 MCP 使用独立地址。",
   },
   app: {
-    documentTitle: "睿核智伴 管理后台",
+    documentTitle: "睿核智伴管理后台",
     adminConsole: "管理后台",
   },
   version: {
@@ -893,7 +893,7 @@ export const zhCN = {
     oauthFailed: "OAuth 登录失败，请重试",
     seatsExceeded: "席位不足，请联系管理员导入有效 License 或增加授权席位。",
     seatsUnavailable: "席位授权不可用，请联系管理员导入有效 License。",
-    workspacePreview: "睿核智伴 工作区预览",
+    workspacePreview: "睿核智伴工作区预览",
     legal: "<terms>服务条款</terms> 和 <privacy>隐私政策</privacy>",
   },
   navigation: {
@@ -2969,7 +2969,7 @@ export const zhCN = {
       },
       oauth: {
         title: "第三方登录",
-        description: "配置允许成员登录 睿核智伴 的 OAuth 或 OIDC 提供方。",
+        description: "配置允许成员登录睿核智伴的 OAuth 或 OIDC 提供方。",
         add: "添加登录方式",
         dialogTitle: "添加第三方登录",
         provider: "提供方",

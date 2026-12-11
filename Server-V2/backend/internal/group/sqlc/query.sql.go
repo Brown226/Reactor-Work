@@ -476,7 +476,7 @@ func (q *Queries) RootDirectMemberIDs(ctx context.Context) ([]string, error) {
 }
 
 const rootName = `-- name: RootName :one
-SELECT 'Monkey AI'::text
+SELECT '睿核智伴'::text
 `
 
 func (q *Queries) RootName(ctx context.Context) (string, error) {

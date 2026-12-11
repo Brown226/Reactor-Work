@@ -320,7 +320,7 @@ export function AppSidebar({
         <NavUser
           key={user?.id ?? "anonymous"}
           user={{
-            name: user?.name ?? "MonkeyAI Admin",
+            name: user?.name ?? "Reactor Work Admin",
             email: user?.email ?? "",
             avatar_url: user?.avatar_url,
           }}
