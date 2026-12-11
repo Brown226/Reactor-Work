@@ -103,6 +103,10 @@ func (s *Service) changeMyPassword(w http.ResponseWriter, r *http.Request) {
 		writeError(r.Context(), w, http.StatusBadRequest, "invalid_request", "请提供原密码和新密码")
 		return
 	}
+	if message := ValidateStrongPassword(input.NewPassword); message != "" {
+		writeError(r.Context(), w, http.StatusBadRequest, "weak_password", message)
+		return
+	}
 	updated, err := s.ChangePasswordForAgent(r.Context(), user, input.OldPassword, input.NewPassword)
 	if err != nil {
 		var webErr *web.Error
@@ -191,11 +195,28 @@ func (s *Service) patchUser(w http.ResponseWriter, r *http.Request) {
 
 func (s *Service) resetUserPassword(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
-	password, err := generatePassword()
-	if err != nil {
-		logging.Event(r.Context(), slog.Default(), slog.LevelError, "identity.request.failed", "生成重置密码失败", "module", "identity", "operation", "resetUserPassword", "user_id", chi.URLParam(r, "userID"), "error", err)
-		writeError(r.Context(), w, http.StatusInternalServerError, "server_error", "生成密码失败")
+	// 重置后的默认密码与账号绑定（账号@123），管理员可以直接口头交付；
+	// 该口令不满足强密码规则，登录后仍由 must_change_password 强制改密。
+	var loginName *string
+	if err := s.db.QueryRow(r.Context(), `SELECT login_name FROM users WHERE id = $1 AND deleted_at IS NULL`, chi.URLParam(r, "userID")).Scan(&loginName); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		logging.Event(r.Context(), slog.Default(), slog.LevelError, "identity.request.failed", "读取账号失败", "module", "identity", "operation", "resetUserPassword", "user_id", chi.URLParam(r, "userID"), "error", err)
+		writeError(r.Context(), w, http.StatusInternalServerError, "server_error", "重置密码失败")
 		return
+	}
+	var err error
+	password := ""
+	if loginName != nil {
+		password = strings.TrimSpace(*loginName)
+	}
+	if password != "" {
+		password += "@123"
+	} else {
+		password, err = generatePassword()
+		if err != nil {
+			logging.Event(r.Context(), slog.Default(), slog.LevelError, "identity.request.failed", "生成重置密码失败", "module", "identity", "operation", "resetUserPassword", "user_id", chi.URLParam(r, "userID"), "error", err)
+			writeError(r.Context(), w, http.StatusInternalServerError, "server_error", "生成密码失败")
+			return
+		}
 	}
 	hash, err := hashPassword(password)
 	if err != nil {
@@ -262,11 +283,12 @@ func (s *Service) resetUserPassword(w http.ResponseWriter, r *http.Request) {
 func (s *Service) createUser(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	var input struct {
-		Name     string   `json:"name"`
-		Email    string   `json:"email"`
-		Role     string   `json:"role"`
-		Password string   `json:"password"`
-		GroupIDs []string `json:"group_ids"`
+		Name      string   `json:"name"`
+		LoginName string   `json:"login_name"`
+		Email     string   `json:"email"`
+		Role      string   `json:"role"`
+		Password  string   `json:"password"`
+		GroupIDs  []string `json:"group_ids"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&input); err != nil {
 		slog.WarnContext(r.Context(), "操作失败", "module", "identity", "operation", "createUser", "error", err)
@@ -274,9 +296,11 @@ func (s *Service) createUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	input.Name = strings.TrimSpace(input.Name)
+	input.LoginName = strings.ToLower(strings.TrimSpace(input.LoginName))
 	input.Email = strings.ToLower(strings.TrimSpace(input.Email))
-	if input.Name == "" || !validEmail(input.Email) || (input.Role != "admin" && input.Role != "user") {
-		writeError(r.Context(), w, http.StatusBadRequest, "invalid_request", "姓名、邮箱或角色无效")
+	// 账号必填，邮箱可选（为空时只用于登录名登录，不发送通知）。
+	if input.Name == "" || !validLoginName(input.LoginName) || (input.Email != "" && !validEmail(input.Email)) || (input.Role != "admin" && input.Role != "user") {
+		writeError(r.Context(), w, http.StatusBadRequest, "invalid_request", "姓名、账号、邮箱或角色无效")
 		return
 	}
 	groupIDs, err := normalizeCreationGroups(input.GroupIDs)
@@ -284,22 +308,18 @@ func (s *Service) createUser(w http.ResponseWriter, r *http.Request) {
 		writeError(r.Context(), w, http.StatusBadRequest, "invalid_request", err.Error())
 		return
 	}
-	if input.Role == "admin" && len(input.Password) < 12 {
-		writeError(r.Context(), w, http.StatusBadRequest, "invalid_request", "管理员密码不能少于 12 个字符")
+	password := strings.TrimSpace(input.Password)
+	if password == "" {
+		// 默认密码与账号绑定（账号@123），便于口头交付；它不满足强密码规则，
+		// 首次登录后由 must_change_password 强制改密。
+		password = input.LoginName + "@123"
+	} else if message := ValidateStrongPassword(password); message != "" {
+		writeError(r.Context(), w, http.StatusBadRequest, "weak_password", message)
 		return
-	}
-	password := input.Password
-	if input.Role == "user" {
-		password, err = generatePassword()
-		if err != nil {
-			logging.Event(r.Context(), slog.Default(), slog.LevelError, "identity.request.failed", "生成初始密码失败", "module", "identity", "operation", "createUser", "error", err)
-			writeError(r.Context(), w, http.StatusInternalServerError, "server_error", "生成密码失败")
-			return
-		}
 	}
 	actor, _ := UserFromContext(r.Context())
 	result, writeErr := s.writer.CreateUser(r.Context(), member.CreateUser{
-		ActorID: actor.ID, Name: input.Name, Email: input.Email,
+		ActorID: actor.ID, Name: input.Name, LoginName: input.LoginName, Email: input.Email,
 		Role: input.Role, Password: password, GroupIDs: groupIDs,
 	})
 	user, err := userFromMember(result), writeErr
@@ -316,6 +336,8 @@ func (s *Service) createUser(w http.ResponseWriter, r *http.Request) {
 			writeError(r.Context(), w, http.StatusBadRequest, "invalid_request", err.Error())
 		case errors.As(err, &dbError) && dbError.Code == "23505" && dbError.ConstraintName == "users_email_active_key":
 			writeError(r.Context(), w, http.StatusConflict, "user_exists", "该邮箱已存在")
+		case errors.As(err, &dbError) && dbError.Code == "23505" && dbError.ConstraintName == "users_login_name_active_key":
+			writeError(r.Context(), w, http.StatusConflict, "user_exists", "该账号已存在")
 		default:
 			writeError(r.Context(), w, http.StatusInternalServerError, "server_error", "创建用户失败")
 		}

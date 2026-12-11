@@ -152,7 +152,9 @@ func (s *Service) RequireAgent(next http.Handler) http.Handler {
 			return
 		}
 		user := User{ID: row.ID, Name: row.Name, Email: row.Email, AvatarURL: row.AvatarUrl, Role: row.Role, Status: row.Status, JoinedAt: row.JoinedAt, LastLoginAt: row.LastLoginAt, MustChangePassword: required}
-		if required && r.URL.Path != "/api/v1/me" {
+		// 与浏览器会话同样走白名单：强制改密期间必须放行「查自己」和「改密码」两个
+		// Agent 接口，否则桌面端弹窗里的改密请求会被自己的策略拦死。
+		if required && !passwordChangeAllowedPath(r.URL.Path) {
 			rejectPasswordChangeRequired(w, r)
 			return
 		}

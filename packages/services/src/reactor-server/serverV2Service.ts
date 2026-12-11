@@ -991,13 +991,11 @@ export function createServerV2Service(
         await clearEnterpriseProviderModels(providerSettings, providerLogger).catch(
           () => undefined,
         );
-        const changeURL = `${serverUrl}/change-password`;
-        await Promise.resolve(options.openExternal(changeURL)).catch((error: unknown) => {
-          logger.warn(undefined, "打开企业改密页失败", { error: errorMessage(error) });
-        });
-        await clearLocalSession(false);
-        lastError = "账号需要先修改初始密码，已在浏览器打开改密页；完成后再登录";
-        throw new ServerV2PasswordChangeRequiredError(lastError);
+        // 默认密码账号不再被踢回浏览器改密页，也不再抛错打断登录：保留会话并返回
+        // 「已登录 + mustChangePassword」状态，由 Root 的强制改密弹窗拦住工作区。
+        // 抛错会让登录页把它当失败处理，用户永远进不到弹窗。
+        lastError = "账号需要先修改初始密码";
+        return getStatus();
       }
 
       const modelKey = await createNewModelApiKey();
@@ -1114,8 +1112,8 @@ export function createServerV2Service(
       : toUserInfo(profile);
     await saveUser(user);
     if (user.mustChangePassword) {
-      await clearLocalSession(false);
-      throw new ServerV2PasswordChangeRequiredError();
+      // 同 OAuth 分支：保留会话并返回已登录状态，交给强制改密弹窗处理。
+      return getStatus();
     }
     const modelKey = await createNewModelApiKey();
     if (previousKey && previousKey.id !== modelKey.id) {

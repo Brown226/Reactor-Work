@@ -41,6 +41,8 @@ export default defineConfig({
       },
       "/endpoints": { target: apiBackend, changeOrigin: true, secure: false },
       "/api": { target: apiBackend, changeOrigin: true, secure: false },
+      // 桌面端密码登录走 <服务端地址>/auth/login（后端已提供该路径），缺这条代理会 404。
+      "/auth": { target: apiBackend, changeOrigin: true, secure: false },
       "/oauth": backend,
       "/mcp": gatewayBackend,
       "/v1": gatewayBackend,

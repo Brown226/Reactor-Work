@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -58,10 +59,19 @@ func passwordChangeAllowedPath(path string) bool {
 		"/api/auth/v1/profile",
 		"/api/auth/v1/profile/password",
 		"/api/auth/v1/logout",
-		"/api/v1/me":
+		// 桌面端改密走 Bearer 的 /api/v1/me/password；漏了它，强制改密弹窗自己会被拦。
+		"/api/v1/me",
+		"/api/v1/me/password":
 		return true
 	default:
-		return false
+		// 登录/授权链路必须放行：否则默认密码账号连 OAuth 授权页都进不去，
+		// 表现为「授权请求访问失败」，用户根本无法完成登录后再被要求改密。
+		// client-requests 是客户端登录确认页实际调用的接口（GET 详情 + POST complete），
+		// 少了它，桌面端仍会卡在「确认授权」这一步。
+		return strings.HasPrefix(path, "/oauth/") ||
+			strings.HasPrefix(path, "/api/auth/v1/oauth/") ||
+			strings.HasPrefix(path, "/api/auth/v1/client-requests/") ||
+			path == "/api/auth/v1/device/decision"
 	}
 }
 

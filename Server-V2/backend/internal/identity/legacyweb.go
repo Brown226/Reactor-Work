@@ -32,6 +32,10 @@ type LegacyWebToken struct {
 	// UserID 是 users.id（UUID），仅进程内使用：Web 登录受众按它与策略表比对。
 	// json:"-" 保证不下发到浏览器——对外身份仍只有 legacy UID。
 	UserID string `json:"-"`
+	// Role 是 users.role 的原始值，仅进程内使用。
+	// 不能用 User.Role 做策略判定：旧 Web 契约会把 admin 改写成 platform_admin、
+	// group_admin 改写成 dept_head，拿改写后的值去比策略角色会永远不命中（管理员也会被拒）。
+	Role string `json:"-"`
 }
 
 type LegacyWebUser struct {
@@ -150,6 +154,7 @@ func (s *Service) LoginLegacyWeb(ctx context.Context, username, password string)
 	}
 	token.User = profile
 	token.UserID = user.ID
+	token.Role = user.Role
 	return token, nil
 }
 

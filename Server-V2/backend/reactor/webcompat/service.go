@@ -126,9 +126,15 @@ func (s *Service) webLoginAllowed(ctx context.Context, result identity.LegacyWeb
 		return true, nil
 	}
 	// 必须用 users.id（UUID）比对：策略表的 uid 受众存的就是它，legacy UID 是另一套编号。
+	// 角色同理取 users.role 原值（result.Role）：旧 Web 契约把 admin 改名成 platform_admin，
+	// 用改写后的 User.Role 判受众会让管理员也被拒（WebAccessAllowed 的 admin 直通失效）。
+	role := result.Role
+	if strings.TrimSpace(role) == "" {
+		role = result.User.Role
+	}
 	return s.webAccess.WebAccessAllowedFor(ctx, identity.User{
 		ID:    result.UserID,
-		Role:  result.User.Role,
+		Role:  role,
 		Name:  result.User.Name,
 		Email: result.User.Email,
 	})

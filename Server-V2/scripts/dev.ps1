@@ -50,7 +50,11 @@ try {
     throw 'reactor-dev-db 未就绪，先执行：docker compose -f Server-V2\docker-compose.dev.yml up -d db rustfs'
 }
 
-# 5) 起后端热重载（8083）与前端 HMR（5173）。
+# 5) Web 兼容接口（/auth/login 等）默认关闭，桌面端「使用账号密码登录」会 404「接口未启用」。
+#    本地开发一律打开；线上是否开放由部署方按 webAccess 策略决定。
+$env:REACTOR_WEB_COMPAT_ENABLED = 'true'
+
+# 6) 起后端热重载（8083）与前端 HMR（5173）。
 Write-Host '后端热重载 -> http://127.0.0.1:8083  (air, 改 .go 自动重编译)' -ForegroundColor Cyan
 Write-Host '前端 HMR    -> http://127.0.0.1:5173  (Vite, 改 .tsx 立即生效)' -ForegroundColor Cyan
 Write-Host '开发入口只有一个：http://127.0.0.1:5173' -ForegroundColor Green

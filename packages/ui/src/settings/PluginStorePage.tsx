@@ -16,6 +16,9 @@ import { toast } from "@/components/ui/toast.js";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 import { useServices } from "@/hooks/useServices.js";
 import { useReactorServer } from "@/hooks/useReactorServer.js";
+// 组织策略：受限账号不得在插件市场看到被策略关闭的插件（与设置页插件列表同一口径）。
+import { useZCodeStore } from "@/store/StoreProvider.js";
+import { resolvePolicyBlockedPluginIds } from "@/lib/policyBlockedPlugins.js";
 import { usePluginStoreOrder } from "@/hooks/usePluginStoreOrder.js";
 import { useScopedPluginManagementStore } from "@/store/pluginManagementStore.js";
 import { useMarketPluginUi } from "@/plugin-ui/index.js";
@@ -213,6 +216,18 @@ export function PluginStorePage({
     }
   }, [marketplaces, isWebRemoteControl, pluginManagementService, updateMarketplace]);
 
+  const policyBlockedPlugins = useZCodeStore((state) => state.blockedPlugins);
+  const policyComputerUseAllowed = useZCodeStore((state) => state.computerUseAllowed);
+  const policyBrowserUseAllowed = useZCodeStore((state) => state.browserUseAllowed);
+  const policyBlockedPluginIds = useMemo(
+    () =>
+      resolvePolicyBlockedPluginIds({
+        blockedPlugins: policyBlockedPlugins,
+        computerUseAllowed: policyComputerUseAllowed,
+        browserUseAllowed: policyBrowserUseAllowed,
+      }),
+    [policyBlockedPlugins, policyBrowserUseAllowed, policyComputerUseAllowed],
+  );
   const items = useMemo(
     () =>
       buildStoreItems({
@@ -222,7 +237,7 @@ export function PluginStorePage({
         installedPlugins,
         plugins,
         restorableBuiltins,
-      }),
+      }).filter((item) => !policyBlockedPluginIds.has(item.id)),
     [
       availablePlugins,
       installedPlugins,
@@ -230,6 +245,7 @@ export function PluginStorePage({
       marketplaces,
       plugins,
       restorableBuiltins,
+      policyBlockedPluginIds,
     ],
   );
   const itemById = useMemo(() => new Map(items.map((item) => [item.id, item])), [items]);
