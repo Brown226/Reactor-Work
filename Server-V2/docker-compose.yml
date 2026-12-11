@@ -123,6 +123,9 @@ services:
       MONKEYAI_LICENSE_AES_KEY: ${MONKEYAI_LICENSE_AES_KEY:-}
       MONKEYAI_LICENSE_FILE: ${MONKEYAI_LICENSE_FILE:-/app/license/license.lic}
       MONKEYAI_MACHINE_ID_FILE: ${MONKEYAI_MACHINE_ID_FILE:-/app/license/machine-id}
+      # 桌面端「账号密码登录」走 /auth/login 兼容面；关闭时该接口返回 404「接口未启用」，
+      # 桌面端就只能用浏览器授权。桌面端默认形态已是密码登录，故默认开启。
+      REACTOR_WEB_COMPAT_ENABLED: ${REACTOR_WEB_COMPAT_ENABLED:-true}
     volumes:
       - ./data/license:/app/license
       - ./data/runtime:/app/runtime

@@ -32,6 +32,8 @@ import { resetLocalModeAfterVersionChange } from "./localModeReset.js";
 import type { ReactorServerModelInfo } from "./reactorServerClient.js";
 import {
   loginServerV2WithLoopback,
+  logoutServerV2LegacySession,
+  refreshServerV2LegacyTokens,
   refreshServerV2Tokens,
   revokeServerV2Token,
 } from "./serverV2Auth.js";
@@ -292,11 +294,28 @@ export function createServerV2Service(
     cachedUser = user;
   }
 
-  /** 本次会话的登录方式；未记录（老会话）按 oauth 处理。 */
+  /**
+   * 令牌路由用的登录方式：未记录（老会话）按 `oauth`。
+   *
+   * 这个值决定 refresh/revoke 打哪个端点，必须跟令牌的实际签发链路一致；猜错会让
+   * 老会话刷新失败。登录页默认形态是另一回事，见 `loadLoginModeForDisplay`。
+   */
   async function loadLoginMethod(): Promise<"oauth" | "password"> {
     return (await loadCredential(SERVER_V2_CREDENTIAL_KEYS.loginMethod)) === "password"
       ? "password"
       : "oauth";
+  }
+
+  /**
+   * 登录页展示用的形态：未记录时按 `password`。
+   *
+   * 用户普遍反馈浏览器授权不好用，新装/升级后第一次打开就该看到账号密码表单；
+   * 已记录 `oauth` 的会话保持浏览器授权，不强行改掉用户上次的选择。
+   */
+  async function loadLoginModeForDisplay(): Promise<"oauth" | "password"> {
+    return (await loadCredential(SERVER_V2_CREDENTIAL_KEYS.loginMethod)) === "oauth"
+      ? "oauth"
+      : "password";
   }
 
   async function saveLoginMethod(method: "oauth" | "password"): Promise<void> {
@@ -382,12 +401,22 @@ export function createServerV2Service(
       const current = await loadTokens();
       if (!serverUrl || !current) throw new Error("尚未登录企业服务端");
       try {
-        const refreshed = await refreshServerV2Tokens({
-          serverUrl,
-          refreshToken: current.refreshToken,
-          ...(options.clientId ? { clientId: options.clientId } : {}),
-          fetchImpl,
-        });
+        // 刷新端点必须跟签发端点配对：密码登录的 refresh token 属于 `reactor-legacy-web`
+        // 客户端，`/oauth/token` 按 client_id 精确查不到它 → invalid_grant → 用户每小时被踢
+        // 回登录页。反过来 OAuth 的 token 走 `/auth/refresh` 同样查不到。
+        const refreshed =
+          (await loadLoginMethod()) === "password"
+            ? await refreshServerV2LegacyTokens({
+                serverUrl,
+                refreshToken: current.refreshToken,
+                fetchImpl,
+              })
+            : await refreshServerV2Tokens({
+                serverUrl,
+                refreshToken: current.refreshToken,
+                ...(options.clientId ? { clientId: options.clientId } : {}),
+                fetchImpl,
+              });
         const saved = await saveTokens(serverUrl, refreshed);
         lastError = null;
         return saved;
@@ -914,7 +943,7 @@ export function createServerV2Service(
     return {
       configured: Boolean(serverUrl),
       loggedIn,
-      loginMode: await loadLoginMethod(),
+      loginMode: await loadLoginModeForDisplay(),
       serverUrl,
       gatewayBaseUrl: await loadGatewayBaseUrl(),
       user: await loadUser(),
@@ -1147,12 +1176,23 @@ export function createServerV2Service(
 
     if (serverUrl && tokens) {
       const client = getClientFor(serverUrl);
-      await revokeServerV2Token({
-        serverUrl,
-        token: tokens.refreshToken,
-        ...(options.clientId ? { clientId: options.clientId } : {}),
-        fetchImpl,
-      }).catch((error: unknown) => {
+      // 登出撤销同样按登录方式分流：密码会话的令牌不在 OAuth 家族里，`/oauth/revoke`
+      // 会静默失败、服务端令牌继续有效；旧 Web 契约的登出按 access token 吊销整个 grant。
+      const loginMethod = await loadLoginMethod();
+      const revoke =
+        loginMethod === "password"
+          ? logoutServerV2LegacySession({
+              serverUrl,
+              accessToken: tokens.accessToken,
+              fetchImpl,
+            })
+          : revokeServerV2Token({
+              serverUrl,
+              token: tokens.refreshToken,
+              ...(options.clientId ? { clientId: options.clientId } : {}),
+              fetchImpl,
+            });
+      await revoke.catch((error: unknown) => {
         logger.warn(undefined, "Server-V2 登出撤销失败（本地仍会清理）", {
           error: errorMessage(error),
         });

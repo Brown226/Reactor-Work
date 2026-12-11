@@ -283,6 +283,83 @@ export async function revokeServerV2Token(options: {
   }
 }
 
+/**
+ * 密码登录（webcompat）的令牌刷新。
+ *
+ * 与 OAuth 刷新不是同一条链路，也不能互相替代：密码登录签发的 refresh token 属于
+ * `reactor-legacy-web` 客户端，`/oauth/token` 按 client_id 精确查询，拿它去刷必然
+ * `invalid_grant`——表现就是「用一小时被踢回登录页」。这里走服务端为旧 Web 契约保留的
+ * `/auth/refresh`（JSON 入参、camelCase 回执）。
+ *
+ * 回执不带 `expires_in`，返回 0 交给 `saveTokens` 从 JWT 的 `exp` 推导。
+ */
+export async function refreshServerV2LegacyTokens(options: {
+  serverUrl: string;
+  refreshToken: string;
+  fetchImpl?: typeof fetch;
+}): Promise<ServerV2Tokens> {
+  const fetchImpl = options.fetchImpl ?? fetch;
+  const response = await fetchImpl(`${normalizeServerUrl(options.serverUrl)}/auth/refresh`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ refreshToken: options.refreshToken }),
+  });
+  const payload = await response.json().catch(() => null);
+  if (!response.ok) {
+    const errorMessage = readLegacyErrorMessage(payload);
+    // 401 用 invalid_grant 表达：调用方据此判定「登录已过期」而不是网络故障。
+    throw new ServerV2OAuthError(
+      response.status === 401 ? "invalid_grant" : "refresh_failed",
+      errorMessage ?? `刷新登录失败（HTTP ${response.status}）`,
+    );
+  }
+  const accessToken = readStringField(payload, "accessToken");
+  const refreshToken = readStringField(payload, "refreshToken");
+  if (!accessToken || !refreshToken) {
+    throw new ServerV2OAuthError("invalid_token_response", "服务端未返回有效令牌");
+  }
+  return { accessToken, refreshToken, tokenType: "Bearer", expiresIn: 0, scope: "" };
+}
+
+/** 旧 Web 契约的错误体是 `{ error: { code, message } }`；读不到就交给调用方用状态码兜底。 */
+function readLegacyErrorMessage(payload: unknown): string | null {
+  const record = asRecord(payload);
+  const error = asRecord(record["error"]);
+  return typeof error["message"] === "string" ? error["message"] : null;
+}
+
+/** 已解析的 JSON 在边界上只有 `unknown`：转成只读索引表后逐字段 `typeof` 校验。 */
+function asRecord(value: unknown): Record<string, unknown> {
+  // JSON 解析结果本就是无类型对象；这里只做容器判定，字段类型仍逐个校验。
+  return typeof value === "object" && value !== null ? (value as Record<string, unknown>) : {};
+}
+
+function readStringField(value: unknown, key: string): string {
+  const field = asRecord(value)[key];
+  return typeof field === "string" ? field : "";
+}
+
+/**
+ * 密码登录的登出撤销。
+ *
+ * 密码会话的令牌同样不在 OAuth 家族里，`/oauth/revoke` 会静默失败、服务端令牌继续有效。
+ * 旧 Web 契约的登出按 access token 吊销整个 grant，所以这里传 access 而不是 refresh。
+ */
+export async function logoutServerV2LegacySession(options: {
+  serverUrl: string;
+  accessToken: string;
+  fetchImpl?: typeof fetch;
+}): Promise<void> {
+  const fetchImpl = options.fetchImpl ?? fetch;
+  const response = await fetchImpl(`${normalizeServerUrl(options.serverUrl)}/auth/logout`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${options.accessToken}` },
+  });
+  if (!response.ok) {
+    throw new ServerV2OAuthError("logout_failed", `退出登录失败：HTTP ${response.status}`);
+  }
+}
+
 const HTML_ESCAPES: Readonly<Record<string, string>> = {
   "&": "&amp;",
   "<": "&lt;",

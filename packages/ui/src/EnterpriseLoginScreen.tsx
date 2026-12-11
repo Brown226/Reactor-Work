@@ -38,27 +38,32 @@ export function EnterpriseLoginScreen({
           <DesktopWindowControls />
         </div>
       ) : null}
-      <section className="relative z-10 flex w-full max-w-[26rem] flex-col gap-6 rounded-2xl border border-card-border bg-card p-8 shadow-md">
-        <header className="space-y-4">
-          <div className="inline-flex items-center rounded-full border border-border bg-background-alt px-3 py-1 text-ui-base text-foreground-subtle">
-            {intl.formatMessage({ id: "login.enterprise.eyebrow" })}
-          </div>
-          <div className="flex items-center gap-3">
-            <ReactorLogo className="h-8 w-auto" />
-            <h1 className="text-2xl font-semibold tracking-tight text-foreground">
-              {intl.formatMessage({ id: "login.title" })}
-            </h1>
-          </div>
-        </header>
+      <section className="relative z-10 flex w-full max-w-[26rem] flex-col overflow-hidden rounded-2xl border border-card-border bg-card shadow-md">
+        <div className="flex flex-col gap-6 px-7 py-8">
+          <header className="flex items-center gap-3">
+            <ReactorLogo className="size-10" />
+            <div className="min-w-0">
+              <h1 className="text-ui-xl font-semibold leading-tight tracking-tight text-foreground">
+                {intl.formatMessage({ id: "login.title" })}
+              </h1>
+              <p className="mt-0.5 text-ui-sm text-foreground-subtle">
+                {intl.formatMessage({ id: "login.enterprise.eyebrow" })}
+              </p>
+            </div>
+          </header>
 
-        <ReactorServerLoginForm
-          variant="login"
-          onLoggedIn={() => onComplete("enterprise")}
-          {...(lockedServerUrl?.trim() ? { lockedServerUrl } : {})}
-        />
+          <ReactorServerLoginForm
+            variant="login"
+            onLoggedIn={() => onComplete("enterprise")}
+            {...(lockedServerUrl?.trim() ? { lockedServerUrl } : {})}
+          />
+        </div>
 
-        <footer className="border-t border-border pt-4 text-ui-base leading-6 text-foreground-subtle">
-          <p>{intl.formatMessage({ id: "login.enterprise.helpAdmin" })}</p>
+        {/* 帮助文案沉到底栏：它是登录失败后的去处，不该和输入框抢视线。 */}
+        <footer className="border-t border-border bg-surface px-7 py-4">
+          <p className="text-ui-xs leading-5 text-foreground-subtle">
+            {intl.formatMessage({ id: "login.enterprise.helpAdmin" })}
+          </p>
         </footer>
       </section>
     </main>

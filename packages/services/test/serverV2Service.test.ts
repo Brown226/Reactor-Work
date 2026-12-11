@@ -21,7 +21,6 @@ import {
 import {
   createServerV2Service,
   SERVER_V2_CREDENTIAL_KEYS,
-  ServerV2PasswordChangeRequiredError,
   ServerV2ReauthenticationRequiredError,
   ServerV2UnsupportedError,
 } from "../src/reactor-server/serverV2Service.js";
@@ -64,6 +63,15 @@ function parseJsonBody(raw: string | null): unknown {
   } catch {
     return raw;
   }
+}
+
+/** 旧 Web 契约的 access token 是无签名 JWT；`saveTokens` 靠它的 `exp` 推过期时间。 */
+function legacyJwt(subject: string, expiresAtMs: number): string {
+  const payload = Buffer.from(
+    JSON.stringify({ sub: subject, exp: Math.floor(expiresAtMs / 1000) }),
+    "utf8",
+  ).toString("base64url");
+  return `eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.${payload}.`;
 }
 
 function defaultCatalog(models?: readonly Record<string, unknown>[]): Record<string, unknown> {
@@ -127,6 +135,8 @@ async function createHarness(options: HarnessOptions = {}) {
   let providerRevision = 0;
   let keySequence = 0;
   let refreshCalls = 0;
+  let legacyRefreshCalls = 0;
+  let legacyLogoutCalls = 0;
   let rotateCalls = 0;
   let createKeyCalls = 0;
 
@@ -362,6 +372,25 @@ async function createHarness(options: HarnessOptions = {}) {
     if (method === "POST" && path === "/auth/change-password") {
       return jsonResponse({ user: { uid: "user-1" } });
     }
+    if (method === "POST" && path === "/auth/refresh") {
+      legacyRefreshCalls += 1;
+      const refreshToken =
+        typeof jsonBody["refreshToken"] === "string" ? jsonBody["refreshToken"] : "";
+      if (!refreshToken) {
+        return jsonResponse(
+          { error: { code: "invalid_request", message: "缺少 refreshToken" } },
+          400,
+        );
+      }
+      return jsonResponse({
+        accessToken: legacyJwt("legacy-2", clock.value + 60 * 60_000),
+        refreshToken: "refresh-legacy-2",
+      });
+    }
+    if (method === "POST" && path === "/auth/logout") {
+      legacyLogoutCalls += 1;
+      return new Response(null, { status: 204 });
+    }
     if (method === "GET" && path === "/api/v1/billing/account") {
       return jsonResponse({
         id: "account-1",
@@ -412,6 +441,8 @@ async function createHarness(options: HarnessOptions = {}) {
     apiKeys,
     counts: {
       refresh: () => refreshCalls,
+      legacyRefresh: () => legacyRefreshCalls,
+      legacyLogout: () => legacyLogoutCalls,
       rotate: () => rotateCalls,
       createKey: () => createKeyCalls,
       openExternal: () => loginOpenExternalCalls,
@@ -623,12 +654,18 @@ test("模型目录：text/chat/无 kind 进入 provider，embedding/image 被过
   const provider = [...harness.providers.values()][0];
   assert.ok(provider);
   assert.deepEqual([...provider.modelIds], models);
+  // 知识库目录收 text（映射成 chat）/chat/embedding/rerank：库设置的「解析摘要模型」
+  // 从这里选，只收 embedding/rerank 会让该下拉框永远显示「未配置」。
+  // 空 kind 只进 provider（`isChatKind` 视为 chat），不进知识库目录——知识库需要
+  // 明确的模型类型才能分到 embedding/rerank/chat 三段。
   assert.deepEqual(
     storedJson(harness.credentialsStore, SERVER_V2_KNOWLEDGE_MODELS_CREDENTIAL_KEY),
     {
       version: 1,
       gatewayBaseUrl: GATEWAY_URL,
       models: [
+        { id: "text@m-text", model: "text@m-text", displayName: "Text", kind: "chat" },
+        { id: "chat@m-chat", model: "chat@m-chat", displayName: "Chat", kind: "chat" },
         {
           id: "emb@m-embedding",
           model: "emb@m-embedding",
@@ -664,6 +701,10 @@ test("模型目录：text/chat/无 kind 进入 provider，embedding/image 被过
         displayName: "Rerank",
         kind: "rerank",
       },
+    ],
+    chatModels: [
+      { id: "text@m-text", model: "text@m-text", displayName: "Text", kind: "chat" },
+      { id: "chat@m-chat", model: "chat@m-chat", displayName: "Chat", kind: "chat" },
     ],
   });
 });
@@ -770,13 +811,14 @@ test("mustChangePassword：保留会话交给强制改密弹窗，不创建模�
   });
   t.after(() => rm(harness.directory, { recursive: true, force: true }));
 
-  await assert.rejects(
-    () => harness.service.login(loginInput()),
-    (error: unknown) =>
-      error instanceof ServerV2PasswordChangeRequiredError && String(error.message).includes("初始密码"),
-  );
+  // 登录**不抛错**：抛错会被登录页当失败处理，用户永远进不到强制改密弹窗。
+  // 正确行为是返回「已登录 + mustChangePassword」，由 Root 的门禁拦住工作区。
+  const status = await harness.service.login(loginInput());
+  assert.equal(status.loggedIn, true);
+  assert.equal(status.user?.mustChangePassword, true);
   assert.equal(harness.counts.createKey(), 0);
-  assert.equal(harness.counts.openExternal(), 0);
+  // 走的是浏览器授权登录，打开授权页是正常流程（1 次），不能因此判失败。
+  assert.equal(harness.counts.openExternal(), 1);
   assert.equal(
     harness.requests.some((request) => request.url.includes("/api/v1/models")),
     false,
@@ -785,6 +827,8 @@ test("mustChangePassword：保留会话交给强制改密弹窗，不创建模�
   // 会话必须保留：Root 的强制改密门禁读 status.loggedIn + user.mustChangePassword。
   assert.equal(harness.credentialsStore.has(SERVER_V2_CREDENTIAL_KEYS.tokens), true);
 
+  // 改密：本用例走的是浏览器授权（OAuth）登录，没有本地密码。服务端桩没有
+  // /api/v1/me/password（404）时只能引导用户去服务端网页改密，不能静默失败。
   await assert.rejects(
     () => harness.service.changePassword("old-password", "new-password"),
     (error: unknown) => error instanceof ServerV2UnsupportedError,
@@ -793,7 +837,7 @@ test("mustChangePassword：保留会话交给强制改密弹窗，不创建模�
 
 test("密码登录：loginWithPassword 走 /auth/login 并在状态里如实标记 password", async (t) => {
   const harness = await createHarness();
-  t.after(() => rm(harness.directory, { recursive: true, force: true }));
+  t.after(() => cleanupDirectory(harness.directory));
 
   const status = await harness.service.loginWithPassword?.({
     serverUrl: SERVER_URL,
@@ -812,15 +856,80 @@ test("密码登录：loginWithPassword 走 /auth/login 并在状态里如实标�
   assert.equal(harness.counts.openExternal(), 0);
 });
 
+test("密码会话：过期后走 /auth/refresh 而不是 /oauth/token", async (t) => {
+  const harness = await createHarness();
+  t.after(() => cleanupDirectory(harness.directory));
+
+  await harness.service.loginWithPassword?.({
+    serverUrl: SERVER_URL,
+    username: "user-1",
+    password: "legacy-access-1",
+  });
+  // 密码登录签发的 access token 也是 JWT，过期时间同样由 exp 决定。
+  assert.equal(harness.counts.legacyRefresh(), 0);
+
+  harness.clock.value += 2 * 60 * 60_000;
+  const status = await harness.service.getStatus();
+  assert.equal(status.loggedIn, true);
+  assert.equal(harness.counts.legacyRefresh(), 1);
+  assert.equal(harness.counts.refresh(), 0, "密码会话不得去打 OAuth 刷新端点");
+
+  const tokens = storedJson(harness.credentialsStore, SERVER_V2_CREDENTIAL_KEYS.tokens);
+  assert.equal(tokens.refreshToken, "refresh-legacy-2");
+  assert.equal(status.loginMode, "password");
+});
+
+test("密码会话：登出走 /auth/logout 并按 access token 吊销", async (t) => {
+  const harness = await createHarness();
+  t.after(() => cleanupDirectory(harness.directory));
+
+  await harness.service.loginWithPassword?.({
+    serverUrl: SERVER_URL,
+    username: "user-1",
+    password: "legacy-access-1",
+  });
+  const session = storedJson(harness.credentialsStore, SERVER_V2_CREDENTIAL_KEYS.tokens);
+  await harness.service.logout();
+
+  assert.equal(harness.counts.legacyLogout(), 1);
+  assert.equal(
+    harness.requests.some((request) => request.url.endsWith("/oauth/revoke")),
+    false,
+    "密码会话的 refresh token 不在 OAuth 家族里，撤销必然静默失败",
+  );
+  const logoutRequest = harness.requests.find((request) =>
+    request.url.endsWith("/auth/logout"),
+  );
+  assert.ok(logoutRequest, "必须真的调用旧 Web 契约的登出");
+  // 旧 Web 契约按 access token 吊销 grant；传 refresh token 会吊销不到任何东西。
+  assert.equal(logoutRequest.authorization, `Bearer ${String(session.accessToken)}`);
+  assert.equal(harness.credentialsStore.has(SERVER_V2_CREDENTIAL_KEYS.tokens), false);
+});
+
+test("登录形态：未记录时默认密码表单，已记录 oauth 保持浏览器授权", async (t) => {
+  const harness = await createHarness();
+  t.after(() => cleanupDirectory(harness.directory));
+
+  const fresh = await harness.service.getStatus();
+  assert.equal(fresh.loginMode, "password", "首次登录应默认账号密码表单");
+
+  await harness.service.login(loginInput());
+  const afterOauth = await harness.service.getStatus();
+  assert.equal(afterOauth.loginMode, "oauth", "浏览器授权登录后不得被改回密码形态");
+});
+
 /** Windows 上 fire-and-forget 的策略写入会与清理竞争，有限重试即可，不改业务代码。 */
 async function cleanupDirectory(directory: string): Promise<void> {
+  // ENOTEMPTY：目录里还有并发写入；EBUSY/EPERM：句柄尚未释放。都只是清理时序问题。
   for (let attempt = 0; attempt < 5; attempt += 1) {
     try {
       await rm(directory, { recursive: true, force: true });
       return;
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "ENOTEMPTY" && attempt < 4) throw error;
-      if (attempt === 4) return;
+      const code = (error as NodeJS.ErrnoException).code;
+      const retryable = code === "ENOTEMPTY" || code === "EBUSY" || code === "EPERM";
+      if (!retryable || attempt === 4) return;
+      // 真实等待是必要的：Windows 释放目录句柄需要时间，这不是可虚拟的定时器断言。
       await new Promise((resolve) => setTimeout(resolve, 20 * (attempt + 1)));
     }
   }

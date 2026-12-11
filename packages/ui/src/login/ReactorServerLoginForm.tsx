@@ -5,20 +5,17 @@
  * 提交与错误展示只写一遍，避免两处登录行为慢慢分叉。
  * 令牌与企业 provider 的写入都由 `IReactorServerService` 独占，这里只负责收集输入。
  *
- * ## 两种协议由用户选择（不是靠探测）
+ * ## 登录形态
  *
- * 客户端同时带旧 JWT 链路与 Server-V2 两套实现，但**同一进程只能用一套**：Host 在启动时
- * 按 `{数据根}/server-api.json` 创建对应 service。用户在登录页选择协议，选中值写入 marker，
- * 登录成功时借数据命名空间切换的那次重启生效。
+ * - **登录页**：只给账号 + 密码 + 地址，凭据走 V2 服务端的 `/auth/login` 兼容面。
+ *   浏览器授权只剩一个兜底入口，仅在服务端关闭兼容面（404「接口未启用」）后出现——
+ *   否则那种部署会把所有人锁在门外。
+ * - **设置页**：按上次的登录方式回填，保留浏览器授权 ↔ 账号密码的切换。
  *
- * 为什么不做「自动探测」：探测本身就要发请求，旧服务端遇到 `/.well-known/` 会 404，
- * 虽然能区分但多一次失败往返；而且客户明确知道自己用的是哪一代服务端，手选更直接。
+ * ## 协议切换（1.6 之前的历史能力）
  *
- * 两种登录形态互斥：
- * - 旧服务端（`loginMode` 缺省）：收集账号 + 密码 + 地址，由 host 直接换令牌。
- * - Server-V2（`loginMode=oauth`）：只收集地址，凭据由浏览器授权页收集。
- *   V2 的 `login()` 不读取账号密码，所以**绝不能**在 V2 下渲染密码框——
- *   那会让用户以为自己填的凭据生效，实际被静默忽略。
+ * 客户端曾同时带旧 JWT 链路与 V2 两套实现，由用户在登录页选择协议并写 marker、
+ * 借重启生效。1.6 起 `serverV2Only` 恒真，这套切换只剩重启兜底逻辑，不再展示入口。
  */
 import { EyeIcon, EyeOffIcon, Loader2, LogIn, TriangleAlertIcon } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
@@ -68,8 +65,13 @@ export function ReactorServerLoginForm({
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [passwordVisible, setPasswordVisible] = useState(false);
-  /** 新版服务端下用户主动选的登录方式：false = 浏览器授权，true = 账号密码。 */
-  const [passwordLogin, setPasswordLogin] = useState(false);
+  /**
+   * 新版服务端下用户主动选的登录方式：false = 浏览器授权，true = 账号密码。
+   *
+   * 登录页初值 `true`（账号密码是唯一默认形态）；设置页初值 `false`，等 `status`
+   * 回来再按记录纠正。设置页若也初始化成密码，浏览器授权用户会先看到密码表单再跳变。
+   */
+  const [passwordLogin, setPasswordLogin] = useState(() => variant === "login");
 
   const configuredServerUrl = status?.serverUrl ?? null;
   useEffect(() => {
@@ -101,12 +103,13 @@ export function ReactorServerLoginForm({
    * 界面必须显示用户刚选的那一项（并提示"重启后生效"），否则点了切换却毫无反应。
    */
   const [selectedApiMode, setSelectedApiMode] = useState<ReactorServerApiMode | null>(null);
-  // 已用密码登录过的会话回到登录页时，默认仍展示密码表单（服务端 /auth/login 可用）。
+  // 登录页固定账号密码；设置页按上次的登录方式回填，避免用户以为浏览器授权没了。
   useEffect(() => {
+    if (variant !== "settings") return;
     const mode = status?.loginMode;
     if (mode === undefined) return; // 旧服务端没有该字段，保持表单默认形态
     setPasswordLogin(mode === "password");
-  }, [status?.loginMode]);
+  }, [status?.loginMode, variant]);
   // 1.6 起全面使用 Server-V2，不再提供旧版登录入口。
   const serverV2Only = stageAtLeast("1.6");
   useEffect(() => {
@@ -364,6 +367,16 @@ export function ReactorServerLoginForm({
       </Button>
     ) : null;
 
+  /**
+   * 登录页默认只给账号密码。唯一例外：服务端关了 `/auth/login` 兼容面（404「接口未启用」），
+   * 密码表单永远登不上，必须留一条浏览器授权的路，否则用户被锁在门外。
+   * 只在错误明确指向这个原因时出现，平时不占位置。
+   *
+   * shortcut: 按错误文案匹配而非错误码，服务端改文案会让兜底入口消失；
+   * 等 `/auth/*` 的错误体带上稳定的 `code` 透传到 renderer 再换成结构化判定。
+   */
+  const webcompatUnavailable = visibleError?.includes("接口未启用") ?? false;
+
   if (variant === "login" && effectiveOauth === undefined) {
     return (
       <div className="space-y-4" data-testid={TID_REACTOR_SERVER_STATUS} data-state="loading">
@@ -545,6 +558,7 @@ export function ReactorServerLoginForm({
         <LoginField label={intl.formatMessage({ id: "settings.reactorServer.username" })}>
           <Input
             size="lg"
+            className="h-10"
             data-testid={TID_REACTOR_SERVER_USERNAME_INPUT}
             value={username}
             disabled={isBusy || entering}
@@ -563,7 +577,7 @@ export function ReactorServerLoginForm({
               value={password}
               disabled={isBusy || entering}
               autoComplete="current-password"
-              className="pr-10"
+              className="h-10 pr-10"
               onChange={(event) => setPassword(event.target.value)}
               onKeyDown={onEnter}
             />
@@ -601,7 +615,7 @@ export function ReactorServerLoginForm({
               placeholder={intl.formatMessage({
                 id: "settings.reactorServer.serverUrlPlaceholder",
               })}
-              className="font-mono"
+              className="h-10 font-mono"
               onChange={(event) => setServerUrl(event.target.value)}
               onKeyDown={onEnter}
             />
@@ -625,6 +639,9 @@ export function ReactorServerLoginForm({
             submitLabel
           )}
         </Button>
+        {/* 登录页只留账号密码；浏览器授权仅在服务端未开兼容面时作为兜底出现，
+            否则关掉 webcompat 的部署会把所有人锁在门外。 */}
+        {webcompatUnavailable ? loginModeToggle : null}
       </div>
     );
   }
