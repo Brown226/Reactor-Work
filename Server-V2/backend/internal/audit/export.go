@@ -53,7 +53,7 @@ func (s *Service) export(w http.ResponseWriter, r *http.Request, scope membersco
 		rows = append(rows, items...)
 		in.PageOffset += in.PageSize
 	}
-	truncated := len(rows) >= exportLimit
+	truncated := len(rows) > exportLimit
 	if truncated {
 		rows = rows[:exportLimit]
 	}
