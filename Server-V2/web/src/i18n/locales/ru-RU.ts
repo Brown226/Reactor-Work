@@ -1143,6 +1143,8 @@ export const ruRU = {
         searchSuccess: "Поиск завершён",
         actionType: "Тип действия",
         result: "Результат",
+        export: "Экспорт CSV",
+        exportDone: "Экспорт завершён",
       },
       columns: {
         time: "Время",

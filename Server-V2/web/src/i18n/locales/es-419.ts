@@ -1142,6 +1142,8 @@ export const es419 = {
         searchSuccess: "Búsqueda completada",
         actionType: "Tipo de acción",
         result: "Resultado",
+        export: "Exportar CSV",
+        exportDone: "Exportación completada",
       },
       columns: {
         time: "Fecha y hora",

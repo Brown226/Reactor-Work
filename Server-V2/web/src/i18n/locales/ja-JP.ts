@@ -1119,6 +1119,8 @@ export const jaJP = {
         searchSuccess: "検索が完了しました",
         actionType: "操作タイプ",
         result: "実行結果",
+        export: "CSV を書き出す",
+        exportDone: "書き出しが完了しました",
       },
       columns: {
         time: "日時",

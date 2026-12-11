@@ -1161,6 +1161,8 @@ export const deDE = {
         searchSuccess: "Suche abgeschlossen",
         actionType: "Aktionstyp",
         result: "Ergebnis",
+        export: "CSV exportieren",
+        exportDone: "Export abgeschlossen",
       },
       columns: {
         time: "Zeitpunkt",

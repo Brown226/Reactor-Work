@@ -106,7 +106,8 @@ func fixture(t *testing.T) (*Service, Actor) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfg.ConnConfig.RuntimeParams["search_path"] = schema
+	// pgvector 等扩展建在 public，测试 schema 必须能回落到 public 才能解析 vector 类型。
+	cfg.ConnConfig.RuntimeParams["search_path"] = schema + ",public"
 	pool, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
 		t.Fatal(err)

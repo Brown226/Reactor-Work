@@ -1091,6 +1091,8 @@ export const ar = {
         searchSuccess: "اكتمل البحث",
         actionType: "نوع الإجراء",
         result: "النتيجة",
+        export: "تصدير CSV",
+        exportDone: "اكتمل التصدير",
       },
       columns: {
         time: "الوقت",

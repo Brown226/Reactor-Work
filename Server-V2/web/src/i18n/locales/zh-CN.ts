@@ -2754,6 +2754,8 @@ export const zhCN = {
         searchSuccess: "搜索完成",
         actionType: "操作类型",
         result: "结果",
+        export: "导出 CSV",
+        exportDone: "导出完成",
       },
       columns: {
         time: "时间",

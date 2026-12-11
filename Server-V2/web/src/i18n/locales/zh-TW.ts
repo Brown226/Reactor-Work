@@ -1100,6 +1100,8 @@ export const zhTW = {
         searchSuccess: "搜尋完成",
         actionType: "操作類型",
         result: "結果",
+        export: "匯出 CSV",
+        exportDone: "匯出完成",
       },
       columns: {
         time: "時間",

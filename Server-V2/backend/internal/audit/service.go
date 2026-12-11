@@ -151,6 +151,10 @@ func (s *Service) list(w http.ResponseWriter, r *http.Request, scope memberscope
 		failure(r.Context(), w, 400, "invalid_request", err.Error())
 		return
 	}
+	if strings.EqualFold(r.URL.Query().Get("format"), "csv") {
+		s.export(w, r, scope, in)
+		return
+	}
 	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
 	defer cancel()
 	in.VisibleUsers = scope.IDs()

@@ -2919,6 +2919,8 @@ export const enUS = {
         searchSuccess: "Search complete",
         actionType: "Action type",
         result: "Result",
+        export: "Export CSV",
+        exportDone: "Export complete",
       },
       columns: {
         time: "Time",

@@ -1160,6 +1160,8 @@ export const frFR = {
         searchSuccess: "Recherche terminée",
         actionType: "Type d’action",
         result: "Résultat",
+        export: "Exporter en CSV",
+        exportDone: "Export terminé",
       },
       columns: {
         time: "Date et heure",

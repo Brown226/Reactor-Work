@@ -20,7 +20,14 @@ func sanitize(value any, depth int) any {
 			switch key {
 			case "before", "after", "request", "value", "settings", "settings_section", "authentication", "branding", "billing", "email", "smtp", "oauth", "providers", "advanced_config", "resources", "grants", "members", "quotas", "tools":
 				out[key] = sanitize(item, depth+1)
-			case "id", "pairing_id", "platform", "name", "display_name", "model_id", "requested_model_id", "executed_model_id", "fallback_model_id", "user_id", "user_ids", "group_id", "group_ids", "all_users", "owner_user_id", "resource_id", "resource_type", "subject_type", "subject_id", "type", "role", "status", "enabled", "protocol", "ownership_type", "access_level", "usage_requirement", "schema_version", "revision", "amount", "reason", "mode", "charging_mode", "quota_refresh_cycle", "root_credits", "input_credits_per_million_tokens", "cached_input_credits_per_million_tokens", "output_credits_per_million_tokens", "credit_multiplier", "context_window_tokens", "max_output_tokens", "supports_vision", "supports_reasoning", "tag_ids", "rule_ids", "skill_ids", "expert_id", "provider_id", "connector_id", "external_user_id", "method", "route", "body_omitted", "environment", "app_id", "configured", "credentials_configured", "certificate_expires_at", "upstream_status", "fallback_status", "source":
+			// 权限与策略变更必须看得出「改成了什么」：这些键只承载受众范围、
+			// 开关、权限码和策略条目，不含凭证，可以整体放行。
+			case "kind", "roles", "groupIds", "uids", "scope_kind", "scope_roles", "scope_group_ids", "scope_uids",
+				"computerUse", "browserUse", "webAccess", "policies", "pluginId",
+				"permissions", "expectedRevision", "defaultApprovalMode", "commandBlacklist",
+				"egressAllowlist", "quota", "productDocsUrl", "monthlyTokenLimit", "alertThresholds":
+				out[key] = sanitize(item, depth+1)
+			case "id", "pairing_id", "platform", "name", "display_name", "login_name", "model_id", "requested_model_id", "executed_model_id", "fallback_model_id", "user_id", "user_ids", "group_id", "group_ids", "all_users", "owner_user_id", "resource_id", "resource_type", "subject_type", "subject_id", "type", "role", "status", "enabled", "protocol", "ownership_type", "access_level", "usage_requirement", "schema_version", "revision", "amount", "reason", "mode", "charging_mode", "quota_refresh_cycle", "root_credits", "input_credits_per_million_tokens", "cached_input_credits_per_million_tokens", "output_credits_per_million_tokens", "credit_multiplier", "context_window_tokens", "max_output_tokens", "supports_vision", "supports_reasoning", "tag_ids", "rule_ids", "skill_ids", "expert_id", "provider_id", "connector_id", "external_user_id", "method", "route", "body_omitted", "environment", "app_id", "configured", "credentials_configured", "certificate_expires_at", "upstream_status", "fallback_status", "source":
 				out[key] = sanitize(item, depth+1)
 			default:
 				out[key] = "[REDACTED]"

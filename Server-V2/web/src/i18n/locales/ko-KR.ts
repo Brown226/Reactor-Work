@@ -1101,6 +1101,8 @@ export const koKR = {
         searchSuccess: "검색이 완료되었습니다",
         actionType: "작업 유형",
         result: "실행 결과",
+        export: "CSV 내보내기",
+        exportDone: "내보내기 완료",
       },
       columns: {
         time: "시간",

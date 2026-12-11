@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import {
+  Download04Icon,
   FilterHorizontalIcon,
   Loading03Icon,
   Search02Icon,
@@ -170,6 +171,7 @@ export function OperationLogsPage() {
   const [error, setError] = useState<string>()
   const [loading, setLoading] = useState(true)
   const [searching, setSearching] = useState(false)
+  const [exporting, setExporting] = useState(false)
   const searchRevisionRef = useRef<number | null>(null)
   const [accountUserID, setAccountUserID] = useState<string | null>(null)
   if (previousQuery !== filterQuery) {
@@ -293,6 +295,38 @@ export function OperationLogsPage() {
     searchRevisionRef.current = changed ? revision : revision + 1
     setSearching(true)
     if (!changed) setRevision((value) => value + 1)
+  }
+
+  const exportLogs = async () => {
+    setExporting(true)
+    try {
+      const response = await fetch(`${path}&format=csv`, {
+        credentials: "include",
+      })
+      if (!response.ok) {
+        const payload = await response.json().catch(() => null)
+        throw new Error(
+          payload?.error?.message ?? t("pages.operationLogs.filters.export")
+        )
+      }
+      const url = URL.createObjectURL(await response.blob())
+      const anchor = document.createElement("a")
+      anchor.href = url
+      anchor.download = `audit-logs-${Date.now()}.csv`
+      anchor.click()
+      window.setTimeout(() => URL.revokeObjectURL(url), 0)
+      showToast({
+        status: "success",
+        title: t("pages.operationLogs.filters.exportDone"),
+      })
+    } catch (reason: unknown) {
+      showToast({
+        status: "error",
+        title: reason instanceof Error ? reason.message : String(reason),
+      })
+    } finally {
+      setExporting(false)
+    }
   }
 
   return (
@@ -475,6 +509,23 @@ export function OperationLogsPage() {
                 }
               />
               {t("pages.operationLogs.filters.search")}
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={exporting || loading}
+              onClick={() => void exportLogs()}
+            >
+              <HugeiconsIcon
+                icon={exporting ? Loading03Icon : Download04Icon}
+                data-icon="inline-start"
+                className={
+                  exporting
+                    ? "animate-spin motion-reduce:animate-none"
+                    : undefined
+                }
+              />
+              {t("pages.operationLogs.filters.export")}
             </Button>
             {invalidRange && (
               <p
