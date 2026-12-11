@@ -2672,6 +2672,10 @@ exceptions:
       - packages/shared/src/serverApiMode.ts
       - packages/services/src/serverApiMode.ts
     reason: 双协议客户端新增的两个纯数据模块。shared 侧只放类型、常量与归一化/序列化（与 userDataScope.ts 同构，无 IO）；services 侧只放 marker 文件读写与优先级链（env > marker > 构建期注入 > 默认），是 `{数据根}/server-api.json` 的唯一写者。两者都落在未受管的 shared / services 包，接管整包需要单独的模块边界整理，不在本次范围内。
+  - id: workspace-file-ignore-existing-brand-edit
+    rule: unmanaged-new-file
+    paths: [ packages/services/src/file/workspaceFileIgnore.ts ]
+    reason: 该文件在开源导入提交 872ad960（2026-09-21）已存在，本次品牌改名只替换模板说明里的产品名，并补一段「标记字面量不能改品牌名」的注释（改字面量会让既有工作区的 .zcodeignore 失去分段标记、按钮退化为整体重建）。未新增文件、模块或状态 owner，接管整个 services 未受管模块不在本次范围内。
   - id: windows-cua-operation-indicator-existing-file
     rule: unmanaged-new-file
     paths: [ packages/desktop/src/main/windowsCuaOperationIndicatorContent.ts ]
