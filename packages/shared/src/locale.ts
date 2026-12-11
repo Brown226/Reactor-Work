@@ -4,10 +4,19 @@ import { SUPPORTED_LOCALES, type Locale, type LocalePreference } from "./protoco
 export const LOCALE_NATIVE_NAMES: Record<Locale, string> = {
   "zh-CN": "中文简体",
   "en-US": "English",
-  "ja-JP": "日本語",
-  "ru-RU": "Русский",
-  "ko-KR": "한국어",
 };
+
+/**
+ * 已下线语言：上游带过 ja/ru/ko 三套文案表，内网交付只保留中英后移除。
+ * 保留识别能力只为一件事——把用户 setting.json 里已存下的旧值归一，
+ * 否则 localeSchema 校验失败会让 settingService 返回默认值并在下次写盘时**覆盖掉全部设置**。
+ */
+const REMOVED_LOCALES: ReadonlySet<string> = new Set(["ja-JP", "ru-RU", "ko-KR"]);
+
+/** 旧值归一：已下线语言统一落到 en-US，其它非法值保持原样交给 schema 判定。 */
+export function coerceRemovedLocale(value: unknown): unknown {
+  return typeof value === "string" && REMOVED_LOCALES.has(value) ? "en-US" : value;
+}
 
 export function isLocale(value: unknown): value is Locale {
   return typeof value === "string" && (SUPPORTED_LOCALES as readonly string[]).includes(value);
@@ -19,24 +28,12 @@ export function isLocalePreference(value: unknown): value is LocalePreference {
 
 /**
  * 把系统/浏览器语言标签（如 navigator.language、app.getLocale()、Intl locale）映射到支持的界面语言。
- * 「跟随系统」统一走这里：zh*→zh-CN、ja*→ja-JP、ru*→ru-RU、ko*→ko-KR，其它和空值→en-US。
- * 以前各处各自写 `startsWith("zh") ? "zh-CN" : "en-US"`，新增语言时容易漏改。
+ * 「跟随系统」统一走这里：zh*→zh-CN，其它和空值→en-US（原 ja/ru/ko 分支随语言下线移除）。
  */
 export function resolveLocaleFromLanguageTag(tag: string | null | undefined): Locale {
   const lower = tag?.trim().toLowerCase().replaceAll("_", "-") ?? "";
   const primary = lower.split("-")[0] ?? "";
-  switch (primary) {
-    case "zh":
-      return "zh-CN";
-    case "ja":
-      return "ja-JP";
-    case "ru":
-      return "ru-RU";
-    case "ko":
-      return "ko-KR";
-    default:
-      return "en-US";
-  }
+  return primary === "zh" ? "zh-CN" : "en-US";
 }
 
 /**

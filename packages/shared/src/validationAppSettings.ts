@@ -5,7 +5,11 @@ import {
   DEFAULT_APP_TOOL_SEARCH_MODE,
 } from "./app-runtime-preferences.js";
 import { SUPPORTED_LOCALES } from "./protocol.js";
-import { resolvePersistedUiLocale, resolvePersistedUiLocalePreference } from "./locale.js";
+import {
+  coerceRemovedLocale,
+  resolvePersistedUiLocale,
+  resolvePersistedUiLocalePreference,
+} from "./locale.js";
 import { REMOTE_ASSET_INSTALL_MODES } from "./remoteAssetInstallMode.js";
 import { isKnownRemoteResourcePackageId } from "./remoteResourcePackages.js";
 import { wslUserSchema } from "./wslUserValidation.js";
@@ -296,6 +300,24 @@ function migrateMessageStreamShowReasoningDefault(value: unknown): unknown {
     messageStreamShowReasoning: true,
     messageStreamShowReasoningMigrationInitialized: true,
   };
+}
+
+/**
+ * 已下线语言（ja-JP/ru-RU/ko-KR）归一。
+ * 原因：这三套文案表随内网交付移除后不再在 SUPPORTED_LOCALES 里，旧 setting.json 里存的值
+ * 会让 localeSchema 校验失败；settingService 失败即返回默认值并在下次写盘覆盖全部设置。
+ * 必须在 schema 校验前的 preprocess 链里执行，且同时覆盖新旧两组字段。
+ */
+function coerceRemovedLocales(value: unknown): unknown {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return value;
+  }
+  const raw = value as Record<string, unknown>;
+  const coerced: Record<string, unknown> = { ...raw };
+  for (const key of ["locale", "uiLocale", "localePreference", "uiLocalePreference"]) {
+    if (key in coerced) coerced[key] = coerceRemovedLocale(coerced[key]);
+  }
+  return coerced;
 }
 
 /**
@@ -621,16 +643,18 @@ const appSettingsObjectSchema = z.object({
 
 export const appSettingsSchema = z.preprocess(
   (value) =>
-    sanitizeEmbeddedBrowserViewportPreference(
-      sanitizeDesktopWindowSize(
-        migrateMessageStreamShowReasoningDefault(
-          migrateCloseToTrayOnWindowsDefault(
-            migrateLegacyLocalePreference(
-              applyPersistedUiLocaleFields(
-                sanitizeZCodeEndpointOrigin(
-                  migrateLegacyWorkspaceSession(
-                    migrateLegacyBuiltinAgentCliProviders(
-                      migrateRemoteBoundaryIntroAcknowledgement(migrateTaskAutoArchiveReset(value)),
+    coerceRemovedLocales(
+      sanitizeEmbeddedBrowserViewportPreference(
+        sanitizeDesktopWindowSize(
+          migrateMessageStreamShowReasoningDefault(
+            migrateCloseToTrayOnWindowsDefault(
+              migrateLegacyLocalePreference(
+                applyPersistedUiLocaleFields(
+                  sanitizeZCodeEndpointOrigin(
+                    migrateLegacyWorkspaceSession(
+                      migrateLegacyBuiltinAgentCliProviders(
+                        migrateRemoteBoundaryIntroAcknowledgement(migrateTaskAutoArchiveReset(value)),
+                      ),
                     ),
                   ),
                 ),

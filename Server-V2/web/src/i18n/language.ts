@@ -1,17 +1,11 @@
 export const DEFAULT_LANGUAGE = "en-US"
 export const LANGUAGE_STORAGE_KEY = "monkeyai-admin-language"
 
+// 内网交付只保留中英：上游带来的日/韩/俄/西/法/德/阿/繁中表已移除，
+// 减少后续上游 i18n 变更的补齐成本。
 export const LANGUAGE_OPTIONS = [
   { value: "en-US", label: "English" },
   { value: "zh-CN", label: "简体中文" },
-  { value: "ja-JP", label: "日本語" },
-  { value: "zh-TW", label: "繁體中文" },
-  { value: "ko-KR", label: "한국어" },
-  { value: "es-419", label: "Español" },
-  { value: "fr-FR", label: "Français" },
-  { value: "de-DE", label: "Deutsch" },
-  { value: "ru-RU", label: "Русский" },
-  { value: "ar", label: "العربية" },
 ] as const
 
 export type SupportedLanguage = (typeof LANGUAGE_OPTIONS)[number]["value"]
@@ -39,25 +33,13 @@ export function matchSupportedLanguage(
   }
 
   if (normalized === "zh" || normalized.startsWith("zh-")) {
-    const usesTraditionalChinese = normalized
-      .split("-")
-      .some((part) => ["hant", "tw", "hk", "mo"].includes(part))
-
-    return usesTraditionalChinese ? "zh-TW" : "zh-CN"
+    // 繁体中文表已随语言精简移除，zh-Hant/zh-TW 等变体统一落到简体。
+    return "zh-CN"
   }
 
   const languageMatches: ReadonlyArray<
     readonly [languageCode: string, supportedLanguage: SupportedLanguage]
-  > = [
-    ["en", "en-US"],
-    ["ja", "ja-JP"],
-    ["ko", "ko-KR"],
-    ["es", "es-419"],
-    ["fr", "fr-FR"],
-    ["de", "de-DE"],
-    ["ru", "ru-RU"],
-    ["ar", "ar"],
-  ]
+  > = [["en", "en-US"]]
 
   for (const [languageCode, supportedLanguage] of languageMatches) {
     if (
@@ -84,6 +66,8 @@ export function detectBrowserLanguage(
   return DEFAULT_LANGUAGE
 }
 
-export function getLanguageDirection(language: string): "ltr" | "rtl" {
-  return matchSupportedLanguage(language) === "ar" ? "rtl" : "ltr"
+export function getLanguageDirection(): "ltr" | "rtl" {
+  // 阿拉伯语表已移除，当前所有支持的语言均为 LTR。
+  // 保留函数是为了 document.documentElement.dir 的调用点稳定（未来加 RTL 语言时在这里判断）。
+  return "ltr"
 }

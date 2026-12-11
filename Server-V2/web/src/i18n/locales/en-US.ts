@@ -772,7 +772,7 @@ export const enUS = {
       "Copy this URL and register it as the callback URL in your OAuth app. Each MCP has its own URL.",
   },
   app: {
-    documentTitle: "MonkeyAI Admin",
+    documentTitle: "睿核智伴 Admin",
     adminConsole: "Admin Console",
   },
   version: {
@@ -956,7 +956,7 @@ export const enUS = {
       "Not enough member seats. Please contact your administrator to import a valid License or increase the licensed seats.",
     seatsUnavailable:
       "Member seat licensing is unavailable. Please contact your administrator to import a valid License.",
-    workspacePreview: "MonkeyAI workspace preview",
+    workspacePreview: "睿核智伴 workspace preview",
     legal:
       "<terms>Terms of Service</terms> and <privacy>Privacy Policy</privacy>",
   },
@@ -2602,7 +2602,7 @@ export const enUS = {
       deleteAction: "Delete",
       membersDescription: "View and manage members in your organization.",
       groupNames: {
-        rootGroup: "Monkey AI",
+        rootGroup: "睿核智伴",
         administrators: "Administrators",
         productAndEngineering: "Product & Engineering",
         product: "Product",

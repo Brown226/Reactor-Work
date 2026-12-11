@@ -1818,12 +1818,12 @@ const enUS: Record<string, string> = {
   "app.currentTheme": "Current: {theme}",
   "app.login": "Sign in",
   "app.logout": "Disconnect",
-  "logout.confirm.title": "Disconnect and restart Reactor?",
+  "logout.confirm.title": "Disconnect and return to sign-in?",
   "logout.confirm.descriptionWithRunningSessions":
-    "{count} session(s) are currently running. Disconnecting will interrupt them and restart the app.",
+    "{count} session(s) are currently running. They will be interrupted once disconnected and need the account connected again to continue.",
   "logout.confirm.descriptionDefault":
-    "The app will restart after disconnecting. You will need to connect your account again.",
-  "logout.confirm.ok": "Disconnect and restart",
+    "You will return to the sign-in page after disconnecting and need to connect your account again.",
+  "logout.confirm.ok": "Disconnect",
   "logout.confirm.cancel": "Cancel",
   "sidebar.profile.accountId": "ID: {id}",
   "sidebar.profile.copyUserId": "Click to copy user ID",
@@ -9627,7 +9627,7 @@ const enUS: Record<string, string> = {
   "settings.account.security.collapse": "Collapse",
   "settings.account.password.forceTitle": "Change your initial password",
   "settings.account.password.forceReason":
-    "Account {uid} is still using its initial password, which anyone could guess. Change it to continue.",
+    "This account is still using its initial password, which anyone could guess. Change it to continue.",
   "settings.account.password.old": "Current password",
   "settings.account.password.new": "New password",
   "settings.account.password.confirm": "Confirm new password",
@@ -9732,6 +9732,8 @@ const enUS: Record<string, string> = {
   "settings.reactorServer.credentialReset":
     "The sign-in credentials saved on this device were unreadable and have been cleared. Please sign in again.",
   "settings.reactorServer.entering": "Entering…",
+  "settings.reactorServer.enteringHint":
+    "Switching to your data space. The app will restart in a moment.",
   "settings.reactorServer.logout": "Sign out",
   "settings.reactorServer.gatewayDescription": "Gateway address {gatewayUrl}",
   "settings.reactorServer.modelsHint":

@@ -15,7 +15,7 @@ Usage:
 With no command, reactor opens the full-screen TUI.
 
 Commands:
-  app-server Run the Reactor Protocol stdio app server
+  app-server Run the 睿核智伴 Protocol stdio app server
   commands   List custom slash commands (\`commands list\`)
   doctor     Inspect runtime and packaging assumptions
   login [zai|bigmodel]  Sign in through browser authorization
@@ -291,7 +291,7 @@ Slash Commands:
     },
     terminal: {
       requiresInteractive: "TUI requires an interactive terminal.",
-      starting: "Starting Reactor... Ctrl+C to exit",
+      starting: "Starting 睿核智伴... Ctrl+C to exit",
     },
     transcript: {
       compact: {

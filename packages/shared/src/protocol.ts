@@ -75,9 +75,9 @@ export interface SystemInfo {
 
 /**
  * 支持的界面语言（BCP-47）。顺序即设置页下拉的展示顺序。
- * 新增语言的步骤见 docs/i18n/ui-locales.md。
+ * 内网交付只保留中英：上游带来的日/俄/韩表已移除，减少后续上游 i18n 变更的补齐成本。
  */
-export const SUPPORTED_LOCALES = ["zh-CN", "en-US", "ja-JP", "ru-RU", "ko-KR"] as const;
+export const SUPPORTED_LOCALES = ["zh-CN", "en-US"] as const;
 
 /** 支持的语言 */
 export type Locale = (typeof SUPPORTED_LOCALES)[number];
