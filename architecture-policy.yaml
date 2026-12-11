@@ -2515,10 +2515,7 @@ exceptions:
       - packages/shared/src/locale.ts
       - packages/desktop/src/main/desktopApplicationLocaleBootstrap.ts
       - packages/ui/src/i18n/localeMessages.ts
-      - packages/ui/src/i18n/locales/ja-JP.ts
-      - packages/ui/src/i18n/locales/ko-KR.ts
-      - packages/ui/src/i18n/locales/ru-RU.ts
-    reason: 新增日/俄/韩界面语言（docs/i18n/ui-locales.md）。locale.ts 是语言解析与回退的唯一事实源；Main 冷启动只读 setting.json 取界面语言；localeMessages 只装配各语言文案表；三份文案表与 en-US/zh-CN 同构，单文件远超 800 行上限，登记 managed 模块也须另加行数例外。接管整个 ui/shared/desktop 目录不在本次范围内。
+    reason: 语言解析与回退的准入登记。locale.ts 是语言解析与回退的唯一事实源；Main 冷启动只读 setting.json 取界面语言；localeMessages 只装配各语言文案表。原日/俄/韩三份文案表随语言下线（内网交付只保留中英）已删除，不再需要行数例外。接管整个 ui/shared/desktop 目录不在本次范围内。
   - id: visualize-plugin-icon-existing-edit
     rule: unmanaged-new-file
     paths: [ packages/ui/src/lib/pluginIconSource.ts ]
