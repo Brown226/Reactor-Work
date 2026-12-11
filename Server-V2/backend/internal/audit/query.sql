@@ -24,6 +24,10 @@ WITH filtered AS NOT MATERIALIZED (
       AND (sqlc.arg(params)::text = '' OR (sqlc.arg(visible_users)::uuid[] IS NULL AND strpos(lower(request_params::text), lower(sqlc.arg(params))) > 0))
       AND (sqlc.narg(since)::timestamptz IS NULL OR occurred_at >= sqlc.narg(since))
       AND (sqlc.narg(until)::timestamptz IS NULL OR occurred_at < sqlc.narg(until))
+      AND (sqlc.arg(permission_type)::text = ''
+        OR (sqlc.arg(permission_type)::text = 'all' AND (target_type = ANY(ARRAY['interface-mode-policy','desktop-policy','role-permissions','plugin-policies']) OR action = 'grants'))
+        OR (sqlc.arg(permission_type)::text = 'grants' AND action = 'grants')
+        OR (sqlc.arg(permission_type)::text NOT IN ('all','grants') AND target_type = sqlc.arg(permission_type)::text))
 ), page AS (
     SELECT id, actor_type, actor_user_id, actor_name, actor_email, action, category, target_type,
         CASE WHEN sqlc.arg(visible_users)::uuid[] IS NULL THEN target_id END AS target_id,

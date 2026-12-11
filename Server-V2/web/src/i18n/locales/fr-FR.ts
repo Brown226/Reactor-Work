@@ -1206,6 +1206,20 @@ export const frFR = {
         previous: "Page précédente",
         next: "Page suivante",
       },
+      permissionChanges: {
+        title: "Modifications des autorisations",
+        description:
+          "Enregistre chaque modification des comptes développeur, du contrôle de l'ordinateur, du contrôle du navigateur, de l'accès web, ainsi que des autorisations des compétences, plugins, experts et connecteurs.",
+        filterLabel: "Type d'autorisation",
+        types: {
+          all: "Toutes les modifications d'autorisations",
+          grants: "Attributions de ressources (compétences / experts / connecteurs)",
+          "interface-mode-policy": "Comptes développeur et capacités client",
+          "desktop-policy": "Politique de bureau",
+          "role-permissions": "Autorisations des rôles",
+          "plugin-policies": "Autorisations des plugins",
+        },
+      },
     },
     security: {
       title: "Sécurité",

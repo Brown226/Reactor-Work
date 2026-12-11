@@ -1146,6 +1146,20 @@ export const zhTW = {
         previous: "上一頁",
         next: "下一頁",
       },
+      permissionChanges: {
+        title: "權限變更",
+        description:
+          "記錄開發帳號、電腦控制、瀏覽器控制、網頁端開放，以及技能、外掛、專家、連接器的權限分配變更。",
+        filterLabel: "權限類型",
+        types: {
+          all: "全部權限變更",
+          grants: "資源授權（技能 / 專家 / 連接器）",
+          "interface-mode-policy": "開發者帳號與用戶端能力",
+          "desktop-policy": "桌面端策略",
+          "role-permissions": "角色權限",
+          "plugin-policies": "外掛權限",
+        },
+      },
     },
     security: {
       title: "安全",

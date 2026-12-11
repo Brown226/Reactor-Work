@@ -316,6 +316,16 @@ export function App() {
               }
             />
             <Route
+              path={CONSOLE_ROUTES.permissionChanges.slice(
+                CONSOLE_PATH.length + 1
+              )}
+              element={
+                <RequireAdminPage>
+                  <OperationLogsPage permissionOnly />
+                </RequireAdminPage>
+              }
+            />
+            <Route
               path={CONSOLE_ROUTES.kbCollaboration.slice(
                 CONSOLE_PATH.length + 1
               )}

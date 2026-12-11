@@ -82,8 +82,24 @@ type AuditPage = {
 }
 type CategoryFilter = LogCategory | null
 type ResultFilter = LogResult | null
+type PermissionType =
+  | "all"
+  | "grants"
+  | "interface-mode-policy"
+  | "desktop-policy"
+  | "role-permissions"
+  | "plugin-policies"
 type SearchField = "operator" | "ip" | "dateRange" | "category" | "result"
 const DEFAULT_PAGE_SIZE = 50
+
+const PERMISSION_TYPES: PermissionType[] = [
+  "all",
+  "grants",
+  "interface-mode-policy",
+  "desktop-policy",
+  "role-permissions",
+  "plugin-policies",
+]
 
 const CATEGORY_FILTERS: LogCategory[] = [
   "model",
@@ -104,6 +120,8 @@ const AUDIT_QUERY_KEYS = [
   "since",
   "until",
 ] as const
+// 权限变更专页在同一张表上多一个权限类型维度。
+const PERMISSION_QUERY_KEYS = [...AUDIT_QUERY_KEYS, "permission_type"] as const
 function activeAuditFields(filters: Record<string, string>): SearchField[] {
   return [
     ...(filters.actor || filters.actor_user_id ? ["operator" as const] : []),
@@ -117,7 +135,8 @@ function activeAuditFields(filters: Record<string, string>): SearchField[] {
 function auditQuery(
   filters: Record<string, string>,
   page: number,
-  pageSize: number
+  pageSize: number,
+  permissionType = ""
 ) {
   const query = new URLSearchParams({
     page: String(page),
@@ -132,15 +151,23 @@ function auditQuery(
     result: filters.result ?? "",
     since: filters.since ?? "",
     until: filters.until ?? "",
+    permission_type: permissionType,
   }))
     if (value) query.set(key, value)
   return query.toString()
 }
 
-export function OperationLogsPage() {
+export function OperationLogsPage({
+  permissionOnly = false,
+}: {
+  permissionOnly?: boolean
+} = {}) {
   const { i18n, t } = useTranslation()
   const { showToast } = useAppToast()
-  const tableQuery = useTableQuery(AUDIT_QUERY_KEYS, DEFAULT_PAGE_SIZE)
+  const tableQuery = useTableQuery(
+    permissionOnly ? PERMISSION_QUERY_KEYS : AUDIT_QUERY_KEYS,
+    DEFAULT_PAGE_SIZE
+  )
   const { filters, filterQuery, page, pageSize, setPage, setPageSize } =
     tableQuery
   const [previousQuery, setPreviousQuery] = useState(filterQuery)
@@ -155,6 +182,10 @@ export function OperationLogsPage() {
   )
   const [resultInput, setResultInput] = useState<ResultFilter>(
     (filters.result as ResultFilter) ?? null
+  )
+  // 专页默认只看全部权限变更；从 URL 读到的值优先。
+  const [permissionInput, setPermissionInput] = useState<PermissionType>(
+    (filters.permission_type as PermissionType) || "all"
   )
   const [visibleFields, setVisibleFields] = useState<Set<SearchField>>(
     () => new Set(["operator", "dateRange", ...activeAuditFields(filters)])
@@ -181,6 +212,7 @@ export function OperationLogsPage() {
     setIpInput(filters.ip ?? "")
     setCategoryInput((filters.category as CategoryFilter) ?? null)
     setResultInput((filters.result as ResultFilter) ?? null)
+    setPermissionInput((filters.permission_type as PermissionType) || "all")
     setSinceInput(queryDate(filters.since))
     setUntilInput(queryDate(filters.until))
     setInvalidRange(false)
@@ -192,6 +224,8 @@ export function OperationLogsPage() {
   const categoryLabel = (value: LogCategory) => t(`audit.categories.${value}`)
   const resultLabel = (value: LogResult) =>
     t(`pages.operationLogs.results.${value}`)
+  const permissionLabel = (value: PermissionType) =>
+    t(`pages.permissionChanges.types.${value}`)
   const fieldOptions: { key: SearchField; label: string }[] = [
     {
       key: "operator",
@@ -203,7 +237,12 @@ export function OperationLogsPage() {
     { key: "result", label: t("pages.operationLogs.filters.result") },
   ]
 
-  const query = auditQuery(filters, page, pageSize)
+  const query = auditQuery(
+    filters,
+    page,
+    pageSize,
+    permissionOnly ? permissionInput : ""
+  )
   const path = `/api/admin/v1/audits?${query}`
   useEffect(() => {
     const controller = new AbortController()
@@ -289,8 +328,15 @@ export function OperationLogsPage() {
       result: resultInput ?? "",
       since: queryDateValue(sinceInput, filters.since, "from"),
       until: queryDateValue(untilInput, filters.until, "inclusiveUntil"),
+      permission_type: permissionOnly ? permissionInput : "",
     }
-    const changed = auditQuery(nextFilters, 1, pageSize) !== query
+    const changed =
+      auditQuery(
+        nextFilters,
+        1,
+        pageSize,
+        permissionOnly ? permissionInput : ""
+      ) !== query
     tableQuery.commit(nextFilters)
     searchRevisionRef.current = changed ? revision : revision + 1
     setSearching(true)
@@ -370,6 +416,33 @@ export function OperationLogsPage() {
                   "pages.operationLogs.filters.ipSearchPlaceholder"
                 )}
               />
+            )}
+            {permissionOnly && (
+              <DropdownMenu>
+                <DropdownMenuTrigger
+                  render={<Button variant="outline" />}
+                >
+                  {permissionLabel(permissionInput)}
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="start">
+                  <DropdownMenuGroup>
+                    <DropdownMenuLabel>
+                      {t("pages.permissionChanges.filterLabel")}
+                    </DropdownMenuLabel>
+                    {PERMISSION_TYPES.map((value) => (
+                      <DropdownMenuCheckboxItem
+                        key={value}
+                        checked={permissionInput === value}
+                        onCheckedChange={(checked) => {
+                          if (checked) setPermissionInput(value)
+                        }}
+                      >
+                        {permissionLabel(value)}
+                      </DropdownMenuCheckboxItem>
+                    ))}
+                  </DropdownMenuGroup>
+                </DropdownMenuContent>
+              </DropdownMenu>
             )}
             {visibleFields.has("dateRange") && (
               <>

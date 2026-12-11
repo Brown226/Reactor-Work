@@ -1147,6 +1147,20 @@ export const koKR = {
         previous: "이전 페이지",
         next: "다음 페이지",
       },
+      permissionChanges: {
+        title: "권한 변경",
+        description:
+          "개발자 계정, 컴퓨터 제어, 브라우저 제어, 웹 접근, 그리고 스킬·플러그인·전문가·커넥터 권한의 모든 변경을 기록합니다.",
+        filterLabel: "권한 유형",
+        types: {
+          all: "모든 권한 변경",
+          grants: "리소스 부여(스킬 / 전문가 / 커넥터)",
+          "interface-mode-policy": "개발자 계정 및 클라이언트 기능",
+          "desktop-policy": "데스크톱 정책",
+          "role-permissions": "역할 권한",
+          "plugin-policies": "플러그인 권한",
+        },
+      },
     },
     security: {
       title: "보안",

@@ -1165,6 +1165,20 @@ export const jaJP = {
         previous: "前のページ",
         next: "次のページ",
       },
+      permissionChanges: {
+        title: "権限の変更",
+        description:
+          "開発者アカウント、コンピューター操作、ブラウザー操作、Web アクセス、およびスキル・プラグイン・エキスパート・コネクターの権限の変更を記録します。",
+        filterLabel: "権限タイプ",
+        types: {
+          all: "すべての権限変更",
+          grants: "リソースの付与（スキル / エキスパート / コネクター）",
+          "interface-mode-policy": "開発者アカウントとクライアント機能",
+          "desktop-policy": "デスクトップポリシー",
+          "role-permissions": "ロール権限",
+          "plugin-policies": "プラグイン権限",
+        },
+      },
     },
     security: {
       title: "セキュリティ",

@@ -492,6 +492,10 @@ export const zhCN = {
       mcp_tool: "工具",
       tag: "标签",
       session: "登录会话",
+      "interface-mode-policy": "开发者账号与客户端能力",
+      "desktop-policy": "桌面端策略",
+      "role-permissions": "角色权限",
+      "plugin-policies": "插件权限",
     },
   },
 
@@ -2800,6 +2804,20 @@ export const zhCN = {
         page: "第 {{page}} / {{pages}} 页",
         previous: "上一页",
         next: "下一页",
+      },
+    },
+    permissionChanges: {
+      title: "权限变更",
+      description:
+        "记录开发账号、电脑控制、浏览器控制、网页端开放，以及技能、插件、专家、连接器的权限分配变更。",
+      filterLabel: "权限类型",
+      types: {
+        all: "全部权限变更",
+        grants: "资源授权（技能 / 专家 / 连接器）",
+        "interface-mode-policy": "开发者账号与客户端能力",
+        "desktop-policy": "桌面端策略",
+        "role-permissions": "角色权限",
+        "plugin-policies": "插件权限",
       },
     },
     security: {

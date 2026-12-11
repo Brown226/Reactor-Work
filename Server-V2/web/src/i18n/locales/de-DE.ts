@@ -1207,6 +1207,20 @@ export const deDE = {
         previous: "Vorherige Seite",
         next: "Nächste Seite",
       },
+      permissionChanges: {
+        title: "Berechtigungsänderungen",
+        description:
+          "Zeichnet jede Änderung an Entwicklerkonten, Computersteuerung, Browsersteuerung, Web-Zugriff sowie an Berechtigungen für Skills, Plugins, Experten und Konnektoren auf.",
+        filterLabel: "Berechtigungstyp",
+        types: {
+          all: "Alle Berechtigungsänderungen",
+          grants: "Ressourcenfreigaben (Skills / Experten / Konnektoren)",
+          "interface-mode-policy": "Entwicklerkonten und Client-Funktionen",
+          "desktop-policy": "Desktop-Richtlinie",
+          "role-permissions": "Rollenberechtigungen",
+          "plugin-policies": "Plugin-Berechtigungen",
+        },
+      },
     },
     security: {
       title: "Sicherheit",

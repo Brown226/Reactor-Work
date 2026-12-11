@@ -89,10 +89,17 @@ func (s *Service) RegisterMemberReads(get memberscope.Get) {
 	get("/audits", s.list)
 }
 
+// permissionTypes 是权限变更专页可筛选的取值；'' 表示不筛选。
+// 'grants' 覆盖技能/专家/连接器/知识库/规则等资源授权，其余是策略类目标类型。
+var permissionTypes = []string{"", "all", "grants", "interface-mode-policy", "desktop-policy", "role-permissions", "plugin-policies"}
+
 func filters(r *http.Request) (sqlc.PageParams, int, error) {
 	q := r.URL.Query()
-	in := sqlc.PageParams{Category: q.Get("category"), Result: q.Get("result"), Actor: strings.TrimSpace(q.Get("actor")), Ip: strings.TrimSpace(q.Get("ip")), Params: strings.TrimSpace(q.Get("params"))}
+	in := sqlc.PageParams{Category: q.Get("category"), Result: q.Get("result"), Actor: strings.TrimSpace(q.Get("actor")), Ip: strings.TrimSpace(q.Get("ip")), Params: strings.TrimSpace(q.Get("params")), PermissionType: strings.TrimSpace(q.Get("permission_type"))}
 	invalid := errors.New("审计筛选参数无效")
+	if !slices.Contains(permissionTypes, in.PermissionType) {
+		return in, 0, invalid
+	}
 	if value := strings.TrimSpace(q.Get("actor_user_id")); value != "" {
 		in.ActorUserID = uuid(value)
 		if in.ActorUserID == nil {

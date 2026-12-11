@@ -219,6 +219,10 @@ export function AppSidebar({
           title: t("pages.operationLogs.title"),
           url: CONSOLE_ROUTES.operationLogs,
         },
+        {
+          title: t("pages.permissionChanges.title"),
+          url: CONSOLE_ROUTES.permissionChanges,
+        },
       ],
     },
     {

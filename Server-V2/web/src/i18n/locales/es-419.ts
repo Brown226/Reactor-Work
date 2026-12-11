@@ -1188,6 +1188,20 @@ export const es419 = {
         previous: "Página anterior",
         next: "Página siguiente",
       },
+      permissionChanges: {
+        title: "Cambios de permisos",
+        description:
+          "Registra cada cambio en cuentas de desarrollador, control de la computadora, control del navegador, acceso web y en los permisos de habilidades, complementos, expertos y conectores.",
+        filterLabel: "Tipo de permiso",
+        types: {
+          all: "Todos los cambios de permisos",
+          grants: "Concesiones de recursos (habilidades / expertos / conectores)",
+          "interface-mode-policy": "Cuentas de desarrollador y capacidades del cliente",
+          "desktop-policy": "Política de escritorio",
+          "role-permissions": "Permisos de roles",
+          "plugin-policies": "Permisos de complementos",
+        },
+      },
     },
     security: {
       title: "Seguridad",

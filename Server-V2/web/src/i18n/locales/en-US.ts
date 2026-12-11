@@ -516,6 +516,10 @@ export const enUS = {
       mcp_tool: "Tool",
       tag: "Tag",
       session: "Session",
+      "interface-mode-policy": "Developer accounts & client capabilities",
+      "desktop-policy": "Desktop policy",
+      "role-permissions": "Role permissions",
+      "plugin-policies": "Plugin permissions",
     },
   },
 
@@ -2965,6 +2969,20 @@ export const enUS = {
         page: "Page {{page}} of {{pages}}",
         previous: "Previous page",
         next: "Next page",
+      },
+    },
+    permissionChanges: {
+      title: "Permission changes",
+      description:
+        "Every change to developer accounts, computer control, browser control, web access, and skill, plugin, expert, and connector permissions.",
+      filterLabel: "Permission type",
+      types: {
+        all: "All permission changes",
+        grants: "Resource grants (skills, experts, connectors)",
+        "interface-mode-policy": "Developer accounts & client capabilities",
+        "desktop-policy": "Desktop policy",
+        "role-permissions": "Role permissions",
+        "plugin-policies": "Plugin permissions",
       },
     },
     security: {

@@ -108,13 +108,17 @@ WITH filtered AS NOT MATERIALIZED (
       AND ($7::text = '' OR ($1::uuid[] IS NULL AND strpos(lower(request_params::text), lower($7)) > 0))
       AND ($8::timestamptz IS NULL OR occurred_at >= $8)
       AND ($9::timestamptz IS NULL OR occurred_at < $9)
+      AND ($10::text = ''
+        OR ($10::text = 'all' AND (target_type = ANY(ARRAY['interface-mode-policy','desktop-policy','role-permissions','plugin-policies']) OR action = 'grants'))
+        OR ($10::text = 'grants' AND action = 'grants')
+        OR ($10::text NOT IN ('all','grants') AND target_type = $10::text))
 ), page AS (
     SELECT id, actor_type, actor_user_id, actor_name, actor_email, action, category, target_type,
         CASE WHEN $1::uuid[] IS NULL THEN target_id END AS target_id,
         CASE WHEN $1::uuid[] IS NULL THEN request_params ELSE '{}'::jsonb END AS request_params,
         host(source_ip) AS source_ip, user_agent, result,
         CASE WHEN $1::uuid[] IS NULL THEN error_message END AS error_message, occurred_at, request_id
-    FROM filtered ORDER BY occurred_at DESC, id DESC LIMIT $11 OFFSET $10
+    FROM filtered ORDER BY occurred_at DESC, id DESC LIMIT $12 OFFSET $11
 ), enriched AS (
     SELECT page.id, page.actor_type, page.actor_user_id, page.actor_name, page.actor_email, page.action, page.category, page.target_type, page.target_id, page.request_params, page.source_ip, page.user_agent, page.result, page.error_message, page.occurred_at, page.request_id, coalesce(nullif(btrim(u.custom_avatar_url), ''), nullif(btrim(u.avatar_url), '')) AS actor_avatar_url
     FROM page LEFT JOIN users u ON u.id = page.actor_user_id
@@ -124,17 +128,18 @@ SELECT jsonb_build_object('total', (SELECT count(*) FROM filtered), 'items',
 `
 
 type PageParams struct {
-	VisibleUsers []string
-	Category     string
-	Result       string
-	Actor        string
-	ActorUserID  *string
-	Ip           string
-	Params       string
-	Since        *time.Time
-	Until        *time.Time
-	PageOffset   int32
-	PageSize     int32
+	VisibleUsers   []string
+	Category       string
+	Result         string
+	Actor          string
+	ActorUserID    *string
+	Ip             string
+	Params         string
+	Since          *time.Time
+	Until          *time.Time
+	PermissionType string
+	PageOffset     int32
+	PageSize       int32
 }
 
 func (q *Queries) Page(ctx context.Context, arg PageParams) ([]byte, error) {
@@ -148,6 +153,7 @@ func (q *Queries) Page(ctx context.Context, arg PageParams) ([]byte, error) {
 		arg.Params,
 		arg.Since,
 		arg.Until,
+		arg.PermissionType,
 		arg.PageOffset,
 		arg.PageSize,
 	)

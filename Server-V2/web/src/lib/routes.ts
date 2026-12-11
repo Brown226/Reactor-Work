@@ -33,6 +33,7 @@ export const CONSOLE_ROUTES = {
   membersAndGroups: `${CONSOLE_PATH}/settings/members`,
   feedback: `${CONSOLE_PATH}/settings/feedback`,
   operationLogs: `${CONSOLE_PATH}/settings/operation-logs`,
+  permissionChanges: `${CONSOLE_PATH}/settings/permission-changes`,
   security: `${CONSOLE_PATH}/settings/security`,
   otherSettings: `${CONSOLE_PATH}/settings/other`,
   engineHosts: `${CONSOLE_PATH}/settings/engine-hosts`,
@@ -238,6 +239,13 @@ export const ADMIN_CONSOLE_PAGES = [
     sectionPath: CONSOLE_ROUTES.membersAndGroups,
     titleKey: "pages.rolesOps.roles.title",
     descriptionKey: "pages.rolesOps.roles.description",
+  },
+  {
+    path: CONSOLE_ROUTES.permissionChanges,
+    sectionKey: "sections.access",
+    sectionPath: CONSOLE_ROUTES.membersAndGroups,
+    titleKey: "pages.permissionChanges.title",
+    descriptionKey: "pages.permissionChanges.description",
   },
   {
     path: CONSOLE_ROUTES.syncLogs,
