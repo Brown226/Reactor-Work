@@ -150,18 +150,18 @@ export function teamActions({
     closeMemory: () => {
       ui.set((state) => (state.memory ? { ...state, memory: null } : state));
     },
-    // [Reactor 本地定制] 连接器入口。
+    // [睿核智伴本地定制] 连接器入口。
     //
-    // 上游这页管的是「DS-Bot 宿主的 IM / MCP / 邮箱连接器」，Reactor 没有那套宿主，
+    // 上游这页管的是「DS-Bot 宿主的 IM / MCP / 邮箱连接器」，睿核智伴没有那套宿主，
     // 桌面端也没有——早前的文案「该功能只在桌面版提供」是**错的**：用户在桌面端
-    // 看到它只会困惑。这里改成如实说明，并指向 Reactor 真实存在的连接器入口
+    // 看到它只会困惑。这里改成如实说明，并指向睿核智伴真实存在的连接器入口
     // （插件市场 → 连接器，只读诊断工程软件连接）。
     //
     // 必须返回 rejected Promise：调用方的 async 包装只等待 Promise，同步 throw 会漏出去。
     openConnectors: () =>
       Promise.reject(
         new Error(
-          "Bot 集群不管理连接器。Reactor 的连接器在「插件市场 → 连接器」里查看。",
+          "Bot 集群不管理连接器。睿核智伴的连接器在「插件市场 → 连接器」里查看。",
         ),
       ),
     setPanelView: (view) => {
@@ -205,13 +205,13 @@ export function teamActions({
     clearQuote: (token) =>
       ui.set((state) => (state.quote?.token === token ? { ...state, quote: null } : state)),
     setFlags: (id, flags) => after(call("set-flags", { id, ...flags })),
-    // [Reactor 本地定制] 侧栏拖拽排序一次提交整组 order，避免逐条 setFlags
+    // [睿核智伴本地定制] 侧栏拖拽排序一次提交整组 order，避免逐条 setFlags
     // 在第一次 invalidate 后丢掉后续写入。
     reorder: (items) => after(call("reorder-items", { items })),
     saveSection: (payload) => after(call("section-save", payload)),
     reorderSections: (ids) => after(call("section-order", { ids })),
     deleteSection: (id) => after(call("section-delete", { id })),
-    // [Reactor 本地定制] 群搜索 / 群待办（上游排除项，Reactor 全量补全）
+    // [睿核智伴本地定制] 群搜索 / 群待办（上游排除项，睿核智伴全量补全）
     openGroupSearch: (roomId) => {
       if (roomId)
         ui.set((state) => ({
@@ -315,7 +315,7 @@ export function teamActions({
     computerUserActive: (idleSeconds) => call("computer-user-active", { idleSeconds }),
     stopMemberWork: (roomId, botId) => after(call("stop-member-work", { roomId, botId })),
     stopRoomWork: (roomId) => after(call("stop-room-work", { roomId })),
-    // [Reactor 本地定制] 任务板动作（上游排除项，Reactor 全量补全）
+    // [睿核智伴本地定制] 任务板动作（上游排除项，睿核智伴全量补全）
     taskNote: (roomId, id, text) => after(call("task-note", { roomId, id, text })),
     taskCancel: (roomId, id) => after(call("task-cancel", { roomId, id })),
     goalDraft: (roomId, text) => after(call("goal-draft", { roomId, text })),
@@ -332,7 +332,7 @@ export function teamActions({
     toggleGoal: (roomId) =>
       ui.set((state) => ({ ...state, goalOpen: state.goalOpen === roomId ? null : roomId })),
     closeGoal: () => ui.set((state) => (state.goalOpen ? { ...state, goalOpen: null } : state)),
-    // [Reactor 本地定制] 后台任务岛展开态（上游 0.3.9 #783）。
+    // [睿核智伴本地定制] 后台任务岛展开态（上游 0.3.9 #783）。
     // 沿用 goalOpen 的同一模式：`taskDeck` 存当前展开的聊天 id（Bot 或群），
     // 与 `ui.details` 并列但互不影响——展开任务岛不改主视图。
     toggleTaskDeck: (targetId) =>
@@ -340,7 +340,7 @@ export function teamActions({
     openTaskDeck: (targetId) =>
       ui.set((state) => (state.taskDeck === targetId ? state : { ...state, taskDeck: targetId })),
     closeTaskDeck: () => ui.set((state) => (state.taskDeck ? { ...state, taskDeck: null } : state)),
-    // [Reactor 本地定制] 打开某个后台任务的只读阅读器（上游 0.3.9 #783 的 TaskReaderView）。
+    // [睿核智伴本地定制] 打开某个后台任务的只读阅读器（上游 0.3.9 #783 的 TaskReaderView）。
     // 与 openSession 的区别：不切换主视图的当前会话，只在右侧面板换一页，
     // 这样「看后台任务」不会把用户正在读的对话顶掉。
     openTask: (sessionId, botId, taskId) =>
@@ -442,7 +442,7 @@ export function teamActions({
     diagnosticsLog: () => call("diagnostics-log"),
     diagnosticsClear: () => call("diagnostics-clear"),
     repoStars: () => call("repo-stars"),
-    // [Reactor 本地定制] 改动审查（上游排除项，Reactor 全量补全）。
+    // [睿核智伴本地定制] 改动审查（上游排除项，睿核智伴全量补全）。
     // 本地无 DSH 侧栏 resource 机制，改用 ui.changesReview 状态在自有浮层里渲染。
     changesCheck: (payload) => call("changes-check", payload).catch(() => false),
     changesSummary: (payload) => call("changes-summary", payload),

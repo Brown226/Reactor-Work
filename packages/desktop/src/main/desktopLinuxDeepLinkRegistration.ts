@@ -109,7 +109,7 @@ export function createLinuxDeepLinkDesktopEntry(params: {
   productName?: string;
   iconName?: string;
 }): string {
-  const productName = params.productName ?? "Reactor";
+  const productName = params.productName ?? "睿核智伴";
   const iconName = params.iconName ?? "zcode";
   const command = {
     executablePath: params.executablePath,

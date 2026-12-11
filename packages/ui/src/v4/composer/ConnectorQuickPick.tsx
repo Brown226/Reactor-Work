@@ -26,7 +26,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { CheckIcon, ChevronDownIcon, PlugIcon } from "lucide-react";
+import { CheckIcon, ChevronDownIcon, PlugIcon, XIcon } from "lucide-react";
 import type { EngineeringCapability } from "@zcode/shared";
 
 import { Button } from "@/components/ui/button.js";
@@ -157,7 +157,7 @@ export function ConnectorQuickPick({
 
   return (
     <div className={cn("relative", className)} ref={anchorRef}>
-      <div className="flex items-center">
+      <div className="relative flex items-center">
         <Button
           aria-label={selected ? `当前连接器：${selected.productName}` : "选择工程连接器"}
           aria-pressed={Boolean(selected)}
@@ -183,6 +183,18 @@ export function ConnectorQuickPick({
             aria-hidden
           />
         </Button>
+        {selected ? (
+          <button
+            type="button"
+            aria-label="关闭当前连接器"
+            className="absolute left-3 top-0.5 z-10 flex size-3.5 items-center justify-center rounded-full bg-surface text-foreground-subtle shadow-sm ring-1 ring-border transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-input-border-focused disabled:opacity-50"
+            disabled={disabled}
+            onClick={onClear}
+            title="关闭当前连接器"
+          >
+            <XIcon aria-hidden className="size-2.5" />
+          </button>
+        ) : null}
       </div>
 
       {open && anchor

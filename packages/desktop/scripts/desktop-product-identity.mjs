@@ -8,7 +8,7 @@ export const ZCODE_PREVIEW_IDENTITY_ENV = "ZCODE_PREVIEW_IDENTITY";
 const PRODUCTION_IDENTITY = Object.freeze({
   flavor: "production",
   appId: "com.cnpe.reactor",
-  productName: "Reactor",
+  productName: "睿核智伴",
   linuxExecutableName: "reactor",
   linuxPackageName: "reactor",
   cuaHelperInstallVariant: null,
@@ -17,7 +17,7 @@ const PRODUCTION_IDENTITY = Object.freeze({
 const PREVIEW_IDENTITY = Object.freeze({
   flavor: "preview",
   appId: "com.cnpe.reactor.preview",
-  productName: "Reactor Preview",
+  productName: "睿核智伴 Preview",
   linuxExecutableName: "reactor-preview",
   linuxPackageName: "reactor-preview",
   cuaHelperInstallVariant: "preview",

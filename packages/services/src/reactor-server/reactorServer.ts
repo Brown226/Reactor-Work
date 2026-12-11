@@ -335,7 +335,7 @@ export const IReactorServerService = createServiceDescriptor<IReactorServerServi
 );
 
 /** 企业 provider 的展示名（用户可在设置里看到）。 */
-export const REACTOR_SERVER_PROVIDER_NAME = "睿核智伴 服务端";
+export const REACTOR_SERVER_PROVIDER_NAME = "睿核智伴服务端";
 
 /**
  * `access.apiKey` 的占位值：真实密钥**从不落盘**，每次模型请求由

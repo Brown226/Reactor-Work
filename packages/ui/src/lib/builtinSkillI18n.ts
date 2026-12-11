@@ -49,9 +49,9 @@ const BUILTIN_SKILL_DESCRIPTIONS: Record<string, Record<"zh-CN" | "en-US", strin
     "en-US": "Use before any creative work, including creating features, building components, adding functionality, or modifying behavior. Explores user intent, requirements, and design before implementation.",
   },
   "control-browser": {
-    "zh-CN": "控制 Reactor 内置浏览器，用于打开、检查、点击、输入、截图或验证网页和本地开发页面。",
+    "zh-CN": "控制睿核智伴内置浏览器，用于打开、检查、点击、输入、截图或验证网页和本地开发页面。",
     "en-US":
-      "Control Reactor's built-in browser to open, inspect, click, type, screenshot, or verify webpages and local development targets.",
+      "Control Reactor Work's built-in browser to open, inspect, click, type, screenshot, or verify webpages and local development targets.",
   },
   "design": {
     "zh-CN": "设计工作流：交付物是写入工作区的 HTML 设计稿、可交互原型或 HTML 演示稿时使用，覆盖需求理解、新建与改版、品牌配色、视觉探索与审查。对话内的交互视图用 visualize，.pptx 文件交给 presentations。",
@@ -102,12 +102,12 @@ const BUILTIN_SKILL_DESCRIPTIONS: Record<string, Record<"zh-CN" | "en-US", strin
     "en-US": "Use when completing tasks, implementing major features, or before merging to verify work meets requirements.",
   },
   "restore-legacy-sessions": {
-    "zh-CN": "检查、规划或执行 ACP 时代旧 session 恢复到新的 Reactor 任务与会话库。",
-    "en-US": "Inspect, plan, or restore old ACP-era sessions into the new Reactor task and session stores.",
+    "zh-CN": "检查、规划或执行 ACP 时代旧 session 恢复到新的睿核智伴任务与会话库。",
+    "en-US": "Inspect, plan, or restore old ACP-era sessions into the new Reactor Work task and session stores.",
   },
   "plugin-creator": {
-    "zh-CN": "创建、校验 Reactor 插件，并指导本地安装与更新。",
-    "en-US": "Create and validate Reactor plugins, and guide local installation and updates.",
+    "zh-CN": "创建、校验睿核智伴插件，并指导本地安装与更新。",
+    "en-US": "Create and validate Reactor Work plugins, and guide local installation and updates.",
   },
   "skill-creator": {
     "zh-CN": "创建新技能、编辑现有技能并迭代措辞。适用于从零编写 SKILL.md、改进已有技能、把重复工作流沉淀为可复用技能，或优化技能描述以提升触发可靠性。",
@@ -139,9 +139,9 @@ const BUILTIN_SKILL_DESCRIPTIONS: Record<string, Record<"zh-CN" | "en-US", strin
   },
   "web-gui-tester": {
     "zh-CN":
-      "使用 Reactor Browser Use 对网页和本地 Web 前端执行纯 GUI 黑盒测试，通过真实用户交互、DOM 语义证据和截图验证功能、交互与响应式布局。",
+      "使用睿核智伴 Browser Use 对网页和本地 Web 前端执行纯 GUI 黑盒测试，通过真实用户交互、DOM 语义证据和截图验证功能、交互与响应式布局。",
     "en-US":
-      "Run pure GUI black-box tests against websites and local web frontends with Reactor Browser Use, combining real user interactions, semantic DOM evidence, and inspected screenshots.",
+      "Run pure GUI black-box tests against websites and local web frontends with Reactor Work Browser Use, combining real user interactions, semantic DOM evidence, and inspected screenshots.",
   },
   "writing-plans": {
     "zh-CN": "已有规格或多步骤任务需求，在动代码前用于编写实现计划。",

@@ -36,7 +36,7 @@ export interface CatalogDeps {
 export function createCatalogGroups(deps: CatalogDeps, invalidate: () => void) {
   return {
     /**
-     * 侧栏分组。Reactor 没有「分组」这个持久化实体，但它是纯展示组织，
+     * 侧栏分组。睿核智伴没有「分组」这个持久化实体，但它是纯展示组织，
      * 与 persona 一样放 localStorage（键 `reactor-bot-sections-v1`）。
      *
      * 为什么必须真做而不是抛错：顶部工具条的「新建分组」按钮是独立渲染的
@@ -98,7 +98,7 @@ export function createCatalogGroups(deps: CatalogDeps, invalidate: () => void) {
 
     async models() {
       // DS-Bot 的 Models 页读的是 { models, defaultModel }，models 每项含
-      // ref / label / needsKey / reasoning。Reactor 的 ModelSelectionView 提供
+      // ref / label / needsKey / reasoning。睿核智伴的 ModelSelectionView 提供
       // providerId + modelId，这里拼成 DS-Bot 的 ref 形态（`provider/model`）。
       const providers = await deps.listProviders();
       const models = providers.flatMap((provider) =>
@@ -123,7 +123,7 @@ export function createCatalogGroups(deps: CatalogDeps, invalidate: () => void) {
       //
       // providers-page.js 第 26 行是 `if (!view.available) return 拒绝文案`。
       // 早前这里只返回 `{ providers }`，`view.available` 是 undefined → 页面直接
-      // 渲染「这个 Reactor 不能设置模型服务商」，用户看到的就是一片空白。
+      // 渲染「这个睿核智伴不能设置模型服务商」，用户看到的就是一片空白。
       // 上游形状是 `{ available, providers, addable }`；`addable` 为空也必须给，
       // 否则 `view.addable.length` 抛错。
       //
@@ -137,7 +137,7 @@ export function createCatalogGroups(deps: CatalogDeps, invalidate: () => void) {
           id: provider.providerId,
           name: provider.providerName ?? provider.providerId,
           needsKey: provider.needsKey === true,
-          // Reactor 的 API key 由应用级「模型和 API Key」设置页统一管理，不在这里读写。
+          // 睿核智伴的 API key 由应用级「模型和 API Key」设置页统一管理，不在这里读写。
           key: { configured: provider.needsKey !== true, writable: false },
           removable: false,
           models: provider.models.map((model) => ({
@@ -170,7 +170,7 @@ export function createCatalogGroups(deps: CatalogDeps, invalidate: () => void) {
 
     /**
      * 工作区与文件夹。
-     * DS-Bot 的 General 页用它显示「团队工作区」；Reactor 的对应物就是当前工作区，
+     * DS-Bot 的 General 页用它显示「团队工作区」；睿核智伴的对应物就是当前工作区，
      * 所以原样返回当前路径，不伪造多选。
      */
     async folders() {
@@ -180,7 +180,7 @@ export function createCatalogGroups(deps: CatalogDeps, invalidate: () => void) {
       return { folders: [] };
     },
     async folderPick() {
-      throw Object.assign(new Error("Reactor 请用侧栏的项目入口选择文件夹"), {
+      throw Object.assign(new Error("睿核智伴请用侧栏的项目入口选择文件夹"), {
         code: "bot/unsupported",
       });
     },

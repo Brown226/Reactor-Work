@@ -54,7 +54,7 @@ interface AboutSnapshotOptions {
   };
 }
 
-const ABOUT_APPLICATION_NAME = "Reactor Desktop App";
+const ABOUT_APPLICATION_NAME = "Reactor Work Desktop App";
 // 自定义 About 内容本体是 256x280；原生窗口如果同尺寸会让内容贴满透明窗口边界。
 // 这里给 BrowserWindow 额外留出背景呼吸空间，避免正式 About 看起来比 demo 更局促。
 const ABOUT_WINDOW_WIDTH = 256;
@@ -74,22 +74,22 @@ const ABOUT_MESSAGES: Record<
   }
 > = {
   "zh-CN": {
-    aboutTitle: "关于 Reactor",
+    aboutTitle: "关于睿核智伴",
     versionLabel: "版本",
     okButtonLabel: "确定",
     optimizedForAppleSilicon: "已针对 Apple Silicon 优化。",
     devModeUnlockedHint: "已进入开发者模式",
     devModeLockedHint: "已退出开发者模式",
-    copyright: (year) => `版权所有 © ${year} Reactor。`,
+    copyright: (year) => `版权所有 © ${year} 睿核智伴。`,
   },
   "en-US": {
-    aboutTitle: "About Reactor",
+    aboutTitle: "About Reactor Work",
     versionLabel: "version",
     okButtonLabel: "OK",
     optimizedForAppleSilicon: "Optimized for Apple Silicon.",
     devModeUnlockedHint: "Developer mode on",
     devModeLockedHint: "Developer mode off",
-    copyright: (year) => `Copyright © ${year} Reactor.`,
+    copyright: (year) => `Copyright © ${year} 睿核智伴.`,
   },
 };
 

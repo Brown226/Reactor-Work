@@ -1656,7 +1656,7 @@ const fill = (text, params) => (params
   ? text.replace(/\{(\w+)\}/g, (match, name) => (name in params ? String(params[name]) : match))
   : text)
 
-// [Reactor 本地定制] 品牌归一化：上游文案里的宿主品牌名一律换成 Reactor 的说法。
+// [睿核智伴本地定制] 品牌归一化：上游文案里的宿主品牌名一律换成睿核智伴的说法。
 //
 // 为什么放在 t() 出口而不是逐条改字典：品牌词散落在中文词典、6 个语言包（每个 70+
 // 处）以及 vendor 里若干直接写死的 t('...') 键中。逐条改必漏，且上游每次升级都要
@@ -1664,13 +1664,13 @@ const fill = (text, params) => (params
 //
 // 只动展示层：键名、存储键、CSS 类名、DOM id 一律不变，避免影响持久化与选择器。
 //
-// 「DSH」是上游宿主（DSH Desktop）的名字。Reactor 里没有这个宿主，用户在界面上
-// 看到「重启 DSH」「DSH 更新」会完全无法对应到任何东西，所以一并换成 Reactor。
+// 「DSH」是上游宿主（DSH Desktop）的名字。睿核智伴里没有这个宿主，用户在界面上
+// 看到「重启 DSH」「DSH 更新」会完全无法对应到任何东西，所以一并换成睿核智伴。
 // 注意替换顺序：先换更长的「DS Bot」，再换「DSH」，否则不会互相影响。
 const BRAND_REPLACEMENTS = [
-  ['DS Bot', 'Reactor Bot'],
-  ['DSH Desktop', 'Reactor'],
-  ['DSH', 'Reactor'],
+  ['DS Bot', 'Reactor Work Bot'],
+  ['DSH Desktop', '睿核智伴'],
+  ['DSH', '睿核智伴'],
 ]
 const brandText = (text) => {
   if (typeof text !== 'string') return text
@@ -1689,9 +1689,9 @@ export function installLocale(locale) {
   if (!locale || typeof locale.register !== 'function' || typeof locale.bind !== 'function') return () => {}
   service = locale
   bound = locale.bind(NAMESPACE)
-  // [Reactor 本地定制] 多语言包（上游 0.3.5 #1315）：除 zh 外再注册五种，
+  // [睿核智伴本地定制] 多语言包（上游 0.3.5 #1315）：除 zh 外再注册五种，
   // 字典来自 ./locales/，纯数据、不依赖 DSH 运行时。
-  // 上游把字典也放在这里；Reactor 用动态 import 让未用到的语言不进行首屏包。
+  // 上游把字典也放在这里；睿核智伴用动态 import 让未用到的语言不进行首屏包。
   const offs = [locale.register(NAMESPACE, 'zh', ZH)]
   for (const [tag, load] of Object.entries(EXTRA_LOCALES)) {
     void load().then((dictionary) => {
@@ -1717,8 +1717,8 @@ const EXTRA_LOCALES = {
 }
 
 export function t(key, params) {
-  // [Reactor 本地定制] 品牌归一化在出口做（见 brandText 的注释）：词典键与语言包
-  // 都还是上游原文，展示层统一成 Reactor Bot。
+  // [睿核智伴本地定制] 品牌归一化在出口做（见 brandText 的注释）：词典键与语言包
+  // 都还是上游原文，展示层统一成 Reactor Work Bot。
   return brandText(bound ? bound(key, params) : fill(key, params))
 }
 
@@ -1740,7 +1740,7 @@ export function language() {
 
 export const dateLocale = () => (language().startsWith('zh') ? 'zh-CN' : 'en-US')
 
-// [Reactor 本地定制] changes-review.js 渲染 diff 时传给 MarkdownText 的标签，
+// [睿核智伴本地定制] changes-review.js 渲染 diff 时传给 MarkdownText 的标签，
 // 上游 i18n.js 有而裁剪版缺失。缺失时代码块没有「复制」按钮，审查面板不可用。
 let labels = null
 export function mdLabels() {

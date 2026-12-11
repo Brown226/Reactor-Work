@@ -26,7 +26,7 @@ describe("desktop product identity", () => {
     expect(resolveDesktopProductIdentity({ ZCODE_ENV: "test" })).toEqual({
       flavor: "preview",
       appId: "com.cnpe.reactor.preview",
-      productName: "Reactor Preview",
+      productName: "睿核智伴 Preview",
       linuxExecutableName: "reactor-preview",
       linuxPackageName: "reactor-preview",
       cuaHelperInstallVariant: "preview",
@@ -81,7 +81,7 @@ describe("desktop product identity", () => {
     expect(desktopProductIdentities.production).toEqual({
       flavor: "production",
       appId: "com.cnpe.reactor",
-      productName: "Reactor",
+      productName: "睿核智伴",
       linuxExecutableName: "reactor",
       linuxPackageName: "reactor",
       cuaHelperInstallVariant: null,

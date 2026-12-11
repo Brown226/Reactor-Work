@@ -7,6 +7,7 @@ import type {
   DataSyncListItem,
   SkillDataSyncPayload,
 } from "@zcode/shared";
+import { USER_DATA_DIR_NAME } from "@zcode/shared";
 import { pathExists, updateJsonObjectFile } from "#src/fs/atomicFileUtils.js";
 import { createServiceLogger } from "#src/logger/serviceLogger.js";
 import { checkRemoteSyncDirectoriesWriteAccess } from "#src/remote-sync/remoteSyncWriteAccess.js";
@@ -52,7 +53,7 @@ interface ResolvedUserSkill {
 }
 
 function getCliConfigPath(): string {
-  return join(resolveUserHomeDir(), ".zcode", "cli", "config.json");
+  return join(resolveUserHomeDir(), USER_DATA_DIR_NAME, "cli", "config.json");
 }
 
 function normalizeSkillConfigPath(path: string): string {

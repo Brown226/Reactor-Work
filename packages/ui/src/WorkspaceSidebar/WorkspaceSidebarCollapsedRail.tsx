@@ -34,7 +34,7 @@ export function WorkspaceSidebarCollapsedRail({
             >
               <img
                 src={appLogoUrl}
-                alt="Reactor"
+                alt="睿核智伴"
                 className="size-5 rounded-[22%] transition-opacity group-hover:opacity-0"
                 draggable={false}
               />

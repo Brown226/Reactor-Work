@@ -77,8 +77,8 @@ const BUILTIN_IGNORE_LINES = [
 ];
 
 const TEMPLATE_HEADER = [
-  "# ZCode 工作区文件搜索忽略规则（.zcodeignore）",
-  "# 语法与 .gitignore 一致，只影响 ZCode 的 @ 文件候选 / Command Center / 文件树搜索，",
+  "# Reactor 工作区文件搜索忽略规则（.zcodeignore）",
+  "# 语法与 .gitignore 一致，只影响 Reactor 的 @ 文件候选 / Command Center / 文件树搜索，",
   "# 不影响文件树浏览、上传或 Agent 文件访问。",
   "# 修改 .gitignore 不会自动同步到本文件；可在设置页「从 .gitignore 同步」。",
   "",
@@ -89,6 +89,10 @@ const TEMPLATE_HEADER = [
  * 「从 .gitignore 同步」只重写 SYNC 标记之上的内容；
  * 「恢复默认规则」只重写两个标记之间的默认排除段；
  * DEFAULTS 标记之下的自定义规则区，任何按钮都不会改动。
+ *
+ * 注意：这两行标记的字面量不能改品牌名。已有用户工作区的 .zcodeignore 里存的是旧文案，
+ * 改字面量会让 splitWorkspaceFileSearchIgnoreSections 返回 null，按钮退化为整体重建，
+ * 把用户已删改的默认段和自定义规则一起覆盖掉。
  */
 export const WORKSPACE_FILE_SEARCH_IGNORE_SYNC_MARKER =
   "# ===== ↑ 以上同步自 .gitignore（「从 .gitignore 同步」只重写以上部分）=====";

@@ -7,6 +7,7 @@ import {
   isCredentialDecryptError,
   isValidWslUser,
   parseRemoteWorkspaceIdentity,
+  USER_DATA_DIR_NAME,
   type AppSettings,
   type ConnectionProfile,
   type DockerProfileTarget,
@@ -170,7 +171,7 @@ export class SourceServerDirectory {
       options.migrateControllerIdentity ??
       (async (input) =>
         await migrateControllerRemoteWorkspaceIdentity({
-          dbPath: join(getDataBaseDir(), ".zcode", "v2", "tasks-index.sqlite"),
+          dbPath: join(getDataBaseDir(), USER_DATA_DIR_NAME, "v2", "tasks-index.sqlite"),
           ...input,
         }));
   }

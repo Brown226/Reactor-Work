@@ -18,7 +18,7 @@ export function WindowsTopLeftLogo({
     >
       <img
         src={reactorMarkUrl}
-        alt="Reactor"
+        alt="睿核智伴"
         className={cn("pointer-events-none size-5 select-none rounded-[22%]", imageClassName)}
         draggable={false}
       />

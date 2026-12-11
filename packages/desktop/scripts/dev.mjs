@@ -110,7 +110,7 @@ if (process.platform === "darwin" && existsSync(electronBinary)) {
     arch: process.arch,
   });
   electronCommand = devBundle.executablePath;
-  console.log(`[dev] Prepared macOS Reactor Dev bundle: ${devBundle.appPath}`);
+  console.log(`[dev] Prepared macOS 睿核智伴 Dev bundle: ${devBundle.appPath}`);
 }
 
 // Main 在 dev 下要求重启时使用的约定退出码，见 src/main/index.ts 的 ZCODE_DEV_RELAUNCH_EXIT_CODE。

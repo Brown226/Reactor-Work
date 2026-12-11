@@ -7,6 +7,7 @@ import type {
   DataSyncImportResultItem,
   DataSyncListItem,
 } from "@zcode/shared";
+import { USER_DATA_DIR_NAME } from "@zcode/shared";
 import { CommandFileParser } from "#src/commands/commandFileParser.js";
 import {
   readCommandEnabledOverridesFromUserConfig,
@@ -35,7 +36,7 @@ interface ResolvedUserCommand {
 }
 
 function commandsRoot(source: CommandRootSource): string {
-  return join(resolveUserHomeDir(), source === "zcode" ? ".zcode" : ".agents", "commands");
+  return join(resolveUserHomeDir(), source === "zcode" ? USER_DATA_DIR_NAME : ".agents", "commands");
 }
 
 function hashContent(content: Uint8Array): string {
@@ -229,7 +230,7 @@ export function createCommandDataSyncMethods(): IDataSyncCategoryService<Command
     async checkSyncWriteAccess() {
       return await checkRemoteSyncDirectoriesWriteAccess([
         commandsRoot("zcode"),
-        join(resolveUserHomeDir(), ".zcode", "cli"),
+        join(resolveUserHomeDir(), USER_DATA_DIR_NAME, "cli"),
       ]);
     },
 

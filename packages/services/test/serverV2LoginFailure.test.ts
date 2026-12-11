@@ -83,7 +83,7 @@ async function expectOAuthError(
   assert.fail(`期望抛出 ${code}，但 promise 正常返回了`);
 }
 
-test("地址不是 睿核智伴 服务端时立刻失败，且不打开浏览器", async () => {
+test("地址不是睿核智伴服务端时立刻失败，且不打开浏览器", async () => {
   let opened = 0;
   // 模拟「填成管理台前端地址」：能连上，但没有 OAuth 元数据端点。
   const error = await expectOAuthError(
@@ -99,7 +99,7 @@ test("地址不是 睿核智伴 服务端时立刻失败，且不打开浏览器
 
   assert.equal(opened, 0, "探测失败时不应打开浏览器");
   // 错误信息必须指出是地址问题，不能只说"超时"。
-  assert.match(error.message, /不是 睿核智伴 服务端/);
+  assert.match(error.message, /不是睿核智伴服务端/);
   assert.match(error.message, /localhost:5192/);
 });
 
@@ -180,7 +180,7 @@ test("跨主机的 issuer 仍然拒绝，不做自动跳转", async () => {
   );
 });
 
-test("元数据不是合法 JSON（SPA 回落成 HTML）时按不是 睿核智伴 服务端处理", async () => {
+test("元数据不是合法 JSON（SPA 回落成 HTML）时按不是睿核智伴服务端处理", async () => {
   const htmlFetch = (async (input: RequestInfo | URL) => {
     if (String(input).endsWith("/.well-known/oauth-authorization-server")) {
       return new Response("<!doctype html><html></html>", {
@@ -276,7 +276,7 @@ test("成功回调页提供语义化状态、明暗主题与可读布局", async
   assert.match(callbackHtml, /role="status"/);
   assert.match(callbackHtml, /登录成功/);
   assert.match(callbackHtml, /AUTHORIZATION COMPLETE/);
-  assert.match(callbackHtml, /返回 睿核智伴/);
+  assert.match(callbackHtml, /返回睿核智伴/);
   assert.doesNotMatch(callbackHtml, /class="footer"/);
   assert.match(callbackHtml, /\.return-button \{[^}]*width: 100%;/);
   assert.match(callbackHtml, /prefers-reduced-motion/);
@@ -310,7 +310,7 @@ test("错误回调页转义服务端错误文本，避免 HTML 注入", async ()
   assert.match(callbackHtml, /data-state="error"/);
   assert.match(callbackHtml, /role="alert"/);
   assert.match(callbackHtml, /AUTHORIZATION FAILED/);
-  assert.match(callbackHtml, /返回 睿核智伴/);
+  assert.match(callbackHtml, /返回睿核智伴/);
   assert.match(callbackHtml, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/);
   assert.doesNotMatch(callbackHtml, /<script>alert\(1\)<\/script>/);
 });

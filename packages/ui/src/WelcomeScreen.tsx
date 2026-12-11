@@ -683,7 +683,7 @@ function LoginPanelHeader({
 function LoginPanelLogo() {
   return (
     // 标记自带白色底板，深浅主题下都能自成对比，无需再套深色壳。
-    <div className="flex items-center justify-center" aria-label="Reactor" role="img">
+    <div className="flex items-center justify-center" aria-label="睿核智伴" role="img">
       <ReactorLogo className="h-auto w-16" />
     </div>
   );

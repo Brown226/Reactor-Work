@@ -1,13 +1,13 @@
 /**
- * [Reactor 本地定制] DS-Bot 通知桥适配层。
+ * [睿核智伴本地定制] DS-Bot 通知桥适配层。
  *
  * 上游 vendor/ds-bot-client/notifications.js 通过 `window.dsBotApp` 读四个桥方法
- * （notify / setBadge / onOpenSession / notifyStatus）。Reactor 不能注入完整的
+ * （notify / setBadge / onOpenSession / notifyStatus）。睿核智伴不能注入完整的
  * `window.dsBotApp`：同一全局还被 settings.js（dataLocation()）、sidebar.js（ready()）、
  * index.js（updates/browser/computer）无条件读取，塞残缺对象会让设置页抛错。
  *
  * 因此改用专用键 `window.__reactorNotifyBridge`，只承载通知契约，并在此映射到
- * Reactor 真正的底层能力 `IPlatformService`：
+ * 睿核智伴真正的底层能力 `IPlatformService`：
  *   - showTaskNotification → 桌面走原生通知，Web 桩走浏览器 Notification API；
  *   - syncWindowUnreadCount → Dock / 任务栏徽标（Web 桩 no-op）；
  *   - onTaskNotificationClick → 点击通知回到对应会话（Web 桩 no-op）。
@@ -55,7 +55,7 @@ const bridge: ReactorNotifyBridge = {
         taskId: notice.sessionId,
         status: statusOf(notice.kind),
         // [本地定制] 系统通知的默认标题面向用户，用本产品名而不是上游品牌名。
-        title: notice.title || "Reactor Bot",
+        title: notice.title || "Reactor Work Bot",
         body: notice.body || "",
       });
     } catch {

@@ -117,5 +117,5 @@ test("排版：A4 纵向，文档属性带上标题", async () => {
   const { document, core } = await parts();
   assert.match(document, /<w:pgSz w:w="11906" w:h="16838" w:orient="portrait"\/>/);
   assert.match(core, /<dc:title>标题一<\/dc:title>/, "标题取第一个一级标题");
-  assert.match(core, /<dc:creator>Reactor<\/dc:creator>/);
+  assert.match(core, /<dc:creator>睿核智伴<\/dc:creator>/);
 });

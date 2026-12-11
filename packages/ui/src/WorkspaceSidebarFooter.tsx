@@ -69,7 +69,7 @@ function getSidebarProfileName(user?: UserInfo | null): string {
     return username;
   }
 
-  return "Reactor";
+  return "睿核智伴";
 }
 
 function getAvatarFallbackText(profileName: string | null): string {
@@ -457,7 +457,7 @@ export const WorkspaceSidebarFooter = memo(function WorkspaceSidebarFooterCompon
           </DropdownMenuContent>
         </DropdownMenu>
         {/* 右侧只保留设置按钮，与左侧登录/头像同一基线单行。
-            版本号（开发者模式连点入口）已迁到「帮助 → 关于 Reactor」的版本号上，
+            版本号（开发者模式连点入口）已迁到「帮助 → 关于睿核智伴」的版本号上，
             见 docs/已完成/已完成-model-governance-and-dev-mode.md。 */}
         <div className="flex shrink-0 items-center gap-1.5">
           {isDesktop && workspacePath ? (

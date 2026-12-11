@@ -13,8 +13,8 @@ export const INDICATOR_SHADOW_INSET = { top: 6, right: 8, bottom: 12, left: 8 } 
 
 export function indicatorCopy(locale: Locale): { text: string; width: number } {
   return locale === "zh-CN"
-    ? { text: "Reactor 正在操作电脑", width: 234 }
-    : { text: "Reactor is controlling your computer", width: 308 };
+    ? { text: "睿核智伴正在操作电脑", width: 234 }
+    : { text: "Reactor Work is controlling your computer", width: 308 };
 }
 
 export function indicatorWindowSize(locale: Locale): { width: number; height: number } {

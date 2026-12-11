@@ -35,6 +35,7 @@ import { useReactorServer } from "@/hooks/useReactorServer.js";
 import { usePlatform } from "@/hooks/usePlatform.js";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 import { runUserActionAsync } from "@/lib/userActionTelemetry.js";
+import { RootStartupLoading } from "@/root/RootStartupLoading.js";
 import { SettingsGroupCard, SettingsRow } from "@/settings/SettingsPageParts.js";
 
 /** `settings` = 设置页卡片行布局；`login` = 登录页竖排表单。 */
@@ -217,24 +218,13 @@ export function ReactorServerLoginForm({
     // 登录成功后立刻清掉内存里的密码：它已经换成了加密落盘的令牌，留在组件状态里没有意义。
     if (ok) {
       setPassword("");
-      // 企业登录会切换数据命名空间（marker 由 host 在登录落盘），而 scope 只在进程启动时
-      // 解析一次、已打开的 tasks-index/db 句柄不会跟着搬。桌面端必须重启，否则新账号
-      // 看到的仍是上一个人的任务与会话。
-      // ⚠ 判据用显式能力位 supportsAppRelaunch，不能再用
-      // `typeof executeDesktopCommand === "function"`：Web 的 stub 同样实现了该方法（no-op），
-      // 旧判据在 Web 上恒真，登录成功后既不重启也不进工作区，卡在「登录中…」。
-      if (platform.supportsAppRelaunch === true) {
-        setEntering(true);
-        try {
-          await platform.executeDesktopCommand(DesktopCommandIds.RelaunchApp);
-        } catch {
-          // 重启失败必须解锁：否则 entering 是单向闩锁，界面会永远停在
-          // 「正在进入…」且所有输入框禁用（真实故障形态）。
-          setEntering(false);
-          return;
-        }
-        return;
-      }
+      // 重启由 useReactorServer.runAction 统一处理：它拿得到 host 返回的
+      // `dataScopeSwitchRequired`，并在需要换进程时发 RelaunchApp（进程随即退出，
+      // 这里后续代码不会被执行到）。常见路径（单人单机 / 本进程仍是 local 态）不重启，
+      // 直接进工作区 —— 不再经历「窗口消失 → 等 20 秒 → 新界面」。
+      //
+      // 这里刻意不再读 status 自行判断：setStatus 是异步的，await 之后读到的还是
+      // 登录前的旧值，判断会永远落到 false，反而在真需要重启时漏掉。
       await onLoggedIn?.();
     } else {
       // 登录失败是可重试状态：确保退出「正在进入」过渡，让用户能改地址重试。
@@ -376,6 +366,33 @@ export function ReactorServerLoginForm({
    * 等 `/auth/*` 的错误体带上稳定的 `code` 透传到 renderer 再换成结构化判定。
    */
   const webcompatUnavailable = visibleError?.includes("接口未启用") ?? false;
+
+  /**
+   * 登录成功后的切换过渡。
+   *
+   * 企业登录必须重启应用（数据命名空间只在进程启动时解析一次），实测「点登录 → 新界面」
+   * 约 33 秒：其中约 19 秒窗口已经销毁、新进程还没起来，屏幕上什么都不剩。
+   * 用户在那一整段里只看到窗口消失，主观感受是「卡住/崩了」。
+   *
+   * 这里在发重启命令后立刻用启动画面接管整个视口：窗口销毁前的最后一帧是
+   * 「正在切换到你的数据空间」，而不是停在半填的表单上。只换渲染，不改重启链路。
+   *
+   * 用 fixed 而不是直接 return 启动组件：登录页把它嵌在 max-w-[26rem] 的卡片里，
+   * 直接返回只会得到卡片大小的遮罩，露出周围表单。
+   */
+  if (variant === "login" && entering) {
+    return (
+      <div className="fixed inset-0 z-50 bg-background" data-testid="reactor-login-entering">
+        <RootStartupLoading
+          label={intl.formatMessage({ id: "settings.reactorServer.entering" })}
+        >
+          <p className="max-w-72 text-center text-ui-base leading-6 text-foreground-subtle">
+            {intl.formatMessage({ id: "settings.reactorServer.enteringHint" })}
+          </p>
+        </RootStartupLoading>
+      </div>
+    );
+  }
 
   if (variant === "login" && effectiveOauth === undefined) {
     return (

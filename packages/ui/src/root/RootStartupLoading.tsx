@@ -37,7 +37,7 @@ export function ReactorStartupLogo({
     <div
       data-desktop-logo-badge={size === "titlebar" ? "true" : undefined}
       className="flex items-center justify-center"
-      aria-label="Reactor"
+      aria-label="睿核智伴"
       role="img"
     >
       <ReactorLogo

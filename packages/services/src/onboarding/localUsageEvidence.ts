@@ -2,6 +2,7 @@ import { readdir, readFile, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { isAbsolute, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { USER_DATA_DIR_NAME } from "@zcode/shared";
 
 /**
  * 引导资格的"本机使用证据"判定（docs/onboarding-record-spec.md §4）。
@@ -89,9 +90,10 @@ export async function resolveAgentSessionDbPath(
   const fromEnv = pickEnvSessionDbPath(env);
   if (fromEnv) return resolveMirroredSessionDbPath(fromEnv, home);
 
-  // CLI createConfig 的默认 user config 位置在 home（~/.zcode/cli/config.json），
+  // CLI createConfig 的默认 user config 位置在 home（~/.reactor/cli/config.json），
   // 与 App dataBaseDir 无关（评审三轮 CR-01 第 1 条，zcode-protocol-entrypoint 实证）。
-  const userConfigPath = options.userConfigPath ?? join(home, ".zcode", "cli", "config.json");
+  const userConfigPath =
+    options.userConfigPath ?? join(home, USER_DATA_DIR_NAME, "cli", "config.json");
   let raw: string;
   try {
     raw = await readConfigFile(userConfigPath);

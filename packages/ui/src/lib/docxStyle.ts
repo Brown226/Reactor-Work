@@ -136,7 +136,7 @@ export function markdownDocumentStyles(): IStylesOptions {
     paragraphStyles: [
       {
         id: DOCX_STYLE_IDS.codeBlock,
-        name: "Reactor Code Block",
+        name: "Reactor Work Code Block",
         basedOn: "Normal",
         next: "Normal",
         quickFormat: true,
@@ -148,7 +148,7 @@ export function markdownDocumentStyles(): IStylesOptions {
       },
       {
         id: DOCX_STYLE_IDS.quote,
-        name: "Reactor Quote",
+        name: "Reactor Work Quote",
         basedOn: "Normal",
         next: "Normal",
         quickFormat: true,
@@ -172,7 +172,7 @@ export function markdownDocumentStyles(): IStylesOptions {
       },
       {
         id: DOCX_STYLE_IDS.tableHeader,
-        name: "Reactor Table Header",
+        name: "Reactor Work Table Header",
         basedOn: "Normal",
         next: "Normal",
         quickFormat: true,
@@ -189,7 +189,7 @@ export function markdownDocumentStyles(): IStylesOptions {
       },
       {
         id: DOCX_STYLE_IDS.tableBody,
-        name: "Reactor Table Body",
+        name: "Reactor Work Table Body",
         basedOn: "Normal",
         next: "Normal",
         quickFormat: true,
@@ -200,7 +200,7 @@ export function markdownDocumentStyles(): IStylesOptions {
     characterStyles: [
       {
         id: DOCX_STYLE_IDS.code,
-        name: "Reactor Code",
+        name: "Reactor Work Code",
         basedOn: "DefaultParagraphFont",
         run: codeRun,
       },

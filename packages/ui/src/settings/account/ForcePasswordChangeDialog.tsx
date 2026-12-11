@@ -9,10 +9,14 @@
  * 为什么自绘而不用通用 Dialog：这里必须同时禁掉 **ESC、点遮罩、关闭按钮** 三条退出路径，
  * 而通用 Dialog 的 `onOpenChange` 语义是"用户可取消"，与需求正好相反。
  *
+ * 为什么账号单独成行而不写进提示语：初始密码 = 账号@123，用户得先认出「是哪个账号」，
+ * 所以账号必须显示 users.login_name（如 gaosj）。早先这里贴的是 user.uid（UUID），
+ * 对用户毫无意义；回落到姓名，绝不回落到 uid。
+ *
  * 本组件不持有任何服务状态：登录态与改密动作都由 host 侧 `IReactorServerService` 负责
  * （经 `useReactorServer` 传入），这里只做表单与校验。
  */
-import { Loader2, LockKeyhole, TriangleAlert } from "lucide-react";
+import { Check, Circle, Loader2, LockKeyhole, TriangleAlert, UserRound } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import type { ReactorServerUserInfo } from "@zcode/services";
 import { Button } from "@/components/ui/button.js";
@@ -70,34 +74,49 @@ export function ForcePasswordChangeDialog({
   }, [oldPassword, newPassword, confirmPassword, intl, onChangePassword]);
 
   const shownError = localError ?? error;
+  // 账号优先，其次姓名；两者都没有就不显示这一行（绝不把 uid 的 UUID 露给用户）。
+  const account = user.loginName?.trim() || user.name.trim();
 
   return (
     <div
-      className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/60 p-4"
+      className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
       data-testid="force-password-change"
       // 阻断式：不响应 ESC / 点遮罩（根本不给关闭入口），只能改成功或退出登录。
       role="dialog"
       aria-modal="true"
+      aria-labelledby="force-password-change-title"
     >
-      <div className="w-full max-w-md rounded-2xl border border-border bg-card p-6 shadow-2xl">
-        <div className="flex items-start gap-3">
-          <span className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400">
-            <LockKeyhole className="size-5" />
+      <div className="w-full max-w-md rounded-2xl border border-popover-border bg-popover p-6 text-foreground shadow-lg">
+        <header className="flex items-start gap-3">
+          <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-400">
+            <LockKeyhole className="size-5" aria-hidden="true" />
           </span>
-          <div className="min-w-0">
-            <h2 className="text-ui-lg font-semibold text-foreground">
+          <div className="min-w-0 flex-1">
+            <h2
+              id="force-password-change-title"
+              className="text-ui-lg font-semibold text-foreground"
+            >
               {intl.formatMessage({ id: "settings.account.password.forceTitle" })}
             </h2>
-            <p className="mt-1 text-ui-base text-foreground-subtle">
-              {intl.formatMessage(
-                { id: "settings.account.password.forceReason" },
-                { uid: user.uid },
-              )}
+            <p className="mt-1 text-ui-sm text-foreground-subtle">
+              {intl.formatMessage({ id: "settings.account.password.forceReason" })}
             </p>
           </div>
-        </div>
+        </header>
 
-        <div className="mt-5 space-y-3">
+        {account ? (
+          <div className="mt-4 flex items-center gap-2 rounded-xl bg-muted/60 px-3 py-2">
+            <UserRound className="size-3.5 shrink-0 text-foreground-subtle" aria-hidden="true" />
+            <span
+              className="min-w-0 truncate text-ui-sm font-medium text-foreground"
+              data-testid="force-password-change-account"
+            >
+              {account}
+            </span>
+          </div>
+        ) : null}
+
+        <div className="mt-4 space-y-3">
           <label className="block">
             <span className="text-ui-sm font-medium text-foreground">
               {intl.formatMessage({ id: "settings.account.password.old" })}
@@ -139,15 +158,19 @@ export function ForcePasswordChangeDialog({
           </label>
 
           {/* 规则实时勾选：用户看得见还差哪条，比提交后才报错少一半挫败感。 */}
-          <ul className="space-y-1 pt-1">
+          <ul className="grid gap-1.5 rounded-xl bg-muted/40 p-3">
             {PASSWORD_RULES.map((rule) => {
               const ok = rule.test(newPassword);
               return (
                 <li
                   key={rule.key}
-                  className={`flex items-center gap-1.5 text-ui-sm ${ok ? "text-emerald-600 dark:text-emerald-400" : "text-foreground-subtle"}`}
+                  className={`flex items-center gap-2 text-ui-sm ${ok ? "text-emerald-600 dark:text-emerald-400" : "text-foreground-subtle"}`}
                 >
-                  <span aria-hidden="true">{ok ? "✓" : "○"}</span>
+                  {ok ? (
+                    <Check className="size-3.5 shrink-0" aria-hidden="true" />
+                  ) : (
+                    <Circle className="size-3.5 shrink-0" aria-hidden="true" />
+                  )}
                   {intl.formatMessage({ id: rule.key })}
                 </li>
               );
@@ -158,19 +181,22 @@ export function ForcePasswordChangeDialog({
         {shownError ? (
           <div
             role="alert"
-            className="mt-4 flex items-start gap-2 rounded-lg border border-destructive/40 bg-destructive/5 px-3 py-2 text-ui-sm text-destructive"
+            className="mt-4 flex items-start gap-2 rounded-xl border border-destructive/40 bg-destructive/5 px-3 py-2 text-ui-sm text-destructive"
           >
-            <TriangleAlert className="mt-0.5 size-4 shrink-0" />
+            <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
             <span className="min-w-0 break-words">{shownError}</span>
           </div>
         ) : null}
 
-        <div className="mt-5 flex justify-end">
-          <Button type="button" disabled={busy} onClick={() => void submit()}>
-            {busy ? <Loader2 className="size-4 animate-spin" /> : null}
-            {intl.formatMessage({ id: "settings.account.password.submit" })}
-          </Button>
-        </div>
+        <Button
+          type="button"
+          className="mt-5 w-full"
+          disabled={busy}
+          onClick={() => void submit()}
+        >
+          {busy ? <Loader2 className="size-4 animate-spin" /> : null}
+          {intl.formatMessage({ id: "settings.account.password.submit" })}
+        </Button>
       </div>
     </div>
   );

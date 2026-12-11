@@ -1,13 +1,13 @@
 /**
- * [本地定制] DS-Bot 视图 ↔ Reactor 的桥接层。
+ * [本地定制] DS-Bot 视图 ↔ 睿核智伴的桥接层。
  *
  * 上游 DS-Bot 是 dsh 插件：视图通过 `POST api/bot { endpoint, payload }` 调插件，
- * 通过 `GET api/bot/feed`（SSE）拿实时事件。Reactor 没有这条 HTTP 路由，也不需要
+ * 通过 `GET api/bot/feed`（SSE）拿实时事件。睿核智伴没有这条 HTTP 路由，也不需要
  * 造一条——视图和宿主都在同一个浏览器进程里，直接派发到本地处理器即可。
  *
- * 这个文件就是上游 `ds-bot/src/client/api.js` 的 Reactor 版本：
+ * 这个文件就是上游 `ds-bot/src/client/api.js` 的睿核智伴版本：
  * - `call(endpoint, payload)` → 查表派发，抛错形状与上游一致（带 `code`）。
- * - `openFeed(onEvent)` → 订阅 Reactor 的广播，形状与 SSE 的 (event, data) 一致。
+ * - `openFeed(onEvent)` → 订阅睿核智伴的广播，形状与 SSE 的 (event, data) 一致。
  *
  * 端点覆盖进度记录在 `ENDPOINTS` 的 `implemented` 标记上：未实现的端点返回
  * `bot/unsupported`，视图会把它当可读的拒绝消息展示，不会白屏。
@@ -34,14 +34,14 @@ export class BotCallError extends Error {
 }
 
 const unsupported = (endpoint) =>
-  new BotCallError(`Reactor 暂未实现 ${endpoint}`, "bot/unsupported");
+  new BotCallError(`睿核智伴暂未实现 ${endpoint}`, "bot/unsupported");
 
 /* ------------------------------------------------------------------ *
  * 参数规范化层
  *
  * 为什么需要这一层：`vendor/ds-bot-client/` 是上游视图的原样拷贝，它的
  * `team-actions.js` 按上游 host 的契约发 payload（`{ id, ...patch }`、
- * `{ sessionId, text }`、`{ id, choice }`……）；而 `botStore` 是按 Reactor 的
+ * `{ sessionId, text }`、`{ id, choice }`……）；而 `botStore` 是按睿核智伴的
  * 领域模型写的（`{ botId, patch }`、`{ botId, text }`、`{ id, optionId }`……）。
  * 两者键名不一致时，store 会读到 undefined 并**静默返回 `{ ok: false }`**，
  * 表现为「点了没反应」——发消息、置顶、改名、删 Agent、改设置全部失效。
@@ -50,7 +50,7 @@ const unsupported = (endpoint) =>
  * 每个规范化函数都**同时接受两种形状**，所以调用方无论是旧壳还是新视图都不会坏。
  * ------------------------------------------------------------------ */
 
-/** 上游把 bot 的 id 平铺在 `id`；Reactor 侧统一叫 `botId`。 */
+/** 上游把 bot 的 id 平铺在 `id`；睿核智伴侧统一叫 `botId`。 */
 const pickBotId = (payload) => payload?.botId ?? payload?.id;
 
 /** 上游 `set-flags` / `update-bot` / `update-room` 把补丁字段平铺在 payload 顶层。 */
@@ -151,7 +151,7 @@ const NORMALIZE = {
 
   "create-bot": (payload) => ({
     name: payload?.name,
-    // 上游把角色说明叫 brief，Reactor 的 create-bot 读 instructions。
+    // 上游把角色说明叫 brief，睿核智伴的 create-bot 读 instructions。
     instructions: payload?.instructions ?? payload?.brief,
     role: payload?.role,
     color: payload?.color,
@@ -165,7 +165,7 @@ const NORMALIZE = {
     members: payload?.members,
     admin: payload?.admin,
     name: payload?.name,
-    // greet 在上游是「建群后自动打个招呼」，Reactor 没有群内调度，显式丢弃。
+    // greet 在上游是「建群后自动打个招呼」，睿核智伴没有群内调度，显式丢弃。
     sectionId: payload?.sectionId,
   }),
 
@@ -181,12 +181,12 @@ const NORMALIZE = {
   }),
 
   "set-prefs": (payload) => ({
-    // 上游把 prefs 字段平铺在 payload 顶层，Reactor 侧读 payload.prefs。
+    // 上游把 prefs 字段平铺在 payload 顶层，睿核智伴侧读 payload.prefs。
     prefs: payload?.prefs ?? payload ?? {},
   }),
 
   "avatar-import": (payload) => ({
-    // 上游一次传一批 `{ name, image }`，Reactor 的头像库是逐张写入。
+    // 上游一次传一批 `{ name, image }`，睿核智伴的头像库是逐张写入。
     items: payload?.items,
     dataUrl: payload?.dataUrl,
     name: payload?.name,
@@ -328,27 +328,27 @@ const ENDPOINTS = {
   "provider-add": (payload) => botStore.providerAdd(payload),
   "provider-models": (payload) => botStore.providerModels(payload),
   "provider-remove": (payload) => botStore.providerRemove(payload),
-  // Agent（DSH Agent）相关：Reactor 没有 DSH Agent 概念，只有 Bot。
+  // Agent（DSH Agent）相关：睿核智伴没有 DSH Agent 概念，只有 Bot。
   "add-agent": () => {
     throw new BotCallError(
-      "Reactor 没有 DSH Agent，请用「新建 Agent」。",
+      "睿核智伴没有 DSH Agent，请用「新建 Agent」。",
       "bot/refused",
     );
   },
   "remove-agent": () => {
-    throw new BotCallError("Reactor 没有 DSH Agent。", "bot/refused");
+    throw new BotCallError("睿核智伴没有 DSH Agent。", "bot/refused");
   },
   "agent-adopt": () => {
-    throw new BotCallError("Reactor 没有 DSH Agent。", "bot/refused");
+    throw new BotCallError("睿核智伴没有 DSH Agent。", "bot/refused");
   },
   "agent-archive": () => {
-    throw new BotCallError("Reactor 没有 DSH Agent。", "bot/refused");
+    throw new BotCallError("睿核智伴没有 DSH Agent。", "bot/refused");
   },
   "agent-rename": () => {
-    throw new BotCallError("Reactor 没有 DSH Agent。", "bot/refused");
+    throw new BotCallError("睿核智伴没有 DSH Agent。", "bot/refused");
   },
   "agent-session": () => {
-    throw new BotCallError("Reactor 没有 DSH Agent。", "bot/refused");
+    throw new BotCallError("睿核智伴没有 DSH Agent。", "bot/refused");
   },
   // 浏览器控制台（Bot 内嵌浏览器）：桌面端走 platform 的浏览器能力，Web 降级提示。
   "browser-give-back": (payload) => botStore.browserGiveBack(payload),
@@ -421,14 +421,14 @@ const ENDPOINTS = {
   "duplicate-bot": (payload) => botStore.duplicateBot(payload),
   "private-release": (payload) => botStore.privateRelease(payload),
   // [本地定制] 后台任务（上游 0.3.9 #783）：读历史 / 追加消息 / 停止。
-  // 三个端点都转发到 Reactor 既有的任务能力，不新建任务存储（见 botTasks.ts）。
+  // 三个端点都转发到睿核智伴既有的任务能力，不新建任务存储（见 botTasks.ts）。
   "bot-task-read": (payload) => botStore.readTask(payload),
   "bot-task-send": (payload) => botStore.sendTask(payload),
   "bot-stop-task": (payload) => botStore.stopTask(payload),
 };
 
 /**
- * 桌面版专属端点：Reactor 是 Web 宿主，这些能力天然不存在。
+ * 桌面版专属端点：睿核智伴是 Web 宿主，这些能力天然不存在。
  *
  * 为什么要显式列出而不是让它落到 `unsupported`：这些端点里有相当一部分在上游
  * 是被「点击即调」的（停止 Computer use、断开连接器、删除密钥……）。统一抛
@@ -552,8 +552,8 @@ export async function call(endpoint, payload, signal) {
     throw unsupported(endpoint);
   }
   try {
-    // 先按 Reactor 侧的形状规范化一次：vendor 的 payload 用上游键名，
-    // store 用 Reactor 键名，两边不一致会让动作静默失效（见 NORMALIZE 的说明）。
+    // 先按睿核智伴侧的形状规范化一次：vendor 的 payload 用上游键名，
+    // store 用睿核智伴键名，两边不一致会让动作静默失效（见 NORMALIZE 的说明）。
     const normalize = NORMALIZE[endpoint];
     return await handler(
       normalize ? normalize(payload ?? null) : (payload ?? null),
@@ -574,7 +574,7 @@ export async function call(endpoint, payload, signal) {
 /**
  * 订阅实时事件。上游的 `openFeed(onEvent)` 返回取消函数，事件名有：
  * `hello`（重连后让视图重新拉取）、`message`（新消息）、`stream`（回复流式片段）、
- * `lost`（断线）。这里把 Reactor 的 store 变更映射成同样的形状。
+ * `lost`（断线）。这里把睿核智伴的 store 变更映射成同样的形状。
  */
 export function openFeed(onEvent) {
   // 首帧：告诉视图可以按 `hello` 处理，与上游 SSE 的第一条事件一致。

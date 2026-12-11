@@ -530,7 +530,10 @@ export function useRootWorkspaceActions({
     await refreshProviderState();
     // Coding Plan 官网 webview 使用独立持久 partition，App logout 必须同步清理。
     await platform.executeDesktopCommand(DesktopCommandIds.ClearCodingPlanWebviewStorage);
-    await platform.executeDesktopCommand(DesktopCommandIds.RelaunchApp);
+    // 登出**不重启**：用户点「退出登录」应当原地回到登录页，而不是看到应用退出再拉起新进程。
+    // 回登录页由上面 providerFamilyDomain 清除后的 onProviderFamilyDomainClearedAfterLogout
+    // 与 Root 的强制登录门禁共同负责；数据命名空间 marker 已在 host 的 logout RPC 返回前写成
+    // local，下一次登录成功时的那次重启才需要新进程按新 scope 拉起数据。
   }, [
     intl,
     requestConfirmation,

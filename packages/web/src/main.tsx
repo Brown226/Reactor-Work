@@ -116,7 +116,7 @@ function isWebOAuthCallback(params: URLSearchParams): boolean {
 }
 
 function renderWebAuthCallbackPage(): void {
-  document.title = "Reactor 智能应用 - 登录";
+  document.title = "睿核智伴智能应用 - 登录";
   const callbackState = parseOAuthState(
     new URLSearchParams(window.location.search).get("state") ?? "",
   );
@@ -141,7 +141,7 @@ async function renderConversationSharePage(): Promise<void> {
   document.documentElement.lang = routeLocale;
   // 分享页必须设置 title：否则浏览器标签只显示 index.html 的通用标题。
   // 会话标题要等 preview 加载完，先给一个语言正确的兜底。
-  document.title = routeLocale === "zh-CN" ? "Reactor 会话分享" : "Reactor Conversation Share";
+  document.title = routeLocale === "zh-CN" ? "睿核智伴会话分享" : "Reactor Work Conversation Share";
   const shareCode = resolveConversationShareCodeFromPath(window.location.pathname);
   if (!shareCode) {
     root.render(
@@ -535,7 +535,7 @@ async function probeWebSession(): Promise<"ok" | "login-required" | "unavailable
 async function renderWebLogin(): Promise<void> {
   const info = await readPublicServerInfo();
   const identityUrl = typeof info?.identityUrl === "string" ? info.identityUrl.trim() : "";
-  document.title = "Reactor 智能应用 - 登录";
+  document.title = "睿核智伴智能应用 - 登录";
   root.render(<WebLoginScreen identityUrl={identityUrl} />);
 }
 
@@ -567,7 +567,7 @@ function WebBootstrapErrorScreen({ message }: { message: string }) {
 }
 
 function renderWebBootstrapError(error: unknown): void {
-  document.title = "Reactor 智能应用";
+  document.title = "睿核智伴智能应用";
   root.render(
     <WebBootstrapErrorScreen message={error instanceof Error ? error.message : String(error)} />,
   );
@@ -613,7 +613,7 @@ async function bootstrapWebApp() {
       onClose: () => {},
     });
     const platform = createWebPlatform();
-    document.title = "Reactor 智能应用";
+    document.title = "睿核智伴智能应用";
 
     root.render(
       <AppErrorBoundary>
@@ -660,7 +660,7 @@ async function bootstrapWebApp() {
 
 /** 令牌页渲染入口：hint 区分「没带令牌」与「令牌无效/已过期」。 */
 function renderWebBootstrapToken(hadToken: boolean): void {
-  document.title = "Reactor 智能应用";
+  document.title = "睿核智伴智能应用";
   root.render(
     <WebBootstrapTokenScreen
       hint={

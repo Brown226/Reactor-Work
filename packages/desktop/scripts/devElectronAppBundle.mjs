@@ -4,7 +4,7 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 
 export const DEV_ELECTRON_PROTOCOL_SCHEME = "zcode";
-export const DEV_ELECTRON_APP_NAME = "Reactor Dev";
+export const DEV_ELECTRON_APP_NAME = "睿核智伴 Dev";
 export const DEV_ELECTRON_APP_BUNDLE_ID = "com.cnpe.reactor.development";
 // 副本布局版本，见 prepareDevElectronAppBundle 中的指纹说明。
 export const DEV_ELECTRON_BUNDLE_FORMAT = 3;

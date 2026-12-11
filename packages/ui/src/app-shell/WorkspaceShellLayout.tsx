@@ -885,10 +885,10 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
   // 完整视图保留左侧任务列表与左上角按钮组，侧栏显隐只由用户开关决定。
   //
   // [本地定制] Agents 集群：那一页自带完整的两栏导航（Bot 侧栏 + 对话），
-  // 进入时把 Reactor 侧栏收起，避免两套导航并排。
+  // 进入时把睿核智伴侧栏收起，避免两套导航并排。
   //
   // 这里**不再**用渲染层的 `&& !isBotMainView` 强制隐藏：那会让左上角按钮翻转
-  // 一个不生效的布尔值（点下去毫无反应），用户也没法在集群里把 Reactor 侧栏调回来。
+  // 一个不生效的布尔值（点下去毫无反应），用户也没法在集群里把睿核智伴侧栏调回来。
   // 改成「进入时一次性收起、退出时恢复」——写的是真实的 `isSidebarVisible`，
   // 于是左上角按钮在集群里正常工作；退出时还原进入前的展开状态。
   const isBotMainView = workspaceMainView === "bot";
@@ -941,11 +941,11 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
     };
   }, [handleToggleSidebar, handleToggleSidePane, isSidebarVisible, isSidePaneOpen, workspaceKey]);
 
-  // [本地定制] 进入 Agents 集群时收起 Reactor 侧栏，离开时还原。
+  // [本地定制] 进入 Agents 集群时收起睿核智伴侧栏，离开时还原。
   //
   // 为什么用「一次性写入 + 还原」而不是渲染层强制隐藏：
   // - 强制隐藏会让左上角按钮翻转一个不生效的布尔值，点下去毫无反应；
-  // - 用户也没法在集群里把 Reactor 侧栏调回来（他想同时看两套导航时应该允许）。
+  // - 用户也没法在集群里把睿核智伴侧栏调回来（他想同时看两套导航时应该允许）。
   //
   // 用 ref 记住进入前的展开态，靠 toggle 精确还原——`handleToggleSidebar` 是
   // 唯一的写入入口（没有暴露 setter），只有在状态与目标不一致时才调它，
@@ -2946,7 +2946,7 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
           }
           className={cn(
             "w-[var(--workspace-sidebar-panel-width)] max-w-[50%] flex-none overflow-hidden duration-200 ease-out",
-            // [Bot 适配] Bot 视图里 Reactor 侧栏改为覆盖式滑入：如果继续用 width 过渡，
+            // [Bot 适配] Bot 视图里睿核智伴侧栏改为覆盖式滑入：如果继续用 width 过渡，
             // 每一帧都会挤压 Bot 主区，触发 portal 几何同步与整棵聊天树 reflow，实测掉到 20fps。
             // 这里用 transform 走合成层，Bot 主区宽度保持不变；宽度由内联 style 固定。
             isBotMainView && !isWebRemoteControlShell
@@ -3379,9 +3379,9 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
                           ) : workspaceMainView === "bot" ? (
                             // [本地定制] Agents 集群：整页交给 DS-Bot 自己的界面
                             // （侧栏 + 对话 + 覆盖层，见 src/bot/）。
-                            // 这一支同时收起 Reactor 外层侧栏（isSidebarPanelVisible），
+                            // 这一支同时收起睿核智伴外层侧栏（isSidebarPanelVisible），
                             // 避免两套导航并排；所以必须自带一条返回对话的路径。
-                            // 为什么不加面包屑框：集群自带两栏导航，套 Reactor 的
+                            // 为什么不加面包屑框：集群自带两栏导航，套睿核智伴的
                             // 顶部条会和它自己的 band 叠成两条工具栏。
                             // 必须包 ScopedErrorBoundary：集群是第三方整棵子树，
                             // 没有这层时它内部任何渲染异常都会冒到根级
@@ -3412,7 +3412,7 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
                                   isDesktop={Boolean(isDesktop)}
                                   // [本地定制] 文件引用 chip 的「打开文件」端口。
                                   // 集群内消息里的 `src/foo.ts:12` 会渲染成可点击 chip，
-                                  // 点击落到 Reactor 右侧的代码查看器。
+                                  // 点击落到睿核智伴右侧的代码查看器。
                                   //
                                   // 只传 `type: "file"`：`FileCodeViewerSource` 没有 `line`
                                   // 字段（行号定位只在 `quoteHighlight` 里，那是审查场景）。
@@ -3517,7 +3517,7 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
             canGoBack={canGoBack}
             canGoForward={canGoForward}
             showNewTaskButton={showTopOverlayNewTaskButton}
-            // [本地定制] Bot 视图会主动收起 Reactor 侧栏，isWebCollapsed 为 true；
+            // [本地定制] Bot 视图会主动收起睿核智伴侧栏，isWebCollapsed 为 true；
             // 如果沿用这条规则，Web 端进入集群后返回箭头会被一起隐藏，用户无路可退。
             hideTaskNavigationButtons={
               isBotMainView ? simplifyHeaderForNarrowRemote : isWebCollapsed || simplifyHeaderForNarrowRemote
@@ -3528,7 +3528,7 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
             aboveBotSidebar={isBotMainView}
             appLogoUrl={appLogoUrl}
             platform={platform}
-            // 左上角按钮只管 Reactor 自己的侧栏，Bot 视图下也一样（进入时已自动收起，
+            // 左上角按钮只管睿核智伴自己的侧栏，Bot 视图下也一样（进入时已自动收起，
             // 用户可以随时把它调回来）。Bot 侧栏的开关是集群内那个方形图标，两者互不越界。
             onToggleSidebar={handleToggleSidebar}
             onCreateTask={handleCreateTaskInChat}
@@ -3556,7 +3556,7 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
   );
   return (
     <DesktopWindowFrame
-      title={`Reactor / ${getPathLeaf(workspaceAbsPath)}`}
+      title={`睿核智伴 / ${getPathLeaf(workspaceAbsPath)}`}
       showHeader
       isDesktop={isDesktop}
       isMacDesktop={isMacDesktop}

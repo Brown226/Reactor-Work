@@ -363,9 +363,9 @@ export async function markdownToDocx(markdown: string): Promise<ArrayBuffer> {
   };
   const doc = new Document({
     title: documentTitle(tokens),
-    creator: "Reactor",
-    lastModifiedBy: "Reactor",
-    description: "由 Reactor 从 Markdown 导出",
+    creator: "睿核智伴",
+    lastModifiedBy: "睿核智伴",
+    description: "由睿核智伴从 Markdown 导出",
     styles: markdownDocumentStyles(),
     sections: [section],
   });

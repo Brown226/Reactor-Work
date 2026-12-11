@@ -76,7 +76,7 @@ export function WebLoginScreen({
   return (
     <div className="rl-page">
       <aside className="rl-brand">
-        <img className="rl-logo" src="/brand/reactor-logo-white.png" alt="Reactor 数智堆脑" />
+        <img className="rl-logo" src="/brand/reactor-logo-white.png" alt="睿核智伴数智堆脑" />
         <div className="rl-badge">
           {isZh ? "企业级 AI 办公 · 智能审查" : "AI OFFICE · INTELLIGENT REVIEW"}
         </div>
@@ -100,7 +100,7 @@ export function WebLoginScreen({
           </h1>
           <p className="rl-copy">
             {isZh
-              ? "Reactor 把文档、表格、演示、资料检索与审查流程放进同一个 AI 工作台。写、查、改、审，一次完成。"
+              ? "睿核智伴把文档、表格、演示、资料检索与审查流程放进同一个 AI 工作台。写、查、改、审，一次完成。"
               : "One AI workspace for documents, spreadsheets, slides, research and review. Draft, check, revise and approve in one place."}
           </p>
           <div className="rl-points">
@@ -134,7 +134,7 @@ export function WebLoginScreen({
           <div className="rl-card-brand">
             <img src="/brand/reactor-icon.png" alt="" />
             <div>
-              <strong>Reactor</strong>
+              <strong>睿核智伴</strong>
               <span>{isZh ? "数智堆脑" : "DIGITAL BRAIN"}</span>
             </div>
           </div>
