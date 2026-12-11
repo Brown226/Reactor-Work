@@ -23,7 +23,6 @@ export const CONSOLE_ROUTES = {
   experts: `${CONSOLE_PATH}/resources/experts`,
   tools: `${CONSOLE_PATH}/resources/tools`,
   rules: `${CONSOLE_PATH}/resources/rules`,
-  resourceImports: `${CONSOLE_PATH}/resources/imports`,
   resourcePacks: `${CONSOLE_PATH}/resources/packs`,
   standards: `${CONSOLE_PATH}/governance/standards`,
   terminology: `${CONSOLE_PATH}/governance/terminology`,
@@ -138,13 +137,6 @@ export const CONSOLE_PAGES = [
     sectionPath: CONSOLE_ROUTES.models,
     titleKey: "pages.rules.title",
     descriptionKey: "pages.rules.description",
-  },
-  {
-    path: CONSOLE_ROUTES.resourceImports,
-    sectionKey: "sections.aiResources",
-    sectionPath: CONSOLE_ROUTES.models,
-    titleKey: "pages.resourceImports.title",
-    descriptionKey: "pages.resourceImports.description",
   },
   {
     path: CONSOLE_ROUTES.billingDetails,

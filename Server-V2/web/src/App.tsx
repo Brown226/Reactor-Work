@@ -47,7 +47,6 @@ import { PlatformOpsPage } from "@/pages/admin/platform-ops-page"
 import { RolePermissionsPage } from "@/pages/admin/role-permissions-page"
 import { SecurityPage } from "@/pages/admin/security-page"
 import { RulesPage } from "@/pages/admin/rules-page"
-import { ResourceImportsPage } from "@/pages/admin/resource-imports-page"
 import { ResourcePacksPage } from "@/pages/admin/resource-packs-page"
 import { StandardsPage } from "@/pages/admin/standards-page"
 import { SyncLogsPage } from "@/pages/admin/sync-logs-page"
@@ -198,8 +197,6 @@ export function App() {
                     <KbPage />
                   ) : page.path === CONSOLE_ROUTES.rules ? (
                     <RulesPage />
-                  ) : page.path === CONSOLE_ROUTES.resourceImports ? (
-                    <ResourceImportsPage />
                   ) : page.path === CONSOLE_ROUTES.skills ? (
                     <SkillsPage />
                   ) : page.path === CONSOLE_ROUTES.experts ? (

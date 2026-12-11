@@ -27,7 +27,11 @@ import { useServerAgentSync } from "@/hooks/useServerAgentSync.js";
 import { useServerSkillMarket } from "@/hooks/useServerSkillMarket.js";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 import { buildSkillUsePrefill, shouldShowSkillUseAction } from "@/marketplace/skillUsage.js";
-import { deriveCategories } from "@/marketplace/categories.js";
+import {
+  collectEntryCategories,
+  deriveCategories,
+  resolveMarketplaceCategoryLabelId,
+} from "@/marketplace/categories.js";
 import { ConnectorDetailDialog } from "@/marketplace/ConnectorDetailDialog.js";
 import { ExpertAvatar } from "@/marketplace/ExpertAvatar.js";
 import { ExpertDetailDialog } from "@/marketplace/ExpertDetailDialog.js";
@@ -221,6 +225,18 @@ function SkillCard({
           </p>
         </div>
       </div>
+      {item.tags.length > 0 ? (
+        <div className="pointer-events-none relative z-10 flex min-w-0 flex-wrap gap-1.5">
+          {item.tags.slice(0, 3).map((tag) => (
+            <span
+              key={tag}
+              className="inline-flex min-h-5 items-center rounded-md bg-surface px-2 text-ui-xs text-foreground-subtle"
+            >
+              {tag}
+            </span>
+          ))}
+        </div>
+      ) : null}
       {showStats ? (
         <div className="pointer-events-none relative z-10 flex items-center gap-3 text-ui-xs text-foreground-subtle">
           {item.uses > 0 ? (
@@ -425,11 +441,15 @@ export function MarketPage({
   }, [marketIntent]);
 
   // 专家目录：首帧读 host 内存投影（P3 getCatalog），result 到达后跟随最新。
+  // 依赖必须是稳定引用：hook 每次渲染都返回新对象，直接依赖 `experts` 会让 effect 每帧重跑；
+  // 而 getCatalog 经 IPC 回包是**新数组**，setExpertCatalog 每次都是新状态 → 渲染 → effect 再来一次。
+  // 修前表现为来回切 tab 时主线程被自旋占满（性能浮层显示 1 FPS）。
+  const expertsAvailable = experts.available;
+  const expertsGetCatalog = experts.getCatalog;
   useEffect(() => {
-    if (!experts.available) return;
+    if (!expertsAvailable) return;
     let active = true;
-    void experts
-      .getCatalog()
+    void expertsGetCatalog()
       .then((items) => {
         if (active) setExpertCatalog(items);
       })
@@ -437,7 +457,7 @@ export function MarketPage({
     return () => {
       active = false;
     };
-  }, [experts]);
+  }, [expertsAvailable, expertsGetCatalog]);
 
   useEffect(() => {
     if (experts.result) setExpertCatalog(experts.result.catalog);
@@ -576,12 +596,15 @@ export function MarketPage({
     [onCreateTask],
   );
 
-  // 分类 chips 完全由服务端数据派生：词表不再写死，服务端新增/改名/下架分类后
-  // 下一次目录同步就会反映到 chips 上（顺序按该分类下的条目数，多的在前）。
+  // 分类 chips 由服务端数据派生：词表不再写死，服务端新增/改名/下架后下一次目录同步即生效
+  // （顺序按该分类下的条目数，多的在前）。
+  // 同时收 `category` 与 `tags`：服务端的「分类」在实际部署里主要靠标签承载——
+  // 管理台的策展分类 `curation.category` / `preset.category` 常常是空的，只取它会让
+  // 筛选栏只剩「全部」。
   const expertCategories = useMemo(
     () =>
       deriveCategories(
-        expertCatalog.map((agent) => [agent.category, ...agent.tags]),
+        expertCatalog.map((agent) => collectEntryCategories(agent.category, agent.tags)),
         locale,
       ),
     [expertCatalog, locale],
@@ -590,38 +613,37 @@ export function MarketPage({
   const skillCategories = useMemo(
     () =>
       deriveCategories(
-        skillsMarket.catalog.map((item) => [item.category, ...item.tags]),
+        skillsMarket.catalog.map((item) => collectEntryCategories(item.category, item.tags)),
         locale,
       ),
     [locale, skillsMarket.catalog],
   );
 
+  // 已知码翻成文案，未知码原样显示（词表在服务端，客户端不维护分类值）。
   const categoryLabel = useCallback(
     (code: string): string => {
-      switch (code) {
-        case "all":
-          return intl.formatMessage({ id: "marketplace.category.all" });
-        case "office":
-          return intl.formatMessage({ id: "marketplace.category.office" });
-        case "dev":
-          return intl.formatMessage({ id: "marketplace.category.dev" });
-        case "data":
-          return intl.formatMessage({ id: "marketplace.category.data" });
-        case "content":
-          return intl.formatMessage({ id: "marketplace.category.content" });
-        case "other":
-          return intl.formatMessage({ id: "marketplace.category.other" });
-        default:
-          return code;
-      }
+      const labelId = resolveMarketplaceCategoryLabelId(code);
+      return labelId ? intl.formatMessage({ id: labelId }) : code;
     },
     [intl],
+  );
+
+  // 分类命中该条目的分类集合（category + 标签）；与 deriveCategories 同一合并口径。
+  const matchesCategory = useCallback(
+    (value: string | null, tags: readonly string[]) => {
+      if (category === "all") return true;
+      const target = category.toLowerCase();
+      return collectEntryCategories(value, tags).some(
+        (entry) => entry.toLowerCase() === target,
+      );
+    },
+    [category],
   );
 
   const expertItems = useMemo(() => {
     const normalizedQuery = query.trim().toLowerCase();
     const filtered = expertCatalog.filter((agent) => {
-      if (category !== "all" && agent.category !== category && !agent.tags.includes(category)) {
+      if (!matchesCategory(agent.category, agent.tags)) {
         return false;
       }
       if (!normalizedQuery) return true;
@@ -642,16 +664,16 @@ export function MarketPage({
         (right.publishedAt ?? "").localeCompare(left.publishedAt ?? ""),
       );
     return filtered;
-  }, [category, expertCatalog, query, sort]);
+  }, [expertCatalog, matchesCategory, query, sort]);
 
   const skillItems = useMemo(() => {
     const normalizedQuery = query.trim().toLowerCase();
     const filtered = skillsMarket.catalog.filter((item) => {
-      if (category !== "all" && item.category !== category && !item.tags.includes(category)) {
+      if (!matchesCategory(item.category, item.tags)) {
         return false;
       }
       if (!normalizedQuery) return true;
-      return [item.name, item.title, item.description ?? "", item.tags.join(" ")]
+      return [item.name, item.title, item.description ?? "", item.category ?? "", item.tags.join(" ")]
         .join(" ")
         .toLowerCase()
         .includes(normalizedQuery);
@@ -663,7 +685,7 @@ export function MarketPage({
         (right.updatedAt ?? "").localeCompare(left.updatedAt ?? ""),
       );
     return filtered;
-  }, [category, query, skillsMarket.catalog, sort]);
+  }, [matchesCategory, query, skillsMarket.catalog, sort]);
 
   const expertInstalledCount = expertCatalog.filter((agent) => agent.installed).length;
   const skillInstalledCount = skillsMarket.catalog.filter((item) => item.installed).length;

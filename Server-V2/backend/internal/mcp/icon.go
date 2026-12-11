@@ -96,10 +96,6 @@ func (s *Service) uploadIcon(w http.ResponseWriter, r *http.Request, admin bool)
 		resource.Fail(r.Context(), w, err)
 		return
 	}
-	if err = resource.RequireEditable(ctx, tx, "connector", id); err != nil {
-		resource.Fail(r.Context(), w, err)
-		return
-	}
 	if r.Header.Get("If-Match") == "" {
 		resource.Fail(r.Context(), w, &resource.Error{Status: http.StatusPreconditionRequired, Code: "precondition_required", Message: "更新需要 If-Match"})
 		return

@@ -92,6 +92,8 @@ export interface LexicalChatInputHandle {
   getMarkdown: () => string;
   getText: () => string;
   appendText: (text: string) => void;
+  /** 删除首个匹配的纯文本片段（连接器取消选中）；保留 mention 等结构化节点。 */
+  removeTextToken: (token: string) => boolean;
   /**
    * 语音输入：用识别快照替换「语音文字」，首次在光标处插入（docs/chat/composer-voice-input.md）。
    * 用户在语音文字末尾追加的文字保留在其后。preserveSelection 时不移动用户光标。
@@ -469,6 +471,31 @@ function appendEditorPlainText(editor: LexicalEditor, text: string) {
     },
     { tag: PROGRAMMATIC_UPDATE_TAG },
   );
+}
+
+function removeEditorTextToken(editor: LexicalEditor, token: string): boolean {
+  let removed = false;
+  editor.update(
+    () => {
+      for (const node of $getRoot().getAllTextNodes()) {
+        const current = node.getTextContent();
+        const index = current.indexOf(token);
+        if (index < 0) continue;
+        const before = current.slice(0, index);
+        const after = current.slice(index + token.length);
+        // 连接器插入形如 `$技能名 示例句`：删掉 token 后收拾多余空白，避免留下前导空格。
+        let next = before + after;
+        if (before.length === 0) next = next.replace(/^[ \t]+/, "");
+        next = next.replace(/[ \t]{2,}/g, " ");
+        if (next.trim().length === 0) node.remove();
+        else node.setTextContent(next);
+        removed = true;
+        break;
+      }
+    },
+    { tag: PROGRAMMATIC_UPDATE_TAG },
+  );
+  return removed;
 }
 
 type VoicePoint = { key: NodeKey; offset: number; type: "text" | "element" };
@@ -1656,6 +1683,7 @@ function EditorApiPlugin({
       getMarkdown: () => getEditorMarkdown(editor.getEditorState()),
       getText: () => getEditorMarkdown(editor.getEditorState()),
       appendText: (text: string) => appendEditorPlainText(editor, text),
+      removeTextToken: (token: string) => removeEditorTextToken(editor, token),
       appendFileMention: (
         label: string,
         value: string,

@@ -20,7 +20,6 @@ import (
 	"github.com/chaitin/MonkeyCode/monkeyai/backend/internal/proxy"
 	"github.com/chaitin/MonkeyCode/monkeyai/backend/internal/relay"
 	"github.com/chaitin/MonkeyCode/monkeyai/backend/internal/resource"
-	"github.com/chaitin/MonkeyCode/monkeyai/backend/internal/resourceimport"
 	"github.com/chaitin/MonkeyCode/monkeyai/backend/internal/session"
 	"github.com/chaitin/MonkeyCode/monkeyai/backend/internal/setting"
 	"github.com/chaitin/MonkeyCode/monkeyai/backend/internal/videogen"
@@ -41,7 +40,6 @@ type applicationHandler struct {
 	feedback        *feedback.Service
 	connectors      *mcp.Service
 	knowledgeBases  *kb.Service
-	resourceImports *resourceimport.Service
 	modules         []extension.Module
 }
 type modelBilling struct{ service *billing.Service }

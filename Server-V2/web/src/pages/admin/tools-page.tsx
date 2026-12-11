@@ -39,7 +39,6 @@ import {
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { useTranslation } from "react-i18next"
-import { ResourcePackageBadge } from "@/components/resource-package-badge"
 import { ResourceAuthorizationBadge } from "@/components/resource-authorization-badge"
 
 import { AuthorizationSelect } from "@/components/authorization-select"
@@ -1744,9 +1743,6 @@ export function ToolsPage() {
                             server.type === "user" ? server.creator : undefined
                           }
                         />
-                        {server.origin === "package" && (
-                          <ResourcePackageBadge kind="connector" />
-                        )}
                         {/* Reactor：本机工程软件与远端 MCP 服务的执行位置不同，
                             必须一眼可辨，否则管理员会以为它也会走服务端网关。 */}
                         {server.transport === "local" && (

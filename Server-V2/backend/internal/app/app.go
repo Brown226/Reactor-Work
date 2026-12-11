@@ -44,7 +44,6 @@ import (
 	"github.com/chaitin/MonkeyCode/monkeyai/backend/internal/proxy"
 	"github.com/chaitin/MonkeyCode/monkeyai/backend/internal/relay"
 	"github.com/chaitin/MonkeyCode/monkeyai/backend/internal/resource"
-	"github.com/chaitin/MonkeyCode/monkeyai/backend/internal/resourceimport"
 	"github.com/chaitin/MonkeyCode/monkeyai/backend/internal/rootgroup"
 	"github.com/chaitin/MonkeyCode/monkeyai/backend/internal/rule"
 	"github.com/chaitin/MonkeyCode/monkeyai/backend/internal/secret"
@@ -84,7 +83,6 @@ type App struct {
 	feedback        *feedback.Service
 	connectors      *mcp.Service
 	knowledgeBases  *kb.Service
-	resourceImports *resourceimport.Service
 	modules         []extension.Module
 }
 
@@ -183,7 +181,6 @@ func newApp(ctx context.Context, cfg config.Config, logger *slog.Logger, factory
 		feedback:        handler.(*applicationHandler).feedback,
 		connectors:      handler.(*applicationHandler).connectors,
 		knowledgeBases:  handler.(*applicationHandler).knowledgeBases,
-		resourceImports: handler.(*applicationHandler).resourceImports,
 		modules:         handler.(*applicationHandler).modules,
 		database:        pool,
 		shutdownTimeout: cfg.ShutdownTimeout,
@@ -403,8 +400,6 @@ func newApplicationHandlerWithMembers(ctx context.Context, logger *slog.Logger, 
 	model.NewProviderService(pool).RegisterAdmin(admin)
 	store.RegisterAdmin(admin)
 	store.RegisterGrants(admin, map[string]*resource.CRUD{"rule": rules, "skill": skills.CRUD, "expert": experts.CRUD, "connector": connectors.Connectors, "kb": knowledgeBases.CRUD})
-	resourceImports := resourceimport.NewService(pool, storage)
-	resourceImports.RegisterAdmin(admin)
 	rules.Register(admin)
 	skills.RegisterAdmin(admin)
 	connectors.RegisterAdmin(admin)
@@ -434,7 +429,6 @@ func newApplicationHandlerWithMembers(ctx context.Context, logger *slog.Logger, 
 		}
 	}
 	designs := designcatalog.NewService(pool, storage).WithAccess(designcatalog.AccessConfig{PublicURL: cfg.PublicURL, InstanceID: instanceID, LookupInstance: lookupInstance, PublisherID: cfg.DesignPublisherID, RespubURL: cfg.DesignRespubURL, RespubSecret: cfg.DesignRespubJWTSecret, MediaSecret: cfg.DesignMediaJWTSecret}).WithDevices(designDevices{endpointStore})
-	resourceImports.WithDesignCatalog(designs).WithKnowledgeCatalog(knowledgeBases)
 	endpoints := endpoint.NewService(endpointStore, endpointAuth{identities}, logger, cfg.PublicURL).WithMaxConnections(cfg.EndpointMaxConnections)
 	endpoints.RegisterAgent(agent)
 	endpoints.RegisterMemberReads(scopedGet)
@@ -595,7 +589,7 @@ func newApplicationHandlerWithMembers(ctx context.Context, logger *slog.Logger, 
 		break
 	}
 	router.Mount("/", httpapi.New(logger, readiness{pool: pool, storage: storage, endpoints: endpoints}, console, agent, auth))
-	return &applicationHandler{modules: modules, Handler: router, sessions: sessions, billing: charges, proxy: modelProxy, images: imageService, videos: videoService, inputs: imageInputs, endpoints: endpoints, relay: runtimeRelay, relayClient: relayClient, runtimeKeys: keys, feedback: feedbacks, connectors: connectors, knowledgeBases: knowledgeBases, resourceImports: resourceImports}, nil
+	return &applicationHandler{modules: modules, Handler: router, sessions: sessions, billing: charges, proxy: modelProxy, images: imageService, videos: videoService, inputs: imageInputs, endpoints: endpoints, relay: runtimeRelay, relayClient: relayClient, runtimeKeys: keys, feedback: feedbacks, connectors: connectors, knowledgeBases: knowledgeBases}, nil
 }
 
 type sessionAdapter struct{ service *sessionreporting.Service }
@@ -672,7 +666,6 @@ func (a *App) Run(ctx context.Context) error {
 		start(a.connectors.RunToolRefresh)
 		start(func(ctx context.Context) { runImageCleanup(ctx, a.inputs) })
 		start(a.knowledgeBases.Run)
-		start(a.resourceImports.Run)
 		start(func(ctx context.Context) {
 			if err := a.feedback.Run(ctx, time.Hour); err != nil {
 				slog.Error("清理反馈失败", "error", err)

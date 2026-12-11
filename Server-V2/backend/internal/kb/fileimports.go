@@ -108,7 +108,7 @@ func (s *Service) importAccessTx(ctx context.Context, tx pgx.Tx, c importContext
 	} else if e = requireContentWrite(ctx, tx, c.KB, c.Actor); e != nil {
 		return e
 	}
-	return resource.RequireEditable(ctx, tx, "kb", c.KB)
+	return nil
 }
 func readImportMultipart(w http.ResponseWriter, r *http.Request) (string, []byte, error) {
 	r.Body = http.MaxBytesReader(w, r.Body, importFileLimit+(64<<10))

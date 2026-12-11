@@ -61,7 +61,6 @@ func NewService(store *resource.Store, publicURL string) *Service {
 		UserFields:           []string{"name", "description", "url", "skip_tls_verify", "authorization_mode", "authorization_method", "oauth_config", "oauth_client_secret", "tag_ids"},
 		OverrideFields:       []string{"name", "description", "url", "proxy_id", "skip_tls_verify", "authorization_mode", "authorization_method", "oauth_config", "oauth_client_secret", "auth_header_name", "tag_ids"},
 		Hidden:               []string{"oauth_client_secret", "icon_s3_key"},
-		AllowImportedEnabled: true,
 		PrepareOverride:      s.validateConnector,
 		Validate:             s.validateConnector,
 		Persist: func(ctx context.Context, tx pgx.Tx, in resource.Object) error {
@@ -420,10 +419,6 @@ func (s *Service) updateTool(w http.ResponseWriter, r *http.Request) {
 
 	if mode != "centralized" && in.Credits != 0 {
 		resource.Fail(r.Context(), w, resource.Invalid("仅集中认证工具可以设置非零积分"))
-		return
-	}
-	if err = resource.RequireEditable(r.Context(), tx, "connector", chi.URLParam(r, "id")); err != nil {
-		resource.Fail(r.Context(), w, err)
 		return
 	}
 	u, _ := identity.UserFromContext(r.Context())

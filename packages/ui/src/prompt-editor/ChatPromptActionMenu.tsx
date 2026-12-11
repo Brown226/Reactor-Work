@@ -301,6 +301,8 @@ export function ChatPromptActionMenu({
   container,
   showPlugins,
   excludedSlashCommandNames,
+  connectorSelectedServer,
+  onConnectorClear,
   onConnectorSelect,
   planEnabled,
   onTogglePlan,
@@ -323,6 +325,9 @@ export function ChatPromptActionMenu({
   excludedSlashCommandNames?: readonly string[];
   /** 工程连接器选择：宿主把 `$技能名` 追加进草稿并同步工具栏选中态。 */
   onConnectorSelect?: (capability: EngineeringCapability, prompt: string) => void;
+  /** 当前选中的连接器 server：行内显示勾选，再点一次同一项即取消。 */
+  connectorSelectedServer?: string | null;
+  onConnectorClear?: () => void;
   /** 当前草稿的计划模式开关状态；与「目标」互斥（计划模式下 /goal 会被拒绝）。 */
   planEnabled?: boolean;
   /** 「计划」行：切换草稿的计划模式。缺省时不显示该行。 */
@@ -378,7 +383,8 @@ export function ChatPromptActionMenu({
     sessionId,
     provider,
     groupQuery,
-    groupEnabled && group === "skills",
+    // 打开菜单即预取：分组切换不再各发一次 RPC（草稿态那次要重扫技能目录，冷启动数秒）。
+    groupEnabled,
     false,
     emptyTextFor(groupLabels.skills),
     groupLabels.skills,
@@ -388,7 +394,7 @@ export function ChatPromptActionMenu({
     workspaceIdentity,
     sessionId,
     groupQuery,
-    groupEnabled && group === "plugins",
+    groupEnabled,
     emptyTextFor(groupLabels.plugins),
     groupLabels.plugins,
   );
@@ -477,17 +483,22 @@ export function ChatPromptActionMenu({
           label: capability.productName,
           description,
           content: (
-            <ActionSubmenuRowContent
-              icon={
-                <ConnectorIcon
-                  productName={capability.productName}
-                  server={capability.server}
-                  size={16}
-                />
-              }
-              label={capability.productName}
-              description={description}
-            />
+            <span className="flex w-full min-w-0 items-center gap-2">
+              <ActionSubmenuRowContent
+                icon={
+                  <ConnectorIcon
+                    productName={capability.productName}
+                    server={capability.server}
+                    size={16}
+                  />
+                }
+                label={capability.productName}
+                description={description}
+              />
+              {capability.server === connectorSelectedServer ? (
+                <CheckIcon className="size-3.5 shrink-0 text-primary" aria-hidden />
+              ) : null}
+            </span>
           ),
         };
       });
@@ -553,7 +564,7 @@ export function ChatPromptActionMenu({
           />
         ),
     }));
-  }, [activeGroupResult, connectorItems, expertCatalog, group, groupQuery]);
+  }, [activeGroupResult, connectorItems, connectorSelectedServer, expertCatalog, group, groupQuery]);
 
   const closeGroup = useCallback(() => {
     setGroup(null);
@@ -593,6 +604,11 @@ export function ChatPromptActionMenu({
       const capability = connectorItems.find((item) => `connector:${item.server}` === entry.id);
       if (!capability || !onConnectorSelect) return;
       setOpen(false);
+      // 再点一次已选中的连接器就是取消选择；否则选完在菜单里退不回去。
+      if (capability.server === connectorSelectedServer && onConnectorClear) {
+        onConnectorClear();
+        return;
+      }
       onConnectorSelect(capability, capability.starters?.[0] ?? capability.hint ?? "");
       return;
     }

@@ -17,7 +17,6 @@ import { ResourceBatchActions } from "@/components/resource-batch-actions"
 import { useResourceList } from "@/hooks/use-resource-list"
 import { useResourceBatch } from "@/hooks/use-resource-batch"
 import { ResourceTagSummary } from "@/components/resource-tag-summary"
-import { ResourcePackageBadge } from "@/components/resource-package-badge"
 import { ResourceAuthorizationBadge } from "@/components/resource-authorization-badge"
 import { SkillTagSelect } from "@/components/skill-tag-select"
 import { useSkillTags } from "@/hooks/use-skill-tags"
@@ -618,9 +617,6 @@ export function RulesPage() {
                             rule.type === "user" ? rule.creator : undefined
                           }
                         />
-                        {rule.origin === "package" && (
-                          <ResourcePackageBadge kind="rule" />
-                        )}
                         <Badge
                           variant="outline"
                           className={

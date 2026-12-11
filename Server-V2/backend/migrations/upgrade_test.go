@@ -88,6 +88,7 @@ func TestUpgradeFrom14(t *testing.T) {
 		"68/u reactor_updates", "69/u reactor_desktop_policy", "70/u reactor_desktop_audit",
 		"71/u reactor_skill_market", "72/u reactor_feedback_messages", "73/u reactor_quota_alerts",
 		"82/u reactor_expert_preset", "83/u reactor_skill_curation",
+		"121/u resource_import_removal",
 	} {
 		index := strings.Index(output, migration)
 		if index <= last {
@@ -134,7 +135,6 @@ func TestUpgradeFrom14(t *testing.T) {
 		AND to_regclass('oauth_pairing_requests') IS NOT NULL
 		AND to_regclass('expert_preset') IS NOT NULL
 		AND to_regclass('skill_curation') IS NOT NULL
-		AND to_regclass('resource_imports') IS NOT NULL AND to_regclass('resource_import_bindings') IS NOT NULL
 		AND (SELECT count(*) = 4 FROM information_schema.columns WHERE table_schema = current_schema()
 			AND table_name IN ('skills', 'rules', 'connectors', 'experts') AND column_name = 'origin')
 		AND (SELECT count(*) = 2 FROM information_schema.columns WHERE table_schema = current_schema()

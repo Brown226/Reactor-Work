@@ -758,7 +758,7 @@ test("登出：撤销 refresh/API Key、清模型清单与策略，保留 provid
   assert.equal(await harness.service.getManagedMcpRelayAuth(), null);
 });
 
-test("mustChangePassword：打开浏览器改密页并清本地会话，不创建模型 Key/目录", async (t) => {
+test("mustChangePassword：保留会话交给强制改密弹窗，不创建模型 Key/目录", async (t) => {
   const harness = await createHarness({
     profile: {
       id: "user-must-change",
@@ -773,16 +773,17 @@ test("mustChangePassword：打开浏览器改密页并清本地会话，不创�
   await assert.rejects(
     () => harness.service.login(loginInput()),
     (error: unknown) =>
-      error instanceof ServerV2PasswordChangeRequiredError && /浏览器/.test(error.message),
+      error instanceof ServerV2PasswordChangeRequiredError && String(error.message).includes("初始密码"),
   );
   assert.equal(harness.counts.createKey(), 0);
-  assert.equal(harness.counts.openExternal(), 2);
+  assert.equal(harness.counts.openExternal(), 0);
   assert.equal(
     harness.requests.some((request) => request.url.includes("/api/v1/models")),
     false,
   );
   assert.equal(harness.credentialsStore.has(SERVER_V2_CREDENTIAL_KEYS.modelApiKey), false);
-  assert.equal(harness.credentialsStore.has(SERVER_V2_CREDENTIAL_KEYS.tokens), false);
+  // 会话必须保留：Root 的强制改密门禁读 status.loggedIn + user.mustChangePassword。
+  assert.equal(harness.credentialsStore.has(SERVER_V2_CREDENTIAL_KEYS.tokens), true);
 
   await assert.rejects(
     () => harness.service.changePassword("old-password", "new-password"),

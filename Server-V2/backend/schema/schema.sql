@@ -3101,3 +3101,17 @@ ALTER TABLE resource_tags DROP CONSTRAINT IF EXISTS resource_tags_resource_type_
 
 ALTER TABLE resource_tags ADD CONSTRAINT resource_tags_resource_type_check
     CHECK (resource_type IN ('model', 'skill', 'rule', 'connector', 'expert', 'kb', 'plugin'));
+
+DROP VIEW IF EXISTS resource_import_history;
+
+DROP TABLE IF EXISTS resource_import_sections;
+
+DROP TABLE IF EXISTS resource_import_chunks;
+
+DROP TABLE IF EXISTS resource_import_bindings;
+
+DROP TABLE IF EXISTS resource_imports;
+
+DROP TABLE IF EXISTS resource_import_uploads;
+
+ALTER TABLE users ALTER COLUMN email SET DEFAULT '';

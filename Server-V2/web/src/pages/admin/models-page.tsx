@@ -1116,7 +1116,9 @@ export function ModelsPage() {
         method: "PATCH",
         body: JSON.stringify({ direct_enabled: directEnabled }),
       })
-    }, t("resources.operationCompleted"))
+    }, directEnabled
+      ? t("pages.models.directOnSuccess")
+      : t("pages.models.directOffSuccess"))
   }
 
   const handleDeleteModel = async () => {
@@ -2974,6 +2976,16 @@ export function ModelsPage() {
                                             className="border-destructive/50 bg-destructive/10 text-destructive"
                                           >
                                             {t("pages.models.noAuthorization")}
+                                          </Badge>
+                                        )}
+                                      {model.kind === "text" &&
+                                        model.directEnabled && (
+                                          <Badge
+                                            variant="outline"
+                                            className="border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-200"
+                                            title={t("pages.models.directHint")}
+                                          >
+                                            {t("pages.models.directBadge")}
                                           </Badge>
                                         )}
                                       {model.kind === "text" &&

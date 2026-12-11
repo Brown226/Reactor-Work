@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"strings"
 	"testing"
 
 	"github.com/chaitin/MonkeyCode/monkeyai/backend/internal/resource"
@@ -231,45 +230,5 @@ func TestCombinedConnectorCredentials(t *testing.T) {
 			t.Fatal("disabled connector could not save credentials")
 		}
 	})
-	t.Run("package credential is local and transactionally versioned", func(t *testing.T) {
-		c := create("package", "centralized", "http_header", nil)
-		importID := resource.ID()
-		f.sql(`INSERT INTO resource_imports(id,publisher,release_id,version,manifest_sha256,actor_user_id,status) VALUES($1,'test.publisher',$2,1,$3,$4,'succeeded')`, importID, resource.ID(), "sha256:"+strings.Repeat("a", 64), f.users["owner"])
-		f.sql(`INSERT INTO resource_import_bindings(publisher,slug,resource_type,resource_id,source_sha256,applied_sha256,last_import_id) VALUES('test.publisher','connector','connector',$1,$2,$2,$3)`, c.String("id"), "sha256:"+strings.Repeat("a", 64), importID)
-		f.sql(`UPDATE connectors SET origin='package' WHERE id=$1`, c.String("id"))
-		before := c.Int("revision")
-		c = save(c, resource.Object{"credential": resource.Object{"name": "local", "http_headers": resource.Object{"Authorization": "header-secret"}}}, 200)
-		if c.Int("revision") != before+1 || centralCredential(c) == nil {
-			t.Fatal("package credential-only save did not persist or bump version")
-		}
-		var overrides string
-		if err := f.pool.QueryRow(t.Context(), `SELECT admin_overrides::text FROM connectors WHERE id=$1`, c.String("id")).Scan(&overrides); err != nil {
-			t.Fatal(err)
-		}
-		if overrides != "{}" {
-			t.Fatalf("credential leaked into package overrides: %s", overrides)
-		}
-		cred := centralCredential(c)
-		save(c, resource.Object{"name": "must-rollback-package", "credential": resource.Object{"id": cred["id"], "revision": cred.Int("revision") + 1, "name": "stale"}}, 412)
-		current := f.call("GET", "/admin/connectors/"+c.String("id"), nil, "owner", "", 200)
-		if current.String("name") != "package" || current.Int("revision") != c.Int("revision") {
-			t.Fatal("package update did not roll back")
-		}
-		c = save(c, resource.Object{"name": "package-local", "credential": resource.Object{"id": cred["id"], "revision": cred["revision"], "name": "local-renamed"}}, 200)
-		if c.String("name") != "package-local" || centralCredential(c).String("name") != "local-renamed" {
-			t.Fatal("package metadata plus credential update failed")
-		}
-		cred = centralCredential(c)
-		before = c.Int("revision")
-		c = save(c, resource.Object{"credential": resource.Object{"id": cred["id"], "revision": cred["revision"], "http_headers": resource.Object{}}}, 200)
-		if centralCredential(c) != nil || c.Int("revision") != before+1 {
-			t.Fatal("package credential clear did not revoke or bump version")
-		}
-		if err := f.pool.QueryRow(t.Context(), `SELECT admin_overrides::text FROM connectors WHERE id=$1`, c.String("id")).Scan(&overrides); err != nil {
-			t.Fatal(err)
-		}
-		if strings.Contains(overrides, "credential") || strings.Contains(overrides, "http_headers") {
-			t.Fatal("package credential clear leaked into overrides")
-		}
-	})
+
 }

@@ -190,7 +190,7 @@ export function MembersAndGroupsPage() {
   const [accountUserID, setAccountUserID] = useState<string | null>(null)
   const [newUser, setNewUser] = useState({
     name: "",
-    email: "",
+    loginName: "",
     role: "user" as User["role"],
     password: "",
   })
@@ -471,7 +471,7 @@ export function MembersAndGroupsPage() {
     if (creating || batchSaving) return
     setCreateOpen(false)
     setCreatedMembers([])
-    setNewUser({ name: "", email: "", role: "user", password: "" })
+    setNewUser({ name: "", loginName: "", role: "user", password: "" })
     setNewMemberGroupIDs([])
   }
 
@@ -502,11 +502,17 @@ export function MembersAndGroupsPage() {
         "/api/admin/v1/users",
         {
           method: "POST",
-          body: JSON.stringify({ ...newUser, group_ids: newMemberGroupIDs }),
+          body: JSON.stringify({
+            name: newUser.name,
+            login_name: newUser.loginName,
+            role: newUser.role,
+            password: newUser.password,
+            group_ids: newMemberGroupIDs,
+          }),
         }
       )
       handleMembersCreated([created])
-      setNewUser({ name: "", email: "", role: "user", password: "" })
+      setNewUser({ name: "", loginName: "", role: "user", password: "" })
       setNewMemberGroupIDs([])
       showToast({
         status: "success",
@@ -1063,21 +1069,28 @@ export function MembersAndGroupsPage() {
                       />
                     </Field>
                     <Field>
-                      <FieldLabel htmlFor="new-user-email">
-                        {t("pages.membersAndGroups.bulk.email")}
+                      <FieldLabel htmlFor="new-user-account">
+                        {t("pages.membersAndGroups.bulk.account")}
                       </FieldLabel>
                       <Input
-                        id="new-user-email"
-                        type="email"
-                        value={newUser.email}
+                        id="new-user-account"
+                        type="text"
+                        autoComplete="off"
+                        placeholder="tiankd"
+                        value={newUser.loginName}
                         onChange={(event) =>
                           setNewUser((current) => ({
                             ...current,
-                            email: event.target.value,
+                            loginName: event.target.value
+                              .toLowerCase()
+                              .replace(/[^a-z0-9._-]/g, ""),
                           }))
                         }
                         required
                       />
+                      <p className="text-xs text-muted-foreground">
+                        {t("pages.membersAndGroups.bulk.defaultPasswordHint")}
+                      </p>
                     </Field>
                     {newUser.role === "admin" && (
                       <Field>
@@ -1088,7 +1101,7 @@ export function MembersAndGroupsPage() {
                           id="new-user-password"
                           type="password"
                           autoComplete="new-password"
-                          minLength={12}
+                          minLength={8}
                           value={newUser.password}
                           onChange={(event) =>
                             setNewUser((current) => ({
@@ -1116,7 +1129,7 @@ export function MembersAndGroupsPage() {
                       disabled={
                         creating ||
                         !newUser.name.trim() ||
-                        !newUser.email.trim() ||
+                        !newUser.loginName.trim() ||
                         (newUser.role === "admin" &&
                           newUser.password.length < 12)
                       }

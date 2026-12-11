@@ -11,6 +11,10 @@ import type { ServerSkillCatalogItem, ServerSkillDetail } from "@zcode/shared";
 import { Button } from "@/components/ui/button.js";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog.js";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
+import {
+  collectEntryCategories,
+  resolveMarketplaceCategoryLabelId,
+} from "@/marketplace/categories.js";
 import { SkillIcon } from "@/marketplace/SkillIcon.js";
 
 export interface SkillDetailDialogProps {
@@ -43,6 +47,12 @@ export function SkillDetailDialog({
 }: SkillDetailDialogProps) {
   const { intl } = useZCodeIntl();
   const [detail, setDetail] = useState<ServerSkillDetail | null>(null);
+  // 标签等价于分类：详情只显示一份合并后的分类集合，同一批值不重复出现。
+  const categories = item ? collectEntryCategories(item.category, item.tags) : [];
+  const formatCategory = (value: string): string => {
+    const labelId = resolveMarketplaceCategoryLabelId(value);
+    return labelId ? intl.formatMessage({ id: labelId }) : value;
+  };
 
   const detailName = item?.name ?? null;
   useEffect(() => {
@@ -149,19 +159,6 @@ export function SkillDetailDialog({
             {item.description || intl.formatMessage({ id: "marketplace.dialog.noDescription" })}
           </p>
 
-          {item.tags.length > 0 ? (
-            <div className="flex flex-wrap gap-1.5">
-              {item.tags.map((tag) => (
-                <span
-                  key={tag}
-                  className="inline-flex min-h-5 items-center rounded-md bg-surface px-1.5 py-0.5 text-ui-sm text-foreground-subtle ring-1 ring-border"
-                >
-                  {tag}
-                </span>
-              ))}
-            </div>
-          ) : null}
-
           {/* 「💡 试试这样用」：服务端 catalog 暂无示例词字段（§7-U7），有则在此渲染（同专家 starters 行式样）。 */}
           {/* 「▦ 使用案例」（缩略图+标题+描述）：M3，待服务端补 listing 字段后再放开。 */}
           <div className="space-y-1.5 rounded-xl bg-surface p-3">
@@ -183,7 +180,20 @@ export function SkillDetailDialog({
               <dt className="text-foreground-subtlest">
                 {intl.formatMessage({ id: "marketplace.dialog.category" })}
               </dt>
-              <dd className="truncate text-foreground-subtle">{item.category || "—"}</dd>
+              <dd className="flex flex-wrap gap-1.5">
+                {categories.length > 0 ? (
+                  categories.map((value) => (
+                    <span
+                      key={value}
+                      className="inline-flex min-h-5 items-center rounded-md bg-surface px-1.5 py-0.5 text-ui-sm text-foreground-subtle ring-1 ring-border"
+                    >
+                      {formatCategory(value)}
+                    </span>
+                  ))
+                ) : (
+                  "—"
+                )}
+              </dd>
               {detailReady && detail.allowedTools.length > 0 ? (
                 <>
                   <dt className="text-foreground-subtlest">

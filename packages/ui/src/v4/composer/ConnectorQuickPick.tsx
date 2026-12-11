@@ -140,13 +140,19 @@ export function ConnectorQuickPick({
 
   useEffect(() => () => setOpen(false), []);
 
-  // 一个都没装：整块不渲染，不给死入口。
-  if (capabilities.length === 0) return null;
+  // 未选中或一个都没装：整块不渲染。入口只在「+」菜单里，选中后输入框旁才出现该连接器的
+  // 图标；此前未选中也常驻一个「连接器」按钮，发送后仍留着选中态，等于没有取消路径。
+  if (capabilities.length === 0 || !selected) return null;
 
   const pick = (capability: EngineeringCapability) => {
+    setOpen(false);
+    // 再点一次已选中的条目就是取消选择；否则选完只能靠「清除」，加号菜单里更是退不回去。
+    if (capability.server === selectedServer) {
+      onClear();
+      return;
+    }
     const prompt = capability.starters?.[0] ?? capability.hint ?? "";
     onSelect(capability, prompt);
-    setOpen(false);
   };
 
   return (

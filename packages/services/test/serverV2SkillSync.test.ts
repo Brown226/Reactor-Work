@@ -7,9 +7,9 @@ import * as yazl from "yazl";
 import type { ServerV2Client } from "../src/reactor-server/serverV2Client.js";
 import { ServerV2ApiError } from "../src/reactor-server/serverV2Client.js";
 import type { ServerV2ResourceSession } from "../src/reactor-server/serverV2Contract.js";
+import { createStableNumericIds } from "../src/reactor-server/stableNumericIds.js";
 import {
   createServerV2SkillSyncService,
-  createStableNumericIds,
   mapServerV2SkillItem,
   parseSkillPackageZip,
 } from "../src/server-skills/serverV2SkillSyncService.js";

@@ -164,10 +164,6 @@ export function AppSidebar({
           url: CONSOLE_ROUTES.rules,
         },
         {
-          title: t("pages.resourceImports.title"),
-          url: CONSOLE_ROUTES.resourceImports,
-        },
-        {
           title: t("pages.resourcePacks.title"),
           url: CONSOLE_ROUTES.resourcePacks,
         },

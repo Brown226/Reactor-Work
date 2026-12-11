@@ -1145,10 +1145,6 @@ export const zhCN = {
       revokeHint:
         "请先停止该宿主的环境并确认完成。撤销会使安装命令和宿主身份失效，但不会停止已有容器或删除磁盘数据。",
     },
-    resourceImports: {
-      title: "资源包",
-      description: "预览并导入资源发布包",
-    },
     resourcePacks: {
       title: "资源包分发",
       description: "上传并发布桌面端运行资源包，客户端按平台下载。",
@@ -1674,6 +1670,10 @@ export const zhCN = {
         "未选择授权范围时模型保存后无人可用，请至少选择一个分组或用户。",
       directOn: "开启客户端直连",
       directOff: "关闭客户端直连",
+      directBadge: "客户端直连",
+      directHint: "已开启：授权用户由本机出口 IP 直连该模型上游，经网关不再转发请求。",
+      directOnSuccess: "已开启客户端直连",
+      directOffSuccess: "已关闭客户端直连",
       provider: "供应商",
       providerManual: "手动填写",
       baseUrlInherit: "Base URL（继承供应商）",
@@ -2341,6 +2341,9 @@ export const zhCN = {
         addMany: "添加多个",
         title: "批量添加成员",
         singlePassword: "初始密码",
+      account: "账号",
+      defaultPasswordHint:
+        "账号可填 tiankd 这类小写账号；默认密码为「账号@123」，首次登录后必须改密。",
         cancel: "取消",
         createOne: "创建",
         creating: "正在创建…",

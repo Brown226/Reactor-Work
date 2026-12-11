@@ -112,13 +112,6 @@ func (s *Service) saveAvatar(ctx context.Context, actor, id, match string, in re
 					return nil, err
 				}
 			}
-			imported, err := resource.Imported(ctx, s.store.Pool, "kb", id)
-			if err != nil {
-				return nil, err
-			}
-			if imported {
-				return nil, resource.ImportedReadOnly
-			}
 		}
 		if s.storage == nil {
 			if personal {

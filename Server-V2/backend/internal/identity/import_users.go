@@ -137,15 +137,17 @@ func (s *Service) importUsers(w http.ResponseWriter, r *http.Request) {
 			items = append(items, item)
 			continue
 		}
-		password, err := generatePassword()
-		if err != nil {
-			item.Status, item.Message = "failed", "生成初始密码失败"
+		// 批量导入的默认密码与账号绑定；账号从邮箱前缀推导（邮箱本身可留空）。
+		loginName := accountFromEmail(email)
+		if !validLoginName(loginName) {
+			item.Status, item.Message = "failed", "无法从邮箱推导账号，请单独创建"
 			failed++
 			items = append(items, item)
 			continue
 		}
+		password := loginName + "@123"
 		user, err := s.writer.CreateUser(r.Context(), member.CreateUser{
-			ActorID: actor.ID, Name: name, Email: email,
+			ActorID: actor.ID, Name: name, LoginName: loginName, Email: email,
 			Role: "user", Password: password, GroupIDs: groupIDs,
 		})
 		if err != nil {

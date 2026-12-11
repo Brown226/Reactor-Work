@@ -22,7 +22,6 @@ import { ResourceCard } from "@/components/resource-card"
 import { ResourceCardMenuButton } from "@/components/resource-card-menu-button"
 import { ResourceGrantDialog } from "@/components/resource-grant-dialog"
 import { ResourceTagSummary } from "@/components/resource-tag-summary"
-import { ResourcePackageBadge } from "@/components/resource-package-badge"
 import { ResourceAuthorizationBadge } from "@/components/resource-authorization-badge"
 import { useRef, useState, type ChangeEvent, type FormEvent } from "react"
 import {
@@ -1387,9 +1386,6 @@ export function SkillsPage() {
                             skill.type === "user" ? skill.creator : undefined
                           }
                         />
-                        {skill.origin === "package" && (
-                          <ResourcePackageBadge kind="skill" />
-                        )}
                       </>
                     }
                   />

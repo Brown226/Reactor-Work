@@ -48,7 +48,6 @@ import {
 import { ResourceEditorFooter } from "@/components/resource-editor-footer"
 import { SkillTagSelect } from "@/components/skill-tag-select"
 import { ResourceTagSummary } from "@/components/resource-tag-summary"
-import { ResourcePackageBadge } from "@/components/resource-package-badge"
 import { ResourceAuthorizationBadge } from "@/components/resource-authorization-badge"
 import { TagFilterBar } from "@/components/tag-filter-bar"
 import { useTagsOfKind } from "@/hooks/use-skill-tags"
@@ -928,9 +927,6 @@ export function ExpertsPage() {
                           expert.ownership === "user" ? expert.owner : undefined
                         }
                       />
-                      {expert.origin === "package" && (
-                        <ResourcePackageBadge kind="expert" />
-                      )}
                       {expert.skillIds.length > 0 && (
                         <Badge
                           variant="outline"

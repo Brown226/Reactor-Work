@@ -643,13 +643,14 @@ func (p *Postgres) loadUsers(ctx context.Context, models []Model) error {
 }
 
 // Reactor：直连模式。不经 sqlc（避免改动生成镜像），用独立查询维护与读取直连开关。
-// ListDirectEnabledIDs 只返回开启且启用的模型，供 Agent 目录与管理台列表标注。
+// ListDirectEnabledIDs 返回所有开启了直连的未删除模型，供 Agent 目录与管理台列表标注。
+// 不过滤 enabled：管理台要对「已开启直连但当前停用」的模型也如实标注，
+// Agent 目录本身只遍历 ListAvailable，停用模型不会出现在下发结果里。
 func (p *Postgres) ListDirectEnabledIDs(ctx context.Context) (map[string]bool, error) {
 	rows, err := p.pool.Query(ctx, `
 		SELECT id
 		FROM models
 		WHERE direct_enabled = TRUE
-		  AND enabled = TRUE
 		  AND deleted_at IS NULL`)
 	if err != nil {
 		return nil, err

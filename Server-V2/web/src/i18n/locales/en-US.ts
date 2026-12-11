@@ -1226,10 +1226,6 @@ export const enUS = {
       revokeHint:
         "Stop the host environments and wait for confirmation first. Revocation invalidates the installation command and host identity, but does not stop existing containers or delete host data.",
     },
-    resourceImports: {
-      title: "Resource packages",
-      description: "Preview and apply a resource release",
-    },
     resourcePacks: {
       title: "Resource packs",
       description:
@@ -1772,6 +1768,10 @@ export const enUS = {
         "A model with no authorization cannot be used by anyone. Select at least one group or user.",
       directOn: "Enable client direct connection",
       directOff: "Disable client direct connection",
+      directBadge: "Client direct",
+      directHint: "Enabled: authorized users connect to this model upstream from their own IP; the gateway no longer proxies requests.",
+      directOnSuccess: "Client direct connection enabled",
+      directOffSuccess: "Client direct connection disabled",
       provider: "Provider",
       providerManual: "Fill in manually",
       baseUrlInherit: "Base URL (inherited from provider)",
@@ -2487,6 +2487,9 @@ export const enUS = {
         addMany: "Add multiple",
         title: "Add multiple members",
         singlePassword: "Initial password",
+      account: "Account",
+      defaultPasswordHint:
+        "Use a lowercase account such as tiankd. The default password is \"account@123\" and must be changed after the first sign-in.",
         cancel: "Cancel",
         createOne: "Create",
         creating: "Creating…",

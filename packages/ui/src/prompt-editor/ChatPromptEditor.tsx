@@ -93,6 +93,8 @@ export function ChatPromptEditor({
   onDragOver,
   onDragLeave,
   onDrop,
+  connectorSelectedServer,
+  onConnectorClear,
   onConnectorSelect,
   planEnabled,
   onTogglePlan,
@@ -135,6 +137,9 @@ export function ChatPromptEditor({
   };
   /** 工程连接器选择：由宿主决定插入文案并同步工具栏选中态；缺省时「+」菜单不提供连接器分组。 */
   onConnectorSelect?: (capability: EngineeringCapability, prompt: string) => void;
+  /** 当前选中的连接器 server；「+」菜单据此显示勾选，再点一次同一项即取消。 */
+  connectorSelectedServer?: string | null;
+  onConnectorClear?: () => void;
   /** 草稿的计划模式；「+」菜单的「计划」行据此显示勾选态。 */
   planEnabled?: boolean;
   /** 「+」菜单的「计划」行：切换草稿计划模式；缺省时不显示该行。 */
@@ -413,6 +418,8 @@ export function ChatPromptEditor({
         sessionId={taskId}
         container={resolvedTriggerPanelContainer}
         showPlugins={enableMentionPanel !== false}
+        connectorSelectedServer={connectorSelectedServer}
+        onConnectorClear={onConnectorClear}
         onConnectorSelect={onConnectorSelect}
         planEnabled={planEnabled}
         onTogglePlan={onTogglePlan}

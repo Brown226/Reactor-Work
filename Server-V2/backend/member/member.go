@@ -40,7 +40,9 @@ type InitialAdmin struct {
 type CreateUser struct {
 	ActorID  string
 	Name     string
-	Email    string
+	// LoginName 是管理台填写的账号（登录名）；Email 可留空，仅用于通知。
+	LoginName string
+	Email     string
 	Role     string
 	Password string
 	GroupIDs []string

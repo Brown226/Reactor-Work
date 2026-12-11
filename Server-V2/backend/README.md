@@ -4,7 +4,7 @@ MonkeyAI 的统一 Go 后端，同时承接管理后台和 AI Work Agent 的请�
 
 ## 设计资源
 
-`internal/designcatalog` 负责版本化发布包校验、逻辑源文件恢复、不可变快照及离线目录；`resourceimport` 负责分区发现、计划确认、回执与重试。资源 base 为 `/api/v1/design-resources`，JSON/ZIP 使用现有 Agent 认证，媒体使用独立短期 JWT。配置和管理员操作见 [设计资源导入指南](../design/design-resource-import.md)，接口定义见 `api/agent.yaml`、`api/admin.yaml`。
+`internal/designcatalog` 负责版本化发布包校验、逻辑源文件恢复、不可变快照及离线目录。资源 base 为 `/api/v1/design-resources`，JSON/ZIP 使用现有 Agent 认证，媒体使用独立短期 JWT。配置和管理员操作见 [设计资源导入指南](../design/design-resource-import.md)，接口定义见 `api/agent.yaml`、`api/admin.yaml`。
 
 ## 技术选型
 

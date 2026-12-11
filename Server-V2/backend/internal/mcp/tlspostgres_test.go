@@ -1,7 +1,6 @@
 package mcp
 
 import (
-	"strings"
 	"testing"
 
 	"github.com/chaitin/MonkeyCode/monkeyai/backend/internal/resource"
@@ -51,23 +50,5 @@ func TestConnectorTLSConfigPersistence(t *testing.T) {
 				t.Fatal("创建连接器时未保存 TLS 配置")
 			}
 		})
-	}
-}
-
-func TestPackageConnectorTLSOverride(t *testing.T) {
-	f := setup(t)
-	server := tlsTestRemote(t)
-	c := f.call("POST", "/admin/connectors", resource.Object{"name": "package-tls", "url": server.URL, "authorization_mode": "none"}, "owner", "", 200)
-	importID := resource.ID()
-	f.sql(`INSERT INTO resource_imports(id,publisher,release_id,version,manifest_sha256,actor_user_id,status) VALUES($1,'test.publisher',$2,1,$3,$4,'succeeded')`, importID, resource.ID(), "sha256:"+strings.Repeat("a", 64), f.users["owner"])
-	f.sql(`INSERT INTO resource_import_bindings(publisher,slug,resource_type,resource_id,source_sha256,applied_sha256,last_import_id) VALUES('test.publisher','connector','connector',$1,$2,$2,$3)`, c.String("id"), "sha256:"+strings.Repeat("a", 64), importID)
-	f.sql(`UPDATE connectors SET origin='package' WHERE id=$1`, c.String("id"))
-	path := "/admin/connectors/" + c.String("id")
-	for _, skip := range []bool{true, false} {
-		c = f.call("PUT", path, resource.Object{"skip_tls_verify": skip}, "owner", etag(c), 200)
-		var stored, overridden bool
-		if err := f.pool.QueryRow(t.Context(), `SELECT skip_tls_verify, admin_overrides ? 'skip_tls_verify' FROM connectors WHERE id=$1`, c.String("id")).Scan(&stored, &overridden); err != nil || stored != skip || !overridden || c.Bool("skip_tls_verify") != skip {
-			t.Fatalf("资源包连接器的 TLS 配置未保存为本地覆盖: %v", err)
-		}
 	}
 }

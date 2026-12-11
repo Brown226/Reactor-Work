@@ -10,7 +10,6 @@ import {
   forwardRef,
   memo,
   useCallback,
-  useEffect,
   useMemo,
   useState,
   type ComponentPropsWithoutRef,
@@ -1059,21 +1058,12 @@ function BackgroundWorkStatusSection({
   works: readonly BackgroundWorkSummary[];
 }) {
   const { intl } = useZCodeIntl();
-  const [now, setNow] = useState(() => Date.now());
+  // 复用共享 ticker：active 变真时立刻重取「现在」，不带着上一段的偏差起步。
+  const now = useNowTicker(works.length > 0 && !timersPaused);
   const orderedRunningWorks = useMemo(
     () => [...works].sort((left, right) => left.startedAt - right.startedAt),
     [works],
   );
-
-  useEffect(() => {
-    if (works.length === 0 || timersPaused) {
-      return;
-    }
-    const timer = setInterval(() => {
-      setNow(Date.now());
-    }, 1000);
-    return () => clearInterval(timer);
-  }, [works.length, timersPaused]);
 
   if (works.length === 0) return null;
 
@@ -1379,14 +1369,9 @@ function WorkflowStatusSection({
   title: string;
 }) {
   const { intl } = useZCodeIntl();
-  const [now, setNow] = useState(() => Date.now());
   // 只有带 startedAt 的行需要秒级刷新；一行都没有时不必让面板每秒重渲染。
   const tickingRunCount = runs.filter((run) => run.startedAt !== undefined).length;
-  useEffect(() => {
-    if (tickingRunCount === 0 || timersPaused) return;
-    const timer = window.setInterval(() => setNow(Date.now()), 1000);
-    return () => window.clearInterval(timer);
-  }, [tickingRunCount, timersPaused]);
+  const now = useNowTicker(tickingRunCount > 0 && !timersPaused);
 
   // 活动行与已结束计数**都**为零才收起整个分区：只按活动数开门的那一版，重启后一个 run
   // 都不在跑，于是入口连带目录页一起消失——而重启后回看被打断的 run 正是它的主要用途。
@@ -1478,17 +1463,12 @@ function SubagentStatusSection({
   subagents: readonly ConversationStatusPanelRunningSubagent[];
 }) {
   const { intl } = useZCodeIntl();
-  const [now, setNow] = useState(() => Date.now());
+  const now = useNowTicker(subagents.length > 0 && !timersPaused);
   const presentation = useToolPresentationCapabilities();
   const ordered = useMemo(
     () => [...subagents].sort((left, right) => (left.startedAt ?? 0) - (right.startedAt ?? 0)),
     [subagents],
   );
-  useEffect(() => {
-    if (subagents.length === 0 || timersPaused) return;
-    const timer = window.setInterval(() => setNow(Date.now()), 1000);
-    return () => window.clearInterval(timer);
-  }, [subagents.length, timersPaused]);
   if (subagents.length === 0 && endedSubagentCount <= 0) return null;
   const longestElapsedMs = subagents.reduce(
     (longest, item) => Math.max(longest, Math.max(0, now - (item.startedAt ?? now))),

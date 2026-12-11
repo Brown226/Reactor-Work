@@ -8,6 +8,10 @@ import type { ServerAgentDefinition } from "@zcode/shared";
 import { Button } from "@/components/ui/button.js";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog.js";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
+import {
+  collectEntryCategories,
+  resolveMarketplaceCategoryLabelId,
+} from "@/marketplace/categories.js";
 import { ExpertAvatar } from "@/marketplace/ExpertAvatar.js";
 import {
   buildExpertSummonPrompt,
@@ -53,6 +57,12 @@ export function ExpertDetailDialog({
     agent?.description ||
     (agent?.persona ? agent.persona.slice(0, 160) : "") ||
     intl.formatMessage({ id: "marketplace.dialog.noDescription" });
+  // 标签等价于分类：合并成一份分类集合，与筛选 chip 同一套取值与文案映射。
+  const categories = agent ? collectEntryCategories(agent.category, agent.tags) : [];
+  const formatCategory = (value: string): string => {
+    const labelId = resolveMarketplaceCategoryLabelId(value);
+    return labelId ? intl.formatMessage({ id: labelId }) : value;
+  };
 
   return (
     <Dialog
@@ -140,14 +150,14 @@ export function ExpertDetailDialog({
 
           <p className="text-ui-base text-foreground-subtle">{description}</p>
 
-          {agent.tags.length > 0 ? (
+          {categories.length > 0 ? (
             <div className="flex flex-wrap gap-1.5">
-              {agent.tags.map((tag) => (
+              {categories.map((value) => (
                 <span
-                  key={tag}
+                  key={value}
                   className="inline-flex min-h-6 items-center rounded-md bg-surface px-2 text-ui-sm text-foreground-subtle"
                 >
-                  {tag}
+                  {formatCategory(value)}
                 </span>
               ))}
             </div>

@@ -389,6 +389,19 @@ export function applyExternalTextInsertRequestToComposer({
   return request.requestId;
 }
 
+/**
+ * 摘掉一次连接器插入：先删完整的一段（`$技能名 示例句`），示例句被用户改过时
+ * 退回只删 `$技能名`，避免吞掉用户自己写的内容。
+ */
+function removeConnectorText(
+  api: Pick<LexicalChatInputHandle, "removeTextToken">,
+  connector: { skillDir: string; insertedText: string },
+): boolean {
+  return (
+    api.removeTextToken(connector.insertedText) || api.removeTextToken(`$${connector.skillDir}`)
+  );
+}
+
 function arePromptHistoryEntriesEqual(left: readonly string[], right: readonly string[]): boolean {
   return left.length === right.length && left.every((entry, index) => entry === right[index]);
 }
@@ -414,10 +427,6 @@ export interface ConversationComposerProps {
   knowledgeEnabled?: boolean;
   knowledgeSelectedIds?: readonly string[];
   onKnowledgeScopeChange?: (next: { enabled: boolean; selectedIds: string[] }) => void;
-  /** 工程连接器快选：选中后把 `$技能名` 预填进草稿，不改会话配置。 */
-  connectorSelectedServer?: string | null;
-  onConnectorSelect?: (capability: EngineeringCapability, prompt: string) => void;
-  onConnectorClear?: () => void;
   /** SessionPane 注入的完整 Draft owner；生产路径不再由编辑器直接覆盖持久记录。 */
   composerDraft: V4ComposerDraft;
   rootDraftScopeKey?: string;
@@ -596,9 +605,6 @@ function ConversationComposerImpl({
   knowledgeEnabled,
   knowledgeSelectedIds,
   onKnowledgeScopeChange,
-  connectorSelectedServer,
-  onConnectorSelect,
-  onConnectorClear,
   composerDraft,
   composerDraftScopeToken,
   rootDraftScopeKey,
@@ -789,6 +795,12 @@ function ConversationComposerImpl({
   const activeShareContext = resolveAttachableShareContext(snapshot?.sharedContextImport);
   const pendingShareContext = activeShareContext?.status === "pending" ? activeShareContext : null;
   const inputApiRef = useRef<LexicalChatInputHandle | null>(null);
+  // 连接器选中态与草稿同源：只有草稿里还留着 `$技能名` 才算选中，发送/删空后自动回到未选。
+  const [connectorSelection, setConnectorSelection] = useState<{
+    server: string;
+    skillDir: string;
+  } | null>(null);
+  const connectorSkillRef = useRef<{ skillDir: string; insertedText: string } | null>(null);
   // 语音输入只在桌面本机可用（docs/chat/composer-voice-input.md）；手机远控不显示。
   const voiceInput = useComposerVoiceInput({
     inputApiRef,
@@ -828,6 +840,12 @@ function ConversationComposerImpl({
   const updateText = useCallback(
     (next: string) => {
       textRef.current = next;
+      // 连接器：草稿里的 `$技能名` 被删掉或发送清空后，选中态必须一起消失（否则图标常驻）。
+      const connectorSkill = connectorSkillRef.current;
+      if (connectorSkill && !next.includes(`$${connectorSkill.skillDir}`)) {
+        connectorSkillRef.current = null;
+        setConnectorSelection(null);
+      }
       const reload = next.trim() === "/reload";
       if (reloadTextRef.current !== reload) {
         reloadTextRef.current = reload;
@@ -2036,6 +2054,45 @@ function ConversationComposerImpl({
     [scheduleDraftPersist, updateText],
   );
 
+  /**
+   * 工程连接器：选中即把 `$技能名 示例句` 追加到草稿，并记下是哪个技能包。
+   *
+   * 选中态不单独落 state 持久化——它由草稿正文推导（见 updateText），所以发送后不会残留。
+   */
+  const handleConnectorSelect = useCallback(
+    (capability: EngineeringCapability, prompt: string) => {
+      const skillDir = capability.skillDir?.trim();
+      const api = inputApiRef.current;
+      // 没有技能包就没有可插入的 `$技能名`，也没有编辑器可写：直接忽略，不给死入口。
+      if (!skillDir || !api) return;
+      const text = prompt.trim() ? `$${skillDir} ${prompt.trim()}` : `$${skillDir}`;
+      // 换一个连接器：先把上一个整段（`$技能名 示例句`）摘掉，否则两套技能会被同时带上。
+      const previous = connectorSkillRef.current;
+      if (previous && previous.skillDir !== skillDir) {
+        removeConnectorText(api, previous);
+      }
+      connectorSkillRef.current = { skillDir, insertedText: text };
+      setConnectorSelection({ server: capability.server, skillDir });
+      api.appendText(text);
+      updateText(api.getMarkdown());
+      scheduleDraftPersist();
+      api.focus();
+    },
+    [scheduleDraftPersist, updateText],
+  );
+  const handleConnectorClear = useCallback(() => {
+    const connector = connectorSkillRef.current;
+    connectorSkillRef.current = null;
+    setConnectorSelection(null);
+    const api = inputApiRef.current;
+    if (!connector || !api) return;
+    // 整段摘掉（`$技能名 示例句`）；示例句被改过时退回只删 `$技能名`，不吞用户内容。
+    if (removeConnectorText(api, connector)) {
+      updateText(api.getMarkdown());
+      scheduleDraftPersist();
+    }
+  }, [scheduleDraftPersist, updateText]);
+
   const handleEditorFocus = useCallback(() => {
     conversationTelemetry?.recordComposerFocus();
     // 程序性聚焦不算「点击输入框」；标记一次性消费，之后的手动 focus 照常上报。
@@ -2887,15 +2944,13 @@ function ConversationComposerImpl({
           />
         ) : null}
         {/* 工程连接器快选：紧邻知识库开关——两者都是「本次对话用什么外部能力」的入口。
-            与知识库不同，它不改会话配置，只把 `$技能名` 预填进草稿。 */}
-        {onConnectorSelect ? (
-          <ConnectorQuickPick
-            disabled={disabled || runtimeBlocked}
-            onClear={onConnectorClear ?? (() => undefined)}
-            onSelect={onConnectorSelect}
-            selectedServer={connectorSelectedServer ?? null}
-          />
-        ) : null}
+            未选中时整块不渲染（入口在「+」菜单），选中后才在输入框旁显示该连接器。 */}
+        <ConnectorQuickPick
+          disabled={disabled || runtimeBlocked}
+          onClear={handleConnectorClear}
+          onSelect={handleConnectorSelect}
+          selectedServer={connectorSelection?.server ?? null}
+        />
         {/* Bug 原因：附件画廊 rebase 曾整段覆盖 leadingActions，误删 staging 的 CUA 常驻入口。
             入口自身继续负责平台、远程与设置可见性，不在 composer 重复判定。 */}
         <V4ComposerCuaEntry
@@ -3127,7 +3182,9 @@ function ConversationComposerImpl({
           onSubmit={handleEditorSubmit}
           onWhiteboardMentionSelected={attachmentsApi.handleWhiteboardMentionSelected}
           onPaste={attachmentsApi.handlePaste}
-          onConnectorSelect={onConnectorSelect}
+          connectorSelectedServer={connectorSelection?.server ?? null}
+          onConnectorClear={handleConnectorClear}
+          onConnectorSelect={handleConnectorSelect}
           planEnabled={draftConfig?.planEnabled ?? false}
           onTogglePlan={() => onSwitchMode(draftConfig?.planEnabled ? "plan-off" : "plan")}
         />

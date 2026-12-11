@@ -106,9 +106,6 @@ func (s *Service) storeContentImage(ctx context.Context, actor, id string, admin
 	} else if err = requireContentWrite(ctx, tx, id, actor); err != nil {
 		return nil, err
 	}
-	if err = resource.RequireEditable(ctx, tx, "kb", id); err != nil {
-		return nil, err
-	}
 	data, err := read()
 	if err != nil {
 		return nil, err

@@ -192,16 +192,23 @@ func (s *Service) List(ctx context.Context, ownership string) ([]Model, error) {
 	if err != nil {
 		return nil, err
 	}
-	// Reactor：管理台列表标注直连开关状态（独立查询，不经 sqlc 镜像）。
-	directIDs, directErr := s.repository.ListDirectEnabledIDs(ctx)
-	if directErr != nil {
-		logging.Event(ctx, slog.Default(), slog.LevelError, "model.operation.error", "读取直连模型列表失败，管理台直连开关显示为关", "module", "model", "operation", "List", "error", directErr)
+	s.applyDirectEnabled(ctx, models)
+	return models, nil
+}
+
+// applyDirectEnabled 回填直连开关状态（独立查询，不经 sqlc 镜像）。
+//
+// 为什么单独抽出来：管理台列表走的是 Page（分页）而不是 List，两条路径都要标注，
+// 否则分页返回里 direct_enabled 恒为 false，界面永远显示“未开启”。
+func (s *Service) applyDirectEnabled(ctx context.Context, models []Model) {
+	directIDs, err := s.repository.ListDirectEnabledIDs(ctx)
+	if err != nil {
+		logging.Event(ctx, slog.Default(), slog.LevelError, "model.operation.error", "读取直连模型列表失败，管理台直连开关显示为关", "module", "model", "operation", "applyDirectEnabled", "error", err)
 		directIDs = map[string]bool{}
 	}
 	for i := range models {
 		models[i].DirectEnabled = directIDs[models[i].ID]
 	}
-	return models, nil
 }
 
 func (s *Service) Create(ctx context.Context, ownerUserID string, input SaveInput) (Model, error) {

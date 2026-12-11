@@ -96,8 +96,9 @@ func (w *Writers) EnsureInitialAdmin(ctx context.Context, in member.InitialAdmin
 func (w *Writers) CreateUser(ctx context.Context, in member.CreateUser) (member.User, error) {
 	name := strings.TrimSpace(in.Name)
 	email := normalizeEmail(in.Email)
-	if name == "" || email == "" {
-		return member.User{}, errors.New("姓名和邮箱不能为空")
+	loginName := strings.ToLower(strings.TrimSpace(in.LoginName))
+	if name == "" || loginName == "" {
+		return member.User{}, errors.New("姓名和账号不能为空")
 	}
 	if !validRole(in.Role) {
 		return member.User{}, errors.New("角色无效")
@@ -113,9 +114,9 @@ func (w *Writers) CreateUser(ctx context.Context, in member.CreateUser) (member.
 	defer func() { _ = tx.Rollback(ctx) }()
 
 	user, err := scanUser(tx.QueryRow(ctx, `
-		INSERT INTO users (name, email, password_hash, role)
-		VALUES ($1, $2, $3, $4)
-		RETURNING `+userColumns, name, email, hash, in.Role))
+		INSERT INTO users (name, email, password_hash, role, login_name)
+		VALUES ($1, $2, $3, $4, $5)
+		RETURNING `+userColumns, name, email, hash, in.Role, loginName))
 	if err != nil {
 		return member.User{}, err
 	}

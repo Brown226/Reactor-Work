@@ -6,9 +6,9 @@ import test from "node:test";
 import type { ServerV2Client } from "../src/reactor-server/serverV2Client.js";
 import { ServerV2ApiError } from "../src/reactor-server/serverV2Client.js";
 import type { ServerV2ResourceSession } from "../src/reactor-server/serverV2Contract.js";
+import { createStableNumericIds } from "../src/reactor-server/stableNumericIds.js";
 import {
   createServerV2AgentSyncService,
-  createStableNumericIds,
   mapServerV2ExpertItem,
 } from "../src/server-agents/serverV2AgentSyncService.js";
 import { resolveServerAgentsRoot } from "../src/subagents/subagentStorage.js";

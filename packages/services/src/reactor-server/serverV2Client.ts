@@ -677,19 +677,6 @@ export function createServerV2Client(options: ServerV2ClientOptions) {
 
     skillPackage: (accessToken: string, id: string) =>
       download(`/api/v1/skills/${encodeURIComponent(id)}/package`, accessToken),
-
-    expertSkillPackage: (
-      accessToken: string,
-      expertId: string,
-      skillId: string,
-      sha256?: string,
-    ) => {
-      const query = sha256 ? `?sha256=${encodeURIComponent(sha256)}` : "";
-      return download(
-        `/api/v1/experts/${encodeURIComponent(expertId)}/skills/${encodeURIComponent(skillId)}/package${query}`,
-        accessToken,
-      );
-    },
   };
 }
 

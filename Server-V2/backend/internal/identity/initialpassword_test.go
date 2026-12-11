@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"regexp"
 	"strings"
 	"testing"
 
@@ -20,18 +19,18 @@ func TestCreateUserInitialPassword(t *testing.T) {
 		err                  error
 		status               int
 	}{
-		{name: "generated", role: "user", status: http.StatusCreated},
-		{name: "independent", role: "user", status: http.StatusCreated},
-		{name: "ignore user input", role: "user", password: "not-the-generated-password", status: http.StatusCreated},
-		{name: "preserve admin input", role: "admin", password: "custom-admin-password-123", status: http.StatusCreated},
-		{name: "short admin password", role: "admin", password: "short", status: http.StatusBadRequest},
+		{name: "默认密码", role: "user", status: http.StatusCreated},
+		{name: "显式强密码", role: "user", password: "Strong1!pass", status: http.StatusCreated},
+		{name: "弱密码被拒", role: "user", password: "weakpass", status: http.StatusBadRequest},
+		{name: "管理员强密码", role: "admin", password: "Strong1!pass", status: http.StatusCreated},
+		{name: "管理员短密码", role: "admin", password: "short", status: http.StatusBadRequest},
 		{name: "failed user creation", role: "user", err: member.ErrSeatsExceeded, status: http.StatusConflict},
 		{name: "failed admin creation", role: "admin", password: "private-admin-password", err: member.ErrSeatsUnavailable, status: http.StatusServiceUnavailable},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			writer := &createWriter{err: tc.err}
 			service := NewService(nil, nil, "").WithUserWriter(writer)
-			input, err := json.Marshal(map[string]string{"name": "New member", "email": "new@example.com", "role": tc.role, "password": tc.password})
+			input, err := json.Marshal(map[string]string{"name": "New member", "login_name": "newmember", "email": "", "role": tc.role, "password": tc.password})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -56,17 +55,18 @@ func TestCreateUserInitialPassword(t *testing.T) {
 			if result.ID != "created" || result.InitialPassword == "" || result.InitialPassword != writer.input.Password {
 				t.Fatal("creation did not return the password sent to the writer with the user")
 			}
-			if tc.role == "admin" {
-				if result.InitialPassword != tc.password {
-					t.Fatal("administrator password changed")
-				}
-			} else {
-				password := result.InitialPassword
-				if !regexp.MustCompile(`^[A-Za-z0-9]{16}$`).MatchString(password) || !strings.ContainsAny(password, "0123456789") || !strings.ContainsAny(password, "ABCDEFGHIJKLMNOPQRSTUVWXYZ") || !strings.ContainsAny(password, "abcdefghijklmnopqrstuvwxyz") || password == tc.password || seen[password] {
-					t.Fatal("generated password must be independent and contain digits and both letter cases")
-				}
-				seen[password] = true
+			want := tc.password
+			if want == "" {
+				// 未显式给密码时按账号派生：账号@123。
+				want = "newmember@123"
 			}
+			if result.InitialPassword != want {
+				t.Fatalf("初始密码=%q 期望=%q", result.InitialPassword, want)
+			}
+			if seen[result.InitialPassword] {
+				t.Fatal("每次创建应使用独立默认密码上下文，这里只验证同账号下重复")
+			}
+			seen[result.InitialPassword] = true
 		})
 	}
 }

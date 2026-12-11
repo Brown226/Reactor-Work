@@ -263,9 +263,11 @@ func (s *Service) completeEmail(w http.ResponseWriter, r *http.Request, purpose 
 		writeError(r.Context(), w, 400, "invalid_request", "请输入六位数字验证码")
 		return
 	}
-	if purpose == "reset" && len(input.Password) < 12 {
-		writeError(r.Context(), w, 400, "invalid_request", "密码至少需要 12 个字符")
-		return
+	if purpose == "reset" {
+		if message := ValidateStrongPassword(input.Password); message != "" {
+			writeError(r.Context(), w, 400, "weak_password", message)
+			return
+		}
 	}
 	ctx := r.Context()
 	tx, err := s.db.Begin(ctx)

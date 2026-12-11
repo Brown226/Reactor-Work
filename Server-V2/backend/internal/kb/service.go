@@ -326,9 +326,6 @@ func (s *Service) deleteKB(ctx context.Context, actor, id, match string, persona
 	} else if item.String("ownership_type") != "system" {
 		return resource.Invalid("个人知识库仅允许治理删除")
 	}
-	if err = resource.RequireEditable(ctx, tx, "kb", id); err != nil {
-		return err
-	}
 	if match != fmt.Sprintf(`"%v"`, item["revision"]) {
 		return resource.Conflict
 	}

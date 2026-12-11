@@ -17,6 +17,10 @@ import type {
 import { ServerV2ReauthenticationRequiredError } from "../reactor-server/serverV2Contract.js";
 import { ServerV2ApiError } from "../reactor-server/serverV2Client.js";
 import {
+  createStableNumericIds,
+  type StableNumericIds,
+} from "../reactor-server/stableNumericIds.js";
+import {
   IServerSkillSyncService,
   type ServerSkillCatalogSyncResult,
   type ServerSkillSyncResult,
@@ -47,40 +51,6 @@ const PACKAGE_LIMITS = {
   maxTotalBytes: 8 * 1024 * 1024,
   maxPathChars: 240,
 } as const;
-
-type StableNumericIds = { get(uuid: string): number; keyOf(id: number): string | undefined };
-
-/** UUID → 旧 UI 数字 id：同一进程内同 UUID 恒定，FNV 冲突时线性探测。 */
-export function createStableNumericIds(): StableNumericIds {
-  const byUuid = new Map<string, number>();
-  const byId = new Map<number, string>();
-
-  function hashUuid(uuid: string): number {
-    let hash = 0x811c9dc5;
-    for (const byte of Buffer.from(uuid, "utf8")) {
-      hash ^= byte;
-      hash = Math.imul(hash, 0x01000193);
-    }
-    return (hash >>> 0) & 0x7fffffff || 1;
-  }
-
-  return {
-    get(uuid) {
-      const existing = byUuid.get(uuid);
-      if (existing !== undefined) return existing;
-      let candidate = hashUuid(uuid);
-      while (byId.has(candidate) && byId.get(candidate) !== uuid) {
-        candidate = candidate >= 0x7fffffff ? 1 : candidate + 1;
-      }
-      byUuid.set(uuid, candidate);
-      byId.set(candidate, uuid);
-      return candidate;
-    },
-    keyOf(id) {
-      return byId.get(id);
-    },
-  };
-}
 
 function asRecord(value: unknown): Record<string, unknown> | null {
   return typeof value === "object" && value !== null && !Array.isArray(value)
@@ -706,7 +676,9 @@ export function createServerV2SkillSyncService(options: {
       const uuidFromItem = asTrimmedString(asRecord(raw)?.id);
       if (uuidFromItem && item) uuidByName.set(item.name, uuidFromItem);
       if (!item) {
-        errors.push(`跳过无法识别的技能目录条目: ${JSON.stringify(raw)}`);
+        errors.push(
+          `跳过无法识别的技能目录条目: ${asTrimmedString(asRecord(raw)?.name) ?? asTrimmedString(asRecord(raw)?.id) ?? "未知名称"}`,
+        );
         continue;
       }
       // Reactor：names 由解包后的真实子技能名决定（打包技能会展开多个），

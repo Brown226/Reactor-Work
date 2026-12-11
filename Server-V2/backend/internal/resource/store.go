@@ -296,7 +296,6 @@ type Definition struct {
 	UserFields           []string
 	Hidden               []string
 	OverrideFields       []string
-	AllowImportedEnabled bool
 	Validate             func(context.Context, pgx.Tx, Object, Object) error
 	PrepareOverride      func(context.Context, pgx.Tx, Object, Object) error
 	Persist              func(context.Context, pgx.Tx, Object) error
@@ -323,17 +322,12 @@ func (c *CRUD) Get(ctx context.Context, q Queryer, id string) (Object, error) {
 	return c.decorate(ctx, q, o)
 }
 func (c *CRUD) decorate(ctx context.Context, q Queryer, o Object) (Object, error) {
-	imported, err := sqlc.New(q).GetResourceImport(ctx, sqlc.GetResourceImportParams{ResourceType: c.Def.Kind, ResourceID: o.String("id")})
-	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-		return nil, err
-	}
-	if err == nil {
-		o["origin"], o["publisher"], o["source_slug"], o["retired"] = "package", imported.Publisher, imported.Slug, imported.Retired
-	} else if o.String("ownership_type") == "system" {
+	if o.String("ownership_type") == "system" {
 		o["origin"] = "admin"
 	} else {
 		o["origin"] = "user"
 	}
+	var err error
 	g := []Object{}
 	g, err = Grants(ctx, q, c.Def.Kind, o.String("id"))
 	if err != nil {
@@ -418,28 +412,6 @@ func (c *CRUD) save(ctx context.Context, actor, id, match string, in Object, per
 		}
 		if personal && !owned(old, actor) {
 			return nil, NotFound
-		}
-		imported, err := Imported(ctx, tx, c.Def.Kind, id)
-		if err != nil {
-			return nil, err
-		}
-		if imported {
-			if personal {
-				return nil, ImportedReadOnly
-			}
-			if old.String("ownership_type") == "user" {
-				return nil, Invalid("个人资源仅允许治理删除")
-			}
-			if match == "" {
-				return nil, &Error{Status: 428, Code: "precondition_required", Message: "更新需要 If-Match"}
-			}
-			if match != fmt.Sprintf(`"%v"`, old["revision"]) {
-				return nil, Conflict
-			}
-			return c.override(ctx, tx, actor, id, in, old)
-		}
-		if err = RequireEditable(ctx, tx, c.Def.Kind, id); err != nil {
-			return nil, err
 		}
 		if old.String("ownership_type") == "user" && !personal {
 			return nil, Invalid("个人资源仅允许治理删除")
@@ -684,9 +656,6 @@ func (c *CRUD) delete(ctx context.Context, actor, id, match string, personal boo
 	if personal && !owned(o, actor) {
 		return NotFound
 	}
-	if err = RequireEditable(ctx, tx, c.Def.Kind, id); err != nil {
-		return err
-	}
 	if personal && match == "" {
 		return &Error{Status: 428, Code: "precondition_required", Message: "删除需要 If-Match"}
 	}
@@ -868,27 +837,10 @@ func (c *CRUD) SetEnabled(ctx context.Context, actor, id, match string, enabled 
 	if o.String("ownership_type") == "user" {
 		return nil, Invalid("个人资源仅允许治理删除")
 	}
-	imported := false
-	if err = RequireEditable(ctx, tx, c.Def.Kind, id); err != nil {
-		if !c.Def.AllowImportedEnabled || !errors.Is(err, ImportedReadOnly) {
-			return nil, err
-		}
-		imported = true
-	}
 	if match != fmt.Sprintf(`"%v"`, o["revision"]) {
 		return nil, Conflict
 	}
 	update := Object{"id": id, "enabled": enabled}
-	if imported {
-		overrides := Object{}
-		if current, ok := o["admin_overrides"].(map[string]any); ok {
-			for key, value := range current {
-				overrides[key] = value
-			}
-		}
-		overrides["enabled"] = true
-		update["admin_overrides"] = overrides
-	}
 	data, err := json.Marshal(update)
 	if err != nil {
 		return nil, err

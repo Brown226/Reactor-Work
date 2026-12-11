@@ -39,6 +39,8 @@ func (s *Service) Page(ctx context.Context, filter ListFilter) ([]Model, string,
 		items = items[:limit]
 		cursor = items[len(items)-1].ID
 	}
+	// Reactor：分页列表同样回填直连开关（此前只有 List 回填，管理台分页查询永远显示未开启）。
+	s.applyDirectEnabled(ctx, items)
 	return items, cursor, nil
 }
 

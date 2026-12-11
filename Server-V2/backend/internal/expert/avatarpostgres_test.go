@@ -240,22 +240,7 @@ func TestExpertAvatarAtomicSave(t *testing.T) {
 	if read.Code != 200 || read.Header().Get("Content-Type") != "image/webp" {
 		t.Fatal("WebP read failed")
 	}
-	// Package-managed avatars stay immutable, while name overrides retain them.
-	importID := resource.ID()
-	exec(`INSERT INTO resource_imports(id,publisher,release_id,version,manifest_sha256,actor_user_id,status) VALUES($1,'test.publisher',$2,1,$3,$4,'succeeded')`, importID, resource.ID(), "sha256:"+strings.Repeat("a", 64), adminID)
-	exec(`INSERT INTO resource_import_bindings(publisher,slug,resource_type,resource_id,source_sha256,applied_sha256,last_import_id) VALUES('test.publisher','avatar','expert',$1,$2,$2,$3)`, id, "sha256:"+strings.Repeat("a", 64), importID)
-	exec(`UPDATE experts SET origin='package' WHERE id=$1`, id)
-	_, packageKey, packageRevision := state(id)
-	rejected := form("PUT", "/experts/"+id, fmt.Sprintf(`"%d"`, packageRevision), "Package override", "Prompt", "png")
-	if rejected.Code != 409 {
-		t.Fatalf("package avatar: %d %s", rejected.Code, rejected.Body.String())
-	}
-	if storage.count() != 1 {
-		t.Fatal("package attempt uploaded an object")
-	}
-	names := request("PUT", "/experts/"+id, fmt.Sprintf(`"%d"`, packageRevision), strings.NewReader(`{"name":"Package name"}`), "application/json", adminCookie)
-	decode(names)
-	assertState(id, "Package name", packageKey, packageRevision+1)
+	_, packageKey, _ := state(id)
 	// Invalid creation is rolled back and can be retried without duplicate records.
 	failed = form("POST", "/experts", "", "Retry creation", "", "png")
 	if failed.Code == 200 {
