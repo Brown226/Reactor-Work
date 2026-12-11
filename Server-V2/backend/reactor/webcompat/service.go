@@ -113,6 +113,15 @@ func bearer(r *http.Request) string {
 	return strings.TrimSpace(value[7:])
 }
 
+// isDesktopClient 判断请求是否来自桌面端客户端。
+//
+// /auth/login 同时服务 Web 管理台与桌面端，但 webAccess 受众策略只管前者：桌面端的
+// 界面模式/电脑控制/浏览器控制由 interface_mode_policy 的对应字段与 desktop_policy 约束，
+// 不该被「能否登录 Web 管理台」拦下。端侧显式带 X-MAI-Client: desktop 声明来源。
+func isDesktopClient(r *http.Request) bool {
+	return strings.EqualFold(strings.TrimSpace(r.Header.Get("X-MAI-Client")), "desktop")
+}
+
 func (s *Service) identity() *identity.Service {
 	return s.identities
 }
@@ -156,15 +165,21 @@ func (s *Service) login(w http.ResponseWriter, r *http.Request) {
 	}
 	// Web 登录受众：密码正确但不在名单内返回 403，与「账号密码错误」区分开，
 	// 用户据此知道该找管理员开通，而不是反复试密码。
-	if allowed, accessErr := s.webLoginAllowed(r.Context(), result); accessErr != nil {
-		resource.Fail(r.Context(), w, accessErr)
-		return
-	} else if !allowed {
-		resource.Fail(r.Context(), w, &resource.Error{
-			Status: http.StatusForbidden, Code: "web_access_denied",
-			Message: "当前账号没有 Web 端访问权限，请联系管理员开通",
-		})
-		return
+	//
+	// 桌面端「使用账号密码登录」也走这个接口，但 webAccess 的语义是「能否登录 Web 管理台」
+	// （见 interfacemode.WebAccessAllowed 注释），桌面端另由 desktop_policy 约束。
+	// 端侧在请求头带 X-MAI-Client: desktop 声明来源，这里据此跳过受众判定。
+	if !isDesktopClient(r) {
+		if allowed, accessErr := s.webLoginAllowed(r.Context(), result); accessErr != nil {
+			resource.Fail(r.Context(), w, accessErr)
+			return
+		} else if !allowed {
+			resource.Fail(r.Context(), w, &resource.Error{
+				Status: http.StatusForbidden, Code: "web_access_denied",
+				Message: "当前账号没有 Web 端访问权限，请联系管理员开通",
+			})
+			return
+		}
 	}
 	resource.JSON(r.Context(), w, http.StatusOK, result)
 }

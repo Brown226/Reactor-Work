@@ -222,6 +222,8 @@ export function createReactorServerClient(apiClient: ApiClient) {
   ): Promise<{ data: T; renewedAccessToken?: string }> {
     const headers = new Headers({ accept: "application/json" });
     if (init.body !== undefined) headers.set("content-type", "application/json");
+    // 桌面端显式声明来源：服务端据此跳过 Web 端受众策略（webAccess 只管 Web 管理台）。
+    headers.set("X-MAI-Client", "desktop");
     if (init.accessToken) headers.set("authorization", `Bearer ${init.accessToken}`);
     if (init.apiKey) headers.set("x-api-key", init.apiKey);
     const response = await apiClient.request(url, {

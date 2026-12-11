@@ -1049,7 +1049,9 @@ export function createServerV2Service(
     const serverUrl = normalizeServerUrl(input.serverUrl);
     const response = await fetchImpl(`${serverUrl}/auth/login`, {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      // 桌面端显式声明来源：服务端据此跳过 Web 端受众策略（webAccess 只管 Web 管理台）。
+      // 不能靠 Origin/Sec-Fetch-Site 推断——Web 网关同样在服务端调用这个接口。
+      headers: { "content-type": "application/json", "X-MAI-Client": "desktop" },
       body: JSON.stringify({ username: input.username, password: input.password }),
       signal: AbortSignal.timeout(15_000),
     });
