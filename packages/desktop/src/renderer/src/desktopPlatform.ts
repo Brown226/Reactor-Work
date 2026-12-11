@@ -44,7 +44,14 @@ export function createDesktopPlatform(options: {
     selectFiles: () => window.zcode.selectFiles?.() ?? Promise.resolve([]),
     // 不用 getter：诊断不依赖后到的 Host 服务，preload 在 renderer 之前就跑完了。
     engineering: diagnoseEngineeringEnvironment
-      ? { diagnose: () => diagnoseEngineeringEnvironment() }
+      ? {
+          diagnose: () => diagnoseEngineeringEnvironment(),
+          // 旧版 preload 没有刷新通道时退化成空操作：界面照旧展示上一份清单，
+          // 「目录过期」由连接前守卫拦住，不至于因为宿主版本旧就整块不可用。
+          refresh: async () => {
+            await window.zcode.refreshEngineeringCatalog?.();
+          },
+        }
       : undefined,
     // 旧版 preload 没有资源包 bridge 时整个端口缺席，设置页据此不渲染安装区。
     resourcePack: window.zcode.resourcePack

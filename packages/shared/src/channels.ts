@@ -265,6 +265,13 @@ export const PlatformChannels = {
    * 只读，不启动软件、不改配置。
    */
   EngineeringDiagnose: "zcode:engineering-diagnose",
+  /**
+   * Renderer → Main：主动与服务端对齐一次工程连接器目录。
+   *
+   * 与诊断分开：诊断是只读探测，不能顺手发网络请求；刷新要等鉴权与落盘完成，
+   * UI 需要「先刷新再诊断」的顺序，合成一个通道就表达不了这个先后。
+   */
+  EngineeringRefresh: "zcode:engineering-refresh",
   /** Renderer → Main：写入宿主 ~/.zcode 临时文本附件 */
   CreateTempTextAttachment: "zcode:create-temp-text-attachment",
   /** Renderer → Main：把 dwf 产物某一版的字节落成本机副本（「作为文件打开」） */

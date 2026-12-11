@@ -864,6 +864,15 @@ export interface QuickInputStatePayload {
 export interface EngineeringPlatformPort {
   /** 执行只读环境诊断；不启动软件、不改配置、不写盘。 */
   diagnose(): Promise<EngineeringDiagnosticReport>;
+  /**
+   * 主动与服务端对齐一次连接器目录（`GET /api/v1/engineering/connectors`）。
+   *
+   * 为什么 UI 需要它：目录同步原先只在启动/登录时发生，管理台停用连接器后，
+   * 用户不重启客户端就一直看到旧清单。市场页进入与窗口重新获得焦点时先调它，
+   * 再 `diagnose()`，界面展示才跟得上服务端的管控。
+   * 未登录 / 无企业服务端时是空操作，不抛错。
+   */
+  refresh(): Promise<void>;
 }
 
 /**

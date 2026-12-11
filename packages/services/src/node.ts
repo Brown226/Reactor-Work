@@ -641,7 +641,12 @@ import {
   createServerV2EngineeringConnectorSync,
   type IEngineeringConnectorSyncService,
 } from "./engineering/engineeringConnectorSync.js";
-import { invalidateEngineeringFactories } from "./engineering/mcp-link/registry.js";
+import {
+  invalidateEngineeringFactories,
+  reconcileEngineeringConnections,
+  setEngineeringCatalogFreshnessEnforced,
+} from "./engineering/mcp-link/registry.js";
+import { setEngineeringCatalogRefresher } from "./engineering/index.js";
 import { createSourceServerWorkspaceService } from "./source-server-workspace/sourceServerWorkspaceService.js";
 import { createUsageStatsService } from "./usage-stats/usageStatsService.js";
 import { createCodingPlanSubscriptionService } from "./coding-plan-subscription/codingPlanSubscriptionService.js";
@@ -2485,10 +2490,16 @@ export function createLocalServices(options: {
       // 登录后台补齐审查知识缓存：审查端（CLI 工具）只读本地缓存，这里不补就等于自检没有依据。
       // fire-and-forget：钩子失败只记日志，绝不阻断登录。
       void knowledgeSyncHolder?.sync();
+      // 企业身份已建立：连接前必须确认目录是新鲜的，否则管理台的停用在这台机器上无效。
+      setEngineeringCatalogFreshnessEnforced(true);
       // 工程软件连接器目录：失败保留上一份（同步器内部处理），不阻断登录。
       void engineeringConnectorSyncHolder?.refresh();
     },
-    onLogout: () => serverAgentSyncHolder?.clearLocal(),
+    onLogout: () => {
+      serverAgentSyncHolder?.clearLocal();
+      // 退出企业登录 = 回到本地独立使用，没有服务端可对齐，不能再按「目录过期」拒绝连接。
+      setEngineeringCatalogFreshnessEnforced(false);
+    },
     // 用量事实源：CLI 的 `usage.delta`（含 providerId/modelId/token 分项）。只做字段搬运，
     // 是否入库（登录态 / 企业 provider / 有有效 token）由 Reporter 与 service 判定。
     subscribeUsageDelta: (listener: (delta: ModelCallUsageDelta) => void) => {
@@ -2603,10 +2614,24 @@ export function createLocalServices(options: {
   const engineeringConnectorSync = serverV2Service
     ? createServerV2EngineeringConnectorSync({
         reactorServer: serverV2Service,
-        onCatalogUpdated: invalidateEngineeringFactories,
+        // 目录变了要同时做两件事：重建工厂表（新连接走新清单）+ 回收已下架的连接
+        // （否则长会话里那个连接还活着，模型的工具也还能调，等于没停用）。
+        onCatalogUpdated: () => {
+          invalidateEngineeringFactories();
+          const dropped = reconcileEngineeringConnections();
+          if (dropped.length > 0) {
+            reactorServerWiringLog.warn(undefined, "已断开服务端下架的工程连接器", {
+              servers: dropped,
+            });
+          }
+        },
       })
     : null;
   engineeringConnectorSyncHolder = engineeringConnectorSync;
+  // 宿主侧（desktop main）经 IPC 触发刷新时用的钩子；CLI 独立进程里没有 IPC，钩子空转无副作用。
+  setEngineeringCatalogRefresher(async () => {
+    await engineeringConnectorSync?.refresh();
+  });
 
   // 知识缓存同步（文件审查）：标准清单 / 术语白名单 / 规范库 → 用户数据目录 knowledge/。
   // 只读 reactor:* 凭据，不碰 provider；消费面只要求登录态，不校验角色（见方案 §4.4.3）。
@@ -2638,10 +2663,26 @@ export function createLocalServices(options: {
   // 上次登录时的那份，管理台新增/下架的软件要等重新登录才生效。
   void reactorServerService
     .getStatus()
-    .then((status) =>
-      status.loggedIn ? engineeringConnectorSync?.refresh() : undefined,
-    )
+    .then((status) => {
+      // 会话恢复启动：只有真的登录着才收紧「目录必须新鲜」的判据，
+      // 未登录/本地独立使用仍然按内置清单放行。
+      setEngineeringCatalogFreshnessEnforced(status.loggedIn);
+      return status.loggedIn ? engineeringConnectorSync?.refresh() : undefined;
+    })
     .catch(() => undefined);
+
+  // 60 秒兜底轮询：管理台停用、收回授权、改发现规则后，端侧最多一分钟对齐一次。
+  // 没变化时同步器只会更新 fetchedAt，不重建工厂表（revision 比对），开销可以忽略。
+  // unref：CLI 独立进程不该被这个定时器拖住退出。
+  if (engineeringConnectorSync) {
+    const engineeringCatalogTimer = setInterval(() => {
+      void reactorServerService
+        .getStatus()
+        .then((status) => (status.loggedIn ? engineeringConnectorSync?.refresh() : undefined))
+        .catch(() => undefined);
+    }, 60_000);
+    engineeringCatalogTimer.unref?.();
+  }
 
   const setWorkspaceProjection =
     options?.setWorkspaceProjection ?? localSettings?.setWorkspaceProjection;

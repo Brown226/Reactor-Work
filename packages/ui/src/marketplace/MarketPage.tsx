@@ -426,6 +426,9 @@ export function MarketPage({
   // Web / 手机远控没有这个端口（platform.engineering 为 undefined）。
   const platform = usePlatform();
   const engineeringDiagnose = platform.engineering?.diagnose;
+  // 目录同步兜底：诊断只读，不会自己去问服务端；进入页面和重新聚焦时先对齐一次，
+  // 否则管理台停用/收回授权后，这里会一直显示上一份清单。
+  const engineeringRefresh = platform.engineering?.refresh;
   const [connectorState, setConnectorState] = useState<ConnectorState>({ status: "idle" });
   // 连接器详情：存 server 名而不是整条能力对象，避免诊断刷新后弹层显示陈旧数据。
   const [connectorOpenServer, setConnectorOpenServer] = useState<string | null>(null);
@@ -500,18 +503,34 @@ export function MarketPage({
     if (view !== "connector") return;
     if (!engineeringDiagnose) return;
     let active = true;
-    setConnectorState({ status: "loading" });
-    void engineeringDiagnose()
-      .then((report) => {
+
+    const load = async (options: { refresh: boolean; silent: boolean }) => {
+      if (!options.silent) setConnectorState({ status: "loading" });
+      try {
+        // 先对齐再诊断：管理台刚停用的连接器不能因为本地缓存还在就继续显示。
+        // 刷新失败不阻断展示——继续用上一份目录，真正的管控由连接前的新鲜度守卫兜住。
+        if (options.refresh && engineeringRefresh) {
+          await engineeringRefresh().catch(() => undefined);
+        }
+        const report = await engineeringDiagnose();
         if (active) setConnectorState({ status: "ready", capabilities: report.capabilities ?? [] });
-      })
-      .catch((cause) => {
+      } catch (cause) {
         if (active) setConnectorState({ status: "error", message: toMessage(cause) });
-      });
+      }
+    };
+
+    void load({ refresh: true, silent: false });
+    // 窗口重新获得焦点 = 用户很可能刚在管理台改完切回来，这时必须重新对齐；
+    // silent 保证已有列表不闪回 loading 骨架。
+    const onFocus = () => {
+      void load({ refresh: true, silent: true });
+    };
+    window.addEventListener("focus", onFocus);
     return () => {
       active = false;
+      window.removeEventListener("focus", onFocus);
     };
-  }, [engineeringDiagnose, view]);
+  }, [engineeringDiagnose, engineeringRefresh, view]);
 
   const runExpertAction = useCallback(
     async (operation: () => Promise<{ catalog: readonly ServerAgentDefinition[] }>) => {

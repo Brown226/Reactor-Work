@@ -11,6 +11,7 @@ import type { BaseMCPLink } from "./base.js";
 import type { ConnectResult, DiscoveryOverrides } from "./types.js";
 import { resolveApiCatalogPath } from "./api-catalog.js";
 import {
+  isEngineeringCatalogStale,
   readEngineeringConnectorCatalogSync,
   type EngineeringConnectorSpec,
 } from "../engineeringConnectorSync.js";
@@ -322,9 +323,20 @@ const BRIDGE_LABELS: Record<DesktopServerSpec["bridge"], string> = {
  * MCP 子进程启动可能早于它落盘。首次真正需要连接时才读文件，能拿到较新的目录。
  */
 let factories: Record<string, LinkFactory> | undefined;
+/**
+ * 构建 `factories` 时依据的目录 revision。
+ *
+ * MCP 子进程是独立进程，宿主的 `invalidateEngineeringFactories()` 传不过来，
+ * 长会话里它会一直用启动时那份工厂表——管理台下架一个连接器，模型仍然能连。
+ * 所以这里每次取表都读一次目录 revision（4KB 文件，连接/枚举调用频率很低），
+ * 变了就重建。宿主侧的内存失效仍然保留，用于写完文件后的即时生效。
+ */
+let factoriesRevision: string | null = null;
 
 function linkFactories(): Record<string, LinkFactory> {
-  if (factories) return factories;
+  const currentRevision = readEngineeringConnectorCatalogSync()?.revision ?? null;
+  if (factories && factoriesRevision === currentRevision) return factories;
+  factoriesRevision = currentRevision;
   factories = Object.fromEntries(
     listDesktopServerSpecs().map((spec) => [
       spec.serverName,
@@ -362,6 +374,26 @@ function linkFactories(): Record<string, LinkFactory> {
  */
 export function invalidateEngineeringFactories(): void {
   factories = undefined;
+  factoriesRevision = null;
+}
+
+/**
+ * 目录更新后回收「已经不在清单里」的连接。
+ *
+ * 为什么不能只重建工厂表：长会话里那个连接仍然活着，模型还能继续调它的工具，
+ * 用户看到的也是「已连接」。管理台下架一个连接器，端侧必须在同一轮里把它断掉，
+ * 否则「停用」只作用于下一次连接，等于没停。
+ *
+ * 返回被断开的 server name，供上层记日志或提示。
+ */
+export function reconcileEngineeringConnections(): string[] {
+  const allowed = new Set(listDesktopServerSpecs().map((spec) => spec.serverName));
+  const dropped: string[] = [];
+  for (const serverName of [...activeLinks.keys()]) {
+    if (allowed.has(serverName)) continue;
+    if (disconnectServer(serverName)) dropped.push(serverName);
+  }
+  return dropped;
 }
 
 const activeLinks = new Map<string, BaseMCPLink>();
@@ -369,6 +401,20 @@ const activeLinks = new Map<string, BaseMCPLink>();
 /** 已支持连接的 server name 列表。 */
 export function listSupportedServers(): string[] {
   return Object.keys(linkFactories());
+}
+
+/**
+ * 是否启用「目录过期就不许新建连接」的守卫。
+ *
+ * 默认关闭：注册表同时被独立 CLI、单元测试和 MCP 子进程使用，那些宿主没有
+ * 能力自己刷新目录，按过期拒绝会把本地单机用法一起堵死。只有装配了同步器的
+ * 宿主（desktop main）才把它打开——那里确保目录每分钟被对齐一次。
+ */
+let freshnessEnforced = false;
+
+/** 由装配了目录同步器的宿主开启；传 false 关闭（登出、测试）。 */
+export function setEngineeringCatalogFreshnessEnforced(enforced: boolean): void {
+  freshnessEnforced = enforced;
 }
 
 /** 连接指定 server；已连接时幂等返回成功。 */
@@ -379,6 +425,18 @@ export async function connectToServer(
   const factory = linkFactories()[serverName];
   if (!factory) {
     return `不支持的服务：${serverName}。可用：${listSupportedServers().join("、")}`;
+  }
+
+  // 工厂存在之后再判新鲜度：名字本身不在清单里，刷新也救不回来，那句
+  // 「不支持的服务」比「目录过期」更准确。
+  // 目录过期意味着「服务端可能已经停用或收回授权」，这时候按本地旧清单放行
+  // 就等于绕过管理台的管控。已连着的实例不在这里拦（由目录更新时的回收负责）。
+  if (
+    freshnessEnforced &&
+    !activeLinks.get(serverName)?.isConnected() &&
+    isEngineeringCatalogStale()
+  ) {
+    return "连接器目录已超过 5 分钟未与服务端同步，暂时无法确认授权。请确认客户端已登录且网络可用，稍后重试。"
   }
 
   const existing = activeLinks.get(serverName);
@@ -410,7 +468,16 @@ export function isServerConnected(serverName: string): boolean {
 
 /** 取活动连接实例；未连接返回 undefined。 */
 export function getActiveLink(serverName: string): BaseMCPLink | undefined {
-  return activeLinks.get(serverName);
+  const link = activeLinks.get(serverName);
+  if (!link) return undefined;
+  // 目录里已经没有这个 server（管理台停用/下架）：当场断开，不让工具层继续
+  // 通过旧连接执行。子进程是独立进程，宿主侧的「目录更新即断开」传不过来，
+  // 这里按目录现状兜底——查询函数、取简报、执行脚本都会经过这里。
+  if (!linkFactories()[serverName]) {
+    disconnectServer(serverName);
+    return undefined;
+  }
+  return link;
 }
 
 /** 取全部活动连接，供提示注入与状态展示。 */

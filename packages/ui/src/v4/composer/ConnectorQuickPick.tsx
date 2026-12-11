@@ -60,27 +60,41 @@ export function ConnectorQuickPick({
   const anchorRef = useRef<HTMLDivElement | null>(null);
 
   const diagnose = platform?.engineering?.diagnose;
+  const refresh = platform?.engineering?.refresh;
 
-  // 只在首次挂载时探一次：诊断要查 COM 注册表与进程，代价不低，不能每次展开都跑。
+  // 首次挂载探一次；之后只在窗口重新聚焦时补一次（节流 30 秒）。
+  // 诊断要查 COM 注册表与进程，代价不低，不能每次展开都跑。
+  // 刷新目录放在诊断之前：管理台刚停用的连接器不能继续出现在输入框的快捷入口里。
   useEffect(() => {
     if (!diagnose) return;
     let cancelled = false;
-    void diagnose()
-      .then((report) => {
-        if (cancelled) return;
-        // 只列本机已安装且有技能包的条目：未安装的点不了，没有 skillDir 的插不进
-        // `$技能名`，两者都是死入口。未安装的完整目录在市场页「连接器」。
-        setCapabilities(
-          (report.capabilities ?? []).filter((item) => item.installed && item.skillDir?.trim()),
-        );
-      })
-      .catch((error: unknown) => {
-        logger.warn("[connector-quick-pick] 读取工程软件清单失败", error);
+    let lastRunAt = 0;
+    const load = async () => {
+      lastRunAt = Date.now();
+      if (refresh) await refresh().catch(() => undefined);
+      const report = await diagnose();
+      if (cancelled) return;
+      // 只列本机已安装且有技能包的条目：未安装的点不了，没有 skillDir 的插不进
+      // `$技能名`，两者都是死入口。未安装的完整目录在市场页「连接器」。
+      setCapabilities(
+        (report.capabilities ?? []).filter((item) => item.installed && item.skillDir?.trim()),
+      );
+    };
+    void load().catch((error: unknown) => {
+      logger.warn("[connector-quick-pick] 读取工程软件清单失败", error);
+    });
+    const onFocus = () => {
+      if (Date.now() - lastRunAt < 30_000) return;
+      void load().catch((error: unknown) => {
+        logger.warn("[connector-quick-pick] 刷新工程软件清单失败", error);
       });
+    };
+    window.addEventListener("focus", onFocus);
     return () => {
       cancelled = true;
+      window.removeEventListener("focus", onFocus);
     };
-  }, [diagnose]);
+  }, [diagnose, refresh]);
 
   const selected = useMemo(
     () => capabilities.find((item) => item.server === selectedServer) ?? null,

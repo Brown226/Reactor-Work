@@ -23,7 +23,9 @@ describe("桌面软件登记表", () => {
   // 它的连接与脚本执行不依赖注入目录（走 sendCommand/脚本），所以允许没有 catalog。
   // 其余登记项一旦缺目录，function_search 就会静默查不到函数，必须拦住。
   it("除 AutoCAD 外，每个已登记的桌面软件都能解析到本地 API 目录", () => {
+    // 建模内核（bridge=mcp）不靠本地 API 目录，工具清单由 MCP 握手提供，不在此列。
     const withoutCatalog = listDesktopServerSpecs()
+      .filter((spec) => spec.bridge !== "mcp")
       .filter((spec) => !resolveApiCatalogPath(spec.catalogId))
       .map((spec) => spec.serverName)
       .sort();
@@ -31,7 +33,7 @@ describe("桌面软件登记表", () => {
   });
 
   it("每个桌面软件都有产品名、exe 名与合法桥接方式", () => {
-    const allowed = new Set(["com", "dotnet", "http", "ruby", "python"]);
+    const allowed = new Set(["com", "dotnet", "http", "ruby", "python", "mcp"]);
     for (const spec of listDesktopServerSpecs()) {
       expect(spec.productName.trim().length).toBeGreaterThan(0);
       expect(spec.exeName.toLowerCase().endsWith(".exe")).toBe(true);

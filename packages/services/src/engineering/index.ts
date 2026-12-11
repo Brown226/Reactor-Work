@@ -23,6 +23,8 @@ export {
   listComServerSpecs,
   listDesktopServerSpecs,
   listSupportedServers,
+  reconcileEngineeringConnections,
+  setEngineeringCatalogFreshnessEnforced,
   setEngineeringPortResolver,
 } from "./mcp-link/registry.js";
 export type {
@@ -30,6 +32,27 @@ export type {
   DesktopServerSpec,
   EngineeringPortResolver,
 } from "./mcp-link/registry.js";
+
+/**
+ * 目录刷新钩子：同步器由 services 根装配（node.ts）注入，这里只留一个转发口。
+ *
+ * 为什么不直接 import 同步器：`engineering/index` 会被 MCP 子进程（`process.execPath`
+ * 起的独立进程）加载，那条链路解析不到 `#src/*` 映射，也不该在子进程里建会话。
+ * 宿主（desktop main）经 IPC 触发 `refreshEngineeringCatalog()`，真正干活的是宿主侧那份同步器。
+ */
+type EngineeringCatalogRefresher = () => Promise<unknown>;
+
+let catalogRefresher: EngineeringCatalogRefresher | undefined;
+
+/** 注入（或清除）目录刷新实现；传 undefined 清除。 */
+export function setEngineeringCatalogRefresher(refresher?: EngineeringCatalogRefresher): void {
+  catalogRefresher = refresher;
+}
+
+/** 主动与服务端对齐一次连接器目录；宿主未装配时是空操作。 */
+export async function refreshEngineeringCatalog(): Promise<void> {
+  await catalogRefresher?.();
+}
 
 export { BimBaseLink } from "./mcp-link/links/bimbase.js";
 

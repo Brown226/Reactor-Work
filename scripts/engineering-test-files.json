@@ -168,6 +168,7 @@
   "packages/server/test/remoteOfficialPluginAssets.test.ts",
   "packages/server/test/tsupConfig.test.ts",
   "packages/services/test/engineeringApiCatalog.test.ts",
+  "packages/services/test/engineeringCatalogFreshness.test.ts",
   "packages/services/test/engineeringCapabilities.test.ts",
   "packages/services/test/engineeringDesktopServers.test.ts",
   "packages/services/test/engineeringMcpPermission.test.ts",

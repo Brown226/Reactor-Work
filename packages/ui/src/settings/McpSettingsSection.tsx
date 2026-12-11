@@ -668,7 +668,19 @@ export function McpSettingsSection({
     void service
       .getPolicy()
       .then((view) => {
-        if (!cancelled) setManagedMcpServers(view.policy?.managedMcp.servers ?? []);
+        if (cancelled) return;
+        setManagedMcpServers(view.policy?.managedMcp.servers ?? []);
+        // 缓存只保证首屏不空白，策略本身可能在管理台改过：再拉一次最新的。
+        // 管理台停用/收回某个连接器后，这里必须跟着变，否则「企业下发」分组会一直
+        // 显示一份已经失效的清单。拉取失败保留缓存值——离线不等于权限被收回。
+        void service
+          .refreshPolicy?.()
+          .then((latest) => {
+            if (!cancelled && latest) {
+              setManagedMcpServers(latest.policy?.managedMcp.servers ?? []);
+            }
+          })
+          .catch(() => undefined);
       })
       .catch(() => {
         if (!cancelled) setManagedMcpServers([]);

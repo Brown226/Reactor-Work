@@ -74,6 +74,37 @@ export interface EngineeringConnectorSpec {
 export interface EngineeringConnectorCatalog {
   revision: string
   connectors: EngineeringConnectorSpec[]
+  /** 最近一次成功同步的时间（ISO）。缺失表示老缓存或手工写入，按过期处理。 */
+  fetchedAt?: string
+}
+
+/**
+ * 目录新鲜度窗口：超过这个时长没能与服务端对齐，就不再允许新建连接。
+ *
+ * 为什么必须有：目录是本机可执行清单，服务端停用/收回授权后，旧文件仍然
+ * 「看起来合法」。断网时不能无限期沿用旧授权，这是 fail-closed 的取舍。
+ * 取 5 分钟是为了给轮询（60 秒）留足容错，又不至于让管理台的改动长时间不生效。
+ */
+export const ENGINEERING_CATALOG_TTL_MS = 5 * 60_000
+
+/**
+ * 当前目录是否已经过期。
+ *
+ * 三种情况要分开：
+ *   - 没有缓存文件：这台机器从未与服务端对齐过（未登录 / 本地独立模式），
+ *     没有服务端意见可遵循，按内置清单放行，**不算过期**。
+ *   - 缓存有 fetchedAt 且在窗口内：新鲜。
+ *   - 缓存存在但没有 fetchedAt，或超出窗口：过期。
+ */
+export function isEngineeringCatalogStale(
+  now: number = Date.now(),
+  ttlMs: number = ENGINEERING_CATALOG_TTL_MS,
+): boolean {
+  const catalog = readEngineeringConnectorCatalogSync()
+  if (!catalog) return false
+  const fetchedAt = Date.parse(catalog.fetchedAt ?? "")
+  if (!Number.isFinite(fetchedAt)) return true
+  return now - fetchedAt > ttlMs
 }
 
 /** 缓存文件里额外记录来源，便于诊断「这份目录是哪来的」。 */
@@ -151,7 +182,11 @@ export function normalizeCatalog(value: unknown): EngineeringConnectorCatalog | 
       ...(text(entry.hint) ? { hint: text(entry.hint) } : {}),
     })
   }
-  return { revision: text(record.revision), connectors }
+  return {
+    revision: text(record.revision),
+    connectors,
+    ...(text(record.fetchedAt) ? { fetchedAt: text(record.fetchedAt) } : {}),
+  }
 }
 
 function text(value: unknown): string {
@@ -217,6 +252,11 @@ export function createServerV2EngineeringConnectorSync(options: {
       logEngineering("warn", "工程连接器目录形状无效，保留上一份")
       return readEngineeringConnectorCatalogSync()
     }
+    // 内容没变就别触发工厂重建：轮询每分钟一次，重建会让新连接重新探测安装，
+    // 也让「下架回收」的副作用多跑一遍。落盘照旧，fetchedAt 必须向前走，
+    // 否则过期判定会把一份其实刚校验过的目录判成 stale。
+    const previous = readEngineeringConnectorCatalogSync()
+    const changed = !previous || !catalog.revision || previous.revision !== catalog.revision
     const cached: CachedCatalog = {
       ...catalog,
       fetchedAt: new Date().toISOString(),
@@ -228,12 +268,12 @@ export function createServerV2EngineeringConnectorSync(options: {
       await rename(tmp, catalogPath)
       // 目录变了：让注册表的惰性工厂表重建，否则已运行的长会话会一直用旧清单。
       // 已建立的连接实例不受影响（activeLinks 独立持有），只有新连接走新表。
-      onCatalogUpdated?.()
+      if (changed) onCatalogUpdated?.()
     } catch (error) {
       // 落盘失败不影响本次会话：内存里没有第二份状态，读路径会回退到旧文件。
       logEngineering("warn", "工程连接器目录落盘失败", { error: describeError(error) })
     }
-    return catalog
+    return cached
   }
 
   return {

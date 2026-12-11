@@ -178,6 +178,13 @@ export function registerPlatformIpcHandlers(options: {
   // 否则能力清单里只有服务端显式带 skillDir 的条目（见 resolveEngineeringSkillsRoot）。
   engineering.setEngineeringSkillsRoot(resolveEngineeringSkillsRoot());
   ipcMain.handle(PlatformChannels.EngineeringDiagnose, () => engineering.diagnose());
+  // 主动对齐目录：未登录时服务层是空操作，失败也不抛给界面——界面下一步照常诊断，
+  // 只是拿到的是上一份清单，「目录过期」由连接前的守卫拦住，不在这里阻断展示。
+  ipcMain.handle(PlatformChannels.EngineeringRefresh, async () => {
+    await engineering.refreshEngineeringCatalog().catch((error: unknown) => {
+      options.logger.warn(undefined, "工程连接器目录刷新失败", { error });
+    });
+  });
 
   registerDesktopSaveFileIpcHandler(options.logger);
   registerDesktopPrintToPdfIpcHandler(options.logger);

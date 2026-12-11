@@ -141,6 +141,8 @@ declare global {
       diagnoseEngineeringEnvironment?(): Promise<
         import("@zcode/shared").EngineeringDiagnosticReport
       >;
+      /** 主动与服务端对齐一次工程连接器目录；未登录/离线时是空操作。 */
+      refreshEngineeringCatalog?(): Promise<void>;
       /**
        * 运行资源包（外部资源包）的安装与升级（仅桌面端）。
        * 下载、校验与解压都在 main 进程完成，renderer 只拿到进度与结果。

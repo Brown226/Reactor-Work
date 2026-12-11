@@ -360,6 +360,9 @@ contextBridge.exposeInMainWorld("zcode", {
   /** 工程软件环境诊断：main 执行只读探测，renderer 只负责渲染 */
   diagnoseEngineeringEnvironment: (): Promise<EngineeringDiagnosticReport> =>
     ipcRenderer.invoke(PlatformChannels.EngineeringDiagnose),
+  /** 主动对齐工程连接器目录：管理台停用后不用重启客户端，切回窗口即生效 */
+  refreshEngineeringCatalog: (): Promise<void> =>
+    ipcRenderer.invoke(PlatformChannels.EngineeringRefresh),
   /** 运行资源包（LibreOffice 等）：服务端列表、下载安装、卸载与进度订阅 */
   resourcePack: {
     getState: (): Promise<ResourcePackSnapshot> =>
