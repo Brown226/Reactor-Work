@@ -286,7 +286,7 @@ async function createHarness(options: HarnessOptions = {}) {
       const id = `key-${++keySequence}`;
       const created = {
         id,
-        name: String(jsonBody.name ?? "Reactor Desktop"),
+        name: String(jsonBody.name ?? "睿核智伴 Desktop"),
         key_prefix: "mk_test",
         scopes,
         expires_at: new Date(clock.value + 90 * 24 * 60 * 60_000).toISOString(),
@@ -303,7 +303,7 @@ async function createHarness(options: HarnessOptions = {}) {
       const id = `key-${++keySequence}`;
       const rotated = {
         id,
-        name: "Reactor Desktop",
+        name: "睿核智伴 Desktop",
         key_prefix: "mk_test",
         scopes: ["model:invoke"],
         expires_at: new Date(clock.value + 90 * 24 * 60 * 60_000).toISOString(),
@@ -548,7 +548,7 @@ test("401 不静默降级：refresh 失败后清本地会话并明确要求重�
     JSON.stringify({
       id: "key-seed",
       apiKey: "key-seed-secret",
-      name: "Reactor Desktop",
+      name: "睿核智伴 Desktop",
       scopes: ["model:invoke"],
       expiresAt: new Date(harness.clock.value + 30 * 24 * 60 * 60_000).toISOString(),
     }),

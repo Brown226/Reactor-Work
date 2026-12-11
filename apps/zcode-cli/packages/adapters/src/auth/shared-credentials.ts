@@ -1,5 +1,9 @@
 import { randomUUID } from "node:crypto";
-import { OAUTH_SESSION_REVISION_KEY, OAUTH_LINKED_BIGMODEL_KEY } from "@zcode/shared";
+import {
+  OAUTH_SESSION_REVISION_KEY,
+  OAUTH_LINKED_BIGMODEL_KEY,
+  USER_DATA_DIR_NAME,
+} from "@zcode/shared";
 import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
@@ -414,7 +418,7 @@ export function resolveSharedZCodeCredentialsPath(
     if (assigned) return assigned;
   }
   const baseDir = options.baseDir ?? env[ZCODE_DATA_BASE_DIR_ENV_KEY] ?? homedir();
-  return join(resolveUserPath(baseDir), ".zcode", "v2", "credentials.json");
+  return join(resolveUserPath(baseDir), USER_DATA_DIR_NAME, "v2", "credentials.json");
 }
 
 async function readRawCredentialRecord(

@@ -104,7 +104,7 @@ const usageLogger = {
 const ACCESS_REFRESH_MARGIN_MS = 5 * 60_000;
 const API_KEY_ROTATE_MARGIN_MS = 7 * 24 * 60 * 60_000;
 const SERVER_V2_AUDIT_BATCH_SIZE = 200;
-const DEFAULT_API_KEY_NAME = "Reactor Desktop";
+const DEFAULT_API_KEY_NAME = "睿核智伴 Desktop";
 
 const DEFAULT_POLICY_PATH = (): string =>
   join(getZCodeDataRootDir(), REACTOR_DESKTOP_POLICY_FILE_NAME);
@@ -911,6 +911,7 @@ export function createServerV2Service(
         lastError: null,
         apiMode: "v2",
         apiModePending: getReactorServerApiMode(),
+        dataScopeSwitchRequired: false,
       };
     }
     let loggedIn = false;
@@ -953,6 +954,10 @@ export function createServerV2Service(
       lastError,
       apiMode: "v2",
       apiModePending: getReactorServerApiMode(),
+      // v2 协议不写数据命名空间 marker（`writeZCodeDataScopeMarker` 只存在于 legacy 服务），
+      // 记忆 / 审计的数据根因此不会按 uid 分目录，登录后不存在「本进程 scope 与身份不符」
+      // 的窗口 —— 恒为 false，登录成功直接进工作区。
+      dataScopeSwitchRequired: false,
     };
   }
 

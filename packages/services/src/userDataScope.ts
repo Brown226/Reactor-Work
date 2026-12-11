@@ -5,8 +5,9 @@
  * 这里只保留「Host 在登录态变更时同步落盘」这一件事——它是 Host 侧唯一的写者，
  * 否则两边各写一份 marker 会出现"日志说 A、磁盘是 B"的分叉。
  *
- * 为什么必须同步写：Renderer 在登录/登出 RPC 返回后就触发应用重启，marker 若还没落盘，
- * 新进程会按旧 scope 拉起数据，隔离当场失效（时序见方案文档 §3）。
+ * 为什么必须同步写：登录成功后 Renderer 会立即触发应用重启，marker 若还没落盘，
+ * 新进程会按旧 scope 拉起数据，隔离当场失效（时序见方案文档 §3）。登出不重启，
+ * 但 marker 仍要在 logout RPC 返回前写成 local，下一次启动才不会再进旧用户命名空间。
  */
 import { mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { stringifyZCodeDataScopeMarkerFile, sanitizeZCodeDataScope } from "@zcode/shared";

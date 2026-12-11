@@ -26,6 +26,12 @@ export interface ReactorServerUserInfo {
   readonly uid: string;
   readonly name: string;
   /**
+   * 账号名（服务端 users.login_name，登录凭据之一，如 `gaosj`）。
+   * 旧服务端/旧版本地缓存没有该字段：需要展示「账号」的地方回落到 name，
+   * 绝不能回落到 uid —— 那是 UUID，对用户毫无意义。
+   */
+  readonly loginName?: string;
+  /**
    * 账号邮箱（登录凭据之一，可在设置页自助修改）。
    * 旧服务端/旧版本地缓存没有该字段，空串/undefined 都按「未知」展示。
    */
@@ -96,6 +102,16 @@ export interface ReactorServerStatus {
   readonly apiMode: ReactorServerApiMode;
   /** marker 里记录的用户期望协议；与 `apiMode` 不同 = 切换尚未生效（需重启）。 */
   readonly apiModePending: ReactorServerApiMode;
+  /**
+   * 本次登录是否**必须重启应用**才生效。
+   *
+   * 只有「本进程已按某个企业 uid 解析过数据命名空间」且「这次登录的是另一个 uid」时才为 true：
+   * 那种情况下记忆与审计的数据根已绑定旧 uid，进程内改不掉（`getZCodeDataScope()` 有进程级缓存）。
+   *
+   * 任务与会话索引（`~/.reactor/v2/tasks-index.sqlite`）与登录身份无关，不参与该判定；
+   * 单人单机、或本进程仍是 local 态时一律 false —— 登录后直接进工作区，不再重启。
+   */
+  readonly dataScopeSwitchRequired: boolean;
 }
 
 /** 模型请求的鉴权材料：只暴露 apiKey，调用方负责放进请求头。 */
@@ -319,7 +335,7 @@ export const IReactorServerService = createServiceDescriptor<IReactorServerServi
 );
 
 /** 企业 provider 的展示名（用户可在设置里看到）。 */
-export const REACTOR_SERVER_PROVIDER_NAME = "Reactor 企业服务端";
+export const REACTOR_SERVER_PROVIDER_NAME = "睿核智伴 服务端";
 
 /**
  * `access.apiKey` 的占位值：真实密钥**从不落盘**，每次模型请求由

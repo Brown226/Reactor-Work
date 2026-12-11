@@ -85,6 +85,14 @@ function getErrorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
+type ReactorServerSessionListener = (source: object) => void;
+/**
+ * 登录态变更通知：Root、侧栏、设置页各自持有独立的 `useReactorServer` 实例，
+ * 其中一处的登录/登出必须让其它实例重新拉取，否则 Root 的强制登录门禁拿不到
+ * 「已登出」，界面会留在工作区而不是回登录页。
+ */
+const reactorServerSessionListeners = new Set<ReactorServerSessionListener>();
+
 export function useReactorServer(): UseReactorServerResult {
   // 该 hook 只在「接入企业服务端的 host」上挂载（设置页账号分区 / 登录页），
   // 这些 host 必定提供 reactorServerService。Web 前端不挂载本 hook。
@@ -93,8 +101,12 @@ export function useReactorServer(): UseReactorServerResult {
   // （设置页「账号」分区在 Web 上同样可达），否则会在 `getStatus()` 处抛 undefined 解引用。
   const reactorServer = reactorServerService;
   const platform = useOptionalPlatform();
-  // 登录/登出会改写本机数据命名空间（企业用户隔离），成功后必须重启应用才生效。
+  // 登录是否要重启由 host 的 `dataScopeSwitchRequired` 决定（见 runAction）：
+  // 只有本进程已按另一个企业 uid 解析过数据命名空间时才重启换进程。
+  // 登出永远不重启——原地回登录页，本进程继续持有旧 scope，登录页挡住数据。
   const restartForDataScopeSwitch = useRestartForDataScopeSwitch();
+  // 每个 hook 实例的稳定身份：广播时用它跳过发起方自己的重复 refresh。
+  const [instance] = useState<object>(() => ({}));
   const [status, setStatus] = useState<ReactorServerStatus | null>(null);
   const [overview, setOverview] = useState<ReactorServerUsageOverview | null>(null);
   const [loading, setLoading] = useState(true);
@@ -140,6 +152,17 @@ export function useReactorServer(): UseReactorServerResult {
     void refresh();
   }, [refresh]);
 
+  useEffect(() => {
+    const listener: ReactorServerSessionListener = (source) => {
+      // 发起方自己已经刷过状态；重复 refresh 会让 runAction 的请求号失效，busy 卡住。
+      if (source !== instance) void refresh();
+    };
+    reactorServerSessionListeners.add(listener);
+    return () => {
+      reactorServerSessionListeners.delete(listener);
+    };
+  }, [instance, refresh]);
+
   const runAction = useCallback(
     async (action: ReactorServerAction, operation: () => Promise<unknown>): Promise<boolean> => {
       const requestId = requestIdRef.current + 1;
@@ -147,7 +170,10 @@ export function useReactorServer(): UseReactorServerResult {
       setBusy(action);
       setError(null);
       try {
-        await operation();
+        // login 的 operation 返回 host 侧状态（含 dataScopeSwitchRequired）；其余动作无返回值。
+        const operationResult = await operation();
+        const loginResult =
+          action === "login" ? (operationResult as ReactorServerStatus | undefined) : undefined;
         // Web 没有 Electron RelaunchApp：登出必须同时吊销网关会话并回到登录页，
         // 否则浏览器会话还在，worker 却已登出，下一次登录会复用旧 uid 的 worker。
         if (action === "logout" && platform?.webSessionAuth === true) {
@@ -159,12 +185,16 @@ export function useReactorServer(): UseReactorServerResult {
           window.location.reload();
           return true;
         }
-        // 身份切换即数据切换：登出后不回本地态、登录后不进该用户命名空间，
-        // 同一台机器上的下一个用户就会看到上一任的任务与消息（方案文档 §1）。
+        // 身份切换即数据切换：**只有 host 判定必须换进程**时才重启。
+        //
+        // 判定在 host 侧（`requiresDataScopeSwitch`）：仅当本进程已按另一个企业 uid
+        // 解析过数据命名空间时才为 true。单人单机、或本进程仍是 local 态时一律不重启——
+        // 任务/会话索引固定在 ~/.reactor/v2，与登录身份无关，没有重启的理由。
+        // 登出同样不重启：原地把界面交回登录页。
+        //
         // 重启必须排在状态刷新**之前**：刷新走 host 的登录态查询，过期会话的令牌刷新
         // 可能挂起数十秒（实测 51s / 54s），等它走完才重启，用户感知就是"点了登录卡几分钟"。
-        // 反正进程马上重启，重启前的状态投影没有读者。
-        if (action === "login" || action === "logout") {
+        if (action === "login" && loginResult?.dataScopeSwitchRequired === true) {
           await restartForDataScopeSwitch();
         }
         if (requestIdRef.current !== requestId) return true;
@@ -178,6 +208,10 @@ export function useReactorServer(): UseReactorServerResult {
             })
             .catch(() => undefined);
         }
+        if (action === "login" || action === "logout") {
+          // 其它实例（Root 的强制登录门禁、侧栏）据此重新拉取登录态。
+          for (const listener of reactorServerSessionListeners) listener(instance);
+        }
         return true;
       } catch (cause) {
         if (requestIdRef.current === requestId) setError(getErrorMessage(cause));
@@ -186,7 +220,7 @@ export function useReactorServer(): UseReactorServerResult {
         if (requestIdRef.current === requestId) setBusy(null);
       }
     },
-    [platform, reactorServer, restartForDataScopeSwitch],
+    [instance, platform, reactorServer, restartForDataScopeSwitch],
   );
 
   // 下列动作在没有企业服务端的宿主上（Web）不可用：提前返回 false，

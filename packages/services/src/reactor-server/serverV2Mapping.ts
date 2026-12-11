@@ -153,6 +153,9 @@ export function parseStoredUser(raw: string | null): ReactorServerUserInfo | nul
       mustChangePassword: value.mustChangePassword === true,
       // 本地缓存也要带上：丢了会让账户页从内联改密退回「前往网页修改密码」。
       ...(typeof value.hasPassword === "boolean" ? { hasPassword: value.hasPassword } : {}),
+      ...(typeof value.loginName === "string" && value.loginName
+        ? { loginName: value.loginName }
+        : {}),
     };
   } catch {
     return null;
@@ -173,7 +176,7 @@ export function parseStoredModelApiKey(raw: string | null): StoredModelApiKey | 
     return {
       id: value.id,
       apiKey: value.apiKey,
-      name: typeof value.name === "string" ? value.name : "Reactor Desktop",
+      name: typeof value.name === "string" ? value.name : "睿核智伴 Desktop",
       scopes: Array.isArray(value.scopes)
         ? value.scopes.filter((item): item is string => typeof item === "string")
         : ["model:invoke"],
@@ -198,6 +201,8 @@ export function toUserInfo(user: ServerV2User): ReactorServerUserInfo {
     mustChangePassword: user["must_change_password"] === true,
     // 老服务端不下发：保持 undefined，UI 据此回落到网页改密。
     ...(typeof user.has_password === "boolean" ? { hasPassword: user.has_password } : {}),
+    // 同理，老服务端不下发 login_name：保持 undefined，展示侧回落姓名。
+    ...(user.login_name?.trim() ? { loginName: user.login_name.trim() } : {}),
   };
 }
 

@@ -22,6 +22,8 @@ export interface ServerV2User {
   readonly role: string;
   readonly avatar_url?: string;
   readonly must_change_password?: boolean;
+  /** 账号名（users.login_name）；老服务端不下发，缺失时 UI 回落到 name。 */
+  readonly login_name?: string;
   /** 是否具备本地密码（LDAP/SSO 账号为 false）；老服务端不下发。 */
   readonly has_password?: boolean;
   /** V2 分组（对应旧服务端「部门」）；仅 /api/v1/me 下发，缺失表示无分组。 */

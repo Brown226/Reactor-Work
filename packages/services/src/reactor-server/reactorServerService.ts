@@ -1,8 +1,14 @@
-import { isReactorServerManagedApiKey, type ApiClient } from "@zcode/shared";
+import {
+  isReactorServerManagedApiKey,
+  sanitizeZCodeDataScope,
+  ZCODE_LOCAL_DATA_SCOPE,
+  type ApiClient,
+} from "@zcode/shared";
 import type { ModelId, ProviderConfigObject, ProviderId } from "@zcode/provider";
 import type { ICredentialService } from "../credential/credential.js";
 import type { IProviderSettingsService } from "../model-provider/providerFacadeServices.js";
 import { createServiceLogger } from "../logger/serviceLogger.js";
+import { getZCodeDataScope } from "../paths.js";
 import { getReactorServerApiMode, writeReactorServerApiMode } from "../serverApiMode.js";
 import { writeZCodeDataScopeMarker } from "../userDataScope.js";
 import type { BehaviorAuditFact, ModelCallUsageDelta } from "./auditEventMapping.js";
@@ -116,6 +122,14 @@ export function createReactorServerService(
   let cachedProviderId: string | null | undefined;
   let cachedModels: readonly string[] = [];
   let lastError: string | null = null;
+  /**
+   * 最近一次登录是否要求重启切换数据命名空间。
+   *
+   * 只由 `login()` 写入、由 `getStatus()` 读出交给 Renderer：它决定登录成功后
+   * 是发 RelaunchApp 还是直接进工作区。进程启动时为 false —— 冷启动本身已经是新进程，
+   * 不存在「本进程 scope 与登录身份不一致」的问题。
+   */
+  let pendingDataScopeSwitchRequired = false;
 
   // ── P4：用量上报（P4.1）与组织策略（P4.2b）都在服务内闭环 ──
   // 为什么由服务持有而不是让 node.ts 直接调 bridge：outbox 的入队/peek/ack 是 Host 内部语义，
@@ -1089,6 +1103,7 @@ export function createReactorServerService(
         lastError: null,
         apiMode: "legacy",
         apiModePending: getReactorServerApiMode(),
+        dataScopeSwitchRequired: pendingDataScopeSwitchRequired,
       };
     }
     // 进程刚启动时内存缓存是空的，但企业 provider 里早已写好模型清单。
@@ -1124,6 +1139,7 @@ export function createReactorServerService(
       lastError,
       apiMode: "legacy",
       apiModePending: getReactorServerApiMode(),
+      dataScopeSwitchRequired: pendingDataScopeSwitchRequired,
     };
   }
 
@@ -1150,6 +1166,33 @@ export function createReactorServerService(
     return Boolean(await credentials.load(REACTOR_SERVER_CREDENTIAL_KEYS.localMode));
   }
 
+  /**
+   * 本次登录是否必须重启应用才生效。
+   *
+   * 判定只看一件事：本进程是否已按**另一个企业 uid** 解析过数据命名空间。
+   *
+   * 为什么只需要这一个条件：
+   *   - `getZCodeDataScope()` 有进程级缓存（paths.ts），本进程一旦按 uid A 起来就改不掉，
+   *     而记忆 / 审计的数据根按 scope 拼接，换人时必须换进程；
+   *   - 任务与会话索引固定在 `~/.reactor/v2/tasks-index.sqlite`，与登录身份无关，
+   *     所以「换账号后任务列表会串」不成立，不需要为它重启；
+   *   - 本进程仍是 `local`（单人单机最常见的形态）时没有旧 uid 的数据根要切，
+   *     直接进工作区即可 —— 2026-12-11 起不再重启。
+   *
+   * 保守方向：只有能确证「当前 scope 是别的 uid」才要求重启；读不到 scope 一律按不需要处理，
+   * 避免把单人场景又拖回 30 秒的重启等待。
+   */
+  function requiresDataScopeSwitch(nextUid: string): boolean {
+    let currentScope: string;
+    try {
+      currentScope = getZCodeDataScope();
+    } catch {
+      return false;
+    }
+    if (currentScope === ZCODE_LOCAL_DATA_SCOPE) return false;
+    return currentScope !== sanitizeZCodeDataScope(nextUid);
+  }
+
   async function login(input: ReactorServerLoginInput): Promise<ReactorServerStatus> {
     // 本地应急模式：在「服务端地址」框填固定口令即可跳过真实登录（口令放在地址框里，
     // 旁人看不出是后门）。判定必须在 normalize 之前，否则口令会被当成非法 URL 处理。
@@ -1173,9 +1216,21 @@ export function createReactorServerService(
       REACTOR_SERVER_CREDENTIAL_KEYS.user,
       JSON.stringify(toUserInfo(result.user)),
     );
-    // 数据命名空间切到该企业用户：同步写 marker，Renderer 收到成功响应后会立刻重启应用，
-    // marker 必须在此之前落盘，否则新进程按旧 scope 拉起数据（方案文档 §3）。
+    // 数据命名空间切换：只有本进程已按**别的 uid** 解析过 scope 时才需要。
+    //
+    // 原实现无条件写 marker 并让 Renderer 重启，单人单机场景每次登录都要等 30 秒以上
+    // （窗口先销毁、新进程再起）。而 tasks-index 与会话索引并不按 scope 分目录，
+    // 换账号本来就不会串任务，那次重启没有收益。现在只在真·多人换号时重启。
+    const dataScopeSwitchRequired = requiresDataScopeSwitch(result.user.uid);
+    // marker 始终指向新 uid：下一次冷启动按新身份拉起记忆 / 审计的数据根。
+    // 本进程不重启时这一行没有副作用（cachedDataScope 在启动时已固定）。
     writeZCodeDataScopeMarker(result.user.uid, result.user.uid);
+    pendingDataScopeSwitchRequired = dataScopeSwitchRequired;
+    if (dataScopeSwitchRequired) {
+      logger.info(undefined, "登录账号与当前数据命名空间不同，需要重启应用切换", {
+        uid: result.user.uid,
+      });
+    }
     lastError = null;
     cachedGateway = null;
     cachedProviderId = undefined;

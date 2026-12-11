@@ -115,12 +115,12 @@ async function probeServerV2(
   if (!response.ok) {
     throw new ServerV2OAuthError(
       "not_reactor_server",
-      `${base} 不是 Reactor 服务端（缺少 OAuth 元数据，HTTP ${response.status}），请检查地址`,
+      `${base} 不是 睿核智伴 服务端（缺少 OAuth 元数据，HTTP ${response.status}），请检查地址`,
     );
   }
 
   // 解析 issuer 并确认它就是这个地址。解析失败说明返回的不是我们的元数据
-  // （例如 SPA 回落成了 HTML），同样按「不是 Reactor 服务端」处理。
+  // （例如 SPA 回落成了 HTML），同样按「不是 睿核智伴 服务端」处理。
   let issuer: string;
   try {
     const payload = (await response.json()) as { issuer?: unknown };
@@ -131,7 +131,7 @@ async function probeServerV2(
   } catch (cause) {
     throw new ServerV2OAuthError(
       "not_reactor_server",
-      `${base} 不是 Reactor 服务端（OAuth 元数据无效），请检查地址`,
+      `${base} 不是 睿核智伴 服务端（OAuth 元数据无效），请检查地址`,
       { cause },
     );
   }
@@ -670,9 +670,9 @@ function callbackHtml(ok: boolean, message: string): string {
 <body>
   <main>
     <section class="card" data-state="${state}" aria-labelledby="status-title">
-      <div class="brand" aria-label="Reactor">
+      <div class="brand" aria-label="睿核智伴">
         <span class="brand-mark" aria-hidden="true">R</span>
-        <span>Reactor</span>
+        <span>睿核智伴</span>
       </div>
       <div class="status-visual" aria-hidden="true">
         <div class="status-icon">${icon}</div>
@@ -690,7 +690,7 @@ function callbackHtml(ok: boolean, message: string): string {
       <div class="actions">
         <button class="return-button" type="button" id="return-to-reactor">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="m12 19-7-7 7-7"/></svg>
-          返回 Reactor
+          返回 睿核智伴
         </button>
       </div>
     </section>
@@ -760,7 +760,7 @@ export async function loginServerV2WithLoopback(
       return;
     }
     response.writeHead(200, { "content-type": "text/html; charset=utf-8" });
-    response.end(callbackHtml(true, "Reactor 已收到授权，正在完成登录。"));
+    response.end(callbackHtml(true, "睿核智伴 已收到授权，正在完成登录。"));
     resolveCode(code);
   });
 
