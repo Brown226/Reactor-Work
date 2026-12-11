@@ -6,22 +6,23 @@
    由 assets/manual.js 读取，类名契约不可改。 */
 
 :root {
-  --bg: #f6f8fb;
-  --bg-soft: #ffffff;
-  --panel: #ffffff;
-  --card: #ffffff;
-  --card-2: #eef2f8;
-  --ink: #16213a;
-  --ink-2: #3d4757;
-  --ink-3: #5a6577;
-  --line: rgba(20, 40, 80, 0.10);
-  --line-strong: rgba(20, 40, 80, 0.18);
-  --accent: #1f5fd0;
-  --accent-deep: #164aa8;
-  --accent-soft: rgba(31, 95, 208, 0.10);
+  /* 与 portal/assets/site.css 共用同一套品牌 token：官网深色单页，手册同色系。 */
+  --bg: #161616;
+  --bg-soft: #1b1b1d;
+  --panel: #1b1b1d;
+  --card: #202023;
+  --card-2: #2a2a2e;
+  --ink: #f5f5f7;
+  --ink-2: #a6a6ad;
+  --ink-3: #8a8a92;
+  --line: rgba(255, 255, 255, 0.09);
+  --line-strong: rgba(255, 255, 255, 0.16);
+  --accent: #5b8df7;
+  --accent-deep: #3f74e8;
+  --accent-soft: rgba(91, 141, 247, 0.14);
   --ok: #34c759;
   --warn: #f59e0b;
-  --code-bg: #eef2f8;
+  --code-bg: #1b1b1d;
   --radius: 12px;
   --radius-lg: 14px;
   --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
@@ -57,9 +58,9 @@ body::before {
   z-index: 0;
   pointer-events: none;
   background-image:
-    radial-gradient(880px 460px at 50% -10%, rgba(31, 95, 208, 0.07), transparent 68%),
-    linear-gradient(rgba(20, 40, 80, 0.035) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(20, 40, 80, 0.035) 1px, transparent 1px);
+    radial-gradient(880px 460px at 50% -10%, rgba(91, 141, 247, 0.10), transparent 68%),
+    linear-gradient(rgba(255, 255, 255, 0.035) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.035) 1px, transparent 1px);
   background-size: 100% 100%, 56px 56px, 56px 56px;
   -webkit-mask-image: linear-gradient(180deg, #000 0%, rgba(0, 0, 0, 0.35) 55%, transparent 100%);
   mask-image: linear-gradient(180deg, #000 0%, rgba(0, 0, 0, 0.35) 55%, transparent 100%);
@@ -71,7 +72,7 @@ a:hover { text-decoration: underline; }
 code {
   font-family: var(--mono);
   font-size: 0.9em;
-  color: #16213a;
+  color: var(--ink);
   background: var(--card-2);
   border: 1px solid var(--line);
   border-radius: 6px;
@@ -83,7 +84,7 @@ code {
   position: sticky;
   top: 0;
   z-index: 50;
-  background: rgba(255, 255, 255, 0.88);
+  background: rgba(22, 22, 22, 0.82);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
   border-bottom: 1px solid var(--line);
@@ -262,11 +263,13 @@ code {
 }
 .docs-article h3 { margin: 30px 0 10px; font-size: 17px; font-weight: 700; color: var(--ink); }
 .docs-article h4 { margin: 22px 0 8px; font-size: 15px; color: var(--ink); }
-.docs-article p { margin: 0 0 14px; }
+/* 正文段落用主色：深色底上 --ink-2 对比度不足，长段阅读吃力。
+   次级色留给侧栏、表格与脚注等辅助信息。 */
+.docs-article p { margin: 0 0 14px; color: var(--ink); }
 .docs-article strong { color: var(--ink); font-weight: 600; }
 
 .docs-article ul, .docs-article ol { margin: 0 0 16px; padding-left: 24px; }
-.docs-article li { margin-bottom: 7px; }
+.docs-article li { margin-bottom: 7px; color: var(--ink); }
 .docs-article li::marker { color: var(--ink-3); }
 
 /* 引用块：深色提示条 + 左侧渐变竖线，替代旧的浅黄提示框 */
@@ -300,7 +303,7 @@ code {
   margin: 16px 0 20px;
   border: 1px solid var(--line);
   border-radius: var(--radius);
-  background: rgba(20, 40, 80, 0.02);
+  background: rgba(255, 255, 255, 0.025);
 }
 .docs-article table { width: 100%; border-collapse: collapse; font-size: 14px; }
 .docs-article th {
@@ -310,11 +313,11 @@ code {
   font-weight: 600;
   letter-spacing: 1px;
   color: var(--ink-2);
-  background: linear-gradient(180deg, rgba(31, 95, 208, 0.05), var(--bg-soft));
+  background: linear-gradient(180deg, rgba(91, 141, 247, 0.10), var(--bg-soft));
   border-bottom: 1px solid var(--line-strong);
   white-space: nowrap;
 }
-.docs-article td { padding: 10px 14px; border-bottom: 1px solid var(--line); color: var(--ink-2); }
+.docs-article td { padding: 10px 14px; border-bottom: 1px solid var(--line); color: var(--ink); }
 .docs-article tbody tr:last-child td { border-bottom: none; }
 .docs-article tbody tr:hover td { background: rgba(91, 141, 247, 0.045); }
 
@@ -337,7 +340,7 @@ code {
   padding: 0;
   font-size: 13px;
   line-height: 1.8;
-  color: #1f2d45;
+  color: var(--ink);
 }
 .docs-article hr { margin: 36px 0; border: none; border-top: 1px solid var(--line); }
 
@@ -389,7 +392,7 @@ code {
   font-weight: 600;
   font-size: 14px;
   color: var(--ink);
-  background: rgba(20, 40, 80, 0.02);
+  background: rgba(255, 255, 255, 0.025);
   transition: border-color 0.15s ease, background 0.15s ease, transform 0.15s ease;
 }
 .related-card:hover {
@@ -409,7 +412,7 @@ code {
   border-radius: var(--radius);
   color: var(--ink-2);
   font-size: 12.5px;
-  background: rgba(20, 40, 80, 0.02);
+  background: rgba(255, 255, 255, 0.025);
   transition: border-color 0.15s ease, background 0.15s ease;
 }
 .pager-cell b { display: block; margin-top: 4px; font-size: 14.5px; color: var(--ink); }

@@ -2,7 +2,7 @@
 
 Hook 用来在特定事件时机自动执行动作——在会话开始时注入团队约束、在工具调用前做安全检查、在模型准备结束时校验产出。适合希望在会话、模型请求、工具调用和停止阶段自动执行检查、补充上下文或实施策略的插件开发者与项目维护者。
 
-Hook 本质上是一个本地子进程协议：Reactor 向进程的 stdin 写入一行 JSON，进程通过退出码和 stdout JSON 返回结果。Hook 不会获得可直接调用 Reactor 模型的内部对象。
+Hook 本质上是一个本地子进程协议：睿核智伴向进程的 stdin 写入一行 JSON，进程通过退出码和 stdout JSON 返回结果。Hook 不会获得可直接调用睿核智伴模型的内部对象。
 
 > **安全提示**：Hook 会执行本地代码。启用第三方插件前请审查其来源、`hooks/hooks.json` 和脚本。
 
@@ -69,7 +69,7 @@ Hook 本质上是一个本地子进程协议：Reactor 向进程的 stdin 写入
 
 ### 工作区级 Hook 需要信任审核
 
-写在 `<仓库>/.zcode/config.json` 或 `<仓库>/zcode.json` 里的 `hooks` 不会被静默忽略，但也不会直接执行：Reactor 会为每条声明计算摘要，把它们标记为**待审核**，并在设置 → Hooks 与会话底部提示条里给出入口。
+写在 `<仓库>/.zcode/config.json` 或 `<仓库>/zcode.json` 里的 `hooks` 不会被静默忽略，但也不会直接执行：睿核智伴会为每条声明计算摘要，把它们标记为**待审核**，并在设置 → Hooks 与会话底部提示条里给出入口。
 
 - 只有审核通过的声明才会真正运行，未审核的声明在触发点被拦截。
 - 用户级与插件 Hook 不受这道闸门影响。
@@ -141,7 +141,7 @@ process.stdout.write(JSON.stringify({
 
 ## stdin 输入契约
 
-Reactor 向每个 Hook 写入「一行 JSON + 换行」。同一份输入同时保留 camelCase 字段与兼容的 snake_case 别名，旧插件可继续读取 snake_case。
+睿核智伴向每个 Hook 写入「一行 JSON + 换行」。同一份输入同时保留 camelCase 字段与兼容的 snake_case 别名，旧插件可继续读取 snake_case。
 
 ```json
 {
@@ -158,7 +158,7 @@ Reactor 向每个 Hook 写入「一行 JSON + 换行」。同一份输入同时�
 
 各事件的重点字段：`SessionStart` 有 `source`（可选 `model`）；`UserPromptSubmit` 有 `prompt`；工具事件统一有 `tool_name`、`tool_input`、`tool_use_id`；`PermissionRequest` 在可用时带 `permission_suggestions`；`PostToolUse` 带完整结构化 `tool_response`；`PostToolUseFailure` 带字符串 `error` 与 `is_interrupt`；`Stop` 带 `stop_hook_active` 与 `last_assistant_message`。
 
-`transcript_path` 指向本次 Hook 可读的临时 JSONL 文件。Reactor 会在 Hook 完成后清理临时目录，不要把它当作长期存储。
+`transcript_path` 指向本次 Hook 可读的临时 JSONL 文件。睿核智伴会在 Hook 完成后清理临时目录，不要把它当作长期存储。
 
 ## stdout、退出码与常用返回值
 
@@ -177,7 +177,7 @@ stdout 为空表示成功且无附加效果；非 JSON stdout 只作为诊断，
   "updatedInput": { "file_path": "generated/index.ts", "content": "..." } } }
 ```
 
-`updatedInput` 是完整替代对象，不是局部 patch；Reactor 会用工具 schema 重新校验。拒绝时返回 `permissionDecision: "deny"` 与 `permissionDecisionReason`。多个 Hook 聚合时 deny 优先于 ask，ask 优先于 allow。
+`updatedInput` 是完整替代对象，不是局部 patch；睿核智伴会用工具 schema 重新校验。拒绝时返回 `permissionDecision: "deny"` 与 `permissionDecisionReason`。多个 Hook 聚合时 deny 优先于 ask，ask 优先于 allow。
 
 **PermissionRequest：自动允许或拒绝权限询问**
 

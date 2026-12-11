@@ -1,10 +1,10 @@
-# Reactor 产品门户（官网 + 说明书）
+# 睿核智伴产品门户（官网 + 说明书）
 
 面向使用者与管理员的**离线静态站点**，内容源在仓库根 `portal/`，构建成 Docker 镜像（nginx:alpine）发布到内网。门户已作为 `portal` 服务写入 `server/packages/server/docker/compose.yml`，随服务端全栈 `pnpm docker:up` 一键起，与 identity 同网络、数据互通（下载面与更新日志反代）；它与服务端仍**各自独立构建**，改门户不需要重发服务端镜像。
 
 | 入口 | 内容 |
 | --- | --- |
-| [`index.html`](index.html) | **官网首页**：Hero + 下载入口 + 应用窗口演示、核心能力、本仓特有 |
+| [`index.html`](index.html) | **官网首页**：Hero + 下载入口 + 应用窗口演示、核心能力、能做什么 |
 | [`changelog.html`](changelog.html) | **更新日志**：v1.0.0 基线静态维护，基线之后由服务端同步 |
 | [`manual/index.html`](manual/index.html) | **产品说明书**：6 组 34 页，依据当前检出的源码整理 |
 
@@ -60,7 +60,7 @@ cd server && pnpm docker:up        # 起 pg + ldap + identity + gateway + portal
 
 ### 首页下载入口与更新日志的部署前提
 
-官网首页的「下载 Reactor」按钮用**同源相对路径** `/download`，`changelog.html` 从 `/api/v1/releases/changelog` 拉服务端发布说明，两者都由 `nginx.conf` 反代到服务端 identity 的更新下发面（`/download`、`/api/v1/releases/published`、`/api/v1/releases/changelog`、安装包产物）。这带来一个前提：
+官网首页的「下载睿核智伴」按钮用**同源相对路径** `/download`，`changelog.html` 从 `/api/v1/releases/changelog` 拉服务端发布说明，两者都由 `nginx.conf` 反代到服务端 identity 的更新下发面（`/download`、`/api/v1/releases/published`、`/api/v1/releases/changelog`、安装包产物）。这带来一个前提：
 
 - **门户需能访问到服务端**。门户已作为 `portal` 服务写进 `server/packages/server/docker/compose.yml`，与 identity 同处 `reactor-desktop` 默认网络，上游容器名 `identity:8791` 直接可解析——**无需任何额外配置**。
 - 只有**单独部署门户**（脱离服务端编排、与 identity 不同网）时，才需要改 `nginx.conf` 里 `$reactor_origin` 一行（如 `10.x.x.x:8791`）。
@@ -82,7 +82,7 @@ node portal/manual/smoke-render.mjs  # 浏览器渲染冒烟
 
   写作口径、截图占位、`related` / `last-verified` 用法见 [`manual/AUTHORING.md`](manual/AUTHORING.md)。
 
-- **官网**：Hero 应用窗口是纯 HTML/CSS 静态演示，界面大改时同步调整；顶栏/页脚品牌使用 `assets/reactor-logo-white.png`（反白 lockup），说明书顶栏使用同一资产（`../assets/reactor-logo-white.png`），favicon 使用 `assets/icon.png`（原子+R 方形标记）。版本号出现在公告条、页脚与更新日志，来自根 `package.json` 的 `version`，发版时手动同步。更新日志页只静态维护 **v1.0.0 基线**，之后的版本由服务端同步（发版时在管理台填写更新说明即可）。
+- **官网**：Hero 应用窗口是纯 HTML/CSS 静态演示，界面大改时同步调整；顶栏/页脚品牌使用 `assets/reactor-logo-white.png`（反白 lockup），说明书顶栏使用同一资产（`../assets/reactor-logo-white.png`），favicon 使用 `assets/icon.png`（原子+R 方形标记）。页脚版本号**不写死**：页面脚本从 `/api/v1/releases/published` 取最新正式版，取不到就显示静态文案「依据当前检出的源码整理」。更新日志页只静态维护 **v1.0.0 基线**，之后的版本由服务端同步（发版时在管理台填写更新说明即可）。
 - **内容纪律**：只写本仓提供的能力；不出现外链、套餐权益、社群入口、其他产品名。
 - 两站互链是相对路径（官网卡片 → `manual/<页面>.html`），同处一个镜像内天然可达。
 - 本目录不在 `pnpm-workspace.yaml` 内，不参与本仓 lint / typecheck / 架构门禁。

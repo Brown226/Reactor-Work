@@ -9,7 +9,7 @@
 | 用普通用户启动，**不要 `sudo`** | 以 root 启动会让新建文件归 root，后续普通用户无法编辑 |
 | 安装包只选一种（deb 或 AppImage） | 混装会互相覆盖系统关联，导致打开方式不一致 |
 | AppImage 放在固定路径（如 `~/Applications/`） | 移动或改名会让登录回调与 desktops 关联失效 |
-| WSLg 下在**同一环境内**启动 Reactor 与浏览器 | 跨环境会破坏登录回调的协议关联 |
+| WSLg 下在**同一环境内**启动睿核智伴与浏览器 | 跨环境会破坏登录回调的协议关联 |
 | 中文输入法用系统已配置好的输入法框架 | 直接用系统框架比在应用内模拟稳定 |
 
 > **提示**：本页命令为 Linux 环境通用写法。在 WSL 下执行前请确认处于目标发行版内。
@@ -33,13 +33,13 @@ sudo apt install libfuse2
 
 ```bash
 # 1. 文件确实可执行
-ls -l ~/Applications/Reactor.AppImage
+ls -l ~/Applications/睿核智伴.AppImage
 
 # 2. 直接在终端运行，看真实报错
-~/Applications/Reactor.AppImage
+~/Applications/睿核智伴.AppImage
 
 # 3. 若为显示相关报错，临时绕开 GPU 加速
-~/Applications/Reactor.AppImage --disable-gpu --disable-software-rasterizer --use-gl=swiftshader
+~/Applications/睿核智伴.AppImage --disable-gpu --disable-software-rasterizer --use-gl=swiftshader
 ```
 
 > **提示**：`--no-sandbox` **只建议用于定位问题或临时绕过**，不要作为长期使用方式；长期使用优先安装 deb 版。
@@ -48,8 +48,8 @@ ls -l ~/Applications/Reactor.AppImage
 
 ```bash
 mkdir -p ~/Applications
-mv Reactor-*.AppImage ~/Applications/Reactor.AppImage
-chmod +x ~/Applications/Reactor.AppImage
+mv 睿核智伴-*.AppImage ~/Applications/睿核智伴.AppImage
+chmod +x ~/Applications/睿核智伴.AppImage
 ```
 
 固定路径后再建立桌面关联；**登录前后不要移动该文件**。
@@ -105,7 +105,7 @@ ibus-daemon -drx
 启动应用时确保输入法模块生效：
 
 ```bash
-GTK_IM_MODULE=ibus QT_IM_MODULE=ibus XMODIFIERS=@im=ibus ~/Applications/Reactor.AppImage
+GTK_IM_MODULE=ibus QT_IM_MODULE=ibus XMODIFIERS=@im=ibus ~/Applications/睿核智伴.AppImage
 ```
 
 ### Fcitx5
@@ -115,7 +115,7 @@ fcitx5 -d
 ```
 
 ```bash
-GTK_IM_MODULE=fcitx QT_IM_MODULE=fcitx XMODIFIERS=@im=fcitx ~/Applications/Reactor.AppImage
+GTK_IM_MODULE=fcitx QT_IM_MODULE=fcitx XMODIFIERS=@im=fcitx ~/Applications/睿核智伴.AppImage
 ```
 
 > **提示**：把输入法环境变量写进 shell 启动配置，再从该 shell 启动应用，比每次手动指定更稳定。
@@ -138,7 +138,7 @@ echo "$BROWSER"
 id -u
 which xdg-open xdg-mime
 grep -H '^Exec=' ~/.local/share/applications/*.desktop
-ls -l ~/Applications/Reactor.AppImage
+ls -l ~/Applications/睿核智伴.AppImage
 ```
 
 再补充输入法环境变量与状态（`GTK_IM_MODULE` / `QT_IM_MODULE` / `XMODIFIERS`，以及 `ibus engine` 或 `fcitx5-remote` 的输出）。

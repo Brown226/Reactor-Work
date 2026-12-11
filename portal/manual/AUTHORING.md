@@ -1,10 +1,10 @@
-# Reactor 说明书 · 编写规范
+# 睿核智伴说明书 · 编写规范
 
 本文件是 `portal/manual/pages/*.md` 的唯一写作口径。改完内容后由 `node portal/manual/build.mjs` 生成 HTML。
 
 ## 1. 产品名与称谓
 
-- 产品名统一写作 **Reactor**，需要全称时用 **Reactor（数智堆脑）**。
+- 产品名统一写作 **睿核智伴**，需要全称时用 **睿核智伴（数智堆脑）**。
 - 说明书正文中**不出现其他产品的名称**，也不描述与其他产品的关系或来源。
 - 以下技术标识符**保持原名**（它们真实存在于仓库中，改了读者就对不上）：
 
@@ -45,12 +45,10 @@
 
 | 章节 | 页面 slug |
 | --- | --- |
-| 开始使用 | `index`、`welcome`、`install`、`model-access`、`feedback` |
-| 核心功能 | `agent`、`goal`、`memory`、`repo-wiki`、`task-management`、`edit-history`、`automations`、`idle-time-tasks`、`remote-development`、`subagents`、`browser-use` |
-| 扩展体系 | `plugin`、`skill`、`mcp`、`command`、`hooks` |
-| 本仓特有功能 | `interface-modes`、`review-panel`、`office-suite`、`model-governance`、`data-contracts` |
-| 内网服务端 | `server-overview`、`software-update`、`server-delivery`、`server-usage-policy` |
-| 帮助 | `keyboard-shortcuts`、`qa`、`linux-wsl`、`about` |
+| 开始使用 | `index` |
+| 日常办公 | `office`、`office-start`、`office-ui`、`office-docs`、`office-auto`、`office-data`、`office-files`、`office-space` |
+| 文件审查 | `review`、`review-flow`、`review-docs`、`review-cad`、`review-report`、`review-tips` |
+| 帮助与反馈 | `qa`、`feedback`、`about` |
 
 新增页面要在 `build.mjs` 顶部的 `NAV` 加一项，并建立同名 `pages/<slug>.md`，只加一边会导致构建报「缺少内容文件」。
 
@@ -61,7 +59,7 @@
 3. **核不实就标注**：拿不准的条目标注
    > **待核实**：<不确定的是什么、需要怎么确认>。
    不要用推测填空，也不要把上游数值当成本仓事实。
-4. **本仓特有内容以 `docs/` 为准**：`docs/已完成/已完成-*` / `docs/未完成/未完成-*` 里写清的结论可直接整理引用；引用未完成文档时照抄其中的阶段标注（如「P4 未实现」「P1 已落地」），不要自行重新判断。
+4. **能力细节以 `docs/` 为准**：`docs/已完成/已完成-*` / `docs/未完成/未完成-*` 里写清的结论可直接整理引用；引用未完成文档时照抄其中的阶段标注（如「P4 未实现」「P1 已落地」），不要自行重新判断。
 5. **不写平台专属路径之外的私密信息**：不写凭据、密钥示例、真实内网地址。
 
 ## 6. 页面结构与写作要求

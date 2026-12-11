@@ -10,7 +10,7 @@
   --card-2: #2a2a2e;
   --ink: #f5f5f7;
   --ink-2: #a6a6ad;
-  --ink-3: #6f6f76;
+  --ink-3: #8a8a92;
   --line: rgba(255, 255, 255, 0.09);
   --line-strong: rgba(255, 255, 255, 0.16);
   --accent: #5b8df7;
@@ -485,7 +485,7 @@ a:hover { text-decoration: underline; }
 .feature-card h3 { font-size: 17px; margin-bottom: 8px; }
 .feature-card p { color: var(--ink-2); font-size: 14.5px; }
 
-/* ===== 本仓特有 ===== */
+/* ===== 能做什么 ===== */
 .native-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
 .native-card {
   display: block;

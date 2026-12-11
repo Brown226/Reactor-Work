@@ -11,8 +11,8 @@ const ROOT = import.meta.dirname;
 const PAGES_DIR = path.join(ROOT, "pages");
 const ASSETS_DIR = path.join(ROOT, "assets");
 
-export const PRODUCT = "Reactor";
-export const PRODUCT_FULL = "Reactor（数智堆脑）";
+export const PRODUCT = "睿核智伴";
+export const PRODUCT_FULL = "睿核智伴（数智堆脑）";
 
 /** 侧栏导航：顺序即显示顺序，slug 对应 pages/<slug>.md；related 为页尾「相关页面」卡片。 */
 export const NAV = [
@@ -23,9 +23,9 @@ export const NAV = [
     ],
   },
   {
-    group: "日常办公版",
+    group: "日常办公",
     items: [
-      { slug: "office", title: "日常办公版首页", related: ["office-start", "office-ui", "office-docs"] },
+      { slug: "office", title: "日常办公首页", related: ["office-start", "office-ui", "office-docs"] },
       { slug: "office-start", title: "快速开始", related: ["office", "office-ui", "qa"] },
       { slug: "office-ui", title: "界面导览", related: ["office-start", "office-docs", "review"] },
       { slug: "office-docs", title: "文档智能生成", related: ["office-auto", "office-space"] },
@@ -33,12 +33,13 @@ export const NAV = [
       { slug: "office-data", title: "数据分析与图表", related: ["office-files", "office-auto"] },
       { slug: "office-files", title: "文件与图纸处理", related: ["review-cad", "office-space"] },
       { slug: "office-space", title: "文件与产物管理", related: ["office-docs", "qa"] },
+      { slug: "knowledge", title: "知识库", related: ["office-space", "review-docs"] },
     ],
   },
   {
-    group: "审查版",
+    group: "文件审查",
     items: [
-      { slug: "review", title: "审查版首页", related: ["review-flow", "review-docs", "review-cad"] },
+      { slug: "review", title: "文件审查首页", related: ["review-flow", "review-docs", "review-cad"] },
       { slug: "review-flow", title: "审查流程", related: ["review", "review-docs", "review-report"] },
       { slug: "review-docs", title: "文档合规审查", related: ["review-flow", "review-report"] },
       { slug: "review-cad", title: "CAD 图纸审查", related: ["review-docs", "office-files"] },
@@ -331,21 +332,21 @@ function renderRelated(slug) {
 }
 
 function renderPageShell({ slug, title, body, isIndex, lastVerified, toc, crumb }) {
-  const pageTitle = isIndex ? `${PRODUCT} 说明书` : `${title} · ${PRODUCT} 说明书`;
+  const pageTitle = isIndex ? `${PRODUCT}说明书` : `${title} · ${PRODUCT}说明书`;
   return `<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>${escapeHtml(pageTitle)}</title>
-<meta name="description" content="${escapeHtml(PRODUCT_FULL)} 内网部署的产品说明书：按本仓库实际行为整理。" />
+<meta name="description" content="${escapeHtml(PRODUCT_FULL)}内网部署的产品说明书：按本仓库实际行为整理。" />
 <link rel="icon" type="image/png" href="../assets/icon.png" />
 <link rel="stylesheet" href="assets/manual.css" />
 </head>
 <body>
 <header class="docs-topbar">
   <div class="topbar-inner">
-    <a class="brand" href="index.html"><img class="brand-logo" src="../assets/reactor-logo-dark.png" alt="${escapeHtml(PRODUCT_FULL)}" /></a>
+    <a class="brand" href="index.html"><img class="brand-logo" src="../assets/reactor-logo-white.png" alt="${escapeHtml(PRODUCT_FULL)}" /></a>
     <button type="button" class="nav-toggle" aria-expanded="false" aria-controls="manual-nav">目录</button>
     <a class="top-home" href="../index.html">官网 ↗</a>
   </div>

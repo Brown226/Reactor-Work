@@ -3,8 +3,8 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>更新日志 · Reactor（数智堆脑）</title>
-<meta name="description" content="Reactor（数智堆脑）更新日志：版本变更、能力合入与行为调整，依据本仓源码与 package.json 维护。" />
+<title>更新日志 · 睿核智伴（数智堆脑）</title>
+<meta name="description" content="睿核智伴（数智堆脑）更新日志：版本变更、能力合入与行为调整，依据本仓源码与 package.json 维护。" />
 <link rel="icon" type="image/png" href="assets/icon.png" />
 <link rel="stylesheet" href="assets/site.css" />
 </head>
@@ -12,10 +12,10 @@
 
 <header class="topbar">
   <div class="container topbar-inner">
-    <a class="brand" href="index.html"><img class="brand-logo" src="assets/reactor-logo-white.png" alt="Reactor 数智堆脑" /></a>
+    <a class="brand" href="index.html"><img class="brand-logo" src="assets/reactor-logo-white.png" alt="睿核智伴数智堆脑" /></a>
     <nav class="topbar-nav">
       <a href="index.html#features">核心能力</a>
-      <a href="index.html#native">本仓特有</a>
+      <a href="index.html#native">能做什么</a>
       <a href="changelog.html" aria-current="page">更新日志</a>
       <a class="nav-cta" href="manual/index.html">产品说明书</a>
     </nav>
@@ -26,7 +26,7 @@
   <div class="log-head">
     <h1>更新日志</h1>
     <p>记录版本变更、能力合入与行为调整。本页自 <b>v1.0.0</b> 起维护，更早版本未记录；行为口径以当前检出的源码为准。</p>
-    <p><b>v1.0.0 基线之后，本页由内网服务端下发同步</b>：管理员在「系统 → 软件更新」发版时填写的更新说明，会随发布清单同步到这里，桌面端「帮助 → 检查更新」里看到的发布说明与之一致。完整链路见<a href="manual/software-update.html">软件包分发与自动更新</a>。</p>
+    <p><b>v1.0.0 基线之后，本页由内网服务端下发同步</b>：管理员在「系统 → 软件更新」发版时填写的更新说明，会随发布清单同步到这里，桌面端「帮助 → 检查更新」里看到的发布说明与之一致。装包与首次登录见<a href="manual/office-start.html">快速开始</a>。</p>
   </div>
 
   <div class="log-rule"></div>
@@ -39,15 +39,16 @@
     <div class="log-ver-row">
       <span class="log-ver">v1.0.0</span>
       <span class="log-latest">基线版本</span>
-      <span class="log-when">版本号取自仓库根 package.json · 基线条目</span>
+      <span class="log-when">最早对外发布的版本 · 之后的版本由服务端同步</span>
     </div>
     <h2>当前版本基线</h2>
     <ul>
-      <li><b>本仓特有能力</b>：界面模式（编程 / 办公 / 审查）、文件审查板块、内网办公四件套、模型治理与开发者模式、内网服务端（身份底座 + 模型网关 + 管理台 API）。</li>
-      <li><b>多端同一运行时</b>：桌面端、Web 端与终端共用同一套会话运行时。</li>
+      <li><b>办公四件套</b>：文档、数据、图纸、自动化。汇报 PPT、Word 报告、Excel 报表、PDF 成稿，CAD 批量抽表与图纸文字中英互转，扫描件 OCR 转可编辑文本。</li>
+      <li><b>文件审查</b>：文档合规核查、一致性比对、标准规范校核、CAD 图纸审查，直接给出审查意见。</li>
+      <li><b>多端同一运行时</b>：桌面端、手机与网页端共用同一套会话运行时，出门在外也能接着跟。</li>
       <li><b>任务体系</b>：目标模式（目标管理 / 完成校验 / 状态恢复）、定时任务、闲时任务、编辑历史对话、会话分叉、辅助对话。</li>
       <li><b>扩展体系</b>：插件、技能、MCP、命令、Hooks。</li>
-      <li><b>内网分发</b>：<code>dist/zcode</code> 发行包（TUI + Web + Agent）与 <code>install.sh</code>，须托管到内网可访问地址安装。</li>
+      <li><b>内网运行</b>：模型与数据全程不出内网，支持接入单位自有模型网关。</li>
       <li>各能力的详细行为见<a href="manual/index.html">产品说明书</a>对应页面。</li>
     </ul>
   </section>
@@ -264,7 +265,7 @@
           sec.appendChild(vrow);
 
           var h2 = document.createElement("h2");
-          h2.textContent = row.releaseName || "Reactor " + row.version;
+          h2.textContent = row.releaseName || "睿核智伴 " + row.version;
           sec.appendChild(h2);
           sec.appendChild(renderNotes(row.releaseNotesZh || row.releaseNotesEn || ""));
           host.appendChild(sec);
@@ -276,7 +277,7 @@
 
 <footer class="footer">
   <div class="container footer-inner">
-    <span class="brand"><img class="brand-logo" src="assets/reactor-logo-white.png" alt="Reactor 数智堆脑" /></span>
+    <span class="brand"><img class="brand-logo" src="assets/reactor-logo-white.png" alt="睿核智伴数智堆脑" /></span>
     <span>依据当前检出的源码整理</span>
     <div class="footer-links">
       <a href="index.html">官网首页</a>
