@@ -3115,3 +3115,14 @@ DROP TABLE IF EXISTS resource_imports;
 DROP TABLE IF EXISTS resource_import_uploads;
 
 ALTER TABLE users ALTER COLUMN email SET DEFAULT '';
+
+ALTER TABLE model_calls ADD COLUMN IF NOT EXISTS source text NOT NULL DEFAULT 'gateway';
+
+ALTER TABLE model_calls DROP CONSTRAINT IF EXISTS model_calls_source_check;
+
+ALTER TABLE model_calls ADD CONSTRAINT model_calls_source_check
+    CHECK (source IN ('gateway', 'desktop_direct'));
+
+ALTER TABLE sessions ADD COLUMN IF NOT EXISTS model_name text;
+
+ALTER TABLE session_turns ADD COLUMN IF NOT EXISTS model_name text;

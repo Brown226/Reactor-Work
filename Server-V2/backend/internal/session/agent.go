@@ -109,6 +109,7 @@ func (s *Service) putSession(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q := sqlc.New(tx)
+	sessionModelID, sessionModelName := resolveModelLabel(r.Context(), q, in.ModelID, in.ModelName)
 	if verified {
 		if err := q.VerifySessionHost(r.Context(), id); err != nil {
 			resource.Fail(r.Context(), w, err)
@@ -141,7 +142,7 @@ func (s *Service) putSession(w http.ResponseWriter, r *http.Request) {
 		"client_version": in.Client.Version, "engine_version": in.Client.EngineVersion,
 		"runtime_version": in.Client.RuntimeVersion, "title": optionalString(in.Title),
 		"title_source": optionalString(in.TitleSource), "expert_id": optionalString(in.ExpertID),
-		"model_id": optionalString(in.ModelID), "mode": optionalString(in.Mode),
+		"model_id": sessionModelID, "model_name": sessionModelName, "mode": optionalString(in.Mode),
 		"workspace_kind": optionalString(in.WorkspaceKind), "started_at": in.StartedAt.Time,
 		"client_deleted_at": optionalTime(in.ClientDeletedAt), "received_at": now,
 	})
@@ -199,9 +200,15 @@ func validateSessionInput(in sessionInput) error {
 	if in.WorkspaceKind != nil && !contains([]string{"chat", "project", "folder"}, *in.WorkspaceKind) {
 		return invalidState("workspace_kind 无效")
 	}
-	for _, value := range []*string{in.ExpertID, in.ModelID, in.ParentSessionID} {
+	for _, value := range []*string{in.ExpertID, in.ParentSessionID} {
 		if value != nil && *value != "" && !validUUID(*value) {
 			return invalidSession("会话关联 ID 无效")
+		}
+	}
+	// model_id 允许是 UUID，也允许是客户端侧的模型标识串（由服务端解析成 models.id）。
+	for _, value := range []*string{in.ModelID, in.ModelName} {
+		if value != nil && *value != "" && !validText(*value, maxTextLength, false) {
+			return invalidSession("模型标识无效")
 		}
 	}
 	if in.ClientDeletedAt != nil && in.ClientDeletedAt.Time.Before(in.StartedAt.Time) {
@@ -226,6 +233,9 @@ func validateSessionTimes(in sessionInput, row sessionRow) error {
 
 func validateState(in sessionInput, row sessionRow) (bool, []byte, error) {
 	in.Runtime = nil
+	// model_name 与 model_id 同源（客户端只换了个字段名），不参与 state_hash，
+	// 否则升级后同一个 state_seq 的哈希对不上、被当成 state_conflict。
+	in.ModelName = nil
 	data, err := json.Marshal(in)
 	if err != nil {
 		slog.Warn("操作失败", "module", "session", "operation", "validateState", "error", err)
@@ -281,6 +291,9 @@ func contains(values []string, value string) bool {
 }
 
 func turnHash(in turnInput, facts int32) ([]byte, error) {
+	// model_name 是后加的模型标识字段，不参与报告摘要：旧客户端根本不发它，
+	// 一旦参与哈希，历史 turn 的 report_hash 全变，幂等重传会被判成“内容不一致”。
+	in.ModelName = nil
 	data, err := json.Marshal(struct {
 		FactsVersion int32     `json:"facts_version"`
 		Turn         turnInput `json:"turn"`

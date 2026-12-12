@@ -38,6 +38,15 @@ type UsageReconciler interface {
 
 const maxReconciliationAttempts = 8
 
+// StopReconciliation 让一笔 unknown 交易退出自动对账队列。
+//
+// 用于确认没有可恢复用量的场景（例如客户端中断、没有 request_id 的调用）：
+// 留在队列里只会按退避反复重试到次数耗尽，不如保留 unknown + 0 费用的事实后收手。
+func (s *Service) StopReconciliation(ctx context.Context, id string) error {
+	_, err := sqlc.New(s.pool).StopReconciliation(ctx, id)
+	return err
+}
+
 func (s *Service) reconcileUnknown(ctx context.Context) error {
 	if s.reconciler == nil {
 		return nil

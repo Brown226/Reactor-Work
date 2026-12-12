@@ -964,7 +964,8 @@ WHERE
 
 -- name: UpsertModelCall :execresult
 INSERT INTO model_calls (id, session_id, user_id, model_id, request_id, status, input_tokens, cached_input_tokens,
-    output_tokens, cache_hit, error_code, started_at, completed_at, first_token_duration_ms, client_type)
+    output_tokens, cache_hit, error_code, started_at, completed_at, first_token_duration_ms, client_type,
+    response_duration_ms)
 SELECT
     id,
     session_id,
@@ -980,7 +981,13 @@ SELECT
     COALESCE((SELECT billing_activity_time('model_calls',bt.id)), bt.started_at),
     completed_at,
     sqlc.narg(first_token_duration_ms)::integer,
-    NULLIF(usage->>'client_type', '')
+    NULLIF(usage->>'client_type', ''),
+    -- 响应耗时按交易起止时间落库：报表详情的 duration 列直接读它，
+    -- 不再依赖查询侧 coalesce(completed_at - started_at) 兜底。
+    CASE
+        WHEN completed_at IS NULL OR completed_at <= bt.started_at THEN NULL
+        ELSE (EXTRACT(EPOCH FROM (completed_at - bt.started_at)) * 1000)::integer
+    END
 FROM
     billing_transactions bt
 WHERE
@@ -995,7 +1002,8 @@ ON CONFLICT (id,started_at)
         error_code = EXCLUDED.error_code,
         completed_at = EXCLUDED.completed_at,
         first_token_duration_ms = COALESCE(EXCLUDED.first_token_duration_ms, model_calls.first_token_duration_ms),
-        client_type = COALESCE(EXCLUDED.client_type, model_calls.client_type);
+        client_type = COALESCE(EXCLUDED.client_type, model_calls.client_type),
+        response_duration_ms = COALESCE(EXCLUDED.response_duration_ms, model_calls.response_duration_ms);
 
 -- name: UpsertImageCall :execresult
 INSERT INTO image_calls (id, user_id, model_id, request_id, status, generated_images, error_code,
@@ -1400,3 +1408,29 @@ CROSS JOIN LATERAL (
 ) e
 WHERE k.transaction_id=$1
 ORDER BY e.sequence;
+
+-- name: FillModelCallAuditMetrics :exec
+-- 审计里的 model_call 事件由客户端上报，只带 token；耗时与费用服务端本来就有（交易 + 用量），
+-- 结算时补写一次，避免审计页大片空值。按会话 + token 数 + 时间就近匹配同一条事件。
+UPDATE desktop_audit_event AS a
+SET duration_ms = COALESCE(a.duration_ms, d.duration_ms),
+    cost = COALESCE(a.cost, sqlc.arg(cost)::numeric),
+    currency = COALESCE(a.currency, 'credit')
+FROM billing_transactions bt
+CROSS JOIN LATERAL (
+    SELECT GREATEST(0, LEAST(2147483647,
+        (EXTRACT(EPOCH FROM (COALESCE(bt.completed_at, now()) - bt.started_at)) * 1000)::bigint))::integer AS duration_ms
+) d
+WHERE bt.id = sqlc.arg(transaction_id)::uuid
+  AND a.id = (
+      SELECT e.id FROM desktop_audit_event e
+      WHERE e.action = 'model_call'
+        AND e.session_id = 'sess_' || bt.session_id::text
+        AND (e.duration_ms IS NULL OR e.cost IS NULL)
+        AND (e.input_tokens IS NULL OR e.input_tokens = (bt.usage->>'input_tokens')::bigint)
+        AND (e.output_tokens IS NULL OR e.output_tokens = (bt.usage->>'output_tokens')::bigint)
+        AND e.ts BETWEEN bt.started_at - interval '2 minutes'
+                     AND COALESCE(bt.completed_at, now()) + interval '15 minutes'
+      ORDER BY abs(EXTRACT(EPOCH FROM (e.ts - COALESCE(bt.completed_at, now()))))
+      LIMIT 1
+  );

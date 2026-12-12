@@ -70,11 +70,38 @@ func (p *Proxy) finish(ctx context.Context, pc *proxyContext, call Call) {
 				}
 				return
 			}
-			if err := p.billing.Finish(c, pc.reservation.ID, call); err != nil {
+			if err := finishWithRetry(c, p.billing, pc.reservation.ID, call); err != nil {
 				logging.Event(c, p.logger, slog.LevelError, "billing.settlement.pending", "模型计费结算待恢复", "module", "proxy", "operation", "finish", "transaction_id", pc.reservation.ID, "error", err)
 			}
 		})
 	})
+}
+
+// finishWithRetry 对结算失败做有限重试。
+//
+// 结算是一整条事务（写用量 + 写 model_calls + 加锁结算），连接抖动、锁冲突
+// 或迁移期间的短暂 schema 不一致都会让整笔账丢失；只打一行日志就放弃，等于
+// 用户白用、报表白算。这里按 0.5s/2s/5s 退避重试三次，仍失败才升级为告警日志。
+func finishWithRetry(ctx context.Context, billing Billing, transactionID string, call Call) error {
+	delays := []time.Duration{500 * time.Millisecond, 2 * time.Second, 5 * time.Second}
+	var err error
+	for attempt := 0; attempt <= len(delays); attempt++ {
+		err = billing.Finish(ctx, transactionID, call)
+		if err == nil {
+			return nil
+		}
+		if attempt == len(delays) || ctx.Err() != nil {
+			break
+		}
+		timer := time.NewTimer(delays[attempt])
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return err
+		case <-timer.C:
+		}
+	}
+	return err
 }
 func billingError(ctx context.Context, w http.ResponseWriter, err error) { resource.Fail(ctx, w, err) }
 

@@ -80,6 +80,12 @@ func (s *Service) insertBatch(ctx context.Context, userID string, events []audit
 	if err := rows.Err(); err != nil {
 		return inserted, err
 	}
+	// 客户端上报的 model_call 只带 token；耗时与费用服务端本来就有（model_calls + 交易金额），
+	// 事件入库后补写，避免审计页出现大片空值。离线重传导致事件晚到也在这里补齐。
+	if err := s.enrichModelCallMetrics(ctx, userID); err != nil {
+		logging.Event(ctx, slog.Default(), slog.LevelWarn, "desktop_audit.metrics.failed",
+			"审计耗时与费用补写失败", "module", "desktop_audit", "operation", "enrichModelCallMetrics", "error", err)
+	}
 	// 直连调用不经过网关，model_calls 里没有记录，用量报表与额度统计都看不到。
 	// 审计事件已带 token 数与 directBaseUrl，这里回流一条用量记录补上。
 	// 失败不影响审计入库：用量是补充信息，不能反过来让审计丢数据。
@@ -92,6 +98,35 @@ func (s *Service) insertBatch(ctx context.Context, userID string, events []audit
 			"资源使用回流失败", "module", "desktop_audit", "operation", "recordResourceUsage", "error", err)
 	}
 	return inserted, nil
+}
+
+// enrichModelCallMetrics 用网关侧的真实数据补审计事件的耗时与费用。
+//
+// 客户端的 model_call 审计只带 token（协议里的 usage.delta 没有耗时字段），
+// 但服务端本来就知道：model_calls 有响应耗时，billing_transactions 有实际扣费。
+// 按「同会话 + token 数相同 + 时间就近」匹配一条事件补写；直连模型没有交易，
+// 费用留空而不是写 0。
+func (s *Service) enrichModelCallMetrics(ctx context.Context, userID string) error {
+	_, err := s.pool.Exec(ctx, `
+		UPDATE desktop_audit_event a
+		SET duration_ms = COALESCE(a.duration_ms, m.response_duration_ms),
+			cost = COALESCE(a.cost, bt.amount),
+			currency = CASE
+				WHEN a.cost IS NULL AND bt.amount IS NOT NULL THEN COALESCE(a.currency, 'credit')
+				ELSE a.currency
+			END
+		FROM model_calls m
+		LEFT JOIN billing_transactions bt ON bt.id = m.id
+		WHERE a.user_id = $1
+			AND a.action = 'model_call'
+			AND (a.duration_ms IS NULL OR a.cost IS NULL)
+			AND a.session_id = 'sess_' || m.session_id::text
+			AND m.status <> 'running'
+			AND (a.input_tokens IS NULL OR a.input_tokens = m.input_tokens)
+			AND (a.output_tokens IS NULL OR a.output_tokens = m.output_tokens)
+			AND a.ts BETWEEN m.started_at - interval '2 minutes'
+			             AND COALESCE(m.completed_at, m.started_at) + interval '15 minutes'`, userID)
+	return err
 }
 
 // recordResourceUsage 把技能加载 / 专家拉起的审计事件回流成 resource_usage 记录。

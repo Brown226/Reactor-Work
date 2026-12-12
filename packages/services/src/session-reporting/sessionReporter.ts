@@ -247,6 +247,11 @@ export function createSessionReporter(input: {
       ...(state.title ? { title: state.title } : {}),
       ...(state.titleSource ? { title_source: state.titleSource } : {}),
       ...(state.modelId && UUID_RE.test(state.modelId) ? { model_id: state.modelId } : {}),
+      // 客户端只知道模型标识串（如 deepseek-v4.1-flash），服务端据此解析成 models.id；
+      // 之前只发 UUID，导致非 UUID 的模型串被丢弃、会话模型维度全空。
+      ...(state.modelId && !UUID_RE.test(state.modelId)
+        ? { model_name: state.modelId }
+        : {}),
       ...(state.mode ? { mode: state.mode } : {}),
       started_at: new Date(state.startedAtMs).toISOString(),
     };
@@ -333,6 +338,9 @@ export function createSessionReporter(input: {
       recovered: false,
       client_version: identity.clientVersion,
       ...(turn.modelId && UUID_RE.test(turn.modelId) ? { model_id: turn.modelId } : {}),
+      ...(turn.modelId && !UUID_RE.test(turn.modelId)
+        ? { model_name: turn.modelId }
+        : {}),
       ...(turn.thinkingEnabled === undefined
         ? {}
         : {
@@ -599,7 +607,10 @@ export function createSessionReporter(input: {
     const model = asRecord(patch?.model);
     const current = asRecord(model?.current);
     const modelId = stringValue(current?.modelId);
-    if (modelId && UUID_RE.test(modelId) && modelId !== state.modelId) {
+    // 之前只接受 UUID，网关模型用的是 "deepseek-v4.1-flash" 这种标识串，
+    // 结果会话与轮次的模型维度全空。现在原样记下，上报时 UUID 走 model_id、
+    // 标识串走 model_name，由服务端解析成 models.id。
+    if (modelId && modelId !== state.modelId) {
       state.modelId = modelId;
       markMetadataDirty(state);
       schedule(state);

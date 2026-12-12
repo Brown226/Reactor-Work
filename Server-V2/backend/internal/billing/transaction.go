@@ -500,6 +500,19 @@ func (s *Service) finish(ctx context.Context, id string, u Usage, reviewed bool)
 	if err = tx.Commit(ctx); err != nil {
 		return err
 	}
+	if category == "model" {
+		cost := "0"
+		if state == "settling" {
+			cost = actual.String()
+		}
+		if err := sqlc.New(s.pool).FillModelCallAuditMetrics(ctx, sqlc.FillModelCallAuditMetricsParams{
+			TransactionID: id,
+			Cost:          cost,
+		}); err != nil {
+			logging.Event(ctx, slog.Default(), slog.LevelWarn, "billing.audit_metrics.failed",
+				"审计耗时与费用补写失败", "module", "billing", "operation", "finish", "transaction_id", id, "error", err)
+		}
+	}
 	if state == "unknown" {
 		return nil
 	}

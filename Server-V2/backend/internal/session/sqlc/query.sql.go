@@ -229,7 +229,7 @@ func (q *Queries) GetParent(ctx context.Context, dollar_1 string) ([]byte, error
 const getSession = `-- name: GetSession :one
 SELECT jsonb_build_object(
  'id',id,'owner_user_id',owner_user_id,'group_id',group_id,'parent_session_id',parent_session_id,
- 'model_id',model_id,'device_id',device_id,'title',title,'title_source',title_source,'session_type',session_type,
+ 'model_id',model_id,'model_name',model_name,'device_id',device_id,'title',title,'title_source',title_source,'session_type',session_type,
  'client_type',client_type,'client_name',client_name,'started_at',started_at,
  'last_active_at',last_active_at,'ended_at',ended_at,'deleted_at',deleted_at,'purged_at',purged_at,
  'placeholder',placeholder,'started_provis',started_at_provisional,'clock_suspect',clock_suspect,
@@ -417,7 +417,7 @@ func (q *Queries) LockReportingUser(ctx context.Context, dollar_1 string) (strin
 const lockSession = `-- name: LockSession :one
 SELECT jsonb_build_object(
  'id',id,'owner_user_id',owner_user_id,'group_id',group_id,'parent_session_id',parent_session_id,
- 'model_id',model_id,'device_id',device_id,'title',title,'title_source',title_source,'session_type',session_type,
+ 'model_id',model_id,'model_name',model_name,'device_id',device_id,'title',title,'title_source',title_source,'session_type',session_type,
  'client_type',client_type,'client_name',client_name,'started_at',started_at,
  'last_active_at',last_active_at,'ended_at',ended_at,'deleted_at',deleted_at,'purged_at',purged_at,
  'placeholder',placeholder,'started_provis',started_at_provisional,'clock_suspect',clock_suspect,
@@ -469,6 +469,21 @@ func (q *Queries) RecomputeSession(ctx context.Context, payload []byte) error {
 	return err
 }
 
+const resolveModelLabel = `-- name: ResolveModelLabel :one
+SELECT id::text FROM models
+WHERE deleted_at IS NULL AND (model_id = $1 OR display_name = $1)
+ORDER BY enabled DESC, created_at ASC
+LIMIT 1
+`
+
+// 客户端只知道模型标识串（models.model_id 或展示名），会话/轮次表存的是 models.id。
+func (q *Queries) ResolveModelLabel(ctx context.Context, modelID string) (string, error) {
+	row := q.db.QueryRow(ctx, resolveModelLabel, modelID)
+	var id string
+	err := row.Scan(&id)
+	return id, err
+}
+
 const saveSession = `-- name: SaveSession :exec
 UPDATE sessions SET
  title=COALESCE($1::jsonb->>'title',title),
@@ -481,6 +496,7 @@ UPDATE sessions SET
  runtime_version=$1::jsonb->>'runtime_version',
  expert_id=NULLIF($1::jsonb->>'expert_id','')::uuid,
  model_id=NULLIF($1::jsonb->>'model_id','')::uuid,
+ model_name=COALESCE(NULLIF($1::jsonb->>'model_name',''),model_name),
  mode=$1::jsonb->>'mode',
  workspace_kind=$1::jsonb->>'workspace_kind',
  started_at=($1::jsonb->>'started_at')::timestamptz,

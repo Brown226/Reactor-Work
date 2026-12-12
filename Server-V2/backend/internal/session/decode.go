@@ -24,6 +24,7 @@ type sessionInput struct {
 	TitleSource     *string      `json:"title_source"`
 	ExpertID        *string      `json:"expert_id"`
 	ModelID         *string      `json:"model_id"`
+	ModelName       *string      `json:"model_name,omitempty"`
 	Mode            *string      `json:"mode"`
 	WorkspaceKind   *string      `json:"workspace_kind"`
 	StartedAt       *timeValue   `json:"started_at"`
@@ -95,6 +96,7 @@ type turnInput struct {
 	ErrorCode             *string           `json:"error_code"`
 	Recovered             bool              `json:"recovered"`
 	ModelID               *string           `json:"model_id"`
+	ModelName             *string           `json:"model_name,omitempty"`
 	Title                 *string           `json:"title,omitempty"`
 	TitleSource           *string           `json:"title_source,omitempty"`
 	Thinking              *thinkingInput    `json:"thinking"`

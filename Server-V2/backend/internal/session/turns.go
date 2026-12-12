@@ -349,10 +349,10 @@ func prepareTurn(in turnInput, batchFacts *int32) (preparedTurn, error) {
 			return preparedTurn{}, invalidState("token 计数不能为负数")
 		}
 	}
-	if in.ModelID != nil && *in.ModelID != "" && !validUUID(*in.ModelID) {
+	if in.ModelID != nil && *in.ModelID != "" && !validUUID(*in.ModelID) && !validText(*in.ModelID, maxTextLength, false) {
 		return preparedTurn{}, invalidState("model_id 无效")
 	}
-	for _, value := range []*string{in.ErrorCode, in.ThinkingEffort, in.ClientVersion, in.EngineVersion, in.InputClientType, in.InputMachineID, in.CommandSkillID} {
+	for _, value := range []*string{in.ErrorCode, in.ThinkingEffort, in.ClientVersion, in.EngineVersion, in.InputClientType, in.InputMachineID, in.CommandSkillID, in.ModelName} {
 		if value != nil && !validText(*value, maxTextLength, false) {
 			return preparedTurn{}, invalidState("turn 字符串字段过长或非法")
 		}
@@ -579,12 +579,13 @@ func ensureSnapshot(ctx context.Context, tx pgx.Tx, sessionID, snapshotID string
 func insertTurn(ctx context.Context, tx pgx.Tx, sessionID string, prepared preparedTurn) error {
 	in := prepared.input
 	q := sqlc.New(tx)
+	modelID, modelName := resolveModelLabel(ctx, q, in.ModelID, in.ModelName)
 	payload, err := json.Marshal(resource.Object{
 		"session_id": sessionID, "turn_index": in.TurnIndex, "facts_version": prepared.facts,
 		"report_hash": fmt.Sprintf(`\x%x`, prepared.hash), "input_seq": in.InputSeq,
 		"started_at": in.StartedAt.Time, "ended_at": in.EndedAt.Time, "received_at": time.Now().UTC(),
 		"stop_reason": in.StopReason, "error_code": in.ErrorCode, "recovered": in.Recovered,
-		"model_id": optionalString(in.ModelID), "thinking_enabled": in.ThinkingEnabled,
+		"model_id": modelID, "model_name": modelName, "thinking_enabled": in.ThinkingEnabled,
 		"thinking_effort": in.ThinkingEffort, "resources_snapshot_id": in.ResourcesID,
 		"client_version": in.ClientVersion, "engine_version": in.EngineVersion,
 		"input_tokens": in.InputTokens, "output_tokens": in.OutputTokens,
