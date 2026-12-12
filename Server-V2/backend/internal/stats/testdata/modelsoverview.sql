@@ -7,7 +7,7 @@ WITH bounds AS (
     FROM bounds b CROSS JOIN LATERAL generate_series((b.today - 89)::timestamp, b.today::timestamp, interval '1 day') AS d(day)
 ), calls AS (
     SELECT c.completed_at, c.status, c.input_tokens, c.output_tokens, c.cache_hit,
-           c.response_duration_ms, c.first_token_duration_ms, c.started_at,
+           c.response_duration_ms, c.first_token_duration_ms, c.started_at, c.source,
            coalesce((SELECT (t.usage->>'known')::boolean FROM billing_transactions t WHERE t.id = c.id), coalesce(c.error_code,'') = '') AS usage_known
     FROM model_calls c CROSS JOIN bounds b
     WHERE c.completed_at >= ((b.today - 89)::timestamp AT TIME ZONE 'Asia/Shanghai')
@@ -17,7 +17,8 @@ WITH bounds AS (
     WHERE c.completed_at >= b.now_at - interval '30 minutes' AND c.status = 'succeeded'
 ), duration_samples AS (
     SELECT 'response'::text AS metric,
-           coalesce(response_duration_ms, extract(epoch FROM (completed_at - started_at)) * 1000) AS duration_ms
+           CASE WHEN source = 'desktop_direct' AND response_duration_ms IS NULL THEN NULL
+                ELSE coalesce(response_duration_ms, extract(epoch FROM (completed_at - started_at)) * 1000) END AS duration_ms
     FROM successful_calls
     UNION ALL
     SELECT 'first_token'::text AS metric, first_token_duration_ms::numeric AS duration_ms

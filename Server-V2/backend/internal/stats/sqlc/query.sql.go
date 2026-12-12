@@ -367,7 +367,7 @@ func (q *Queries) ReportingClientsOverview(ctx context.Context, filters []byte) 
 const reportingDetail = `-- name: ReportingDetail :one
 WITH opts AS (SELECT $1::jsonb AS f),
 cohort AS (
-    SELECT s.id, s.owner_user_id, s.expert_id, s.title, s.session_type, s.client_type, s.client_name, s.device_id, s.turn_count, s.failure_code, s.failure_message, s.started_at, s.last_active_at, s.ended_at, s.created_at, s.updated_at, s.deleted_at, s.group_id, s.model_id, s.parent_session_id, s.mode, s.workspace_kind, s.client_version, s.engine_version, s.runtime_version, s.placeholder, s.started_at_provisional, s.clock_suspect, s.state_seq, s.state_hash, s.state_received_at, s.resources_snapshot_id, s.acked_turn, s.facts_version, s.last_stop_reason, s.active_seconds, s.client_deleted_at, s.purged_at, s.reporting_enabled_at, s.title_source, s.host_verified, s.host_revision, s.last_live_report_at, s.live_boot_id, s.live_lease_epoch, s.turn_count_verified FROM sessions s CROSS JOIN opts p
+    SELECT s.id, s.owner_user_id, s.expert_id, s.title, s.session_type, s.client_type, s.client_name, s.device_id, s.turn_count, s.failure_code, s.failure_message, s.started_at, s.last_active_at, s.ended_at, s.created_at, s.updated_at, s.deleted_at, s.group_id, s.model_id, s.parent_session_id, s.mode, s.workspace_kind, s.client_version, s.engine_version, s.runtime_version, s.placeholder, s.started_at_provisional, s.clock_suspect, s.state_seq, s.state_hash, s.state_received_at, s.resources_snapshot_id, s.acked_turn, s.facts_version, s.last_stop_reason, s.active_seconds, s.client_deleted_at, s.purged_at, s.reporting_enabled_at, s.title_source, s.host_verified, s.host_revision, s.last_live_report_at, s.live_boot_id, s.live_lease_epoch, s.turn_count_verified, s.model_name FROM sessions s CROSS JOIN opts p
     WHERE s.id = (p.f->>'session_id')::uuid AND s.reporting_enabled_at IS NOT NULL AND s.deleted_at IS NULL AND s.purged_at IS NULL
         AND (s.placeholder = false OR (p.f->>'include_placeholders')::boolean)
         AND s.started_at >= (p.f->>'from')::timestamptz AND s.started_at < (p.f->>'until')::timestamptz
@@ -638,7 +638,7 @@ WITH bounds AS NOT MATERIALIZED (
 ), detail_calls AS MATERIALIZED (
     -- Only the current hour, last 30 minutes, and the two rolling-window edge hours.
     SELECT c.completed_at, c.status, c.input_tokens, c.output_tokens, c.cache_hit,
-           c.response_duration_ms, c.first_token_duration_ms, c.started_at, c.usage_known
+           c.response_duration_ms, c.first_token_duration_ms, c.started_at, c.usage_known, c.source
     FROM model_calls c
     WHERE ($2::uuid[] IS NULL OR c.user_id = ANY($2::uuid[])) AND c.status <> 'running' AND (
         (c.completed_at >= least(date_trunc('hour', $1::timestamptz, 'UTC'), $1::timestamptz - interval '30 minutes')
@@ -649,11 +649,12 @@ WITH bounds AS NOT MATERIALIZED (
             AND c.completed_at < date_trunc('hour', $1::timestamptz, 'UTC') - interval '47 hours')
     )
 ), successful_calls AS (
-    SELECT c.completed_at, c.status, c.input_tokens, c.output_tokens, c.cache_hit, c.response_duration_ms, c.first_token_duration_ms, c.started_at, c.usage_known FROM detail_calls c
+    SELECT c.completed_at, c.status, c.input_tokens, c.output_tokens, c.cache_hit, c.response_duration_ms, c.first_token_duration_ms, c.started_at, c.usage_known, c.source FROM detail_calls c
     WHERE c.completed_at >= $1::timestamptz - interval '30 minutes' AND c.status = 'succeeded'
 ), duration_samples AS (
     SELECT 'response'::text AS metric,
-           coalesce(response_duration_ms, extract(epoch FROM (completed_at - started_at)) * 1000) AS duration_ms
+           CASE WHEN source = 'desktop_direct' AND response_duration_ms IS NULL THEN NULL
+                ELSE coalesce(response_duration_ms, extract(epoch FROM (completed_at - started_at)) * 1000) END AS duration_ms
     FROM successful_calls
     UNION ALL
     SELECT 'first_token'::text AS metric, first_token_duration_ms::numeric AS duration_ms
@@ -789,7 +790,10 @@ WITH calls AS (
 )
 SELECT jsonb_build_object(
     'model_consumption', (SELECT coalesce(-sum(credit_delta),0)::text FROM credit_ledger_entries WHERE occurred_at >= $1::timestamptz AND occurred_at < $2::timestamptz AND category = 'model' AND entry_type IN ('charge','refund')),
-    'p95_response_time', (SELECT percentile_cont(0.95) WITHIN GROUP (ORDER BY coalesce(response_duration_ms,extract(epoch FROM (completed_at-started_at))*1000)) FROM calls WHERE status <> 'running'),
+    'p95_response_time', (SELECT percentile_cont(0.95) WITHIN GROUP (ORDER BY
+        CASE WHEN source = 'desktop_direct' AND response_duration_ms IS NULL THEN NULL
+             ELSE coalesce(response_duration_ms,extract(epoch FROM (completed_at-started_at))*1000) END)
+        FROM calls WHERE status <> 'running'),
     'model_success_rate', (SELECT 100.0*count(*) FILTER (WHERE status = 'succeeded')/NULLIF(count(*) FILTER (WHERE status <> 'running'),0) FROM calls),
     'model_calls', (SELECT count(*) FROM calls),
     'tpm', (SELECT coalesce(sum(input_tokens+output_tokens) FILTER (WHERE usage_known),0) FROM calls)/$3::text::numeric,

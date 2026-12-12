@@ -102,12 +102,13 @@ func (s *Service) insertBatch(ctx context.Context, userID string, events []audit
 
 // enrichModelCallMetrics 用网关侧的真实数据补审计事件的耗时与费用。
 //
-// 客户端的 model_call 审计只带 token（协议里的 usage.delta 没有耗时字段），
+// 客户端上报的 model_call 只带 token（协议里的 usage.delta 没有耗时字段），
 // 但服务端本来就知道：model_calls 有响应耗时，billing_transactions 有实际扣费。
-// 按「同会话 + token 数相同 + 时间就近」匹配一条事件补写；直连模型没有交易，
-// 费用留空而不是写 0。
+// 按「同会话 + token 数相同 + 时间就近」匹配网关调用；直连调用另有补扣交易，
+// 它的 id 与 model_calls 不同，只能靠 request_id（= 审计 event_id）对上。
+// 直连模型没有交易时，费用留空而不是写 0。
 func (s *Service) enrichModelCallMetrics(ctx context.Context, userID string) error {
-	_, err := s.pool.Exec(ctx, `
+	if _, err := s.pool.Exec(ctx, `
 		UPDATE desktop_audit_event a
 		SET duration_ms = COALESCE(a.duration_ms, m.response_duration_ms),
 			cost = COALESCE(a.cost, bt.amount),
@@ -120,12 +121,34 @@ func (s *Service) enrichModelCallMetrics(ctx context.Context, userID string) err
 		WHERE a.user_id = $1
 			AND a.action = 'model_call'
 			AND (a.duration_ms IS NULL OR a.cost IS NULL)
+			AND m.source <> 'desktop_direct'
 			AND a.session_id = 'sess_' || m.session_id::text
 			AND m.status <> 'running'
 			AND (a.input_tokens IS NULL OR a.input_tokens = m.input_tokens)
 			AND (a.output_tokens IS NULL OR a.output_tokens = m.output_tokens)
 			AND a.ts BETWEEN m.started_at - interval '2 minutes'
-			             AND COALESCE(m.completed_at, m.started_at) + interval '15 minutes'`, userID)
+			             AND COALESCE(m.completed_at, m.started_at) + interval '15 minutes'`, userID); err != nil {
+		return err
+	}
+	// 直连：用 request_id（审计 event_id）把明细与补扣交易对上。
+	_, err := s.pool.Exec(ctx, `
+		UPDATE desktop_audit_event a
+		SET duration_ms = COALESCE(a.duration_ms, m.response_duration_ms),
+			cost = COALESCE(a.cost, b.amount),
+			currency = CASE
+				WHEN a.cost IS NULL AND b.amount IS NOT NULL THEN COALESCE(a.currency, 'credit')
+				ELSE a.currency
+			END
+		FROM model_calls m
+		JOIN billing_transactions b
+			ON b.request_id = m.request_id
+			AND b.category = 'model'
+			AND b.user_id = m.user_id
+		WHERE a.user_id = $1
+			AND a.action = 'model_call'
+			AND (a.duration_ms IS NULL OR a.cost IS NULL)
+			AND m.source = 'desktop_direct'
+			AND m.request_id = a.event_id`, userID)
 	return err
 }
 
@@ -211,28 +234,31 @@ func skillSourceOf(details json.RawMessage) *string {
 // recordDirectUsage 把直连调用的审计事件回流成 model_calls 记录。
 //
 // 口径与网关一致：input_tokens 含缓存命中，cached_input_tokens 是其中命中部分。
+// 失败调用同样回流（status=failed + error_code、不扣费），否则直连的失败率在报表里
+// 永远是 0；只有成功且带 token 的事件才补扣积分。
 // 幂等键用审计 event_id（写入 request_id），重复上报不会重复计。
 func (s *Service) recordDirectUsage(ctx context.Context, userID string, events []auditEvent) error {
 	type directUsage struct {
 		eventID      string
 		modelID      string
 		sessionID    *string
+		status       string
+		errorCode    *string
 		inputTokens  int64
 		cachedTokens int64
 		outputTokens int64
 		startedAt    time.Time
 		completedAt  time.Time
-		firstTokenMS *int64
+		durationMS   *int64
+		billable     bool
 	}
 	pending := make([]directUsage, 0, len(events))
 	for _, event := range events {
 		if event.Action != "model_call" || event.DirectBaseURL == nil || event.Model == nil {
 			continue
 		}
-		if event.Outcome != nil && *event.Outcome != "ok" {
-			continue
-		}
-		if event.InputTokens == nil && event.OutputTokens == nil {
+		succeeded := event.Outcome == nil || *event.Outcome == "ok"
+		if succeeded && event.InputTokens == nil && event.OutputTokens == nil {
 			continue
 		}
 		var input, cached, output int64
@@ -252,14 +278,31 @@ func (s *Service) recordDirectUsage(ctx context.Context, userID string, events [
 		if input == 0 && cached > 0 {
 			input = cached
 		}
-		if input == 0 && output == 0 {
+		// 失败且没有任何 token 的事件也要落一条明细，用于失败率与排查。
+		if succeeded && input == 0 && output == 0 {
 			continue
 		}
+		status := "failed"
+		if succeeded {
+			status = "succeeded"
+		}
+		errorCode := event.ErrorCode
+		if !succeeded && errorCode == nil && event.Outcome != nil {
+			errorCode = event.Outcome
+		}
 		completed := event.TS
+		// 直连的耗时只能信客户端上报：协议里的 durationMs 是整次调用耗时。
+		// 有值就回推出开始时间，没值就让起止时间相同（耗时在统计里按“无样本”处理）。
+		started := completed
+		if event.DurationMS != nil && *event.DurationMS > 0 {
+			started = completed.Add(-time.Duration(*event.DurationMS) * time.Millisecond)
+		}
 		pending = append(pending, directUsage{
 			eventID: event.EventID, modelID: *event.Model, sessionID: event.SessionID,
+			status: status, errorCode: errorCode,
 			inputTokens: input, cachedTokens: cached, outputTokens: output,
-			startedAt: completed, completedAt: completed, firstTokenMS: event.DurationMS,
+			startedAt: started, completedAt: completed, durationMS: event.DurationMS,
+			billable: succeeded && (input > 0 || output > 0),
 		})
 	}
 	if len(pending) == 0 {
@@ -280,25 +323,31 @@ func (s *Service) recordDirectUsage(ctx context.Context, userID string, events [
 			continue
 		}
 		// 模型按 model_id 匹配；查不到（已删除或改名）就跳过，不伪造外键。
+		// 会话 id 在审计里带 sess_ 前缀（model_calls 是 uuid 列），这里剥掉再转。
 		if _, err := s.pool.Exec(ctx, `
 			INSERT INTO model_calls (
 				session_id, user_id, model_id, request_id, status, input_tokens,
-				cached_input_tokens, output_tokens, cache_hit, started_at, completed_at,
-				first_token_duration_ms, source, client_type
+				cached_input_tokens, output_tokens, cache_hit, error_code,
+				started_at, completed_at, response_duration_ms, usage_known, source, client_type
 			)
-			SELECT NULLIF($1::text, '')::uuid, $2::uuid, m.id, $3::text, 'succeeded',
-			       $4::bigint, $5::bigint, $6::bigint, $5::bigint > 0,
-			       $7::timestamptz, $8::timestamptz, $9::integer, 'desktop_direct', 'desktop'
+			SELECT NULLIF(regexp_replace($1::text, '^sess_', ''), '')::uuid, $2::uuid, m.id,
+			       $3::text, $4::text, $5::bigint, $6::bigint, $7::bigint, $6::bigint > 0,
+			       NULLIF($8::text, ''), $9::timestamptz, $10::timestamptz, $11::integer,
+			       $12::boolean, 'desktop_direct', 'desktop'
 			FROM models m
-			WHERE m.model_id = $10::text AND m.deleted_at IS NULL
+			WHERE m.model_id = $13::text AND m.deleted_at IS NULL
 			ORDER BY m.created_at
 			LIMIT 1`,
-			nullableString(item.sessionID), userID, item.eventID,
+			nullableString(item.sessionID), userID, item.eventID, item.status,
 			item.inputTokens, item.cachedTokens, item.outputTokens,
-			item.startedAt, item.completedAt, nullableInt64(item.firstTokenMS),
-			item.modelID,
+			nullableString(item.errorCode),
+			item.startedAt, item.completedAt, nullableInt64(item.durationMS),
+			item.billable, item.modelID,
 		); err != nil {
 			return err
+		}
+		if !item.billable {
+			continue
 		}
 		// 直连用量事后补扣积分：直连不经网关，billing.Begin/Finish 不执行，
 		// 余额不会自己下降——不补扣就等于额度闸门对直连永久失效。

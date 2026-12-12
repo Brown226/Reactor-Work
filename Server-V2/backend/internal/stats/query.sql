@@ -121,7 +121,10 @@ WITH calls AS (
 )
 SELECT jsonb_build_object(
     'model_consumption', (SELECT coalesce(-sum(credit_delta),0)::text FROM credit_ledger_entries WHERE occurred_at >= sqlc.arg(from_time)::timestamptz AND occurred_at < sqlc.arg(until_time)::timestamptz AND category = 'model' AND entry_type IN ('charge','refund')),
-    'p95_response_time', (SELECT percentile_cont(0.95) WITHIN GROUP (ORDER BY coalesce(response_duration_ms,extract(epoch FROM (completed_at-started_at))*1000)) FROM calls WHERE status <> 'running'),
+    'p95_response_time', (SELECT percentile_cont(0.95) WITHIN GROUP (ORDER BY
+        CASE WHEN source = 'desktop_direct' AND response_duration_ms IS NULL THEN NULL
+             ELSE coalesce(response_duration_ms,extract(epoch FROM (completed_at-started_at))*1000) END)
+        FROM calls WHERE status <> 'running'),
     'model_success_rate', (SELECT 100.0*count(*) FILTER (WHERE status = 'succeeded')/NULLIF(count(*) FILTER (WHERE status <> 'running'),0) FROM calls),
     'model_calls', (SELECT count(*) FROM calls),
     'tpm', (SELECT coalesce(sum(input_tokens+output_tokens) FILTER (WHERE usage_known),0) FROM calls)/sqlc.arg(window_minutes)::text::numeric,
@@ -144,7 +147,7 @@ WITH bounds AS NOT MATERIALIZED (
 ), detail_calls AS MATERIALIZED (
     -- Only the current hour, last 30 minutes, and the two rolling-window edge hours.
     SELECT c.completed_at, c.status, c.input_tokens, c.output_tokens, c.cache_hit,
-           c.response_duration_ms, c.first_token_duration_ms, c.started_at, c.usage_known
+           c.response_duration_ms, c.first_token_duration_ms, c.started_at, c.usage_known, c.source
     FROM model_calls c
     WHERE (sqlc.arg(visible_users)::uuid[] IS NULL OR c.user_id = ANY(sqlc.arg(visible_users)::uuid[])) AND c.status <> 'running' AND (
         (c.completed_at >= least(date_trunc('hour', sqlc.arg(at)::timestamptz, 'UTC'), sqlc.arg(at)::timestamptz - interval '30 minutes')
@@ -159,7 +162,8 @@ WITH bounds AS NOT MATERIALIZED (
     WHERE c.completed_at >= sqlc.arg(at)::timestamptz - interval '30 minutes' AND c.status = 'succeeded'
 ), duration_samples AS (
     SELECT 'response'::text AS metric,
-           coalesce(response_duration_ms, extract(epoch FROM (completed_at - started_at)) * 1000) AS duration_ms
+           CASE WHEN source = 'desktop_direct' AND response_duration_ms IS NULL THEN NULL
+                ELSE coalesce(response_duration_ms, extract(epoch FROM (completed_at - started_at)) * 1000) END AS duration_ms
     FROM successful_calls
     UNION ALL
     SELECT 'first_token'::text AS metric, first_token_duration_ms::numeric AS duration_ms

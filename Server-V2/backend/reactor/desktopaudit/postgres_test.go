@@ -75,9 +75,20 @@ func newAuditTestPool(t *testing.T) *pgxpool.Pool {
 			cached_input_tokens bigint NOT NULL DEFAULT 0,
 			output_tokens bigint NOT NULL DEFAULT 0,
 			cache_hit boolean NOT NULL DEFAULT false,
+			error_code text,
 			started_at timestamptz NOT NULL DEFAULT now(),
 			completed_at timestamptz,
-			first_token_duration_ms integer
+			response_duration_ms integer,
+			first_token_duration_ms integer,
+			usage_known boolean NOT NULL DEFAULT true,
+			client_type text
+		);
+		CREATE TABLE billing_transactions (
+			id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+			user_id uuid NOT NULL,
+			request_id text,
+			category text NOT NULL,
+			amount numeric
 		);`); err != nil {
 		t.Fatal(err)
 	}
@@ -216,9 +227,11 @@ func TestDirectUsageBackfill(t *testing.T) {
 		t.Fatal(err)
 	}
 	ts := time.Now().UTC()
+	sessionID := "sess_" + uuid.NewString()
 	event := auditEvent{
 		EventID:         "direct-evt-1",
 		TS:              ts,
+		SessionID:       &sessionID,
 		Action:          "model_call",
 		Outcome:         stringPointer("ok"),
 		Model:           &modelName,
@@ -226,21 +239,68 @@ func TestDirectUsageBackfill(t *testing.T) {
 		OutputTokens:    int64Pointer(700),
 		DirectBaseURL:   stringPointer("https://api.example.com/v1"),
 		CacheReadTokens: int64Pointer(3000),
+		DurationMS:      int64Pointer(1500),
+	}
+	// 直连补扣生成的交易与 model_calls 不同 id，只能靠 request_id（= 审计 event_id）对上；
+	// 审计里的费用就是这样补出来的。
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO billing_transactions(user_id, request_id, category, amount)
+		VALUES($1,$2,'model',1.25)`, userID, event.EventID); err != nil {
+		t.Fatal(err)
 	}
 	for i := 0; i < 2; i++ {
 		if _, err := service.insertBatch(ctx, userID, []auditEvent{event}); err != nil {
 			t.Fatal(err)
 		}
 	}
-	var source string
+	var source, gotSession string
 	var input, cached, output int64
+	var duration *int32
 	if err := pool.QueryRow(ctx, `
-		SELECT source, input_tokens, cached_input_tokens, output_tokens
-		FROM model_calls WHERE request_id = $1`, event.EventID).Scan(&source, &input, &cached, &output); err != nil {
+		SELECT source, input_tokens, cached_input_tokens, output_tokens, session_id::text, response_duration_ms
+		FROM model_calls WHERE request_id = $1`, event.EventID).Scan(
+		&source, &input, &cached, &output, &gotSession, &duration); err != nil {
 		t.Fatal(err)
 	}
 	if source != "desktop_direct" || input != 5000 || cached != 3000 || output != 700 {
 		t.Fatalf("回流口径错误: source=%s input=%d cached=%d output=%d", source, input, cached, output)
+	}
+	// 审计里的会话带 sess_ 前缀，落 model_calls 时要转成裸 uuid。
+	if gotSession != strings.TrimPrefix(sessionID, "sess_") {
+		t.Fatalf("会话 id 未正确转换: %s", gotSession)
+	}
+	if duration == nil || *duration != 1500 {
+		t.Fatalf("直连耗时未落库: %v", duration)
+	}
+	var auditCost float64
+	var auditCurrency *string
+	if err := pool.QueryRow(ctx, `
+		SELECT cost::float8, currency FROM desktop_audit_event WHERE event_id = $1`, event.EventID).Scan(&auditCost, &auditCurrency); err != nil {
+		t.Fatal(err)
+	}
+	if auditCost != 1.25 || auditCurrency == nil || *auditCurrency != "credit" {
+		t.Fatalf("审计费用未按直连交易补齐: cost=%v currency=%v", auditCost, auditCurrency)
+	}
+	// 失败的直连调用也要留明细：status=failed、error_code 有值、不产生扣费。
+	failed := event
+	failed.EventID = "direct-evt-failed"
+	failed.Outcome = stringPointer("error")
+	failed.ErrorCode = stringPointer("stream_interrupted")
+	failed.InputTokens = nil
+	failed.OutputTokens = nil
+	failed.CacheReadTokens = nil
+	if _, err := service.insertBatch(ctx, userID, []auditEvent{failed}); err != nil {
+		t.Fatal(err)
+	}
+	var status string
+	var errorCode *string
+	var usageKnown bool
+	if err := pool.QueryRow(ctx, `
+		SELECT status, error_code, usage_known FROM model_calls WHERE request_id = $1`, failed.EventID).Scan(&status, &errorCode, &usageKnown); err != nil {
+		t.Fatal(err)
+	}
+	if status != "failed" || errorCode == nil || *errorCode != "stream_interrupted" || usageKnown {
+		t.Fatalf("失败直连未正确落库: status=%s error_code=%v usage_known=%v", status, errorCode, usageKnown)
 	}
 	var count int
 	if err := pool.QueryRow(ctx, `SELECT count(*) FROM model_calls WHERE request_id = $1`, event.EventID).Scan(&count); err != nil {
