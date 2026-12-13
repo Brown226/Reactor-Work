@@ -2045,6 +2045,16 @@ global:
   acceptedUpstreamSnapshot: scripts/architecture/upstream-snapshot.json
 
 exceptions:
+  - id: reactor-im-channel-removal-bot-hooks
+    rule: unmanaged-new-file
+    paths:
+      - packages/ui/src/hooks/useBotGroupTask.ts
+      - packages/ui/src/hooks/useBotGroupMemberNames.ts
+    reason: IM 渠道机器人下线后，会话时间线仍需这两个 hook 的空实现来渲染历史 botGroupSource 行；属于既有能力的改写落地，不接管整个 hooks 目录。
+  - id: reactor-sidebar-expand-handle
+    rule: unmanaged-new-file
+    paths: [ packages/ui/src/WorkspaceSidebar/WorkspaceSidebarExpandHandle.tsx ]
+    reason: 侧栏收起态的展开手柄，补齐界面外壳交互，不接管整个 ui 未受管模块。
   - id: region-copy-suggested-prompts-edit
     rule: unmanaged-new-file
     paths: [ packages/ui/src/v4/featureSuggestedPrompts.ts ]
