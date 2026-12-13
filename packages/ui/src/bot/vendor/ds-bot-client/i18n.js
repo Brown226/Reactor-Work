@@ -714,6 +714,13 @@ const ZH = {
   'Mark as Unread': '标为未读',
   'Mute notifications': '消息免打扰',
   'Unmute notifications': '取消免打扰',
+  // 选中文本后的浮动操作条
+  Quote: '引用',
+  Annotate: '批注',
+  'Annotate quote': '批注引用',
+  Annotation: '批注内容',
+  'Add an annotation…': '写下你的批注…',
+  'Add quote and annotation to the composer · Ctrl+Enter': '把引用与批注插入输入框 · Ctrl+Enter',
   'Rename Bot': '重命名 Bot',
   'Group settings': '群设置',
   'Rename group': '重命名群聊',
