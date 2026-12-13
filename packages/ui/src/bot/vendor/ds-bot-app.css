@@ -202,9 +202,9 @@ html[data-mac] .dsb-frame .dsb-side{padding-top:var(--dsb-band)}
 .dsb-send{flex:none;width:28px;height:28px;padding:0;border:0;border-radius:50%;display:inline-grid;place-items:center;background:var(--bt-accent);color:var(--bt-accent-ink,#fff);cursor:pointer;transition:opacity .15s ease}
 .dsb-send:hover{opacity:.9}
 .dsb-send svg{width:14px;height:14px}
-.dsb-send:disabled{display:none}
-/* An empty composer offers voice chat where the send button goes; a group chat, dictation. */
-[data-composer-card]:has(.dsb-send:disabled) .bt-voice{display:inline-grid}
+/* [Reactor 本地定制] 发送按钮常驻：空输入时保留在语音按钮右侧（置灰不可点），
+   不再与语音按钮互换。语音听写按钮已移除。 */
+.dsb-send:disabled{opacity:.4;cursor:default;pointer-events:none}
 body[data-bt-room] [data-composer-card]:has(.dsb-send:disabled) .bt-mic:not([aria-pressed=true]){background:var(--bt-accent);color:var(--bt-accent-ink,#fff)}
 .dsb-composer-error{margin:0 0 6px 4px;font-size:12px;line-height:16px;color:var(--bt-danger)}
 
@@ -559,10 +559,10 @@ body[data-bt-room] [data-composer-card]:has(.dsb-send:disabled) .bt-mic:not([ari
 }
 .bt-expert-look-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .bt-expert-look-body{display:flex;flex-direction:column;gap:8px;margin-top:2px}
-.bt-expert-lookbar{display:flex;flex-wrap:wrap;justify-content:center;gap:8px}
+.bt-expert-lookbar{display:flex;flex-wrap:wrap;justify-content:flex-start;gap:8px}
+.bt-expert-look-grid{max-height:232px;overflow:auto;padding:8px 4px 0 0;border-top:1px solid var(--bt-line)}
 .bt-expert-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px 16px}
 .bt-expert-textarea{min-height:88px;resize:vertical}
-.bt-expert-run{display:flex;flex-direction:column;align-items:flex-start;gap:8px}
 .bt-expert-foot{display:flex;justify-content:flex-end;gap:8px;flex:none;margin-top:0;padding:14px 22px 16px;border-top:1px solid var(--bt-line);background:var(--bt-card)}
 .bt-expert-go{height:36px;padding:0 20px}
 @media (max-width:560px){
@@ -576,3 +576,118 @@ body[data-bt-room] [data-composer-card]:has(.dsb-send:disabled) .bt-mic:not([ari
 @keyframes bt-expert-fade{from{opacity:0}to{opacity:1}}
 @keyframes bt-expert-in{from{opacity:0;transform:translateY(8px) scale(.98)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion:reduce){.bt-expert-backdrop,.bt-expert-modal{animation:none}}
+
+/* [Reactor 本地定制] 模型菜单：默认 .bt-menu 的 z-index 是 60，会被专家弹窗 1200 的遮罩盖住 */
+.bt-menu{ z-index:1300 !important; }
+
+/* [Reactor 本地定制] 专家侧栏：内嵌搜索 + 当前专家卡片 + 会话链 */
+.bt-side-search{
+  display:flex;
+  align-items:center;
+  gap:8px;
+  flex:none;
+  height:34px;
+  margin:4px 2px 8px;
+  padding:0 10px;
+  box-sizing:border-box;
+  border:1px solid var(--bt-line);
+  border-radius:10px;
+  background:var(--bt-card);
+  color:var(--bt-ink-3);
+}
+.bt-side-search svg{width:15px;height:15px;flex:none}
+.bt-side-search input{
+  flex:1;
+  min-width:0;
+  height:100%;
+  border:0;
+  outline:none;
+  background:none;
+  color:var(--bt-ink);
+  font:inherit;
+  font-size:12px;
+}
+.bt-expert-card{
+  margin:4px 2px;
+  padding:8px 6px 6px;
+  border:1px solid var(--bt-line);
+  border-radius:10px;
+  background:var(--bt-card);
+}
+.bt-expert-card-head{display:flex;align-items:flex-start;gap:8px}
+.bt-expert-card-open{
+  display:flex;
+  align-items:flex-start;
+  gap:8px;
+  flex:1;
+  min-width:0;
+  padding:0;
+  border:0;
+  background:none;
+  color:inherit;
+  font:inherit;
+  text-align:left;
+  cursor:pointer;
+}
+.bt-expert-card-info{display:flex;flex-direction:column;gap:2px;min-width:0}
+.bt-expert-card-name-row{display:flex;align-items:center;gap:6px;min-width:0}
+.bt-expert-card-name{
+  font-size:13px;
+  line-height:18px;
+  font-weight:600;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+}
+.bt-expert-card-desc{
+  display:-webkit-box;
+  -webkit-line-clamp:2;
+  -webkit-box-orient:vertical;
+  overflow:hidden;
+  font-size:11px;
+  line-height:16px;
+  color:var(--bt-ink-2);
+}
+.bt-expert-card-actions{
+  display:flex;
+  align-items:center;
+  gap:1px;
+  flex:none;
+  opacity:0;
+  transition:opacity .12s ease;
+}
+.bt-expert-card:hover .bt-expert-card-actions,
+.bt-expert-card:focus-within .bt-expert-card-actions{opacity:1}
+.bt-expert-sessions{
+  display:flex;
+  flex-direction:column;
+  gap:2px;
+  margin-top:6px;
+  padding-top:6px;
+  border-top:1px solid var(--bt-line);
+}
+.bt-expert-session{
+  display:flex;
+  align-items:center;
+  gap:7px;
+  width:100%;
+  padding:6px 8px;
+  border:0;
+  border-radius:7px;
+  background:none;
+  color:var(--bt-ink-2);
+  font:inherit;
+  font-size:12px;
+  line-height:16px;
+  text-align:left;
+  cursor:pointer;
+}
+.bt-expert-session:hover{background:var(--bt-hover);color:var(--bt-ink)}
+.bt-expert-session.is-active{background:var(--bt-active);color:var(--bt-ink)}
+.bt-expert-session-icon{display:inline-flex;align-items:center;justify-content:center;flex:none;width:14px;height:14px;color:var(--bt-ink-3)}
+.bt-expert-session-icon .bt-dot{width:7px;height:7px;border-radius:50%;background:var(--bt-green)}
+.bt-expert-session-title{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bt-expert-session-current{flex:none;font-size:10px;line-height:14px;color:var(--bt-accent)}
+.bt-expert-session-unread{flex:none;width:6px;height:6px;border-radius:50%;background:var(--bt-accent)}
+.bt-expert-sessions-empty{padding:6px 8px;font-size:11px;line-height:16px;color:var(--bt-ink-3)}
+.bt-expert-search-empty{padding:20px 10px;text-align:center;font-size:12px;line-height:18px;color:var(--bt-ink-3)}

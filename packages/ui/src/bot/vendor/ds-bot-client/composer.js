@@ -1,6 +1,6 @@
 import { createElement as h, Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { ChatsIcon, ClockIcon, GoalIcon, MicIcon, PaperclipIcon, PeopleIcon, PlusIcon, WaveIcon } from './icons.js'
+import { ChatsIcon, ClockIcon, GoalIcon, PaperclipIcon, PeopleIcon, PlusIcon, WaveIcon } from './icons.js'
 import { canSetGoal } from './goal.js'
 import { BotMark } from './mark.js'
 import { stepMenuFocus, useLinger, useViewport, viewBottom } from './motion.js'
@@ -16,46 +16,6 @@ import { enterSteers, steerable } from './enter-steer.js'
 export const speechApi = () => window.SpeechRecognition ?? window.webkitSpeechRecognition
 const keepComposerFocus = event => event.preventDefault()
 
-export function useDictation(onText) {
-  const [listening, setListening] = useState(false)
-  const [note, setNote] = useState('')
-  const recognition = useRef(null)
-  const latest = useRef(onText)
-  latest.current = onText
-  useEffect(() => () => recognition.current?.abort(), [])
-  useEffect(() => {
-    if (!note) return undefined
-    const timer = setTimeout(() => setNote(''), 2600)
-    return () => clearTimeout(timer)
-  }, [note])
-  const start = ({ continuous = true, onEnd } = {}) => {
-    const Api = speechApi()
-    if (!Api) { setNote(t('Dictation is not available in this browser')); return false }
-    const engine = new Api()
-    engine.lang = navigator.language || 'zh-CN'
-    engine.interimResults = true
-    engine.continuous = continuous
-    engine.onresult = (event) => {
-      let interim = ''
-      for (let index = event.resultIndex; index < event.results.length; index += 1) {
-        const result = event.results[index]
-        const text = result[0]?.transcript ?? ''
-        if (result.isFinal) { if (text.trim()) latest.current(text, true) } else interim += text
-      }
-      if (interim) latest.current(interim, false)
-    }
-    engine.onerror = (event) => {
-      if (event.error === 'aborted' || event.error === 'no-speech') return
-      setNote(event.error === 'not-allowed' || event.error === 'service-not-allowed' ? t('Microphone access is blocked') : t("Couldn't hear that"))
-    }
-    engine.onend = () => { setListening(false); recognition.current = null; onEnd?.() }
-    recognition.current = engine
-    try { engine.start(); setListening(true); return true } catch { setNote(t("Couldn't start dictation")); return false }
-  }
-  const stop = () => recognition.current?.stop()
-  return { listening, note, start, stop }
-}
-
 export function ComposerVoice({ sessionId, inputActions, actions, useUi, useRoster }) {
   const enterToSend = useRoster(state => sendsOnEnter(state.prefs))
   const composerRoot = useRef(null)
@@ -66,9 +26,6 @@ export function ComposerVoice({ sessionId, inputActions, actions, useUi, useRost
     root.addEventListener('keydown', onKey, true)
     return () => root.removeEventListener('keydown', onKey, true)
   }, [enterToSend, inputActions])
-  const dictation = useDictation((text, final) => {
-    if (final && inputActions) inputActions.insertText(text, inputActions.captureInsertion())
-  })
   // Reply from a message's hover toolbar quotes it into this composer.
   const quote = useUi(state => (state.quote?.sessionId === sessionId ? state.quote : null))
   useEffect(() => {
@@ -86,19 +43,13 @@ export function ComposerVoice({ sessionId, inputActions, actions, useUi, useRost
     }
   }, [quote?.token])
   if (sessionId === undefined) return null
-  // With the Voice Input plugin on, its own microphone sits in this composer.
-  const pluginMic = actions.speech() !== undefined
+  // [Reactor 本地定制] 语音听写按钮已移除；这里只留语音会话入口，
+  // 发送按钮由 shell 的 Composer 渲染在它右侧。
   return h(Fragment, null,
-    pluginMic ? null : h('button', {
-      type: 'button', className: 'bt-mic', 'aria-label': dictation.listening ? t('Stop dictation') : t('Dictate'),
-      'aria-pressed': dictation.listening, title: dictation.listening ? t('Stop dictation') : t('Dictate'),
-      onMouseDown: keepComposerFocus, onClick: () => (dictation.listening ? dictation.stop() : dictation.start()),
-    }, h(MicIcon)),
     h('button', {
       ref: composerRoot, type: 'button', className: 'bt-voice', 'aria-label': t('Start voice chat'), title: t('Voice chat'),
       onMouseDown: keepComposerFocus, onClick: () => actions.openVoice(sessionId),
-    }, h(WaveIcon, { size: 18 })),
-    dictation.note ? h('span', { className: 'bt-mic-note', role: 'status' }, dictation.note) : null)
+    }, h(WaveIcon, { size: 18 })))
 }
 
 // Character marks for the "@" menu rows. Each Bot keeps one component, so the menu
