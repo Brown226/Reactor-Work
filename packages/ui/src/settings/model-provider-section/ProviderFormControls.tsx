@@ -62,6 +62,8 @@ export function ModelRowInput({
   const [draftBasedOnRevision, setDraftBasedOnRevision] = useState(settingsRevision);
   // 外部 View 每次投影会产生新对象；编辑事务固定打开时的模型与 revision，不能跟随对象刷新重置。
   const [editingModel, setEditingModel] = useState(model);
+  // 必须在组件顶层调用：放进 JSX 三元里会变成条件 Hook，运行时破坏 Hook 顺序。
+  const modelKind = useProviderModelKind();
   const editor = useProviderModelDraft({
     model: editingModel,
     open: metadataDialogOpen,
@@ -291,7 +293,7 @@ export function ModelRowInput({
           </Button>
         ) : null}
         {/* 与新增弹窗同一套分发规则：embedding / rerank 用各自的字段面板。 */}
-        {useProviderModelKind() === "embedding" ? (
+        {modelKind === "embedding" ? (
           <ProviderEmbeddingModelDialog
             mode="edit"
             open={metadataDialogOpen}
@@ -302,7 +304,7 @@ export function ModelRowInput({
             onCommit={handleMetadataDialogCommit}
             saving={metadataSaving}
           />
-        ) : useProviderModelKind() === "rerank" ? (
+        ) : modelKind === "rerank" ? (
           <ProviderRerankModelDialog
             mode="edit"
             open={metadataDialogOpen}
