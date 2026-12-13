@@ -2,13 +2,11 @@
 // form and the Runs on card of a Bot's settings. Changing it starts a new part of every
 // conversation of the Bot, so it asks first.
 import { createElement as h, useEffect, useState } from 'react'
-import { agentAvatar, isLocalRoute, routeOf } from './agent-routes.js'
+import { agentAvatar } from './agent-routes.js'
 import { AgentBadge } from './agent-badge.js'
 // [Reactor 本地定制] 宿主通信走 shell 的桥接 call，没有上游的 HTTP `api/bot` 路由。
 import { call } from '../../shell/hostApi.js'
-import { avatarAfter, runModeNotes, startModel } from './bot-draft.js'
 import { CheckIcon } from './icons.js'
-import { ModelMenu } from './model-menu.js'
 import { Segmented } from './motion.js'
 import { t } from './i18n.js'
 
@@ -69,44 +67,6 @@ export const RunModeSwitch = ({ mode, setMode }) => h(Segmented, { label: t('Run
 
 export const ReadingModels = () => h('span', { className: 'bt-loading' },
   h('i', { className: 'bt-loading-spin', 'aria-hidden': true }), t('Reading models…'))
-
-// A Bot's settings: what it runs on now, and the one way to change it.
-export function RunModeCard({ bot, roster, actions, run, Card }) {
-  const [open, setOpen] = useState(false)
-  const [mode, setMode] = useState('model')
-  const [target, setTarget] = useState('')
-  const { agents, known, scanning, refresh } = useLocalAgents(open && mode === 'local')
-  const others = agents.filter(agent => agent.route !== bot.engine)
-  const engineName = (roster.models ?? []).find(model => model.provider === bot.engine)?.providerName ?? bot.engine
-  const start = () => {
-    const toLocal = bot.engine === undefined
-    setMode(toLocal ? 'local' : 'model')
-    setTarget(toLocal ? '' : startModel(roster))
-    setOpen(true)
-  }
-  const switchMode = (next) => {
-    setMode(next)
-    setTarget(next === 'model' ? startModel(roster) : '')
-  }
-  const agent = agents.find(entry => entry.route === routeOf(target))
-  const changing = target !== '' && (isLocalRoute(target) ? routeOf(target) !== bot.engine : bot.engine !== undefined)
-  const confirm = () => run(actions.updateBot(bot.id, { model: target, changeEngine: true, ...avatarAfter(bot, target) })).then((done) => { if (done !== false) setOpen(false) })
-  return h(Card, { title: t('Runs on') },
-    h('div', { className: 'bt-set-row bt-bs-row' },
-      h('span', { className: 'bt-set-copy' },
-        h('span', { className: 'bt-bs-label' }, bot.engine === undefined ? t('DS Bot model') : engineName, bot.engine === undefined ? null : h(AgentBadge, { engine: bot.engine })),
-        h('span', { className: 'bt-set-hint' }, bot.engine === undefined ? t('Answers with a model served by DS Bot, with DS Bot\'s tools.') : t('Answers through this CLI on your computer, with its own tools and sign-in.'))),
-      h('button', { type: 'button', className: 'bt-soft bt-soft-sm', 'aria-expanded': open, onClick: () => (open ? setOpen(false) : start()) }, open ? t('Cancel') : t('Change'))),
-    open ? h('div', { className: 'bt-runmode' },
-      h(RunModeSwitch, { mode, setMode: switchMode }),
-      mode === 'local'
-        ? h(CliList, { agents: others, known, scanning, refresh, selected: routeOf(target), onPick: entry => setTarget(`${entry.route}/default`), actions })
-        : h(ModelMenu, { bot: { id: bot.id, name: bot.name, model: target || undefined }, roster, actions, wide: true, withEfforts: false, onPick: setTarget }),
-      changing ? h('div', { className: 'bt-runmode-confirm', role: 'group', 'aria-label': t('Change what {name} runs on?', { name: bot.name }) },
-        h('div', { className: 'bt-runmode-title' }, t('Change what {name} runs on?', { name: bot.name })),
-        h('ul', { className: 'bt-runmode-notes' }, runModeNotes({ bot, roster, target, agent }).map(note => h('li', { key: note }, note))),
-        h('button', { type: 'button', className: 'bt-send', onClick: () => void confirm() }, t('Change and start a new part'))) : null) : null)
-}
 
 export const AGENT_CARDS_CSS = `
 .bt-cli-list{display:flex;flex-direction:column;gap:8px}
