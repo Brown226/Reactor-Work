@@ -33,6 +33,7 @@ export function CreateExpertDialog({ roster, actions, start, brief = '', onBack,
   const [look, setLook] = useState(() => randomLook())
   const [image, setImage] = useState(null)
   const [library, setLibrary] = useState(false)
+  const [lookOpen, setLookOpen] = useState(false)
   const [name, setName] = useState(start?.name ?? '')
   const [role, setRole] = useState('')
   const [description, setDescription] = useState(brief)
@@ -44,6 +45,7 @@ export function CreateExpertDialog({ roster, actions, start, brief = '', onBack,
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const fileRef = useRef(null)
+  const nameRef = useRef(null)
   const localAgents = useLocalAgents(mode === 'local')
   const [reading, readModels] = useAgentModels(actions)
   const local = mode === 'local'
@@ -53,6 +55,11 @@ export function CreateExpertDialog({ roster, actions, start, brief = '', onBack,
     const previous = document.body.style.overflow
     document.body.style.overflow = 'hidden'
     return () => { document.body.style.overflow = previous }
+  }, [])
+
+  useEffect(() => {
+    // Focus without scrolling the modal: autoFocus scrolls the body and hides the header.
+    nameRef.current?.focus({ preventScroll: true })
   }, [])
 
   const back = () => { if (!busy) onBack() }
@@ -127,28 +134,34 @@ export function CreateExpertDialog({ roster, actions, start, brief = '', onBack,
             h('span', { className: 'bt-expert-preview-role' }, role.trim() || t('No role yet')))),
 
         h('div', { className: 'bt-expert-look' },
-          h('span', { className: 'bt-expert-label' }, t('Appearance')),
-          h(CharacterGrid, {
-            look, hasPhoto: Boolean(image),
-            onShape: (shape) => { setImage(null); setOwnLook(true); setLook(current => ({ ...current, shape })) },
-            onColor: (color) => { setImage(null); setOwnLook(true); setLook(current => ({ ...current, color })) },
-          }),
-          h('div', { className: 'bt-expert-lookbar' },
-            h('button', { type: 'button', className: 'bt-soft bt-soft-sm', onClick: () => { setImage(null); setOwnLook(true); setLook(current => randomLook(current)) } }, t('Shuffle')),
-            h('button', { type: 'button', className: 'bt-soft bt-soft-sm', onClick: () => fileRef.current?.click() }, image ? t('Replace photo') : t('Upload photo')),
-            h('button', { type: 'button', className: 'bt-soft bt-soft-sm', 'aria-expanded': library, onClick: () => setLibrary(value => !value) }, t('Library')),
-            image ? h('button', { type: 'button', className: 'bt-soft bt-soft-sm', onClick: () => setImage(null) }, t('Remove photo')) : null,
-            h('input', {
-              ref: fileRef, type: 'file', accept: 'image/png,image/jpeg,image/webp,image/gif', hidden: true,
-              onChange: (event) => { const file = event.target.files?.[0]; event.target.value = ''; upload(file) },
-            })),
-          library ? h(AvatarLibraryPanel, { actions, onPick: entry => { setImage(entry.image); setLibrary(false) } }) : null),
+          h('div', { className: 'bt-expert-look-head' },
+            h('span', { className: 'bt-expert-label' }, t('Appearance')),
+            h('button', {
+              type: 'button', className: 'bt-soft bt-soft-sm', 'aria-expanded': lookOpen,
+              onClick: () => setLookOpen(value => !value),
+            }, lookOpen ? t('Hide appearance') : t('Change appearance'))),
+          lookOpen ? h('div', { className: 'bt-expert-look-body' },
+            h(CharacterGrid, {
+              look, hasPhoto: Boolean(image),
+              onShape: (shape) => { setImage(null); setOwnLook(true); setLook(current => ({ ...current, shape })) },
+              onColor: (color) => { setImage(null); setOwnLook(true); setLook(current => ({ ...current, color })) },
+            }),
+            h('div', { className: 'bt-expert-lookbar' },
+              h('button', { type: 'button', className: 'bt-soft bt-soft-sm', onClick: () => { setImage(null); setOwnLook(true); setLook(current => randomLook(current)) } }, t('Shuffle')),
+              h('button', { type: 'button', className: 'bt-soft bt-soft-sm', onClick: () => fileRef.current?.click() }, image ? t('Replace photo') : t('Upload photo')),
+              h('button', { type: 'button', className: 'bt-soft bt-soft-sm', 'aria-expanded': library, onClick: () => setLibrary(value => !value) }, t('Library')),
+              image ? h('button', { type: 'button', className: 'bt-soft bt-soft-sm', onClick: () => setImage(null) }, t('Remove photo')) : null,
+              h('input', {
+                ref: fileRef, type: 'file', accept: 'image/png,image/jpeg,image/webp,image/gif', hidden: true,
+                onChange: (event) => { const file = event.target.files?.[0]; event.target.value = ''; upload(file) },
+              })),
+            library ? h(AvatarLibraryPanel, { actions, onPick: entry => { setImage(entry.image); setLibrary(false) } }) : null) : null),
 
         h('div', { className: 'bt-expert-grid' },
           h('label', { className: 'bt-field' },
             h('span', { className: 'bt-field-label' }, t('Name')),
             h('input', {
-              className: 'bt-input', autoFocus: true, value: name, placeholder: fallbackName, maxLength: 40,
+              ref: nameRef, className: 'bt-input', value: name, placeholder: fallbackName, maxLength: 40,
               'aria-label': t('Name'),
               onChange: event => setName(event.target.value),
               onKeyDown: (event) => {

@@ -625,6 +625,8 @@ const ZH = {
   'Group chats': '群聊',
   Secrets: '密钥',
   Appearance: '外观',
+  'Change appearance': '更换外观',
+  'Hide appearance': '收起外观',
   Theme: '主题',
   'Colors for the whole team, on every device.': '整个团队的配色，所有设备同步。',
   Accent: '强调色',
