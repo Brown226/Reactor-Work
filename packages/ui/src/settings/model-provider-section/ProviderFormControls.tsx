@@ -73,7 +73,16 @@ export function ModelRowInput({
   const { draft } = editor;
   // 提交结果里已经带 dimension/batchSize/topN，状态类型直接跟着它走。
   const [draftErrorField, setDraftErrorField] = useState<
-    Extract<ProviderModelDraftCommitResult, { status: "invalid" }>["field"] | null
+    | "id"
+    | "contextWindow"
+    | "maxOutputTokens"
+    | "inputFormat"
+    | "reasoningLevelValues"
+    | "reasoningLevelMap"
+    | "dimension"
+    | "batchSize"
+    | "topN"
+    | null
   >(null);
 
   const updateDraft = (patch: Parameters<typeof editor.change>[0]) => {

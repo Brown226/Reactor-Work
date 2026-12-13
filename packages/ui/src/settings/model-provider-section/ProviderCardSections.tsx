@@ -424,9 +424,19 @@ export function ProviderModelsSection({
   const addSavingRef = useRef(false);
   const [addCommitError, setAddCommitError] = useState<string | null>(null);
   const [addModel] = useState(createEmptyModel);
-  // 提交结果里已经带 dimension/batchSize/topN，状态类型直接跟着它走。
+  // 手写联合而不是 Extract：Extract 在这里会被推断成 string | null，
+  // 反而让下面的 draftErrorField 属性对不上。
   const [addDraftErrorField, setAddDraftErrorField] = useState<
-    Extract<ProviderModelDraftCommitResult, { status: "invalid" }>["field"] | null
+    | "id"
+    | "contextWindow"
+    | "maxOutputTokens"
+    | "inputFormat"
+    | "reasoningLevelValues"
+    | "reasoningLevelMap"
+    | "dimension"
+    | "batchSize"
+    | "topN"
+    | null
   >(null);
   const resolveAddModelConfig = useCallback(
     (modelId: string) => providerSettingsService.resolveModelConfig({ providerId, modelId }),
