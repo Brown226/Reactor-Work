@@ -199,7 +199,7 @@
 - 空端点（桥接直调）：`exchange`→`[]`、`exchange-text`/`file-text`→`{text,whole:true}`、`view-reply`/`learning-answer`/`btw-delete`→`{ok:true}`；`abandon-work` 传假 sessionId 时如实抛 `sessionNotFound`（真实会话下走 `stopGeneration`）。
 - 桌面能力：运行环境是 Web，`update-check` 等走降级分支，以接口签名与 `isDesktop` 分流核对为主，未做桌面端运行态点验。
 
-**已知边界**：Goal 派发是状态/上下文注入层面的调度（admin/everyone 顺序 + `<group_goal>` 上下文 + 回报回写），不含独立的多 Agent 调度运行时；改动审查读工作区未暂存改动；connector/mail/secret/local-agent/computer 控制等无底层端点保持「只在桌面版提供」可读降级；vendor 组件内直接用 `./api.js` 的 call 会 404，已修 `group-search.js`，其余（`agent-cards`/`details-drawer`/`cells`/`local-agents-page`/`side-chat`）若对应功能测试到 404 需同样改桥接。
+**已知边界**：Goal 派发是状态/上下文注入层面的调度（admin/everyone 顺序 + `<group_goal>` 上下文 + 回报回写），不含独立的多 Agent 调度运行时；改动审查读工作区未暂存改动；connector/mail/secret/local-agent/computer 控制等无底层端点保持「只在桌面版提供」可读降级；vendor 组件内直接用 `./api.js` 的 call 会 404；已于 2026-12-12 把其余文件全部改走桥接（见 §13）。
 
 ### 9.7 通知 bridge 闭环（第三轮，2026-11-23）
 
@@ -489,3 +489,18 @@ html[data-reactor-bot-view] body > :is(.bt-panel, .bt-pane) {
 3. Web Bot 视图（`!isDesktop`）给集群容器加 `pt-14` 顶部条，Bot 内容整体下移，浮层落在顶部条内，不再与 Bot 左栏重叠。
 
 **返回路径**：Bot 视图下左上角返回箭头改为 `showChatMainView`（退出集群），并且不再因 `isWebCollapsed` 被隐藏——之前 `primaryNavigationBack` 落到任务历史后退，`hideTaskNavigationButtons` 又把它藏掉，Web 端进入集群后无路可退。
+
+## 13. 发送失败可诊断与桥接补齐（2026-12-12）
+
+**问题**：
+
+1. `botStore.send` 在「群里没有成员 / 找不到会话 / 新建会话失败」时返回 `{ ok: false }`，不带原因，界面只能显示笼统的「没有发出去」；群成员的会话全部开启失败时还会返回成功，消息无声消失。
+2. §9.6 记录的遗留项：`cells.js` / `details-drawer.js` / `agent-cards.js` / `local-agents-page.js` / `side-chat.js` / `index.js` 仍从 `./api.js` 导入 `call`，走上游的 HTTP `api/bot`，Reactor 无此路由。受影响的可达功能：思考耗时（`thinking`）、详情面板的「新会话 / 打开会话」（`bot-new-part` / `bot-open-part`）、`/side` 旁问的兜底调用、新建 Agent 表单扫描本机 CLI。
+
+**修复**：
+
+- `send` 的每条失败分支带 `reason`；群发时统计实际派发数，为 0 则按失败返回。`shell/chat.js` 优先显示 `reason`。
+- 六个文件的 import 改为 `../../shell/hostApi.js`（与 `group-search.js` 同一做法）。`thinking` / `bot-new-part` / `bot-open-part` / `side-*` 在桥接层本就有实现，改完即通。
+- 本地命令行 Agent：睿核智伴没有这层宿主。`local-agents` / `local-agent-refresh` 返回 `{ available: false, detected: [], custom: [] }`（新建 Agent 表单不再报错，也不列本机 CLI）；`local-agent-add/update/remove/models` 给明确拒绝，不再落「只在桌面版提供」这句不准确的提示。对应中文文案同步改准。
+
+**未验证**：没有在真实窗口里点验；验证范围见本轮回复。

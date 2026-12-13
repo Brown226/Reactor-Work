@@ -5,6 +5,11 @@
  * （开发态 MCP server 按 RID 解析；发布态由 scripts/prepare-file-tools-assets.mjs
  * 直接发布进 bundled-tools/<platformKey>/dwg-tools/dwg-sidecar/，安装包随包分发）。
  *
+ * 注意：dist/dwg-sidecar 是**构建中间产物**，不进安装包 ——
+ * `packages/desktop/scripts/prepare-agent-node-bundle.mjs` 拷贝插件目录时显式排除了它，
+ * 运行时只认 resources/tools/dwg-tools 下那份 self-contained 单文件。
+ * 这里保留 dist 路径是为了开发态解析链（env → resources/tools → 包内 assets → dist）。
+ *
  * 用法：
  *   node scripts/publish-sidecar.mjs            # 发布当前平台（RID 自动推断）
  *   node scripts/publish-sidecar.mjs --rid linux-x64   # 显式指定

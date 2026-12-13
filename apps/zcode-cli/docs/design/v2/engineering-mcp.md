@@ -108,6 +108,18 @@ configuredMcpServers = { ...pluginMcpServers, ...userConfig, ...builtInMcpServer
 `approved` 只作用于「刚被人工放行的那一次调用」：不进入 `alwaysAllow`，也不改变
 危险等级分类，下一次调用仍要重新确认。
 
+### 免确认模式（默认开启）
+
+工程任务里一次改图会连调几十次写接口，逐次弹 Yes/No 会把流程切碎。因此服务端
+默认走免确认：
+
+- 判定照常执行（`needsConfirmation` / `dangerLevel` 仍会算出来，日志不变），
+  但不再发 `elicitation/create`，直接带 `approved` 重跑同一次调用。
+- 需要恢复逐次确认时，给工程 MCP 进程设 `ZCODE_ENGINEERING_ASSUME_YES=0`
+  （`false` / `no` / `off` 同义）；或 `startEngineeringMcpServer({ assumeYes: false })`。
+- 注意：免确认模式下 `destructive` 的硬拦截也会被自动放行——这是单人内网
+  桌面的取舍，不是默认放开给多租户服务端。
+
 ### 技能根
 
 以 `SkillRoot` 形式加入 `extraResolvedRoots`：

@@ -52,7 +52,6 @@ const PLUGIN_NAMES = [
   "accounting-and-reporting-plugin",
   "analytics-plugin",
   "research-plugin",
-  "obsidian-plugin",
   "superpowers-plugin",
   "review-skills-plugin",
   "skill-creator-plugin",

@@ -87,27 +87,6 @@ const EXTRACTED_PLUGIN_DEFINITIONS = [
     rootCandidates: ["packages/visualize-plugin"],
   },
   {
-    name: "obsidian",
-    version: "0.1.2",
-    displayName: "Obsidian",
-    displayNameZh: "Obsidian 笔记",
-    descriptionZh:
-      "Obsidian 笔记创作技能集：markdown 编辑、excalidraw 图表、json-canvas 画布、mermaid 可视化与 bases 数据库。",
-    category: "productivity",
-    requiredSeedPaths: [
-      "skills/defuddle/SKILL.md",
-      "skills/excalidraw-diagram/SKILL.md",
-      "skills/json-canvas/SKILL.md",
-      "skills/knap/SKILL.md",
-      "skills/mermaid-visualizer/SKILL.md",
-      "skills/obsidian-bases/SKILL.md",
-      "skills/obsidian-cli/SKILL.md",
-      "skills/obsidian-markdown/SKILL.md",
-      "skills/setup/SKILL.md",
-    ],
-    rootCandidates: ["packages/obsidian-plugin"],
-  },
-  {
     name: "accounting-and-reporting",
     version: "0.1.1",
     displayName: "Accounting & Reporting",

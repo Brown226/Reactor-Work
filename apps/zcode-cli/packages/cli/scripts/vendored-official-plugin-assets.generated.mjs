@@ -31,18 +31,6 @@ export const vendoredOfficialSeaPlugins = [
   },
   {
     marketplace: "zcode-plugins-official",
-    name: "zotero",
-    requiresRuntime: false,
-    requiredSeedPaths: [
-      "dist/server.mjs",
-      "dist/ui/panel.html",
-      "skills/zotero/SKILL.md"
-    ],
-    rootPath: join("packages", "zotero-plugin"),
-    version: "0.2.1",
-  },
-  {
-    marketplace: "zcode-plugins-official",
     name: "jupyter-notebook",
     requiresRuntime: false,
     requiredSeedPaths: [
@@ -52,22 +40,5 @@ export const vendoredOfficialSeaPlugins = [
     ],
     rootPath: join("packages", "jupyter-notebook-plugin"),
     version: "0.2.1",
-  },
-  {
-    marketplace: "zcode-plugins-official",
-    name: "video2code",
-    requiresRuntime: false,
-    requiredSeedPaths: [
-      ".mcp.json",
-      "skills/env-setup/SKILL.md",
-      "skills/url2video/SKILL.md",
-      "skills/video2code-3d/SKILL.md",
-      "skills/video2code/SKILL.md",
-      "skills/video2fullstack/SKILL.md",
-      "skills/web-replicate/SKILL.md"
-    ],
-    runtimeTopLevelPaths: ["mcp"],
-    rootPath: join("packages", "video2code-plugin"),
-    version: "0.6.1",
   },
 ];

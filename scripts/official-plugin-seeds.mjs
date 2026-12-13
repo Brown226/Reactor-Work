@@ -61,20 +61,6 @@ export const CONTENT_PLUGIN_SEEDS = [
   ],
   ["research-plugin", ["skills/arxiv/SKILL.md", "skills/super-research/SKILL.md"]],
   [
-    "obsidian-plugin",
-    [
-      "skills/defuddle/SKILL.md",
-      "skills/excalidraw-diagram/SKILL.md",
-      "skills/json-canvas/SKILL.md",
-      "skills/knap/SKILL.md",
-      "skills/mermaid-visualizer/SKILL.md",
-      "skills/obsidian-bases/SKILL.md",
-      "skills/obsidian-cli/SKILL.md",
-      "skills/obsidian-markdown/SKILL.md",
-      "skills/setup/SKILL.md",
-    ],
-  ],
-  [
     // 14 个技能：official-plugin-definitions.ts 只列了 12 个（漏 writing-plans /
     // writing-skills），那份已同步补齐；此处按磁盘实际技能钉住。
     "superpowers-plugin",

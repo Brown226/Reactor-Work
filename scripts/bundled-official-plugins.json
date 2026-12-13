@@ -37,24 +37,6 @@
     "description_en": "Live-preview Typst documents in a side panel with the Typst installed on your computer: the preview updates the moment the agent saves a file, the agent checks errors, looks at rendered pages, points at places in the preview and exports PDFs, and you can send selected text to the agent together with its source location."
   },
   {
-    "name": "zotero",
-    "version": "0.2.1",
-    "sha256": "95ed9985413aa938522643270094d64810fb959c842428d05e022281da53abc5",
-    "url": "https://cdn-zcode.z.ai/zcode/official-plugin/plugins/zotero/0.2.1/plugin.zip",
-    "componentTypes": [
-      "skill",
-      "mcp",
-      "ui"
-    ],
-    "category": "productivity",
-    "author": "Reactor",
-    "icon": "https://cdn-zcode.z.ai/zcode/official-plugin/assets/zotero/icon.png",
-    "displayName": "Zotero",
-    "displayName_zh": "Zotero 文献",
-    "description_zh": "在对话侧栏使用你的 Zotero 文库：搜索与阅读论文和你的高亮，Agent 在 PDF 中标出依据、生成引用与 .bib 文件，并可导入论文、写笔记、整理分类。",
-    "description_en": "Work with your Zotero library in a side panel: search and read papers and your highlights, let the agent highlight evidence in PDFs, cite and keep a .bib file, and import papers, write notes and organise collections."
-  },
-  {
     "name": "jupyter-notebook",
     "version": "0.2.1",
     "sha256": "5f22e7f498d6d3556deb2fea6b6cfe335aaae8ce6aba80e427cebe853dc8ca59",
@@ -71,24 +53,5 @@
     "displayName_zh": "Jupyter 笔记",
     "description_zh": "在对话侧栏打开 Jupyter Notebook：连接已有的 Jupyter Server 或为工作区启动一个，Agent 与用户一起编辑和运行 cell。",
     "description_en": "Work on Jupyter notebooks in a side panel: connect to a running Jupyter Server or start one for the workspace, and edit and run cells together with the agent."
-  },
-  {
-    "name": "video2code",
-    "version": "0.6.1",
-    "sha256": "60d7711d7572e17bbb74aeb0d36a1cf1c86622aa18e657c8c8969203cef05969",
-    "url": "https://cdn-zcode.z.ai/zcode/official-plugin/plugins/video2code/0.6.1/plugin.zip",
-    "componentTypes": [
-      "command",
-      "skill",
-      "hook",
-      "mcp"
-    ],
-    "category": "productivity",
-    "author": "Reactor",
-    "icon": "https://cdn-zcode.z.ai/zcode/official-plugin/assets/video2code/icon.png",
-    "displayName": "Video to Code",
-    "displayName_zh": "视频转代码",
-    "description_zh": "基于 Reactor 内置 Browser Use WebView 录制 WebM 并用 ffmpeg 转成 MP4/URL 复刻；无需 Playwright 或外部 Chromium",
-    "description_en": "Records WebM through Reactor's built-in Browser Use WebView and converts it to MP4 with ffmpeg for video/URL replication; no Playwright or external Chromium required."
   }
 ]

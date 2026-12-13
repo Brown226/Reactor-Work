@@ -51,26 +51,6 @@ export const VENDORED_OFFICIAL_PLUGIN_DEFINITIONS: readonly OfficialPluginDefini
     defaultEnabled: false,
     listing: {
       author: { name: "睿核智伴" },
-      category: "productivity",
-      displayName: "Zotero",
-      displayName_i18n: { "zh-CN": "Zotero 文献" },
-      icon: "https://cdn-zcode.z.ai/zcode/official-plugin/assets/zotero/icon.png",
-      description_i18n: { en: "Work with your Zotero library in a side panel: search and read papers and your highlights, let the agent highlight evidence in PDFs, cite and keep a .bib file, and import papers, write notes and organise collections.", "zh-CN": "在对话侧栏使用你的 Zotero 文库：搜索与阅读论文和你的高亮，Agent 在 PDF 中标出依据、生成引用与 .bib 文件，并可导入论文、写笔记、整理分类。" },
-    },
-    name: "zotero",
-    requiredSeedPaths: [
-      "dist/server.mjs",
-      "dist/ui/panel.html",
-      "skills/zotero/SKILL.md"
-    ],
-    rootCandidates: ["zotero-plugin","../zotero-plugin","../../zotero-plugin","../../../zotero-plugin"],
-    version: "0.2.1",
-  },
-  {
-    componentTypes: ["skill","mcp","ui"],
-    defaultEnabled: false,
-    listing: {
-      author: { name: "睿核智伴" },
       category: "developer-tools",
       displayName: "Jupyter Notebook",
       displayName_i18n: { "zh-CN": "Jupyter 笔记" },
@@ -85,30 +65,5 @@ export const VENDORED_OFFICIAL_PLUGIN_DEFINITIONS: readonly OfficialPluginDefini
     ],
     rootCandidates: ["jupyter-notebook-plugin","../jupyter-notebook-plugin","../../jupyter-notebook-plugin","../../../jupyter-notebook-plugin"],
     version: "0.2.1",
-  },
-  {
-    componentTypes: ["command","skill","hook","mcp"],
-    defaultEnabled: false,
-    listing: {
-      author: { name: "睿核智伴" },
-      category: "productivity",
-      displayName: "Video to Code",
-      displayName_i18n: { "zh-CN": "视频转代码" },
-      icon: "https://cdn-zcode.z.ai/zcode/official-plugin/assets/video2code/icon.png",
-      description_i18n: { en: "Records WebM through Reactor Work's built-in Browser Use WebView and converts it to MP4 with ffmpeg for video/URL replication; no Playwright or external Chromium required.", "zh-CN": "基于睿核智伴内置 Browser Use WebView 录制 WebM 并用 ffmpeg 转成 MP4/URL 复刻；无需 Playwright 或外部 Chromium" },
-    },
-    name: "video2code",
-    requiredSeedPaths: [
-      ".mcp.json",
-      "skills/env-setup/SKILL.md",
-      "skills/url2video/SKILL.md",
-      "skills/video2code-3d/SKILL.md",
-      "skills/video2code/SKILL.md",
-      "skills/video2fullstack/SKILL.md",
-      "skills/web-replicate/SKILL.md"
-    ],
-    rootCandidates: ["video2code-plugin","../video2code-plugin","../../video2code-plugin","../../../video2code-plugin"],
-      runtimeTopLevelPaths: ["mcp"],
-    version: "0.6.1",
   },
 ];
