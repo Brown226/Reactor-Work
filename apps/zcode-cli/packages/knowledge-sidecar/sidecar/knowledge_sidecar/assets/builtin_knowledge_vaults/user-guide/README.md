@@ -1,25 +1,25 @@
-# docs/user — 用户指南
+# 关于这份指南
 
-面向**终端用户**的操作说明和概念解释。产品内置知识库与此目录保持同步，供 AI 助手和用户查阅。
+这份用户指南是睿核智伴客户端的**内置文档**，随安装包分发，不需要联网即可阅读和检索。
 
-| 目录 | 内容 |
-|------|------|
-| `getting-started/` | **产品总览**、介绍、下载、安装、快速上手 |
-| `tutorials/` | 手把手教程 |
-| `guides/` | 按场景的操作指南（对话、任务、配置、安全等） |
-| `cases/` | 最佳实践与用法案例 |
-| `explanation/` | 概念说明（为何这样设计、Agent/技能/记忆等） |
-| `meta/` | 术语表、飞书落地页文稿 |
+## 内容范围
 
-**推荐阅读顺序**：[产品总览](getting-started/product-overview.md) [[getting-started/product-overview|产品总览]]（给谁用 · 解决什么 · 功能怎么串）→ 安装上手 → 重要模块可先看 [雇佣第一个智能体员工](tutorials/hire-first-smart-employee.md) [[tutorials/hire-first-smart-employee|雇佣第一个智能体员工]] → 按需打开 `guides/`。脚本 / CLI 操作员工、知识库、工作流、任务中心见 [接口与 CLI](guides/integration/api-cli-employees-knowledge-workflow-tasks.md)。
+- **面向使用者**：怎么登录、怎么发任务、每个页面的功能与字段含义。
+- **不面向开发者**：不包含代码结构、接口协议、部署运维细节，这些在研发仓库的 `docs/` 里。
+- **按功能组织**：一个功能一篇，查的时候从 [目录](index.md) 进。
 
----
+## 怎么用这份指南
 
-## 相关阅读
+1. **直接读**：在「知识库 → Reactor 用户指南」里打开任意文档。
+2. **搜着用**：在知识库搜索框输入关键词（例如「连接器」「额度」「计划模式」），会返回相关段落。
+3. **问着用**：在任务里引用这个知识库，直接问「怎么把 AutoCAD 连上」「首次登录为什么要改密码」，Agent 会基于本指南回答。
 
-- [[getting-started/product-overview|产品总览]] — 功能地图与典型路径
-- [[getting-started/quick-start|快速上手]] — 5 分钟开始
-- [[explanation/smart-employees|智能体员工概念]] — 设计理念
-- [[explanation/asset-center|资产中心]] — 画像 / 记忆 / 经验 / 反思
-- [[tutorials/hire-first-smart-employee|雇佣教程]] — 10 分钟上手
-- [[tutorials/configure-models|配置模型教程]] — 模型配置
+## 更新机制
+
+- 文档内容随客户端版本发布，升级后自动重新索引；不需要你手动更新。
+- 这个库是系统内置库：不能删除，可以在库设置里停用或忽略。
+- 你手工上传到其他知识库的文档不受影响。
+
+## 反馈
+
+文档与实际界面不一致时，优先以界面为准，并把差异反馈给产品/IT 管理员，下一版会修正。
