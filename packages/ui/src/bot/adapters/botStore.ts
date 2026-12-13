@@ -128,7 +128,7 @@ export interface BotStoreDeps {
     }>;
   } | null>;
   /** 当前可用模型。 */
-  listModels(): Promise<{ ref: string; label?: string }[]>;
+  listModels(): Promise<{ ref: string; label?: string; kind?: string }[]>;
   defaultModel(): string | null;
   /**
    * 群聊（DS-Bot 的 room）的宿主实现 = Reactor 的 TaskGroupService。
@@ -235,7 +235,7 @@ export interface BotStoreDeps {
       providerId: string;
       providerName?: string | undefined;
       needsKey?: boolean | undefined;
-      models: Array<{ modelId: string; label?: string }>;
+      models: Array<{ modelId: string; label?: string; kind?: string }>;
     }>
   >;
   /** 用量快照（按日 × 按模型）。缺省时用量页显示空态。 */
@@ -270,6 +270,18 @@ export interface BotStoreDeps {
 const chatCursors = new Map<string, string>();
 
 /**
+ * 跨挂载复用的花名册快照（按工作区键）。
+ *
+ * 为什么需要：Work Bot 视图是条件渲染，切到别的页面就整棵卸载，再切回来
+ * 会新建 store 并重新 `readTree` + 逐会话查待处理交互；这段时间侧栏只显示
+ * 「正在设置你的主 Bot…」。缓存上一份 ready 的花名册后，重挂载可以立刻画出
+ * 侧栏，再在后台刷新，避免每次切换都空等。
+ *
+ * 只按工作区键隔离，不做跨工作区共享；快照是只读投影，写操作仍走各自 store。
+ */
+const rosterSnapshots = new Map<string, DsBotRoster>();
+
+/**
  * 单个工作区的 Agents 集群 store。
  *
  * 生命周期由视图层持有（`useBotStore`），不是模块级单例：不同工作区各有自己的
@@ -277,6 +289,7 @@ const chatCursors = new Map<string, string>();
  */
 export function createBotStore(deps: BotStoreDeps) {
   const listeners = new Set<FeedListener>();
+  const workspaceKey = deps.workspaceIdentity?.trim() || deps.workspacePath;
   let cached: DsBotRoster | null = null;
   let inflight: Promise<DsBotRoster> | null = null;
   let refreshing: Promise<DsBotRoster> | null = null;
@@ -566,17 +579,45 @@ export function createBotStore(deps: BotStoreDeps) {
       ) {
         cached = null;
       }
+      // 重挂载优先用上一次的花名册快照：ready 之后侧栏不再停在「正在设置」，
+      // 随后在后台换成这次读到的真实结果。
+      let fromSnapshot = false;
+      if (
+        !cached &&
+        (payload?.models === undefined ||
+          payload.models === rosterSnapshots.get(workspaceKey)?.modelsKey)
+      ) {
+        const snapshot = rosterSnapshots.get(workspaceKey);
+        if (snapshot) {
+          cached = snapshot;
+          fromSnapshot = true;
+        }
+      }
       if (!cached) {
         if (inflight) return inflight;
         inflight = loadRoster()
           .then((roster) => {
             cached = roster;
+            rosterSnapshots.set(workspaceKey, roster);
             return roster;
           })
           .finally(() => {
             inflight = null;
           });
         return inflight;
+      }
+      if (fromSnapshot && !inflight) {
+        // 快照只负责首帧；真实数据（新建/删除的 Agent、外部审批）靠这次刷新补齐。
+        inflight = loadRoster()
+          .then((roster) => {
+            cached = roster;
+            rosterSnapshots.set(workspaceKey, roster);
+            return roster;
+          })
+          .catch(() => cached as DsBotRoster)
+          .finally(() => {
+            inflight = null;
+          });
       }
       // 缓存命中时也要刷新待处理交互：审批/提问是外部事件，不刷新的话卡片永远不会出现。
       // 只有集合真的变化才提升 revision，避免每 7.5 秒无意义地重绘整个侧栏。
@@ -920,6 +961,7 @@ export function createBotStore(deps: BotStoreDeps) {
         color?: string;
         instructions?: string;
         role?: string;
+        description?: string;
         model?: string;
         effort?: string | null;
         sectionId?: string | null;
@@ -939,6 +981,7 @@ export function createBotStore(deps: BotStoreDeps) {
         ...(payload?.avatar ? { avatar: payload.avatar } : {}),
         ...(payload?.color ? { color: payload.color } : {}),
         ...(payload?.role ? { role: payload.role } : {}),
+        ...(payload?.description ? { description: payload.description } : {}),
         ...(payload?.instructions
           ? { instructions: payload.instructions }
           : {}),
@@ -972,6 +1015,7 @@ export function createBotStore(deps: BotStoreDeps) {
           color?: string;
           role?: string;
           instructions?: string;
+          description?: string;
           pinned?: boolean;
           hidden?: boolean;
           sectionId?: string | null;
@@ -997,6 +1041,9 @@ export function createBotStore(deps: BotStoreDeps) {
         ...(patch.avatar !== undefined ? { avatar: patch.avatar } : {}),
         ...(patch.color !== undefined ? { color: patch.color } : {}),
         ...(patch.role !== undefined ? { role: patch.role } : {}),
+        ...(patch.description !== undefined
+          ? { description: patch.description }
+          : {}),
         ...(patch.instructions !== undefined
           ? { instructions: patch.instructions }
           : {}),
