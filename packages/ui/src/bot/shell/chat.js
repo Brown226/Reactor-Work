@@ -191,9 +191,10 @@ function useChat(botId, part, feed) {
     try {
       // 桥接层对「参数不合法 / 会话不可用」返回 { ok: false } 而不抛错。
       // 必须把它当成失败回滚，否则用户消息会永远停在 pending（看不到、也发不出去）。
+      // [本地定制] 失败时带上 store 给出的原因，用户才知道是哪一步没走通。
       const result = await actions.send(sessionId, text);
       if (result && result.ok === false)
-        throw new Error("这条消息没有发出去，请稍后重试。");
+        throw new Error(result.reason || "这条消息没有发出去，请稍后重试。");
     } catch (error) {
       setPending((list) => list.filter((item) => item !== entry));
       throw error;

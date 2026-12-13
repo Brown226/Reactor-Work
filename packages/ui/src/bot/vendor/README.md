@@ -16,7 +16,10 @@ Apache-2.0（见 `LICENSE-ds-bot.txt`）。
 早期约定是「原样拷贝，上游升级时整目录覆盖」。这条约定**已经不成立**：
 
 - 18 个既有文件带 `[Reactor 本地定制]` 注释（群搜索、任务板、改动审查、通知开关、
-  拖拽排序、设置台分组导航等）。
+  拖拽排序、设置台分组导航等）。2026-12-12 起另有 6 个文件的 `call` 改走桥接：
+  `index.js` / `cells.js` / `details-drawer.js` / `agent-cards.js` / `local-agents-page.js` /
+  `side-chat.js`（连同 `group-search.js`，`./api.js` 在 Reactor 侧已无引用）。
+  升级时以 `grep -rl "Reactor 本地定制" .` 的实际结果为准，不要按这里的数字。
 - 另有 7 个从上游回补的文件（`overlay-boundary.js` / `reading.js` / `motion-rest.js` /
   `polling.js` / `bot-tasks.js` / `bot-model-batch.js` / `bot-models-page.js`）。
 - 以及第二轮从 0.4.3 吸收的 9 个（`myers-diff.js` / `code-highlight.js` / `math-render.js` /

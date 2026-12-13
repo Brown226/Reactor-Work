@@ -140,6 +140,16 @@ export function TaskAutoArchiveSettings({
   );
 }
 
+/**
+ * 普通用户不展示的「高级 / 运维」设置：终端字体、HTTP 代理、No-Proxy、自定义 CA。
+ *
+ * 理由：代理与证书由 IT 统一下发到 setting.json / 环境变量，终端字体只影响内置终端；
+ * 放进常规设置页会让普通用户误改网络出口，出了问题也很难排查。
+ * 这些配置本身仍可读写（配置层未改），需要临时放出时把常量改成 true；
+ * 后续若要按角色控制，把这里换成「管理员可见」的判定即可。
+ */
+const SHOW_ADVANCED_NETWORK_SETTINGS = false;
+
 export function GeneralSectionContent({
   localePreference,
   notificationEnabled,
@@ -409,39 +419,41 @@ export function GeneralSectionContent({
             />
           }
         />
-        <SettingsRow
-          searchId="settings.terminalFontFamily"
-          label={intl.formatMessage({ id: "settings.terminalFontFamily" })}
-          description={intl.formatMessage({ id: "settings.terminalFontFamilyDescription" })}
-          control={
-            <Button
-              type="button"
-              size="lg"
-              disabled={!isTerminalFontFamilyDirty}
-              onClick={() => void handleTerminalFontFamilySave()}
-            >
-              {intl.formatMessage({ id: "settings.dataBaseDirSave" })}
-            </Button>
-          }
-          detail={
-            <Input
-              size="lg"
-              value={localTerminalFontFamily}
-              placeholder={intl.formatMessage({
-                id: "settings.terminalFontFamilyPlaceholder",
-              })}
-              onChange={(event) => {
-                setLocalTerminalFontFamily(event.currentTarget.value);
-              }}
-              onKeyDown={(event) => {
-                if (event.key === "Enter" && isTerminalFontFamilyDirty) {
-                  void handleTerminalFontFamilySave();
-                }
-              }}
-              className="max-w-[520px] font-mono"
-            />
-          }
-        />
+        {SHOW_ADVANCED_NETWORK_SETTINGS ? (
+          <SettingsRow
+            searchId="settings.terminalFontFamily"
+            label={intl.formatMessage({ id: "settings.terminalFontFamily" })}
+            description={intl.formatMessage({ id: "settings.terminalFontFamilyDescription" })}
+            control={
+              <Button
+                type="button"
+                size="lg"
+                disabled={!isTerminalFontFamilyDirty}
+                onClick={() => void handleTerminalFontFamilySave()}
+              >
+                {intl.formatMessage({ id: "settings.dataBaseDirSave" })}
+              </Button>
+            }
+            detail={
+              <Input
+                size="lg"
+                value={localTerminalFontFamily}
+                placeholder={intl.formatMessage({
+                  id: "settings.terminalFontFamilyPlaceholder",
+                })}
+                onChange={(event) => {
+                  setLocalTerminalFontFamily(event.currentTarget.value);
+                }}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" && isTerminalFontFamilyDirty) {
+                    void handleTerminalFontFamilySave();
+                  }
+                }}
+                className="max-w-[520px] font-mono"
+              />
+            }
+          />
+        ) : null}
         {showIntegratedTerminalShell ? (
           <SettingsRow
             searchId="settings.integratedTerminalShell"
@@ -475,113 +487,115 @@ export function GeneralSectionContent({
         ) : null}
       </SettingsGroupCard>
 
-      <SettingsGroupCard>
-        <SettingsRow
-          searchId="settings.httpProxy"
-          label={intl.formatMessage({ id: "settings.httpProxy" })}
-          description={intl.formatMessage({ id: "settings.httpProxyDescription" })}
-          control={
-            <Button
-              type="button"
-              size="lg"
-              disabled={!isHttpProxyDirty}
-              onClick={() => void handleHttpProxySave()}
-            >
-              {intl.formatMessage({ id: "settings.dataBaseDirSave" })}
-            </Button>
-          }
-          detail={
-            <Input
-              size="lg"
-              value={localHttpProxy}
-              placeholder={intl.formatMessage({
-                id: "settings.httpProxyPlaceholder",
-              })}
-              onChange={(event) => {
-                setLocalHttpProxy(event.currentTarget.value);
-              }}
-              onKeyDown={(event) => {
-                if (event.key === "Enter" && isHttpProxyDirty) {
-                  void handleHttpProxySave();
-                }
-              }}
-              className="max-w-[520px] font-mono"
-            />
-          }
-        />
-        {/* No Proxy 与 HTTP 代理共同决定同一出口策略，必须贴在代理地址下面。*/}
-        <SettingsRow
-          searchId="settings.httpProxyNoProxy"
-          label={intl.formatMessage({ id: "settings.httpProxyNoProxy" })}
-          description={intl.formatMessage({
-            id: "settings.httpProxyNoProxyDescription",
-          })}
-          control={
-            <Button
-              type="button"
-              size="lg"
-              disabled={!isHttpProxyNoProxyDirty}
-              onClick={() => void handleHttpProxyNoProxySave()}
-            >
-              {intl.formatMessage({ id: "settings.dataBaseDirSave" })}
-            </Button>
-          }
-          detail={
-            <Input
-              size="lg"
-              value={localHttpProxyNoProxy}
-              placeholder={intl.formatMessage({
-                id: "settings.httpProxyNoProxyPlaceholder",
-              })}
-              onChange={(event) => {
-                setLocalHttpProxyNoProxy(event.currentTarget.value);
-              }}
-              onKeyDown={(event) => {
-                if (event.key === "Enter" && isHttpProxyNoProxyDirty) {
-                  void handleHttpProxyNoProxySave();
-                }
-              }}
-              className="max-w-[520px] font-mono"
-            />
-          }
-        />
-        {/* 自定义 CA 属于 HTTP 代理的同一网络出口策略，必须跟代理输入放在同一卡片里。*/}
-        <SettingsRow
-          searchId="settings.httpProxyCaCertPath"
-          label={intl.formatMessage({ id: "settings.httpProxyCaCertPath" })}
-          description={intl.formatMessage({
-            id: "settings.httpProxyCaCertPathDescription",
-          })}
-          control={
-            <Button
-              type="button"
-              size="lg"
-              disabled={!isHttpProxyCaCertPathDirty}
-              onClick={() => void handleHttpProxyCaCertPathSave()}
-            >
-              {intl.formatMessage({ id: "settings.dataBaseDirSave" })}
-            </Button>
-          }
-          detail={
-            <Input
-              size="lg"
-              value={localHttpProxyCaCertPath}
-              placeholder={intl.formatMessage({
-                id: "settings.httpProxyCaCertPathPlaceholder",
-              })}
-              onChange={(event) => {
-                setLocalHttpProxyCaCertPath(event.currentTarget.value);
-              }}
-              onKeyDown={(event) => {
-                if (event.key === "Enter" && isHttpProxyCaCertPathDirty) {
-                  void handleHttpProxyCaCertPathSave();
-                }
-              }}
-              className="max-w-[520px] font-mono"
-            />
-          }
-        />
-      </SettingsGroupCard>
+      {SHOW_ADVANCED_NETWORK_SETTINGS ? (
+        <SettingsGroupCard>
+          <SettingsRow
+            searchId="settings.httpProxy"
+            label={intl.formatMessage({ id: "settings.httpProxy" })}
+            description={intl.formatMessage({ id: "settings.httpProxyDescription" })}
+            control={
+              <Button
+                type="button"
+                size="lg"
+                disabled={!isHttpProxyDirty}
+                onClick={() => void handleHttpProxySave()}
+              >
+                {intl.formatMessage({ id: "settings.dataBaseDirSave" })}
+              </Button>
+            }
+            detail={
+              <Input
+                size="lg"
+                value={localHttpProxy}
+                placeholder={intl.formatMessage({
+                  id: "settings.httpProxyPlaceholder",
+                })}
+                onChange={(event) => {
+                  setLocalHttpProxy(event.currentTarget.value);
+                }}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" && isHttpProxyDirty) {
+                    void handleHttpProxySave();
+                  }
+                }}
+                className="max-w-[520px] font-mono"
+              />
+            }
+          />
+          {/* No Proxy 与 HTTP 代理共同决定同一出口策略，必须贴在代理地址下面。*/}
+          <SettingsRow
+            searchId="settings.httpProxyNoProxy"
+            label={intl.formatMessage({ id: "settings.httpProxyNoProxy" })}
+            description={intl.formatMessage({
+              id: "settings.httpProxyNoProxyDescription",
+            })}
+            control={
+              <Button
+                type="button"
+                size="lg"
+                disabled={!isHttpProxyNoProxyDirty}
+                onClick={() => void handleHttpProxyNoProxySave()}
+              >
+                {intl.formatMessage({ id: "settings.dataBaseDirSave" })}
+              </Button>
+            }
+            detail={
+              <Input
+                size="lg"
+                value={localHttpProxyNoProxy}
+                placeholder={intl.formatMessage({
+                  id: "settings.httpProxyNoProxyPlaceholder",
+                })}
+                onChange={(event) => {
+                  setLocalHttpProxyNoProxy(event.currentTarget.value);
+                }}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" && isHttpProxyNoProxyDirty) {
+                    void handleHttpProxyNoProxySave();
+                  }
+                }}
+                className="max-w-[520px] font-mono"
+              />
+            }
+          />
+          {/* 自定义 CA 属于 HTTP 代理的同一网络出口策略，必须跟代理输入放在同一卡片里。*/}
+          <SettingsRow
+            searchId="settings.httpProxyCaCertPath"
+            label={intl.formatMessage({ id: "settings.httpProxyCaCertPath" })}
+            description={intl.formatMessage({
+              id: "settings.httpProxyCaCertPathDescription",
+            })}
+            control={
+              <Button
+                type="button"
+                size="lg"
+                disabled={!isHttpProxyCaCertPathDirty}
+                onClick={() => void handleHttpProxyCaCertPathSave()}
+              >
+                {intl.formatMessage({ id: "settings.dataBaseDirSave" })}
+              </Button>
+            }
+            detail={
+              <Input
+                size="lg"
+                value={localHttpProxyCaCertPath}
+                placeholder={intl.formatMessage({
+                  id: "settings.httpProxyCaCertPathPlaceholder",
+                })}
+                onChange={(event) => {
+                  setLocalHttpProxyCaCertPath(event.currentTarget.value);
+                }}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" && isHttpProxyCaCertPathDirty) {
+                    void handleHttpProxyCaCertPathSave();
+                  }
+                }}
+                className="max-w-[520px] font-mono"
+              />
+            }
+          />
+        </SettingsGroupCard>
+      ) : null}
 
       <SettingsGroupCard>
         {isDesktop ? (

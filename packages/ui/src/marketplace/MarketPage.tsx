@@ -11,6 +11,7 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react
 import { stageAtLeast } from "@zcode/shared";
 import type {
   EngineeringCapability,
+  EngineeringCatalogMeta,
   ServerAgentDefinition,
   ServerSkillCatalogItem,
 } from "@zcode/shared";
@@ -35,12 +36,17 @@ import {
 import { ConnectorDetailDialog } from "@/marketplace/ConnectorDetailDialog.js";
 import { ExpertAvatar } from "@/marketplace/ExpertAvatar.js";
 import { ExpertDetailDialog } from "@/marketplace/ExpertDetailDialog.js";
+import { ExpertScenarioRail } from "@/marketplace/ExpertScenarioRail.js";
+import { buildExpertScenarios } from "@/marketplace/expertScenarios.js";
+import { MarketCardPrimaryAction, MarketCardShell } from "@/marketplace/MarketCardShell.js";
+import { MarketSkeletonGrid } from "@/marketplace/MarketSkeleton.js";
+import { useMarketActionState } from "@/marketplace/useMarketActionState.js";
 import { buildExpertSummonPrompt, formatCompactCount } from "@/marketplace/expertSummon.js";
 import { SkillDetailDialog } from "@/marketplace/SkillDetailDialog.js";
 import { SkillIcon } from "@/marketplace/SkillIcon.js";
 import { PluginsSection } from "@/settings/PluginsSection.js";
 import { SubagentsSection } from "@/settings/SubagentsSection.js";
-import { Bot, MessageCircle, MoreHorizontal, Plug, Plus, Sparkles, Zap } from "lucide-react";
+import { Bot, MessageCircle, MoreHorizontal, Plug, Sparkles } from "lucide-react";
 
 export interface MarketPageProps {
   workspacePath?: string | null;
@@ -69,80 +75,111 @@ type ExpertSort = "default" | "hot" | "new";
 type ConnectorState =
   | { status: "idle" }
   | { status: "loading" }
-  | { status: "ready"; capabilities: readonly EngineeringCapability[] }
+  | {
+      status: "ready";
+      capabilities: readonly EngineeringCapability[];
+      catalog?: EngineeringCatalogMeta;
+    }
   | { status: "error"; message: string };
 
 function toMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
+/** 卡片 meta 行的日期口径：只到「月-日」，卡片不承载精确时间。 */
+function formatMonthDay(value: string, locale: string): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  return new Intl.DateTimeFormat(locale, { month: "2-digit", day: "2-digit" }).format(date);
+}
+
 function ExpertCard({
   agent,
   onOpen,
   onSummon,
+  onInstall,
 }: {
   agent: ServerAgentDefinition;
   onOpen: (name: string) => void;
-  /** 已安装且宿主有新建会话通道时提供；卡片悬浮时显示「召唤」。 */
+  /** 已安装且宿主有新建会话通道时提供；卡片右上角常驻「召唤」。 */
   onSummon?: (agent: ServerAgentDefinition) => void;
+  /** 未安装时的「安装」；宿主未提供时隐藏（Web 无企业服务端）。 */
+  onInstall?: (name: string) => Promise<unknown>;
 }) {
   const { intl, locale } = useZCodeIntl();
+  const actions = useMarketActionState();
+  const entry = actions.read(agent.name);
   const canSummon = Boolean(onSummon && agent.installed);
+  // 未安装的专家此前整张卡没有任何动作，用户只能点进详情才知道能装。
+  // 与技能卡对齐：列表层就给出「安装」这个主转化动作。
+  const canInstall = Boolean(onInstall && !agent.installed);
   const description = agent.description || agent.persona?.slice(0, 120) || "";
+  // meta 行只保留「能帮用户判断要不要点」的三项：归属、更新时间、使用量。
+  // 已安装状态交给右上角按钮表达，不再单独占一个徽章位。
+  const meta = [
+    agent.official
+      ? intl.formatMessage({ id: "marketplace.card.official" })
+      : (agent.author ?? null),
+    agent.updatedAt
+      ? intl.formatMessage(
+          { id: "marketplace.card.updatedAt" },
+          { date: formatMonthDay(agent.updatedAt, locale) },
+        )
+      : null,
+    agent.uses > 0
+      ? intl.formatMessage(
+          { id: "marketplace.card.uses" },
+          { count: formatCompactCount(agent.uses, locale) },
+        )
+      : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
+  const handleInstall = () => {
+    if (!onInstall) return;
+    void actions.run(agent.name, async () => {
+      await onInstall(agent.name);
+    });
+  };
+
   return (
-    <div
-      data-testid={`expert-card-${agent.name}`}
-      className="group relative flex min-w-0 flex-col gap-3 rounded-2xl border border-card-border bg-card p-5 text-left transition-all hover:border-border-hover hover:shadow-sm"
+    <MarketCardShell
+      testId={`expert-card-${agent.name}`}
+      openLabel={agent.title}
+      onOpen={() => onOpen(agent.name)}
+      meta={meta}
+      action={
+        canSummon ? (
+          <MarketCardPrimaryAction
+            label={intl.formatMessage({ id: "marketplace.card.summon" })}
+            onClick={() => onSummon?.(agent)}
+          />
+        ) : canInstall ? (
+          <MarketCardPrimaryAction
+            label={
+              entry.phase === "pending"
+                ? intl.formatMessage({ id: "marketplace.card.installing" })
+                : entry.phase === "error"
+                  ? intl.formatMessage({ id: "common.retry" })
+                  : intl.formatMessage({ id: "marketplace.dialog.install" })
+            }
+            busy={entry.phase === "pending"}
+            disabled={entry.phase === "pending"}
+            title={entry.phase === "error" ? entry.message : undefined}
+            onClick={handleInstall}
+          />
+        ) : undefined
+      }
     >
-      {/* 整卡点击区独立成透明按钮，内容不拦截指针；悬浮「召唤」按钮单独置顶。 */}
-      <button
-        type="button"
-        onClick={() => onOpen(agent.name)}
-        aria-label={agent.title}
-        className="absolute inset-0 z-0 rounded-2xl focus-visible:ring-2 focus-visible:ring-input-border-focused focus-visible:outline-none"
-      />
-      <div className="pointer-events-none relative z-10 flex min-w-0 items-start gap-3">
+      <div className="pointer-events-none relative z-10 flex min-w-0 items-start gap-3 pr-20">
         <ExpertAvatar agent={agent} className="size-12" />
         <div className="min-w-0 flex-1">
-          <div className="flex min-w-0 items-center gap-2 pr-12">
-            <span className="truncate text-ui-lg font-semibold text-foreground">{agent.title}</span>
-            {agent.installed ? (
-              <span className="inline-flex shrink-0 items-center rounded-md bg-surface px-1.5 py-0.5 text-ui-xs text-foreground-subtle ring-1 ring-border">
-                {intl.formatMessage({ id: "marketplace.card.installed" })}
-              </span>
-            ) : null}
-          </div>
+          <div className="truncate text-ui-lg font-semibold text-foreground">{agent.title}</div>
           <p className="mt-1 line-clamp-2 text-ui-sm text-foreground-subtle">{description}</p>
         </div>
       </div>
-      {agent.tags.length > 0 ? (
-        <div className="pointer-events-none relative z-10 flex min-w-0 flex-wrap gap-1.5">
-          {agent.tags.slice(0, 3).map((tag) => (
-            <span
-              key={tag}
-              className="inline-flex min-h-5 items-center rounded-md bg-surface px-2 text-ui-xs text-foreground-subtle"
-            >
-              {tag}
-            </span>
-          ))}
-        </div>
-      ) : null}
-      {agent.uses > 0 ? (
-        <div className="pointer-events-none relative z-10 flex items-center gap-1 text-ui-xs text-foreground-subtle">
-          <Zap className="size-3.5" aria-hidden="true" />
-          {formatCompactCount(agent.uses, locale)}
-        </div>
-      ) : null}
-      {canSummon ? (
-        <button
-          type="button"
-          onClick={() => onSummon?.(agent)}
-          className="absolute right-5 top-5 z-20 inline-flex h-7 items-center rounded-lg bg-foreground px-2.5 text-ui-xs font-medium text-background opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-none"
-        >
-          {intl.formatMessage({ id: "marketplace.card.summon" })}
-        </button>
-      ) : null}
-    </div>
+    </MarketCardShell>
   );
 }
 
@@ -184,81 +221,63 @@ function SkillCard({
   onOpen: (name: string) => void;
   /** 宿主提供新建会话通道时传入；安装且启用才渲染「去试试」。 */
   onUse?: (item: ServerSkillCatalogItem) => void;
-  /** 未安装时的「+ 安装」；宿主未提供时隐藏。 */
-  onInstall?: (name: string) => void;
+  /** 未安装时的「安装」；宿主未提供时隐藏。返回 false 视为失败（hook 内部已捕获错误）。 */
+  onInstall?: (name: string) => Promise<boolean>;
 }) {
   const { intl, locale } = useZCodeIntl();
+  const actions = useMarketActionState();
+  const entry = actions.read(item.name);
   const showUse = shouldShowSkillUseAction({
     installed: item.installed,
     enabled: item.enabled,
     hasCreateTask: Boolean(onUse),
   });
-  const showStats = item.uses > 0 || item.hot > 0;
+  // meta 行：归属 · 版本 · 标签（最多 3 个），合并成一条 `·` 文本，不再堆 pill。
+  // 打包技能（原「套件」）追加「含 N 项技能」——这是不建套件页之后唯一的套件感来源。
+  // 使用量/安装量并进同一行：技能卡此前为它们单开一行，卡片高度被撑到 150px，
+  // 而这一行信息密度并不比 meta 高。
+  const meta = [
+    item.author ?? intl.formatMessage({ id: "marketplace.card.official" }),
+    item.version ? `v${item.version}` : null,
+    item.packageKind === "pack" && item.subSkillCount > 0
+      ? intl.formatMessage({ id: "marketplace.card.skillPackCount" }, { count: item.subSkillCount })
+      : null,
+    item.uses > 0
+      ? intl.formatMessage(
+          { id: "marketplace.card.uses" },
+          { count: formatCompactCount(item.uses, locale) },
+        )
+      : null,
+    item.hot > 0
+      ? intl.formatMessage(
+          { id: "marketplace.card.installs" },
+          { count: formatCompactCount(item.hot, locale) },
+        )
+      : null,
+    item.tags.length > 0 ? item.tags.slice(0, 3).join(" / ") : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
+  const handleInstall = () => {
+    if (!onInstall) return;
+    void actions.run(item.name, async () => {
+      // 安装关系以服务端为准：hook 内部失败会返回 false 而不是抛错，这里补一层，
+      // 让按钮可以显示「重试」。
+      const ok = await onInstall(item.name);
+      if (!ok) throw new Error(intl.formatMessage({ id: "marketplace.card.installFailed" }));
+    });
+  };
+
   return (
-    <div
-      data-testid={`skill-card-${item.name}`}
-      className="group relative flex min-w-0 flex-col gap-3 rounded-2xl border border-card-border bg-card p-5 text-left transition-all hover:border-border-hover hover:shadow-sm"
-    >
-      {/* 整卡点击区独立成透明按钮，内容不拦截指针；右上角动作按钮单独置顶。 */}
-      <button
-        type="button"
-        onClick={() => onOpen(item.name)}
-        aria-label={item.title}
-        className="absolute inset-0 z-0 rounded-2xl focus-visible:ring-2 focus-visible:ring-input-border-focused focus-visible:outline-none"
-      />
-      <div className="pointer-events-none relative z-10 flex min-w-0 items-start gap-3 pr-20">
-        <span
-          aria-hidden="true"
-          className="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-surface"
-        >
-          <SkillIcon
-            icon={item.icon}
-            title={item.title}
-            className="size-full object-cover"
-            textClassName="text-2xl"
-          />
-        </span>
-        <div className="min-w-0 flex-1">
-          <div className="truncate text-ui-lg font-semibold text-foreground">{item.title}</div>
-          <p className="mt-1 line-clamp-1 text-ui-sm text-foreground-subtle">
-            {item.description || ""}
-          </p>
-        </div>
-      </div>
-      {item.tags.length > 0 ? (
-        <div className="pointer-events-none relative z-10 flex min-w-0 flex-wrap gap-1.5">
-          {item.tags.slice(0, 3).map((tag) => (
-            <span
-              key={tag}
-              className="inline-flex min-h-5 items-center rounded-md bg-surface px-2 text-ui-xs text-foreground-subtle"
-            >
-              {tag}
-            </span>
-          ))}
-        </div>
-      ) : null}
-      {showStats ? (
-        <div className="pointer-events-none relative z-10 flex items-center gap-3 text-ui-xs text-foreground-subtle">
-          {item.uses > 0 ? (
-            <span>
-              {intl.formatMessage(
-                { id: "marketplace.card.uses" },
-                { count: formatCompactCount(item.uses, locale) },
-              )}
-            </span>
-          ) : null}
-          {item.hot > 0 ? (
-            <span>
-              {intl.formatMessage(
-                { id: "marketplace.card.installs" },
-                { count: formatCompactCount(item.hot, locale) },
-              )}
-            </span>
-          ) : null}
-        </div>
-      ) : null}
-      <div className="absolute right-5 top-5 z-20 flex items-center gap-1.5">
-        {item.installed ? (
+    <MarketCardShell
+      testId={`skill-card-${item.name}`}
+      openLabel={item.title}
+      onOpen={() => onOpen(item.name)}
+      meta={meta}
+      className="gap-2.5 p-4"
+      action={
+        item.installed ? (
           <>
             <CardAction
               label={intl.formatMessage({ id: "marketplace.dialog.more" })}
@@ -276,15 +295,42 @@ function SkillCard({
             ) : null}
           </>
         ) : onInstall ? (
-          <CardAction
-            label={intl.formatMessage({ id: "marketplace.dialog.install" })}
-            onClick={() => onInstall(item.name)}
-          >
-            <Plus className="size-4" aria-hidden="true" />
-          </CardAction>
-        ) : null}
+          <MarketCardPrimaryAction
+            label={
+              entry.phase === "pending"
+                ? intl.formatMessage({ id: "marketplace.card.installing" })
+                : entry.phase === "error"
+                  ? intl.formatMessage({ id: "common.retry" })
+                  : intl.formatMessage({ id: "marketplace.dialog.install" })
+            }
+            busy={entry.phase === "pending"}
+            disabled={entry.phase === "pending"}
+            title={entry.phase === "error" ? entry.message : undefined}
+            onClick={handleInstall}
+          />
+        ) : undefined
+      }
+    >
+      <div className="pointer-events-none relative z-10 flex min-w-0 items-center gap-2.5 pr-20">
+        <span
+          aria-hidden="true"
+          className="flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-surface text-foreground-subtle"
+        >
+          <SkillIcon
+            icon={item.icon}
+            title={item.title}
+            className="size-full object-cover"
+            textClassName="text-ui-base font-semibold"
+          />
+        </span>
+        <div className="min-w-0 flex-1">
+          <div className="truncate text-ui-base font-semibold text-foreground">{item.title}</div>
+          <p className="mt-0.5 line-clamp-1 text-ui-xs text-foreground-subtle">
+            {item.description || ""}
+          </p>
+        </div>
       </div>
-    </div>
+    </MarketCardShell>
   );
 }
 
@@ -318,12 +364,19 @@ function ConnectorView({
   state,
   query,
   onOpen,
+  onRefresh,
+  refreshing,
+  expectServer,
   t,
 }: {
   hasPort: boolean;
   state: ConnectorState;
   query: string;
   onOpen: (capability: EngineeringCapability) => void;
+  onRefresh: () => void;
+  refreshing: boolean;
+  /** 已登录企业服务端：此时仍拿到内置清单，说明同步没成功，而不是「本地独立模式」。 */
+  expectServer: boolean;
   t: (id: string, values?: Record<string, string | number>) => string;
 }) {
   if (!hasPort) {
@@ -334,9 +387,7 @@ function ConnectorView({
     );
   }
   if (state.status === "idle" || state.status === "loading") {
-    return (
-      <p className="py-8 text-center text-ui-base text-foreground-subtle">{t("common.loading")}</p>
-    );
+    return <MarketSkeletonGrid count={3} columns={3} label={t("marketplace.skeleton.loading")} />;
   }
   if (state.status === "error") {
     return (
@@ -345,37 +396,162 @@ function ConnectorView({
       </div>
     );
   }
+  // 目录来源行：管理台停用连接器后，界面到底读的是服务端目录还是出厂清单，
+  // 此前只能靠猜。这里把来源、条数、同步时间摆出来，新增/下架是否生效一眼可见。
+  const header = (
+    <ConnectorCatalogHeader
+      catalog={state.catalog}
+      refreshing={refreshing}
+      onRefresh={onRefresh}
+      expectServer={expectServer}
+      t={t}
+    />
+  );
+  // 已登录却只拿到内置清单 = 服务端目录没同步成功。此时**一条都不展示**：
+  // 内置清单是出厂能力，管理台可能已经整体停用，摆出来会让人以为「还能用」。
+  if (state.catalog?.source === "builtin" && expectServer) {
+    return (
+      <div className="space-y-3">
+        {header}
+        <p className="py-8 text-center text-ui-base text-foreground-subtle">
+          {t("marketplace.connector.catalogHidden")}
+        </p>
+      </div>
+    );
+  }
   if (state.capabilities.length === 0) {
     return (
-      <p className="py-8 text-center text-ui-base text-foreground-subtle">
-        {t("marketplace.connector.empty")}
-      </p>
+      <div className="space-y-3">
+        {header}
+        <p className="py-8 text-center text-ui-base text-foreground-subtle">
+          {t("marketplace.connector.empty")}
+        </p>
+      </div>
     );
   }
   const filtered = filterCapabilities(state.capabilities, query);
   if (filtered.length === 0) {
     return (
-      <p className="py-8 text-center text-ui-base text-foreground-subtle">
-        {t("marketplace.connector.noMatch")}
-      </p>
+      <div className="space-y-3">
+        {header}
+        <p className="py-8 text-center text-ui-base text-foreground-subtle">
+          {t("marketplace.connector.noMatch")}
+        </p>
+      </div>
     );
   }
   return (
-    <div
-      data-testid="marketplace-connector-grid"
-      className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3"
-    >
-      {filtered.map((capability) => (
-        <EngineeringCapabilityCard
-          key={capability.server}
-          capability={capability}
-          variant="full"
-          onOpen={onOpen}
-          t={t}
-        />
-      ))}
+    <div className="space-y-3">
+      {header}
+      <div
+        data-testid="marketplace-connector-grid"
+        className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3"
+      >
+        {filtered.map((capability) => (
+          <EngineeringCapabilityCard
+            key={capability.server}
+            capability={capability}
+            variant="full"
+            onOpen={onOpen}
+            t={t}
+          />
+        ))}
+      </div>
     </div>
   );
+}
+
+/**
+ * 目录来源行。
+ *
+ * 三种状态分开说，避免「看起来一样」的三种情况被混为一谈：
+ *   - server 且新鲜：服务端目录 + 同步时间；
+ *   - server 但过期：目录已过期，新建连接会被守卫拦住；
+ *   - builtin：从未同步成功，页面显示的是出厂清单（不是管理台下发的内容）。
+ */
+function ConnectorCatalogHeader({
+  catalog,
+  refreshing,
+  onRefresh,
+  expectServer,
+  t,
+}: {
+  catalog: EngineeringCatalogMeta | undefined;
+  refreshing: boolean;
+  onRefresh: () => void;
+  expectServer: boolean;
+  t: (id: string, values?: Record<string, string | number>) => string;
+}) {
+  // 旧宿主不返回 catalog：不显示来源行，保持原样，避免给出错误结论。
+  if (!catalog) return null;
+  const time = formatCatalogTime(catalog.fetchedAt, t);
+  const builtin = catalog.source === "builtin";
+  // 已登录却拿到内置清单 = 同步没成功（路径 / 权限 / 接口不通），不是「本地独立模式」。
+  const builtinUnexpected = builtin && expectServer;
+  const label = builtin
+    ? builtinUnexpected
+      ? t("marketplace.connector.catalogBuiltinUnexpected")
+      : t("marketplace.connector.catalogBuiltin")
+    : catalog.stale
+      ? t("marketplace.connector.catalogStale", { count: catalog.count, time })
+      : t("marketplace.connector.catalogServer", { count: catalog.count, time });
+  return (
+    <div className="flex min-w-0 items-center gap-2">
+      <span
+        className={cn(
+          "shrink-0 rounded-full",
+          builtinUnexpected
+            ? "size-1.5 bg-amber-500"
+            : builtin
+              ? "size-1.5 bg-foreground-subtlest"
+              : "size-1.5 bg-green-500",
+        )}
+        aria-hidden="true"
+      />
+      <span
+        className={cn(
+          "min-w-0 truncate text-ui-caption",
+          builtinUnexpected
+            ? "text-amber-600 dark:text-amber-400"
+            : builtin || catalog.stale
+              ? "text-foreground-subtle"
+              : "text-foreground-subtlest",
+        )}
+      >
+        {label}
+      </span>
+      <Button
+        type="button"
+        variant="ghost"
+        size="sm"
+        className="ml-auto h-7 shrink-0 px-2 text-ui-caption"
+        disabled={refreshing}
+        onClick={onRefresh}
+      >
+        {refreshing
+          ? t("marketplace.connector.catalogRefreshing")
+          : builtinUnexpected
+            ? t("marketplace.connector.catalogRetry")
+            : t("marketplace.connector.catalogRefresh")}
+      </Button>
+    </div>
+  );
+}
+
+/** 同步时间的相对口径：刚同步说「刚刚」，一天内说分钟/小时，再久就给日期。 */
+function formatCatalogTime(
+  value: string | undefined,
+  t: (id: string, values?: Record<string, string | number>) => string,
+): string {
+  if (!value) return "";
+  const time = Date.parse(value);
+  if (!Number.isFinite(time)) return "";
+  const minutes = Math.floor((Date.now() - time) / 60_000);
+  if (minutes <= 0) return t("marketplace.connector.syncJustNow");
+  if (minutes < 60) return t("marketplace.connector.syncMinutes", { count: minutes });
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return t("marketplace.connector.syncHours", { count: hours });
+  return formatMonthDay(value, "zh-CN");
 }
 
 /**
@@ -430,6 +606,8 @@ export function MarketPage({
   // 否则管理台停用/收回授权后，这里会一直显示上一份清单。
   const engineeringRefresh = platform.engineering?.refresh;
   const [connectorState, setConnectorState] = useState<ConnectorState>({ status: "idle" });
+  // 目录手动刷新：诊断只读，页头给一个显式入口，省得用户为了「管理台刚改完」重启客户端。
+  const [connectorRefreshing, setConnectorRefreshing] = useState(false);
   // 连接器详情：存 server 名而不是整条能力对象，避免诊断刷新后弹层显示陈旧数据。
   const [connectorOpenServer, setConnectorOpenServer] = useState<string | null>(null);
 
@@ -495,16 +673,9 @@ export function MarketPage({
   // hook 动作具名解出（useCallback 稳定），供下方 effects / 回调依赖。
   const skillsGetDetail = skillsMarket.getDetail;
 
-  // 进入「套件」分段（技能视图 + 市场模式 + 已登录）即拉一次套件摘要；幂等 GET，可重复触发。
-  // 进入「连接器」视图才拉一次只读诊断；端口缺失时保持 idle，由渲染层说明「仅桌面端可用」。
-  // 依赖里只放 diagnose 引用与视图：端口对象在宿主侧只创建一次，引用稳定，
-  // 不会因为每次渲染新建闭包而反复触发诊断。
-  useEffect(() => {
-    if (view !== "connector") return;
-    if (!engineeringDiagnose) return;
-    let active = true;
-
-    const load = async (options: { refresh: boolean; silent: boolean }) => {
+  const loadConnectorReport = useCallback(
+    async (options: { refresh: boolean; silent: boolean }) => {
+      if (!engineeringDiagnose) return;
       if (!options.silent) setConnectorState({ status: "loading" });
       try {
         // 先对齐再诊断：管理台刚停用的连接器不能因为本地缓存还在就继续显示。
@@ -513,24 +684,43 @@ export function MarketPage({
           await engineeringRefresh().catch(() => undefined);
         }
         const report = await engineeringDiagnose();
-        if (active) setConnectorState({ status: "ready", capabilities: report.capabilities ?? [] });
+        setConnectorState({
+          status: "ready",
+          capabilities: report.capabilities ?? [],
+          ...(report.catalog ? { catalog: report.catalog } : {}),
+        });
       } catch (cause) {
-        if (active) setConnectorState({ status: "error", message: toMessage(cause) });
+        setConnectorState({ status: "error", message: toMessage(cause) });
       }
-    };
+    },
+    [engineeringDiagnose, engineeringRefresh],
+  );
 
-    void load({ refresh: true, silent: false });
+  const refreshConnectors = useCallback(() => {
+    setConnectorRefreshing(true);
+    void loadConnectorReport({ refresh: true, silent: true }).finally(() =>
+      setConnectorRefreshing(false),
+    );
+  }, [loadConnectorReport]);
+
+  // 进入「套件」分段（技能视图 + 市场模式 + 已登录）即拉一次套件摘要；幂等 GET，可重复触发。
+  // 进入「连接器」视图才拉一次只读诊断；端口缺失时保持 idle，由渲染层说明「仅桌面端可用」。
+  // 依赖里只放稳定引用：端口对象在宿主侧只创建一次，不会因每次渲染新建闭包而反复触发诊断。
+  useEffect(() => {
+    if (view !== "connector") return;
+    if (!engineeringDiagnose) return;
+
+    void loadConnectorReport({ refresh: true, silent: false });
     // 窗口重新获得焦点 = 用户很可能刚在管理台改完切回来，这时必须重新对齐；
     // silent 保证已有列表不闪回 loading 骨架。
     const onFocus = () => {
-      void load({ refresh: true, silent: true });
+      void loadConnectorReport({ refresh: true, silent: true });
     };
     window.addEventListener("focus", onFocus);
     return () => {
-      active = false;
       window.removeEventListener("focus", onFocus);
     };
-  }, [engineeringDiagnose, engineeringRefresh, view]);
+  }, [engineeringDiagnose, loadConnectorReport, view]);
 
   const runExpertAction = useCallback(
     async (operation: () => Promise<{ catalog: readonly ServerAgentDefinition[] }>) => {
@@ -652,11 +842,33 @@ export function MarketPage({
     (value: string | null, tags: readonly string[]) => {
       if (category === "all") return true;
       const target = category.toLowerCase();
-      return collectEntryCategories(value, tags).some(
-        (entry) => entry.toLowerCase() === target,
-      );
+      return collectEntryCategories(value, tags).some((entry) => entry.toLowerCase() === target);
     },
     [category],
+  );
+
+  // 场景栏与 chips 同源（分类 = 场景），顺序沿用「条目多的在前」。
+  // 只在未搜索、未选分类时出现：过滤态下的场景栏会和结果集不一致。
+  const expertScenarios = useMemo(
+    () =>
+      buildExpertScenarios({
+        agents: expertCatalog,
+        categories: expertCategories,
+        labelOf: categoryLabel,
+      }),
+    [categoryLabel, expertCatalog, expertCategories],
+  );
+
+  /** 场景内点击专家：能直接开工的就召唤，否则退回详情（与卡片行为的差别只在「少一步」）。 */
+  const handleScenarioPick = useCallback(
+    (agent: ServerAgentDefinition) => {
+      if (agent.installed && onCreateTask) {
+        handleExpertSummon(agent);
+        return;
+      }
+      setExpertOpenName(agent.name);
+    },
+    [handleExpertSummon, onCreateTask],
   );
 
   const expertItems = useMemo(() => {
@@ -692,7 +904,13 @@ export function MarketPage({
         return false;
       }
       if (!normalizedQuery) return true;
-      return [item.name, item.title, item.description ?? "", item.category ?? "", item.tags.join(" ")]
+      return [
+        item.name,
+        item.title,
+        item.description ?? "",
+        item.category ?? "",
+        item.tags.join(" "),
+      ]
         .join(" ")
         .toLowerCase()
         .includes(normalizedQuery);
@@ -913,6 +1131,9 @@ export function MarketPage({
           state={connectorState}
           query={query}
           onOpen={(capability) => setConnectorOpenServer(capability.server)}
+          onRefresh={refreshConnectors}
+          refreshing={connectorRefreshing}
+          expectServer={loggedIn}
           t={(id, values) => intl.formatMessage({ id }, values as never)}
         />
       ) : mode === "market" ? (
@@ -935,6 +1156,10 @@ export function MarketPage({
               </button>
             ))}
           </div>
+
+          {view === "expert" && !query.trim() && category === "all" ? (
+            <ExpertScenarioRail scenarios={expertScenarios} onPick={handleScenarioPick} />
+          ) : null}
 
           {view === "skill" &&
           skillsMarket.featured.length > 0 &&
@@ -979,19 +1204,49 @@ export function MarketPage({
           ) : null}
 
           {statusLoaded && loggedIn && !loadedOnce ? (
-            <p className="py-8 text-center text-ui-base text-foreground-subtle">
-              {intl.formatMessage({ id: "common.loading" })}
-            </p>
+            <MarketSkeletonGrid
+              count={view === "expert" ? 8 : 6}
+              columns={view === "expert" ? 4 : 3}
+              label={intl.formatMessage({ id: "marketplace.skeleton.loading" })}
+            />
           ) : (view === "expert" ? expertItems : skillItems).length === 0 ? (
-            <p className="py-8 text-center text-ui-base text-foreground-subtle">
-              {intl.formatMessage({ id: "marketplace.empty" })}
-            </p>
+            <div className="flex flex-col items-center justify-center gap-3 rounded-2xl border border-card-border bg-card px-6 py-10 text-center">
+              <p className="text-ui-base font-medium text-foreground">
+                {intl.formatMessage({
+                  id:
+                    query.trim() || category !== "all"
+                      ? "marketplace.empty"
+                      : view === "expert"
+                        ? "marketplace.empty.expert"
+                        : "marketplace.empty.skill",
+                })}
+              </p>
+              {query.trim() || category !== "all" ? (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    setQuery("");
+                    setCategory("all");
+                  }}
+                >
+                  {intl.formatMessage({ id: "marketplace.empty.clearFilters" })}
+                </Button>
+              ) : view === "expert" ? (
+                <Button variant="outline" size="sm" onClick={() => setView("skill")}>
+                  {intl.formatMessage({ id: "marketplace.empty.expertAction" })}
+                </Button>
+              ) : (
+                <Button variant="outline" size="sm" onClick={() => onOpenPluginStore()}>
+                  {intl.formatMessage({ id: "marketplace.empty.skillAction" })}
+                </Button>
+              )}
+            </div>
           ) : (
             <div
-              className={cn(
-                "grid grid-cols-1 gap-4 sm:grid-cols-2",
-                view === "expert" ? "xl:grid-cols-4" : "xl:grid-cols-3",
-              )}
+              // 专家与技能都是 3 列：专家卡此前 4 列，标题/描述挤到两行断字，
+              // 右上角也放不下「召唤 / 安装」；技能卡内容更少，3 列已足够疏朗。
+              className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3"
             >
               {view === "expert"
                 ? expertItems.map((agent) => (
@@ -1000,6 +1255,11 @@ export function MarketPage({
                       agent={agent}
                       onOpen={(name) => setExpertOpenName(name)}
                       onSummon={agent.installed && onCreateTask ? handleExpertSummon : undefined}
+                      onInstall={
+                        experts.available && !agent.installed
+                          ? (name) => experts.install(name)
+                          : undefined
+                      }
                     />
                   ))
                 : skillItems.map((item) => (
@@ -1008,7 +1268,7 @@ export function MarketPage({
                       item={item}
                       onOpen={(name) => setSkillOpenName(name)}
                       onUse={onCreateTask ? handleSkillStarter : undefined}
-                      onInstall={(name) => void skillsMarket.install(name)}
+                      onInstall={(name) => skillsMarket.install(name)}
                     />
                   ))}
             </div>

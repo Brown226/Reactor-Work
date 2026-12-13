@@ -24,6 +24,8 @@ import lakesideLodgeUrl from "@/assets/background-presets/lakeside-lodge.jpg";
 import moonTerracesUrl from "@/assets/background-presets/moon-terraces.jpg";
 import pinkWillowUrl from "@/assets/background-presets/pink-willow.jpg";
 
+import { BACKGROUND_ROTATION_HOUR_OPTIONS } from "./backgroundRotation.js";
+
 /**
  * 预置背景标识。`none` 表示不使用预置；自定义图片存在时以图片为准。
  *
@@ -67,6 +69,16 @@ export interface BackgroundThemeSettings {
    * 默认关闭：动效是「主动选择」的个性化，不是默认负担。
    */
   motion: boolean;
+  /**
+   * 自动轮换间隔（小时）；0 = 关闭。
+   *
+   * 与 `motion` 是两件事：motion 是「图怎么动」，rotation 是「隔多久换一张图」。
+   * 只轮换风景族位图壁纸（见 `BACKGROUND_ROTATION_POOL`）：渐变族是抽象底色，
+   * 混进轮换会让人以为主题坏了。
+   */
+  rotationHours: number;
+  /** 下次轮换时间（epoch ms）；关闭或尚未安排时为 null。 */
+  rotationNextAt: number | null;
 }
 
 export const BACKGROUND_THEME_STORAGE_KEY = "zcode-background-theme";
@@ -106,6 +118,8 @@ export const DEFAULT_BACKGROUND_THEME_SETTINGS: BackgroundThemeSettings = {
   blurPx: 10,
   scrimPercent: 60,
   motion: false,
+  rotationHours: 0,
+  rotationNextAt: null,
 };
 
 /**
@@ -169,6 +183,15 @@ const PRESET_BITMAP_IMAGE: Partial<Record<BackgroundPresetId, { full: string; th
 
 /** 渐变族预置标识：只有这些才在 `PRESET_BACKGROUND_IMAGE` 里有取值。 */
 type GradientPresetId = "mist" | "sky" | "dusk" | "dune" | "basalt";
+
+// 轮换语义（间隔选项、池、下一张）拆在 backgroundRotation.ts：那部分不依赖位图资源，
+// 可以被 Node 单测直接加载；这里只做转出，保持既有 import 路径不变。
+export {
+  BACKGROUND_ROTATION_HOUR_OPTIONS,
+  BACKGROUND_ROTATION_POOL,
+  nextRotationPreset,
+  rotationIntervalMs,
+} from "./backgroundRotation.js";
 
 /**
  * 风景壁纸的调色板：从图片实际主色采样后推导出的强调色与底色倾向。
@@ -262,7 +285,11 @@ export function normalizeBackgroundThemeSettings(
   fallback: BackgroundThemeSettings = DEFAULT_BACKGROUND_THEME_SETTINGS,
 ): BackgroundThemeSettings {
   const record = (value ?? {}) as Partial<Record<keyof BackgroundThemeSettings, unknown>>;
-  return {
+  const rotationHours =
+    typeof record.rotationHours === "number"
+      ? Math.trunc(record.rotationHours)
+      : fallback.rotationHours;
+  const normalized: BackgroundThemeSettings = {
     presetId: isBackgroundPresetId(record.presetId) ? record.presetId : fallback.presetId,
     imagePath:
       typeof record.imagePath === "string" && record.imagePath.trim().length > 0
@@ -283,7 +310,19 @@ export function normalizeBackgroundThemeSettings(
           )
         : fallback.scrimPercent,
     motion: typeof record.motion === "boolean" ? record.motion : fallback.motion,
+    rotationHours: BACKGROUND_ROTATION_HOUR_OPTIONS.includes(
+      rotationHours as (typeof BACKGROUND_ROTATION_HOUR_OPTIONS)[number],
+    )
+      ? rotationHours
+      : fallback.rotationHours,
+    rotationNextAt:
+      typeof record.rotationNextAt === "number" && Number.isFinite(record.rotationNextAt)
+        ? record.rotationNextAt
+        : null,
   };
+  // 关闭轮换时清掉到期时间，避免残留值让下次开启误判「已到期」。
+  if (normalized.rotationHours <= 0) normalized.rotationNextAt = null;
+  return normalized;
 }
 
 export function isBackgroundEnabled(settings: BackgroundThemeSettings): boolean {

@@ -2,7 +2,8 @@
 // starts one. A chat is a list of question/answer entries; a follow-up carries
 // the chat's earlier finished pairs to the model.
 import { createElement as h, useEffect, useRef, useState } from 'react'
-import { call } from './api.js'
+// [Reactor 本地定制] 宿主通信走 shell 的桥接 call，没有上游的 HTTP `api/bot` 路由。
+import { call } from '../../shell/hostApi.js'
 import { MarkdownText } from '../../adapters/primitives.js'
 import { hostText, t } from './i18n.js'
 import { failureText, mdLabels } from './btw.js'

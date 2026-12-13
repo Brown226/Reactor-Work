@@ -36,6 +36,13 @@ export class BotCallError extends Error {
 const unsupported = (endpoint) =>
   new BotCallError(`睿核智伴暂未实现 ${endpoint}`, "bot/unsupported");
 
+const refuseLocalAgent = () => {
+  throw new BotCallError(
+    "睿核智伴暂不支持接入本地命令行 Agent。",
+    "bot/refused",
+  );
+};
+
 /* ------------------------------------------------------------------ *
  * 参数规范化层
  *
@@ -425,6 +432,14 @@ const ENDPOINTS = {
   "bot-task-read": (payload) => botStore.readTask(payload),
   "bot-task-send": (payload) => botStore.sendTask(payload),
   "bot-stop-task": (payload) => botStore.stopTask(payload),
+  // 本地命令行 Agent（Claude Code 等）：睿核智伴的 Bot 不跑在外部 CLI 上，没有这层宿主。
+  // 读给「不可用」的空结果（新建 Bot 表单据此不列本机 CLI），写给明确的拒绝。
+  "local-agents": () => ({ available: false, detected: [], custom: [] }),
+  "local-agent-refresh": () => ({ available: false, detected: [], custom: [] }),
+  "local-agent-add": refuseLocalAgent,
+  "local-agent-update": refuseLocalAgent,
+  "local-agent-remove": refuseLocalAgent,
+  "local-agent-models": refuseLocalAgent,
 };
 
 /**
@@ -485,10 +500,6 @@ const WEB_UNAVAILABLE = new Set([
   "mail-rule-set",
   "mail-send-answer",
   "mail-sign-in-code",
-  "local-agent-add",
-  "local-agent-models",
-  "local-agent-remove",
-  "local-agent-update",
   "secret-allow",
   "secret-cancel",
   "secret-delete",

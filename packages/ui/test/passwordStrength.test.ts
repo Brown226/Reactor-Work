@@ -2,7 +2,7 @@
  * 密码强度规则纯逻辑回归
  * （`npx tsx --test packages/ui/test/passwordStrength.test.ts`）。
  *
- * 为什么值得钉：这五条规则是「初始密码必须改」的最后一道闸。
+ * 为什么值得钉：这几条规则是「初始密码必须改」的最后一道闸。
  * 两个方向的错都不会报错，只会静悄悄地削弱安全：
  *  - 规则过松（如只查长度）→ 用户把密码改成 `aaaaaaaa` 也算通过，强制改密白做；
  *  - 规则过严或漏一类 → 大量合法密码被拒，用户卡在弹窗里进不了应用。
@@ -66,15 +66,15 @@ test("空格不算特殊符号（避免用户用一串空格糊弄长度）", ()
 test("firstFailedPasswordRule 指出第一条未通过的规则", () => {
   assert.equal(firstFailedPasswordRule("Abcd@1234"), null);
   assert.equal(firstFailedPasswordRule("abc"), "length", "先报长度（最短的木板）");
-  assert.equal(firstFailedPasswordRule("abcdefgh"), "upper");
-  assert.equal(firstFailedPasswordRule("ABCDEFGH"), "lower");
+  assert.equal(firstFailedPasswordRule("abcdefgh"), "letterCase", "缺大写");
+  assert.equal(firstFailedPasswordRule("ABCDEFGH"), "letterCase", "缺小写");
   assert.equal(firstFailedPasswordRule("Abcdefgh"), "digit");
   assert.equal(firstFailedPasswordRule("Abcd1234"), "special");
 });
 
-test("规则表共五条且顺序为长度→小写→大写→数字→特殊", () => {
+test("规则表共四条且顺序为长度→大小写→数字→特殊", () => {
   assert.deepEqual(
     PASSWORD_RULES.map((r) => r.id),
-    ["length", "lower", "upper", "digit", "special"],
+    ["length", "letterCase", "digit", "special"],
   );
 });

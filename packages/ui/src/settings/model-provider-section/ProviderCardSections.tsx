@@ -15,6 +15,10 @@ import type { ModelConnectivityResult } from "@zcode/shared";
 import { isApiKeyAccess, type ProviderApiType } from "@zcode/provider";
 import type { ProviderModelCatalogEntry, ProviderModelCatalogRequest } from "@zcode/services";
 import {
+  resolveProviderModelKind,
+  useProviderModelKind,
+} from "./modelKind.js";
+import {
   TID_MODEL_PROVIDER_ADD_MODEL_BUTTON,
   TID_MODEL_PROVIDER_BASE_URL_INPUT,
   TID_MODEL_PROVIDER_MODEL_DELETE_BUTTON,
@@ -344,6 +348,9 @@ export function ProviderApiKeySection({
   );
 }
 
+/** 模型类型 Tab：与服务端目录的 kind 对齐（chat / embedding / rerank）。 */
+export { classifyProviderModelKind } from "./modelKind.js";
+
 function createEmptyModel(): ProviderSettingsFormModel {
   return {
     kind: "candidate",
@@ -402,6 +409,12 @@ export function ProviderModelsSection({
   const { intl } = useZCodeIntl();
   const { providerSettingsService } = useServices();
   const [addDialogOpen, setAddDialogOpen] = useState(false);
+  /** 模型列表按页面顶部的类型分段过滤（见 modelKind.tsx）。 */
+  const modelKind = useProviderModelKind();
+  const visibleModels = useMemo(
+    () => models.filter((model) => resolveProviderModelKind(model) === modelKind),
+    [models, modelKind],
+  );
   const [addSaving, setAddSaving] = useState(false);
   const addSavingRef = useRef(false);
   const [addCommitError, setAddCommitError] = useState<string | null>(null);
@@ -604,14 +617,15 @@ export function ProviderModelsSection({
         onOpenChange={setCatalogOpen}
         onConfirm={handleCatalogConfirm}
       />
-      {models.length > 0 ? (
+      {visibleModels.length > 0 ? (
         <div className="overflow-hidden rounded-lg border border-input-border bg-input">
           <SortableProviderModelList
-            modelIds={models.map((model) => model.modelId)}
-            sortableModelIds={models.map((model) => model.modelId)}
-            onReorder={onReorderModelIds}
+            modelIds={visibleModels.map((model) => model.modelId)}
+            sortableModelIds={visibleModels.map((model) => model.modelId)}
+            // 类型 Tab 过滤后是子集，拖拽排序会把「子集顺序」当成全局顺序写回去，直接关掉。
+            onReorder={visibleModels.length === models.length ? onReorderModelIds : undefined}
             renderModel={(_modelId, index) => {
-              const model = models[index]!;
+              const model = visibleModels[index]!;
               const inputFormat = model.config.properties?.inputFormat;
               const outputFormat = model.config.properties?.outputFormat;
               const completeProperties =
@@ -667,7 +681,12 @@ export function ProviderModelsSection({
       ) : (
         <div className="mt-1 flex h-12 items-center justify-start gap-2 rounded-lg border border-dashed border-border px-4 text-left text-ui-base text-foreground-subtle">
           <InfoIcon className="size-4 shrink-0" aria-hidden="true" />
-          {intl.formatMessage({ id: "settings.modelProvider.modelsEmpty" })}
+          {intl.formatMessage({
+            id:
+              models.length > 0
+                ? "settings.modelProvider.modelsEmptyKind"
+                : "settings.modelProvider.modelsEmpty",
+          })}
         </div>
       )}
       <>

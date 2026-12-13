@@ -43,6 +43,12 @@ import {
 } from "./model-provider-section/constants.js";
 import { ModelProviderSectionDetail } from "./model-provider-section/Detail.js";
 import { ModelProviderSectionLayout } from "./model-provider-section/SectionLayout.js";
+import {
+  ProviderModelKindProvider,
+  ProviderModelKindTabs,
+  resolveProviderModelKind,
+  type ProviderModelKindTab,
+} from "./model-provider-section/modelKind.js";
 import { ProviderTemplatePicker } from "./model-provider-section/ProviderTemplatePicker.js";
 import type { CodingPlanLoginOptions } from "./model-provider-section/codingPlanPricingCards.js";
 import { useModelProviderNavigation } from "./model-provider-section/useModelProviderNavigation.js";
@@ -1014,12 +1020,20 @@ export function ModelProviderSection({
     [handleSelectNavItem, persistProviderFamilyModeForNavItem],
   );
 
+  // 必须在 handleCreateProvider 之前声明：它读 modelKind 来决定新建供应商归属哪一类。
+  const [modelKind, setModelKind] = useState<ProviderModelKindTab>("text");
+
   const handleCreateProvider = useCallback(
     async (input: { templateId?: string; providerName?: string }) => {
       setCreatingProvider(true);
       try {
         // Provider 模板名只有中英两套，非中文界面语言用英文名。
-        const created = await createPersonalProvider({ ...input, locale: toZhOrEnLocale(locale) });
+        // kind 记在供应商上：新建时就归到当前类型，之后只在该类型的 Tab 里出现。
+        const created = await createPersonalProvider({
+          ...input,
+          locale: toZhOrEnLocale(locale),
+          initialConfig: { kind: modelKind },
+        });
         setPendingCreatedProviderId(created.providerId);
         setSelectedNodeKey(createCustomProviderNodeKey(created.providerId));
         setTemplatePickerOpen(false);
@@ -1030,7 +1044,7 @@ export function ModelProviderSection({
         setCreatingProvider(false);
       }
     },
-    [createPersonalProvider, locale],
+    [createPersonalProvider, locale, modelKind],
   );
 
   const marketingRequest = useStore(marketingNavigation, (state) => state.request);
@@ -1110,6 +1124,76 @@ export function ModelProviderSection({
   const presetLoading = loading || modelProvidersRefreshing;
   const customLoading = loading || modelProvidersRefreshing;
 
+  // 模型类型分段（2026-12-13）：与服务端目录的 kind 对齐。整页共用一份选择，
+  // 由 ProviderModelKindProvider 往下传，右侧模型列表按它过滤。
+  const modelKindCounts = useMemo(() => {
+    const counts: Record<ProviderModelKindTab, number> = {
+      text: 0,
+      image: 0,
+      video: 0,
+      embedding: 0,
+      rerank: 0,
+    };
+    for (const provider of modelProviders ?? []) {
+      for (const model of provider.models ?? []) {
+        counts[resolveProviderModelKind(model)] += 1;
+      }
+    }
+    return counts;
+  }, [modelProviders]);
+
+  // 左栏只列「这个类型确实有模型」的供应商。服务端下发的企业 provider 一个地址
+  // 里就装着 text/image/video 三类，按供应商的 kind 过滤会让图像/视频永远看不到，
+  // 所以这里按**模型**判断：切到哪类，就只显示有该类模型的供应商。
+  const visibleNavigationGroups = useMemo(
+    () =>
+      navigationGroups
+        .map((group) => ({
+          ...group,
+          items: group.items.filter((item) => {
+            const provider = "provider" in item ? item.provider : null;
+            if (!provider) return false;
+            return (provider.models ?? []).some(
+              (model) => resolveProviderModelKind(model) === modelKind,
+            );
+          }),
+        }))
+        .filter((group) => group.items.length > 0),
+    [navigationGroups, modelKind],
+  );
+
+  /*
+   * 切 Tab 时把右侧面板一起带走。
+   *
+   * 反例（用户实际遇到）：在「重排序模型」下选中 SiliconFlow，再切回「对话模型」，
+   * 左栏已经没有 SiliconFlow 了，右侧却还挂着它的 Base URL / API Key —— 看起来像
+   * 两个类型的配置共用了同一份。
+   *
+   * 这里刻意**不用 useEffect 去校正**：试过两版，都会和 `useModelProviderNavigation`
+   * 内部的回退逻辑互相改 state，撞上 React 的 "Maximum update depth exceeded"。
+   * 直接挂在切 Tab 这个动作上——清空选中，让导航层按新的可见集合重新落位。
+   */
+  const handleModelKindChange = useCallback((next: ProviderModelKindTab) => {
+    setModelKind(next);
+    setSelectedNodeKey(null);
+  }, []);
+
+  /*
+   * 渲染时再校正一次，纯计算、不碰 state。
+   *
+   * 为什么不能只靠切 Tab 清空：清空后导航层会拿**全量** navigationItems 回退，
+   * 于是又落回"睿核智伴 服务端"这种不属于当前类型的第一项——残留问题换个姿势还在。
+   * 这里按当前类型的可见集合算出一个有效 key 交给详情面板：不在集合里就退到该类型
+   * 第一项，集合为空就给 null（右侧显示本类型空态）。
+   */
+  const effectiveSelectedNodeKey = useMemo(() => {
+    const visibleKeys = visibleNavigationGroups
+      .flatMap((group) => group.items)
+      .map((item) => resolveModelProviderSideSelectionKey(item));
+    if (selectedNodeKey && visibleKeys.includes(selectedNodeKey)) return selectedNodeKey;
+    return visibleKeys[0] ?? null;
+  }, [selectedNodeKey, visibleNavigationGroups]);
+
   if (loadError) {
     return (
       <div className="flex min-h-64 flex-col items-center justify-center gap-3 text-ui-base">
@@ -1122,9 +1206,17 @@ export function ModelProviderSection({
   }
 
   return (
-    <ModelProviderSectionLayout
-      description={intl.formatMessage({ id: "settings.modelProviderDescription" })}
-      refreshLabel={intl.formatMessage({ id: "settings.modelProvider.refresh" })}
+    <ProviderModelKindProvider value={modelKind}>
+      <ModelProviderSectionLayout
+        description={intl.formatMessage({ id: "settings.modelProviderDescription" })}
+        modelKindTabs={
+          <ProviderModelKindTabs
+            counts={modelKindCounts}
+            onChange={handleModelKindChange}
+            value={modelKind}
+          />
+        }
+        refreshLabel={intl.formatMessage({ id: "settings.modelProvider.refresh" })}
       loadingLabel={intl.formatMessage({ id: "common.loading" })}
       presetLoading={presetLoading}
       customLoading={customLoading}
@@ -1151,8 +1243,8 @@ export function ModelProviderSection({
       }}
       addProviderLabel={intl.formatMessage({ id: "settings.modelProvider.addProviderAction" })}
       onAddProvider={() => setTemplatePickerOpen(true)}
-      navigationGroups={navigationGroups}
-      selectedNodeKey={selectedNodeKey}
+      navigationGroups={visibleNavigationGroups}
+      selectedNodeKey={effectiveSelectedNodeKey}
       onSelectNavItem={handleSelectNavItem}
       onReorderProviderIds={handleReorderProviderIds}
       reorderableProviderIds={reorderableProviderIds}
@@ -1240,6 +1332,7 @@ export function ModelProviderSection({
           }}
         />
       )}
-    </ModelProviderSectionLayout>
+      </ModelProviderSectionLayout>
+    </ProviderModelKindProvider>
   );
 }

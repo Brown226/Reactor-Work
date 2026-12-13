@@ -11,6 +11,7 @@ import superpowersIconUrl from "@/assets/plugin-icons/superpowers.png";
 import visualizeIconUrl from "@/assets/plugin-icons/visualize.png";
 import zcodeGuideIconUrl from "@/assets/plugin-icons/zcode-guide.png";
 import { isTrustedImageUrl } from "@/lib/trustedImageUrl.js";
+import { resolveServerAssetUrl } from "@/lib/serverAssetUrl.js";
 
 const OFFICIAL_PLUGIN_ICON_BY_ID: Readonly<Record<string, string>> = {
   "browser-use@zcode-plugins-official": browserUseIconUrl,
@@ -43,7 +44,10 @@ export function resolvePluginIconSource(
     const bundledIcon = OFFICIAL_PLUGIN_ICON_BY_ID[pluginId];
     if (bundledIcon) return bundledIcon;
   }
-  return isTrustedImageUrl(icon) ? icon : undefined;
+  // 服务端插件图标用 PUBLIC_URL 拼地址（内网常是管理台端口），与登录的 API origin
+  // 不一致时会被信任判定拒绝而退化成通用图标；先按白名单收敛 origin 再判定。
+  const resolved = resolveServerAssetUrl(icon);
+  return isTrustedImageUrl(resolved ?? undefined) ? (resolved ?? undefined) : undefined;
 }
 
 /**

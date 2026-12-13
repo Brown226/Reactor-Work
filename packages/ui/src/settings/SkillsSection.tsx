@@ -496,26 +496,6 @@ export function SkillsSection({
     await Promise.all([loadSkills(false), refreshSharedSkillStoreForCurrentWorkspace()]);
   }, [loadSkills, refreshSharedSkillStoreForCurrentWorkspace]);
 
-  const handleServerSkillSync = useCallback(async () => {
-    const result = await serverSkillSync.sync();
-    if (!result) return;
-    await reloadAfterServerSkillMutation();
-    if (result.authExpired) {
-      toast(intl.formatMessage({ id: "settings.skills.serverSync.authExpired" }));
-    } else if (result.skippedNotLoggedIn) {
-      toast(intl.formatMessage({ id: "settings.skills.serverSync.notLoggedIn" }));
-    } else if (result.offline) {
-      toast(intl.formatMessage({ id: "settings.skills.serverSync.offline" }));
-    } else {
-      toast(
-        intl.formatMessage(
-          { id: "settings.skills.serverSync.done" },
-          { changed: result.changed.length, removed: result.removed.length },
-        ),
-      );
-    }
-  }, [intl, reloadAfterServerSkillMutation, serverSkillSync]);
-
   const handleServerSkillUpdate = useCallback(
     async (skill: SkillSummary) => {
       await serverSkillSync.refreshFromServer(skill.name);
@@ -800,24 +780,6 @@ export function SkillsSection({
         importActionId="settings.skills.import.open"
         newActionId="settings.skills.create.open"
       />
-      {/* 企业服务端技能手动同步：host 未注册同步服务（旧 wire/测试 double）时整体隐藏。 */}
-      {serverSkillSync.available ? (
-        <ControlHintTooltip title={intl.formatMessage({ id: "settings.skills.serverSync.open" })}>
-          <Button
-            type="button"
-            variant="outline"
-            size="icon-lg"
-            disabled={serverSkillSync.busy}
-            aria-label={intl.formatMessage({ id: "settings.skills.serverSync.open" })}
-            onClick={() => void handleServerSkillSync()}
-          >
-            <RefreshCw
-              className={serverSkillSync.busy ? "size-3.5 animate-spin" : "size-3.5"}
-              aria-hidden="true"
-            />
-          </Button>
-        </ControlHintTooltip>
-      ) : null}
     </>
   );
   const remoteSyncAction = dataSync.visible ? (

@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import type {
+  InstalledResourcePack,
   ResourcePackError,
-  ResourcePackProgress,
+  ResourcePackProgressEvent,
   ResourcePackRelease,
   ResourcePackSnapshot,
 } from "@zcode/shared";
@@ -44,8 +45,14 @@ function formatTime(value: string | null | undefined, locale: string): string | 
 
 type InstallFeedback = { kind: "idle" } | { kind: "done" } | { kind: "error"; error: ResourcePackError };
 
+interface PackRow {
+  component: string;
+  release: ResourcePackRelease | null;
+  installed: InstalledResourcePack | null;
+}
+
 /**
- * 设置页「资源管理」：展示本机资源包与安装记录，并从企业服务端下载安装。
+ * 设置页「资源管理」：按组件展示本机安装状态与服务器可用版本。
  *
  * 边界：下载/校验/解压/替换全在 main 进程完成，这里只订阅进度与结果；
  * 服务端地址取自当前登录态，未登录时不发起任何请求。
@@ -60,31 +67,30 @@ export function ResourcePackSettingsSection() {
   const [snapshot, setSnapshot] = useState<ResourcePackSnapshot | null>(null);
   const [releases, setReleases] = useState<ResourcePackRelease[] | null>(null);
   const [listError, setListError] = useState(false);
-  const [progress, setProgress] = useState<ResourcePackProgress | null>(null);
+  const [progress, setProgress] = useState<ResourcePackProgressEvent | null>(null);
   const [feedback, setFeedback] = useState<InstallFeedback>({ kind: "idle" });
-  const [busy, setBusy] = useState(false);
-  const [confirmUninstall, setConfirmUninstall] = useState(false);
+  const [busyComponent, setBusyComponent] = useState<string | null>(null);
+  const [confirmUninstall, setConfirmUninstall] = useState<string | null>(null);
   const [refreshToken, setRefreshToken] = useState(0);
 
   useEffect(() => {
     if (!port) return;
     let active = true;
-    void port.getState().then(
-      (next) => {
-        if (active) setSnapshot(next);
-      },
-      (error: unknown) => logger.warn("[resource-pack] 读取本机状态失败", { error }),
-    );
-    const dispose = port.onProgress((next) => {
+    const load = () => {
+      void port.getState().then(
+        (next) => {
+          if (active) setSnapshot(next);
+        },
+        (error: unknown) => logger.warn("[resource-pack] 读取本机状态失败", { error }),
+      );
+    };
+    load();
+    const dispose = port.onProgress((event) => {
       if (!active) return;
-      setProgress(next);
-      if (next === null) {
-        void port.getState().then(
-          (value) => {
-            if (active) setSnapshot(value);
-          },
-          () => undefined,
-        );
+      setProgress(event.progress ? event : null);
+      if (event.progress === null) {
+        setBusyComponent(null);
+        load();
       }
     });
     return () => {
@@ -124,46 +130,68 @@ export function ResourcePackSettingsSection() {
     };
   }, [port, serverUrl, refreshToken]);
 
-  const installed = snapshot?.installed ?? null;
-  const latest = releases?.[0] ?? null;
-
-  const install = useCallback(async () => {
-    if (!port || !serverUrl || !latest || busy) return;
-    setBusy(true);
-    setFeedback({ kind: "idle" });
-    try {
-      const result = await port.install({ baseUrl: serverUrl, release: latest });
-      if ("error" in result) {
-        setFeedback({ kind: "error", error: result.error });
-      } else {
-        setSnapshot({ installed: result.installed, progress: null, error: null });
-        setFeedback({ kind: "done" });
-        setRefreshToken((value) => value + 1);
-      }
-    } catch (error) {
-      logger.warn("[resource-pack] 安装失败", { error });
-      setFeedback({ kind: "error", error: "network" });
-    } finally {
-      setBusy(false);
-      setProgress(null);
+  const rows = useMemo<PackRow[]>(() => {
+    const installedByComponent = new Map(
+      (snapshot?.packs ?? []).map((pack) => [pack.component, pack.installed] as const),
+    );
+    const next: PackRow[] = [];
+    for (const release of releases ?? []) {
+      const component = release.component ?? "";
+      next.push({
+        component,
+        release,
+        installed: installedByComponent.get(component) ?? null,
+      });
+      installedByComponent.delete(component);
     }
-  }, [busy, latest, port, serverUrl]);
+    // 只在本机存在的组件（离线安装，或服务端已下架）。
+    for (const [component, installed] of installedByComponent) {
+      next.push({ component, release: null, installed: installed ?? null });
+    }
+    return next;
+  }, [releases, snapshot]);
+
+  const install = useCallback(
+    async (release: ResourcePackRelease) => {
+      if (!port || !serverUrl || busyComponent !== null) return;
+      const component = release.component ?? "";
+      setBusyComponent(component);
+      setFeedback({ kind: "idle" });
+      try {
+        const result = await port.install({ baseUrl: serverUrl, release });
+        if ("error" in result) {
+          setFeedback({ kind: "error", error: result.error });
+        } else {
+          setFeedback({ kind: "done" });
+          setRefreshToken((value) => value + 1);
+        }
+      } catch (error) {
+        logger.warn("[resource-pack] 安装失败", { component, error });
+        setFeedback({ kind: "error", error: "network" });
+      } finally {
+        setBusyComponent(null);
+        setProgress(null);
+      }
+    },
+    [busyComponent, port, serverUrl],
+  );
 
   const uninstall = useCallback(async () => {
-    if (!port) return;
-    setBusy(true);
+    if (!port || confirmUninstall === null) return;
+    const component = confirmUninstall;
+    setBusyComponent(component);
     try {
-      await port.uninstall();
-      setSnapshot({ installed: null, progress: null, error: null });
+      await port.uninstall(component);
+      setRefreshToken((value) => value + 1);
       setFeedback({ kind: "idle" });
     } catch (error) {
-      logger.warn("[resource-pack] 卸载失败", { error });
+      logger.warn("[resource-pack] 卸载失败", { component, error });
       setFeedback({ kind: "error", error: "disk-space" });
     } finally {
-      setBusy(false);
-      setConfirmUninstall(false);
+      setBusyComponent(null);
+      setConfirmUninstall(null);
     }
-  }, [port]);
+  }, [confirmUninstall, port]);
 
   if (!port) {
     return (
@@ -173,16 +201,9 @@ export function ResourcePackSettingsSection() {
     );
   }
 
-  const percent =
-    progress && progress.totalBytes > 0
-      ? Math.min(100, Math.round((progress.receivedBytes / progress.totalBytes) * 100))
-      : 0;
   const phaseLabel = progress
-    ? intl.formatMessage({ id: `settings.resourcePack.phase.${progress.phase}` })
+    ? intl.formatMessage({ id: `settings.resourcePack.phase.${progress.progress!.phase}` })
     : null;
-  const upToDate = Boolean(installed && latest && installed.version === latest.version);
-  const installedAt = formatTime(installed?.installedAt, locale);
-  const publishedAt = formatTime(latest?.publishedAt, locale);
 
   return (
     <div className="space-y-4">
@@ -191,66 +212,13 @@ export function ResourcePackSettingsSection() {
           <h3 className="text-sm font-semibold text-foreground">
             {intl.formatMessage({ id: "settings.resourcePack.localTitle" })}
           </h3>
-          <Badge variant={installed ? "secondary" : "outline"}>
-            {intl.formatMessage({
-              id: installed ? "settings.resourcePack.installed" : "settings.resourcePack.notInstalled",
-            })}
-          </Badge>
-        </div>
-        {installed ? (
-          <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
-            <dt className="text-foreground-subtle">
-              {intl.formatMessage({ id: "settings.resourcePack.version" })}
-            </dt>
-            <dd className="text-foreground">{installed.version}</dd>
-            <dt className="text-foreground-subtle">
-              {intl.formatMessage({ id: "settings.resourcePack.size" })}
-            </dt>
-            <dd className="text-foreground">{formatBytes(installed.sizeBytes)}</dd>
-            {installedAt ? (
-              <>
-                <dt className="text-foreground-subtle">
-                  {intl.formatMessage({ id: "settings.resourcePack.installedAt" })}
-                </dt>
-                <dd className="text-foreground">{installedAt}</dd>
-              </>
-            ) : null}
-            <dt className="text-foreground-subtle">
-              {intl.formatMessage({ id: "settings.resourcePack.location" })}
-            </dt>
-            <dd className="break-all text-foreground-subtle">{installed.root}</dd>
-          </dl>
-        ) : (
-          <p className="mt-3 text-sm text-foreground-subtle">
-            {intl.formatMessage({ id: "settings.resourcePack.notInstalledHint" })}
-          </p>
-        )}
-        <div className="mt-3 flex flex-wrap items-center gap-2">
-          <Button size="sm" variant="outline" onClick={() => void port.reveal()}>
-            {intl.formatMessage({ id: "settings.resourcePack.reveal" })}
-          </Button>
-          <Button
-            size="sm"
-            variant="ghost"
-            disabled={!installed || busy}
-            onClick={() => setConfirmUninstall(true)}
-          >
-            {intl.formatMessage({ id: "settings.resourcePack.uninstall" })}
-          </Button>
-        </div>
-      </section>
-
-      <section className="rounded-lg border border-border p-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h3 className="text-sm font-semibold text-foreground">
-            {intl.formatMessage({ id: "settings.resourcePack.serverTitle" })}
-          </h3>
           {!serverUrl ? (
             <span className="text-xs text-foreground-subtle">
               {intl.formatMessage({ id: "settings.resourcePack.noServer" })}
             </span>
           ) : null}
         </div>
+
         {serverUrl && releases === null && !listError ? (
           <p className="mt-3 text-sm text-foreground-subtle">
             {intl.formatMessage({ id: "settings.resourcePack.loading" })}
@@ -264,65 +232,125 @@ export function ResourcePackSettingsSection() {
             </Button>
           </div>
         ) : null}
-        {serverUrl && releases && releases.length === 0 && !listError ? (
+        {serverUrl && releases && rows.length === 0 && !listError ? (
           <p className="mt-3 text-sm text-foreground-subtle">
             {intl.formatMessage({ id: "settings.resourcePack.empty" })}
           </p>
         ) : null}
-        {latest ? (
-          <div className="mt-3 space-y-3">
-            <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
-              <dt className="text-foreground-subtle">
-                {intl.formatMessage({ id: "settings.resourcePack.version" })}
-              </dt>
-              <dd className="text-foreground">{latest.version}</dd>
-              <dt className="text-foreground-subtle">
-                {intl.formatMessage({ id: "settings.resourcePack.size" })}
-              </dt>
-              <dd className="text-foreground">{formatBytes(latest.sizeBytes)}</dd>
-              {publishedAt ? (
-                <>
+
+        <ul className="mt-3 space-y-3">
+          {rows.map((row) => {
+            const component = row.component;
+            const activeProgress = progress?.component === component ? progress.progress : null;
+            const percent =
+              activeProgress && activeProgress.totalBytes > 0
+                ? Math.min(100, Math.round((activeProgress.receivedBytes / activeProgress.totalBytes) * 100))
+                : 0;
+            const name =
+              row.release?.displayName ||
+              row.installed?.displayName ||
+              (component
+                ? component
+                : intl.formatMessage({ id: "settings.resourcePack.legacyComponent" }));
+            const description = row.release?.description || row.release?.notes || null;
+            const upToDate = Boolean(
+              row.installed && row.release && row.installed.version === row.release.version,
+            );
+            const busy = busyComponent === component;
+            const installedAt = formatTime(row.installed?.installedAt, locale);
+            return (
+              <li key={component || "legacy"} className="rounded-md border border-border/70 p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="text-sm font-medium text-foreground">{name}</p>
+                    {description ? (
+                      <p className="mt-0.5 whitespace-pre-wrap text-xs text-foreground-subtle">
+                        {description}
+                      </p>
+                    ) : null}
+                  </div>
+                  <Badge variant={row.installed ? "secondary" : "outline"}>
+                    {intl.formatMessage({
+                      id: row.installed
+                        ? "settings.resourcePack.installed"
+                        : "settings.resourcePack.notInstalled",
+                    })}
+                  </Badge>
+                </div>
+
+                <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-xs">
                   <dt className="text-foreground-subtle">
-                    {intl.formatMessage({ id: "settings.resourcePack.publishedAt" })}
+                    {intl.formatMessage({ id: "settings.resourcePack.version" })}
                   </dt>
-                  <dd className="text-foreground">{publishedAt}</dd>
-                </>
-              ) : null}
-              {latest.notes?.trim() ? (
-                <>
+                  <dd className="text-foreground">
+                    {row.installed?.version ?? "—"}
+                    {row.release && row.release.version !== row.installed?.version
+                      ? ` → ${row.release.version}`
+                      : ""}
+                  </dd>
                   <dt className="text-foreground-subtle">
-                    {intl.formatMessage({ id: "settings.resourcePack.notes" })}
+                    {intl.formatMessage({ id: "settings.resourcePack.size" })}
                   </dt>
-                  <dd className="whitespace-pre-wrap text-foreground">{latest.notes}</dd>
-                </>
-              ) : null}
-            </dl>
-            <div className="flex flex-wrap items-center gap-2">
-              {progress ? (
-                <>
-                  <Button size="sm" variant="outline" onClick={() => void port.cancel()}>
-                    {intl.formatMessage({ id: "settings.resourcePack.cancel" })}
+                  <dd className="text-foreground">
+                    {formatBytes(row.release?.sizeBytes ?? row.installed?.sizeBytes ?? 0)}
+                  </dd>
+                  {installedAt ? (
+                    <>
+                      <dt className="text-foreground-subtle">
+                        {intl.formatMessage({ id: "settings.resourcePack.installedAt" })}
+                      </dt>
+                      <dd className="text-foreground">{installedAt}</dd>
+                    </>
+                  ) : null}
+                </dl>
+
+                <div className="mt-2 flex flex-wrap items-center gap-2">
+                  {activeProgress ? (
+                    <>
+                      <Button size="sm" variant="outline" onClick={() => void port.cancel()}>
+                        {intl.formatMessage({ id: "settings.resourcePack.cancel" })}
+                      </Button>
+                      <span className="text-xs text-foreground-subtle">
+                        {phaseLabel} · {formatBytes(activeProgress.receivedBytes)} /{" "}
+                        {formatBytes(activeProgress.totalBytes)}
+                      </span>
+                    </>
+                  ) : row.release ? (
+                    <Button
+                      size="sm"
+                      disabled={busy || upToDate}
+                      onClick={() => void install(row.release!)}
+                    >
+                      {intl.formatMessage({
+                        id: row.installed
+                          ? upToDate
+                            ? "settings.resourcePack.upToDate"
+                            : "settings.resourcePack.reinstall"
+                          : "settings.resourcePack.install",
+                      })}
+                    </Button>
+                  ) : null}
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => void port.reveal(component)}
+                  >
+                    {intl.formatMessage({ id: "settings.resourcePack.reveal" })}
                   </Button>
-                  <span className="text-xs text-foreground-subtle">
-                    {phaseLabel} · {formatBytes(progress.receivedBytes)} /{" "}
-                    {formatBytes(progress.totalBytes)}
-                  </span>
-                </>
-              ) : (
-                <Button size="sm" disabled={busy || upToDate} onClick={() => void install()}>
-                  {intl.formatMessage({
-                    id: installed
-                      ? upToDate
-                        ? "settings.resourcePack.upToDate"
-                        : "settings.resourcePack.reinstall"
-                      : "settings.resourcePack.install",
-                  })}
-                </Button>
-              )}
-            </div>
-          </div>
-        ) : null}
-        {progress ? <Progress className="mt-3" value={percent} /> : null}
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    disabled={!row.installed || busy}
+                    onClick={() => setConfirmUninstall(component)}
+                  >
+                    {intl.formatMessage({ id: "settings.resourcePack.uninstall" })}
+                  </Button>
+                </div>
+                {activeProgress ? <Progress className="mt-2" value={percent} /> : null}
+              </li>
+            );
+          })}
+        </ul>
       </section>
 
       {feedback.kind === "done" ? (
@@ -336,7 +364,10 @@ export function ResourcePackSettingsSection() {
         </p>
       ) : null}
 
-      <AlertDialog open={confirmUninstall} onOpenChange={setConfirmUninstall}>
+      <AlertDialog
+        open={confirmUninstall !== null}
+        onOpenChange={(open) => setConfirmUninstall(open ? confirmUninstall : null)}
+      >
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>

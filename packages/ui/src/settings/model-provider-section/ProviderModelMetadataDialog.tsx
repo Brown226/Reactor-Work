@@ -23,6 +23,7 @@ import {
   ProviderModelReasoningSettings,
 } from "@/settings/model-provider-section/ProviderModelSettingsGroups.js";
 import { isImeComposingKeyEvent } from "@/lib/imeComposition.js";
+import { useProviderModelKind } from "@/settings/model-provider-section/modelKind.js";
 import { TECHNICAL_INPUT_ATTRIBUTES } from "@/lib/technicalInputAttributes.js";
 import {
   ProviderModelMetadataDialogActions,
@@ -81,6 +82,11 @@ export function ProviderModelMetadataDialog({
   onModelIdBlur?: () => void;
 }) {
   const { intl } = useZCodeIntl();
+  // 向量 / 重排序模型没有上下文窗口、输入模态、推理档位这些概念——那些是对话模型的
+  // 字段。用户在这里改它们不会生效，真正决定检索引为的是「设置 → 知识库」里的
+  // 端点、密钥和维度。这里只保留模型 ID，并把入口指过去。
+  const modelKind = useProviderModelKind();
+  const isChatModel = modelKind === "text";
   const [validationAttempt, setValidationAttempt] = useState(0);
   const commit = async () => {
     const result = await onCommit();
@@ -160,11 +166,18 @@ export function ProviderModelMetadataDialog({
               id: "settings.modelProvider.editModelDescription",
             })}
           </DialogDescription>
-          <ModelSmartConfigSwitch
-            disabled={saving}
-            checked={smart}
-            onChange={(useRecommendedConfigValue) => onDraftChange({ useRecommendedConfigValue })}
-          />
+          {isChatModel ? (
+            <ModelSmartConfigSwitch
+              disabled={saving}
+              checked={smart}
+              onChange={(useRecommendedConfigValue) => onDraftChange({ useRecommendedConfigValue })}
+            />
+          ) : (
+            <p className="mt-2 text-ui-sm text-foreground-subtle">
+              向量 / 重排序模型的 Base URL、API Key 和向量维度在「设置 → 知识库 → 本地模型」里配置；
+              这里的上下文窗口、输入模态、推理档位都只对对话模型生效。
+            </p>
+          )}
         </DialogHeader>
         {/* 保存期间锁定正文交互，不改变原有滚动容器；页脚单独显示提交状态。 */}
         <div

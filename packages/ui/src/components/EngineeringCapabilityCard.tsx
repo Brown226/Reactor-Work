@@ -47,21 +47,27 @@ export function EngineeringCapabilityCard({
 
   const body = (
     <>
-      <ConnectorIcon
-        server={capability.server}
-        productName={capability.productName}
-        size={full ? 40 : 32}
-      />
+      <span className={cn("shrink-0", !capability.installed && "opacity-80")}>
+        <ConnectorIcon
+          server={capability.server}
+          productName={capability.productName}
+          size={full ? 40 : 32}
+        />
+      </span>
 
       <span className="min-w-0 flex-1">
         <span className="flex items-center gap-2">
           <span className="min-w-0 truncate text-ui-base font-medium text-foreground">
             {capability.productName}
           </span>
+          {/* 状态做成描边胶囊：原来是与名称同色的纯文字，在暗色卡上几乎没有视觉差，
+              用户扫视时无法区分「已装可用」和「装了才有」。 */}
           <span
             className={cn(
-              "shrink-0 text-ui-caption",
-              capability.installed ? "text-green-600 dark:text-green-400" : "text-foreground-subtlest",
+              "shrink-0 rounded-full px-1.5 py-px text-ui-caption ring-1",
+              capability.installed
+                ? "text-green-600 ring-green-600/30 dark:text-green-400 dark:ring-green-400/30"
+                : "text-foreground-subtlest ring-border",
             )}
           >
             {t(
@@ -101,7 +107,7 @@ export function EngineeringCapabilityCard({
   const shared = cn(
     "flex min-w-0 items-start gap-3 rounded-xl border border-border bg-surface p-3.5 text-left",
     interactive &&
-      "group transition-colors hover:border-border-hover hover:bg-card-selected focus-visible:ring-2 focus-visible:ring-input-border-focused focus-visible:outline-none",
+      "group transition-[border-color,background-color,box-shadow,transform] duration-150 hover:-translate-y-px hover:border-border-hover hover:bg-card-selected hover:shadow-sm focus-visible:ring-2 focus-visible:ring-input-border-focused focus-visible:outline-none motion-reduce:hover:translate-y-0",
   );
 
   if (!interactive) {

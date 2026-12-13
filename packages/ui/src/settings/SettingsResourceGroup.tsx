@@ -18,7 +18,9 @@ export function SettingsResourceGroupHeader({
   return actions ? (
     <div className="flex flex-wrap items-center justify-between gap-3">
       {heading}
-      {actions}
+      {/* 窄屏换行时操作组仍贴右：flex-wrap 把第二行从行首排，justify-between
+          只作用于第一行，所以操作组自己要带 ml-auto。 */}
+      <div className="ml-auto flex min-w-0 justify-end">{actions}</div>
     </div>
   ) : (
     heading

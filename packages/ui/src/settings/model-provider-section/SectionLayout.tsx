@@ -7,6 +7,8 @@ import { SettingsResourceHeaderActions } from "@/settings/SettingsResourceHeader
 
 interface ModelProviderSectionLayoutProps {
   description: string;
+  /** 页面顶部的模型类型分段（对话 / 向量 / 重排序）。 */
+  modelKindTabs?: ReactNode;
   refreshLabel: string;
   loadingLabel: string;
   presetLoading: boolean;
@@ -31,6 +33,7 @@ export function shouldShowModelProviderRefreshLoading(params: {
 
 export function ModelProviderSectionLayout({
   description,
+  modelKindTabs,
   refreshLabel,
   loadingLabel,
   presetLoading,
@@ -52,6 +55,7 @@ export function ModelProviderSectionLayout({
 
   return (
     <div className="space-y-4">
+      {modelKindTabs}
       <div className="flex items-start justify-between gap-3">
         <p className="text-ui-base leading-6 text-foreground-subtle">{description}</p>
         <SettingsResourceHeaderActions

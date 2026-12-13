@@ -6,10 +6,12 @@
  * 少一次无效请求。两边规则若需调整必须同步改——这是刻意接受的少量重复，
  * 换来的好处是 UI 不必等服务端响应才知道自己填得行不行。
  *
- * 规则：至少 8 位，且同时含大写字母、小写字母、数字、特殊符号。
+ * 规则：至少 8 位，且同时含大写+小写字母、数字、特殊符号。
+ * 大小写合成一条：手机号/姓名拼音式口令本来就容易只含一种大小写，
+ * 分成两条只会让清单变长，判据强度不变（两类都必须出现）。
  */
 
-/** 五条硬规则（顺序即展示顺序：先长度，后四类字符）。 */
+/** 四条硬规则（顺序即展示顺序：先长度，后字符类别）。 */
 export const PASSWORD_RULES = [
   {
     id: "length",
@@ -17,14 +19,9 @@ export const PASSWORD_RULES = [
     key: "settings.account.password.rule.length",
   },
   {
-    id: "lower",
-    test: (v: string) => /[a-z]/.test(v),
-    key: "settings.account.password.rule.lower",
-  },
-  {
-    id: "upper",
-    test: (v: string) => /[A-Z]/.test(v),
-    key: "settings.account.password.rule.upper",
+    id: "letterCase",
+    test: (v: string) => /[a-z]/.test(v) && /[A-Z]/.test(v),
+    key: "settings.account.password.rule.case",
   },
   {
     id: "digit",
@@ -38,7 +35,7 @@ export const PASSWORD_RULES = [
   },
 ] as const;
 
-/** 是否满足全部五条。空串一律 false（不要因为"没填"而显示成合格）。 */
+/** 是否满足全部规则。空串一律 false（不要因为"没填"而显示成合格）。 */
 export function isStrongPassword(value: string): boolean {
   if (!value) return false;
   return PASSWORD_RULES.every((rule) => rule.test(value));

@@ -13,18 +13,27 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { CheckIcon, ImagePlusIcon, XIcon } from "lucide-react";
 import { Switch } from "@/components/ui/switch.js";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select.js";
 import { cn } from "@/components/lib/utils.js";
 import { usePlatform } from "@/hooks/usePlatform.js";
 import { usePlatformUnavailable } from "@/hooks/usePlatformUnavailable.js";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 import {
   BACKGROUND_PRESETS,
+  BACKGROUND_ROTATION_HOUR_OPTIONS,
   getBackgroundPresetThumbImage,
   isSupportedBackgroundImagePath,
   MAX_BACKGROUND_BLUR_PX,
   MAX_BACKGROUND_SCRIM_PERCENT,
   MIN_BACKGROUND_BLUR_PX,
   MIN_BACKGROUND_SCRIM_PERCENT,
+  rotationIntervalMs,
   type BackgroundPresetId,
 } from "@/lib/backgroundTheme.js";
 import { useZCodeStore } from "@/store/StoreProvider.js";
@@ -140,7 +149,7 @@ function EffectCard({
 }
 
 export function BackgroundThemeSection() {
-  const { intl } = useZCodeIntl();
+  const { intl, locale } = useZCodeIntl();
   const platform = usePlatform();
   const backgroundTheme = useZCodeStore((state) => state.backgroundTheme);
   const setBackgroundTheme = useZCodeStore((state) => state.setBackgroundTheme);
@@ -219,6 +228,43 @@ export function BackgroundThemeSection() {
         ? intl.formatMessage({ id: "settings.background.imageFailed" })
         : null;
 
+  /**
+   * 切换轮换间隔：同时安排下一次到期时间。
+   *
+   * 改间隔后必须重置 `rotationNextAt`，否则老的到期时间会让新间隔第一次就提前触发
+   * （例如从「每天」切到「每小时」时，仍按昨天的到期时间等到明天）。
+   */
+  const handleRotationChange = (value: string) => {
+    const hours = Number(value);
+    setBackgroundTheme({
+      rotationHours: hours,
+      rotationNextAt: hours > 0 ? Date.now() + rotationIntervalMs(hours) : null,
+    });
+  };
+
+  const rotationLabel = (hours: number): string =>
+    hours === 0
+      ? intl.formatMessage({ id: "settings.background.rotation.off" })
+      : hours === 24
+        ? intl.formatMessage({ id: "settings.background.rotation.daily" })
+        : hours === 1
+          ? intl.formatMessage({ id: "settings.background.rotation.hourly" })
+          : intl.formatMessage({ id: "settings.background.rotation.everyHours" }, { hours });
+
+  const rotationNextAt = backgroundTheme.rotationNextAt;
+  const rotationDetail =
+    backgroundTheme.rotationHours > 0 && rotationNextAt
+      ? intl.formatMessage(
+          { id: "settings.background.rotation.next" },
+          {
+            time: new Intl.DateTimeFormat(locale, {
+              hour: "2-digit",
+              minute: "2-digit",
+            }).format(rotationNextAt),
+          },
+        )
+      : null;
+
   return (
     <div className="min-w-0 space-y-3">
       <div>
@@ -268,7 +314,14 @@ export function BackgroundThemeSection() {
                     }
               }
               // 选预置等于放弃自定义图片：两者共用同一个垫底层，必须互斥。
-              onSelect={() => setBackgroundTheme({ presetId, imagePath: null })}
+              // 选「无背景」时顺带关闭自动轮换，否则下一次 tick 会把壁纸又拉回来。
+              onSelect={() =>
+                setBackgroundTheme({
+                  presetId,
+                  imagePath: null,
+                  ...(presetId === "none" ? { rotationHours: 0, rotationNextAt: null } : {}),
+                })
+              }
             />
           );
         })}
@@ -334,7 +387,7 @@ export function BackgroundThemeSection() {
         <h4 className="text-ui-base font-semibold text-foreground">
           {intl.formatMessage({ id: "settings.background.effectsTitle" })}
         </h4>
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-4">
           <EffectCard
             label={intl.formatMessage({ id: "settings.background.blur" })}
             detail={`${backgroundTheme.blurPx}px`}
@@ -377,9 +430,37 @@ export function BackgroundThemeSection() {
               onCheckedChange={(checked) => setBackgroundTheme({ motion: checked })}
             />
           </EffectCard>
+          <EffectCard
+            label={intl.formatMessage({ id: "settings.background.rotation" })}
+            detail={rotationDetail}
+          >
+            <Select
+              value={String(backgroundTheme.rotationHours)}
+              onValueChange={handleRotationChange}
+            >
+              <SelectTrigger
+                size="default"
+                className="w-full min-w-0"
+                aria-label={intl.formatMessage({ id: "settings.background.rotation" })}
+                data-testid="background-rotation-select"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {BACKGROUND_ROTATION_HOUR_OPTIONS.map((hours) => (
+                  <SelectItem key={hours} value={String(hours)}>
+                    {rotationLabel(hours)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </EffectCard>
         </div>
         <p className="text-ui-sm leading-5 text-foreground-subtle">
           {intl.formatMessage({ id: "settings.background.effectsHint" })}
+        </p>
+        <p className="text-ui-sm leading-5 text-foreground-subtle">
+          {intl.formatMessage({ id: "settings.background.rotationHint" })}
         </p>
       </div>
     </div>

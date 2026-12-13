@@ -772,7 +772,8 @@ export function createBotStore(deps: BotStoreDeps) {
           const member = cached?.byId?.[id];
           return member ? [member] : [];
         });
-        if (members.length === 0) return { ok: false };
+        if (members.length === 0)
+          return { ok: false, reason: "这个群聊里还没有可用的成员。" };
         // 群里每个成员有自己的会话（本地群设置里的 memberSessions）。消息直接发到
         // 成员会话；readChat 会按这些会话聚合群时间线。没有会话的成员先开一个。
         const memberTasks = new Map(
@@ -785,6 +786,7 @@ export function createBotStore(deps: BotStoreDeps) {
           ...room.memberSessions,
         };
         let startedMember = false;
+        let dispatched = 0;
 
         // 群调度（spec 第 9 节）：决定这一轮谁发言。
         // - @Name 点名优先：文本里显式点到的成员，覆盖群模式；
@@ -844,6 +846,7 @@ export function createBotStore(deps: BotStoreDeps) {
           }
           const dispatchText = goalContext ? `${goalContext}\n\n${text}` : text;
           await deps.sendMessage({ taskId: memberTaskId, text: dispatchText });
+          dispatched += 1;
           // 回报写回：把该成员在当前阶段的任务标记为已派发（working）。
           if (activeStage?.tasks?.some((task) => task.botId === member.id)) {
             const stages = goal!.stages!.map((stage, index) =>
@@ -861,6 +864,9 @@ export function createBotStore(deps: BotStoreDeps) {
             patchRoom(room.id, { goal: { ...goal!, stages } });
           }
         }
+        // 成员的会话一个都没开成：不能报成功，否则消息发出后无声消失。
+        if (dispatched === 0)
+          return { ok: false, reason: "没能给群成员开启会话，请稍后重试。" };
         if (startedMember) {
           patchRoom(room.id, { memberSessions });
           // 群成员的新会话只存在本地群设置里，必须重建 roster 才能进入 room.parts；
@@ -882,7 +888,8 @@ export function createBotStore(deps: BotStoreDeps) {
       if (!owner) {
         owner = cached?.byId?.[taskId];
       }
-      if (!owner && !taskId.startsWith("sess_")) return { ok: false };
+      if (!owner && !taskId.startsWith("sess_"))
+        return { ok: false, reason: "找不到这个会话，请切换到其他 Agent 后重试。" };
       let started = false;
       if (owner && owner.parts.length === 0) {
         const created = await deps.startNewPart({
@@ -890,7 +897,8 @@ export function createBotStore(deps: BotStoreDeps) {
           model: owner?.model,
           effort: owner?.effort,
         });
-        if (!created) return { ok: false };
+        if (!created)
+          return { ok: false, reason: "没能为这个 Agent 新建会话，请稍后重试。" };
         startedParts.set(owner.id, created);
         owner.parts.push(created);
         owner.sessionId = created;

@@ -4,7 +4,8 @@
 import { createElement as h, useEffect, useState } from 'react'
 import { agentAvatar, isLocalRoute, routeOf } from './agent-routes.js'
 import { AgentBadge } from './agent-badge.js'
-import { call } from './api.js'
+// [Reactor 本地定制] 宿主通信走 shell 的桥接 call，没有上游的 HTTP `api/bot` 路由。
+import { call } from '../../shell/hostApi.js'
 import { avatarAfter, runModeNotes, startModel } from './bot-draft.js'
 import { CheckIcon } from './icons.js'
 import { ModelMenu } from './model-menu.js'

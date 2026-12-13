@@ -3,7 +3,8 @@
 // on the Create Bot form, or later under Runs on in the Bot's settings.
 import { createElement as h, useEffect, useState } from 'react'
 import { CheckIcon, ChevronRightIcon, PlusIcon, TrashIcon } from './icons.js'
-import { call } from './api.js'
+// [Reactor 本地定制] 宿主通信走 shell 的桥接 call，没有上游的 HTTP `api/bot` 路由。
+import { call } from '../../shell/hostApi.js'
 import { t } from './i18n.js'
 
 

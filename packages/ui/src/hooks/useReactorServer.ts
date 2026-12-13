@@ -38,17 +38,11 @@ export interface UseReactorServerResult {
   busy: ReactorServerAction | null;
   error: string | null;
   refresh: () => Promise<void>;
-  login: (input: ReactorServerLoginInput) => Promise<boolean>;
   /**
    * 账号密码登录（Server-V2 走 /auth/login 兼容入口）。
    * 旧服务端没有该能力时回落 `login()`，调用方无需按协议分支。
    */
   loginWithPassword: (input: ReactorServerLoginInput) => Promise<boolean>;
-  /**
-   * 取消进行中的浏览器授权登录。授权可能长时间无进展（地址填错、用户没开页面），
-   * 界面必须能主动放弃，否则输入框会一直禁用。无进行中的登录时是 no-op。
-   */
-  cancelLogin: () => void;
   logout: () => Promise<boolean>;
   /** 自助修改密码（设置页与强制改密弹窗共用）；成功后 mustChangePassword 被清掉。 */
   changePassword: (oldPassword: string, newPassword: string) => Promise<boolean>;
@@ -225,20 +219,9 @@ export function useReactorServer(): UseReactorServerResult {
 
   // 下列动作在没有企业服务端的宿主上（Web）不可用：提前返回 false，
   // 由调用方按「操作未生效」处理，而不是让 `undefined.login()` 抛 TypeError。
-  const login = useCallback(
-    (input: ReactorServerLoginInput) =>
-      reactorServer ? runAction("login", () => reactorServer.login(input)) : Promise.resolve(false),
-    [reactorServer, runAction],
-  );
   const loginWithPassword = useCallback(
     (input: ReactorServerLoginInput) =>
-      reactorServer
-        ? runAction("login", () =>
-            reactorServer.loginWithPassword
-              ? reactorServer.loginWithPassword(input)
-              : reactorServer.login(input),
-          )
-        : Promise.resolve(false),
+      reactorServer ? runAction("login", () => reactorServer.loginWithPassword(input)) : Promise.resolve(false),
     [reactorServer, runAction],
   );
   const logout = useCallback(
@@ -246,20 +229,6 @@ export function useReactorServer(): UseReactorServerResult {
       reactorServer ? runAction("logout", () => reactorServer.logout()) : Promise.resolve(false),
     [reactorServer, runAction],
   );
-  /**
-   * 取消进行中的浏览器授权登录。
-   *
-   * 授权流程可能长时间没有进展（地址填错、用户没打开浏览器页面、临时走开），
-   * 必须能主动放弃，否则输入框会一直禁用、按钮一直转圈。取消后 runAction 的
-   * catch/finally 会照常把 busy 清掉并显示「登录已取消」。
-   *
-   * `cancelLogin` 只在 Server-V2 适配器上提供（旧 JWT 服务端是同步请求，没有可取消
-   * 的长流程）；与 openChangePasswordPage 同样用能力探测，旧服务端上是 no-op。
-   */
-  const cancelLogin = useCallback(() => {
-    const candidate = reactorServer as { cancelLogin?: () => void } | null;
-    candidate?.cancelLogin?.();
-  }, [reactorServer]);
   const syncModels = useCallback(
     () =>
       reactorServer
@@ -331,9 +300,7 @@ export function useReactorServer(): UseReactorServerResult {
     busy,
     error,
     refresh,
-    login,
     loginWithPassword,
-    cancelLogin,
     logout,
     changePassword,
     updateProfile,
@@ -345,3 +312,5 @@ export function useReactorServer(): UseReactorServerResult {
     setApiMode: reactorServer ? setApiMode : null,
   };
 }
+
+

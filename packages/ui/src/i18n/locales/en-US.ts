@@ -3836,6 +3836,18 @@ const enUS: Record<string, string> = {
   "settings.knowledge.localModelsSavedRebuild":
     "Saved. The embedding model changed, so each knowledge base needs its index rebuilt; existing indexes are not migrated automatically.",
   "settings.knowledge.defaultModels": "Default models",
+  "settings.knowledge.tabChat": "Chat model",
+  "settings.knowledge.tabEmbedding": "Embedding model",
+  "settings.knowledge.tabRerank": "Rerank model",
+  "settings.knowledge.poolChatHint": "Used by knowledge Q&A and document summaries. Click to apply.",
+  "settings.knowledge.poolEmbeddingHint":
+    "Defines the index vector space. Changing it requires rebuilding the index.",
+  "settings.knowledge.poolRerankHint":
+    "Used to rerank hybrid search results; empty means the first one in the catalog.",
+  "settings.knowledge.poolAuto": "Auto (use the first available model)",
+  "settings.knowledge.poolEmpty":
+    "No models yet. Add a provider in Model settings, or fill in an endpoint in Local models above.",
+  "settings.knowledge.poolEffective": "Currently in use",
   "settings.knowledge.defaultEmbedding": "Default embedding model",
   "settings.knowledge.defaultEmbeddingHint":
     "New knowledge bases and retrieval use this model by default.",
@@ -4168,6 +4180,7 @@ const enUS: Record<string, string> = {
     "The source session was not found, or it no longer matches the current workspace filter.",
   "settings.resourcePack.title": "Resources",
   "settings.resourcePack.localTitle": "Installed resources",
+  "settings.resourcePack.legacyComponent": "No component",
   "settings.resourcePack.installed": "Installed",
   "settings.resourcePack.notInstalled": "Not installed",
   "settings.resourcePack.notInstalledHint":
@@ -4191,6 +4204,12 @@ const enUS: Record<string, string> = {
   "settings.resourcePack.publishedAt": "Published at",
   "settings.resourcePack.notes": "Notes",
   "settings.resourcePack.restartHint": "Installed. Restart Reactor to take effect.",
+  "settings.resourcePack.restartTitle": "Resource pack installed — restart required",
+  "settings.resourcePack.restartBody":
+    "“{name}” is installed. The new runtime assets take effect after you restart Reactor; you can keep using the current version until then.",
+  "settings.resourcePack.restartLater": "Restart later",
+  "settings.resourcePack.restartNow": "Restart now",
+  "settings.resourcePack.restartNameFallback": "Resource pack",
   "settings.resourcePack.desktopOnly": "Desktop only.",
   "settings.resourcePack.uninstallConfirmTitle": "Uninstall the resource pack?",
   "settings.resourcePack.uninstallConfirmBody":
@@ -4204,6 +4223,7 @@ const enUS: Record<string, string> = {
   "settings.resourcePack.error.checksum": "Checksum mismatch. Please download again.",
   "settings.resourcePack.error.disk-space": "Not enough disk space or files are in use.",
   "settings.resourcePack.error.extract": "Extraction failed. The package may be corrupted.",
+  "settings.resourcePack.error.content": "The package does not match this component (required files missing). Installation was rolled back; ask your administrator to check the uploaded package.",
   "settings.resourcePack.error.cancelled": "Cancelled.",
   "settings.usageTitle": "Usage stats",
   "settings.usageDescription":
@@ -5266,6 +5286,14 @@ const enUS: Record<string, string> = {
   "settings.modelProvider.modelConfigIncomplete": "Model configuration is incomplete",
   "settings.modelProvider.models": "Model list",
   "settings.modelProvider.modelsEmpty": "No models are configured. Add a model to use it in chat.",
+  "settings.modelProvider.tabText": "Chat model",
+  "settings.modelProvider.tabImage": "Image model",
+  "settings.modelProvider.tabVideo": "Video model",
+  "settings.modelProvider.tabEmbedding": "Embedding model",
+  "settings.modelProvider.tabRerank": "Rerank model",
+  "settings.modelProvider.modelKindAria": "Model type",
+  "settings.modelProvider.modelsEmptyKind":
+    "No models of this type yet. Use Add model or Pull models to add one.",
   "settings.modelProvider.addModel": "Add model",
   "settings.modelProvider.modelId": "Model ID",
   "settings.modelProvider.modelDisplayName": "Display name",
@@ -9501,9 +9529,17 @@ const enUS: Record<string, string> = {
   "settings.background.preset.bird-perch": "Bird Perch",
   "settings.background.effectsTitle": "Display effects",
   "settings.background.effectsHint":
-    "Blur and overlay apply to the center conversation area; the animated background respects the system reduce-motion setting.",
+    "Blur and overlay apply to the center conversation area; background motion respects the system reduce-motion setting.",
   "settings.background.blur": "Blur",
-  "settings.background.motion": "Animated background",
+  "settings.background.motion": "Background motion",
+  "settings.background.rotation": "Auto-rotate",
+  "settings.background.rotation.off": "Off",
+  "settings.background.rotation.hourly": "Every hour",
+  "settings.background.rotation.everyHours": "Every {hours} hours",
+  "settings.background.rotation.daily": "Daily",
+  "settings.background.rotation.next": "Next {time}",
+  "settings.background.rotationHint":
+    "Rotates through the six scenic wallpapers at the interval above. A custom image takes priority and is excluded from rotation.",
   "settings.background.motionDescription":
     "Add a very slow breathing zoom to the background for a livelier look. Respects the system reduce-motion setting.",
   "settings.background.blurDescription":
@@ -9626,8 +9662,15 @@ const enUS: Record<string, string> = {
   "settings.account.security.expand": "Change password",
   "settings.account.security.collapse": "Collapse",
   "settings.account.password.forceTitle": "Change your initial password",
-  "settings.account.password.forceReason":
-    "This account is still using its initial password, which anyone could guess. Change it to continue.",
+  "settings.account.password.forceBadge": "First sign-in",
+  "settings.account.password.accountLabel": "Signed in as",
+  "settings.account.password.strength": "Strength: {level}",
+  "settings.account.password.strength.weak": "Weak",
+  "settings.account.password.strength.fair": "Fair",
+  "settings.account.password.strength.strong": "Strong",
+  "settings.account.password.mismatchInline": "Passwords don’t match",
+  "settings.account.password.forceFootnote":
+    "Takes effect immediately — no need to sign in again",
   "settings.account.password.old": "Current password",
   "settings.account.password.new": "New password",
   "settings.account.password.confirm": "Confirm new password",
@@ -9635,15 +9678,14 @@ const enUS: Record<string, string> = {
   "settings.account.password.hide": "Hide password",
   "settings.account.password.submit": "Save",
   "settings.account.password.ruleHint":
-    "At least 8 characters, with uppercase, lowercase, a digit and a special character.",
+    "At least 8 characters, with upper and lower case letters, a digit and a special character.",
   "settings.account.password.rule.length": "At least 8 characters",
-  "settings.account.password.rule.lower": "Contains a lowercase letter",
-  "settings.account.password.rule.upper": "Contains an uppercase letter",
+  "settings.account.password.rule.case": "Contains both upper and lower case letters",
   "settings.account.password.rule.digit": "Contains a digit",
   "settings.account.password.rule.special": "Contains a special character (e.g. ! @ # $ %)",
   "settings.account.password.error.oldRequired": "Enter your current password",
   "settings.account.password.error.weak":
-    "The new password is too weak: at least 8 characters, with uppercase, lowercase, a digit and a special character",
+    "The new password is too weak: at least 8 characters, with upper and lower case letters, a digit and a special character",
   "settings.account.password.error.mismatch": "The two new passwords do not match",
   "settings.account.password.error.sameAsOld": "The new password must differ from the current one",
   "settings.account.role.platform_admin": "Platform administrator",
@@ -9892,6 +9934,21 @@ const enUS: Record<string, string> = {
   "marketplace.connector.starters": "Try it like this",
   "marketplace.connector.empty":
     "No engineering software detected on this machine. Install one and reopen this page.",
+  "marketplace.connector.catalogServer": "Server catalog · {count} connectors · synced {time}",
+  "marketplace.connector.catalogStale":
+    "Server catalog · {count} connectors · expired (synced {time})",
+  "marketplace.connector.catalogBuiltin":
+    "Built-in fallback list · server catalog not available",
+  "marketplace.connector.catalogBuiltinUnexpected":
+    "Signed in, but the server catalog is unavailable · all connectors hidden",
+  "marketplace.connector.catalogHidden":
+    "Server authorization cannot be confirmed, so the connector list is hidden. Click Retry to sync again; if it keeps failing, check your sign-in state and network.",
+  "marketplace.connector.catalogRetry": "Retry",
+  "marketplace.connector.catalogRefresh": "Refresh catalog",
+  "marketplace.connector.catalogRefreshing": "Syncing…",
+  "marketplace.connector.syncJustNow": "just now",
+  "marketplace.connector.syncMinutes": "{count} min ago",
+  "marketplace.connector.syncHours": "{count} h ago",
   "marketplace.search.placeholder": "Search experts or skills…",
   "marketplace.sort.default": "Recommended",
   "marketplace.sort.hot": "Hot",
@@ -9902,6 +9959,9 @@ const enUS: Record<string, string> = {
   "marketplace.category.data": "Data",
   "marketplace.category.content": "Content",
   "marketplace.category.other": "Other",
+  "marketplace.scenario.railLabel": "Browse experts by scenario",
+  "marketplace.scenario.previous": "Previous scenarios",
+  "marketplace.scenario.next": "Next scenarios",
   "marketplace.mine.experts": "My experts",
   "marketplace.mine.skills": "Installed",
   "marketplace.mine.back": "Back to market",
@@ -9912,8 +9972,19 @@ const enUS: Record<string, string> = {
   "marketplace.card.uses": "{count} uses",
   "marketplace.card.installs": "{count} installs",
   "marketplace.card.try": "Try it",
+  "marketplace.card.official": "Official",
+  "marketplace.card.updatedAt": "Updated {date}",
+  "marketplace.card.installing": "Installing",
+  "marketplace.card.installFailed": "Install failed, please retry",
+  "marketplace.card.skillPackCount": "Includes {count} skills",
   "marketplace.featured": "Featured",
   "marketplace.empty": "No matches",
+  "marketplace.empty.expert": "No experts available yet",
+  "marketplace.empty.skill": "No skills available yet",
+  "marketplace.empty.expertAction": "Browse skills",
+  "marketplace.empty.skillAction": "Open plugin market",
+  "marketplace.empty.clearFilters": "Clear filters",
+  "marketplace.skeleton.loading": "Loading marketplace",
   "marketplace.dialog.uses": "{count} uses",
   "marketplace.dialog.install": "Install",
   "marketplace.dialog.uninstall": "Uninstall",

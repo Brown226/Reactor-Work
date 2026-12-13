@@ -249,7 +249,7 @@ const ZH = {
   'Change and start a new part': '更换并开新的一段',
   // Local agents page
   'Local agents': '本地 Agent',
-  'This DSH cannot register local agent routes.': '这个 DSH 不能注册本地 Agent 路由。',
+  'This DSH cannot register local agent routes.': '睿核智伴暂不支持接入本地命令行 Agent。',
   'Detected agents': '已检测到的 Agent',
   Refresh: '刷新',
   'No agent CLIs found': '没有找到 Agent CLI',

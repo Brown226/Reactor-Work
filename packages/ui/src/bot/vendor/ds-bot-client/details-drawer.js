@@ -4,7 +4,8 @@ import { HEADER, currentPart, runStatsOf, stripHeader, usageOf } from "./text.js
 // [Reactor 本地定制] 任务板 + 群待办（上游排除项，Reactor 全量补全）
 import { AlertIcon, PlusIcon, ShareIcon, CloseIcon, ChevronLeftIcon, GearIcon } from "./icons.js";
 import { botState, BotMark, BotAvatar } from "./mark.js";
-import { call } from "./api.js";
+// [Reactor 本地定制] 宿主通信走 shell 的桥接 call，没有上游的 HTTP `api/bot` 路由。
+import { call } from "../../shell/hostApi.js";
 import { GlobeIcon, Favicon, PanelMenu, menuItemFor } from "./browser-pane.js";
 import { drawerMenuKeys } from "./side-model.js";
 import { useEscape } from "./overlay-hooks.js";

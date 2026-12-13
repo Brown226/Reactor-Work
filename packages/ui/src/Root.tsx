@@ -29,6 +29,7 @@ import { Button } from "@/components/ui/button.js";
 import { PlatformProvider } from "@/hooks/usePlatform.js";
 import { ServiceProvider, useComposerClientNamespace } from "@/hooks/useServices.js";
 import { useBackgroundImageSource } from "@/hooks/useBackgroundImageSource.js";
+import { useBackgroundRotation } from "@/hooks/useBackgroundRotation.js";
 import { useDevModeUnlockBridge } from "@/lib/devMode.js";
 import {
   readComposerWorkspaceScope,
@@ -59,6 +60,7 @@ import { CodingPlanUpgradeDialogProvider } from "@/settings/CodingPlanUpgradeDia
 import { EnterpriseLoginScreen, type LoginCompleteReason } from "@/EnterpriseLoginScreen.js";
 import { RewardsProvider } from "@/rewards/RewardsProvider.js";
 import { ForcePasswordChangeDialog } from "@/settings/account/ForcePasswordChangeDialog.js";
+import { ResourcePackRestartPrompt } from "@/settings/ResourcePackRestartPrompt.js";
 import { subscribeProviderSettingsSnapshot } from "@/lib/providerSettingsSnapshot.js";
 import { CredentialStoreRecovery } from "@/WelcomeScreen.js";
 import { useCredentialStoreRecovery } from "@/hooks/useCredentials.js";
@@ -190,6 +192,8 @@ export function Root(props: RootProps) {
                             <MarketingTouchProvider desktop={props.isDesktop === true}>
                               <RemoteConnectionProgressProvider>
                                 <DataSyncDialogProvider>
+                                  {/* 资源包装好后由 main 通知这里弹「需要重启」，与当前页面无关。 */}
+                                  <ResourcePackRestartPrompt />
                                   <RootInner {...props} />
                                 </DataSyncDialogProvider>
                               </RemoteConnectionProgressProvider>
@@ -258,6 +262,8 @@ function RootInner({
 
   // 背景主题的自定义图片：路径一变就在这里读盘并应用（工作区与设置页都在这个根之下）。
   useBackgroundImageSource();
+  // 壁纸自动轮换：按设置的间隔切换风景壁纸，只在应用根节点挂一次。
+  useBackgroundRotation();
 
   // 开发者模式的桌面桥：About 窗口连点的广播从这里接入 store，本地变化也从这里上报 main。
   // 必须挂在 PlatformProvider 之内（RootInner），且全应用只挂这一次。
@@ -297,9 +303,7 @@ function RootInner({
   const applyServerComputerUseAllowed = useZCodeStore(
     (state) => state.applyServerComputerUseAllowed,
   );
-  const applyServerBrowserUseAllowed = useZCodeStore(
-    (state) => state.applyServerBrowserUseAllowed,
-  );
+  const applyServerBrowserUseAllowed = useZCodeStore((state) => state.applyServerBrowserUseAllowed);
   const applyServerBlockedPlugins = useZCodeStore((state) => state.applyServerBlockedPlugins);
   const isRestoringOAuthSession = useZCodeStore((state) => state.isRestoringOAuthSession);
   useWebRemoteControlAuthSync(platform, services.oauthService, user?.id, isRestoringOAuthSession);
