@@ -12,17 +12,27 @@
 
 ## jieba 缺失时怎么办
 
-返回原串。此时中文 FTS 退化为整段匹配（基本只有整句原样出现才命中），
-但英文 / 数字 / 代码仍能正常检索，且不阻断索引 —— 「能用」优于「全部失败」。
+2026-12-13 起改成**中文二元组（bigram）兜底**，不再退化成整段匹配：
+
+- 连续中文按两字滑窗切：`材料复验不合格` → `材料 料复 复验 验不 不合 合格`；
+- 英文 / 数字按连续 alnum 串保留；
+- 写入侧与查询侧共用同一函数，所以 bigram 能互相命中。
+
+这样即使运行环境没装 jieba，中文关键词召回仍然可用（召回略糙、精度靠向量层
+补救），不会出现「关掉向量就搜不到中文」。
 """
 
 from __future__ import annotations
 
 import logging
+import re
 
 logger = logging.getLogger("knowledge_sidecar.tokenize")
 
 _jieba_ready: bool | None = None
+
+_CJK_RUN_RE = re.compile(r"[\u4e00-\u9fff]+")
+_ASCII_RUN_RE = re.compile(r"[A-Za-z0-9_]+")
 
 
 def jieba_available() -> bool:
@@ -35,20 +45,34 @@ def jieba_available() -> bool:
             _jieba_ready = True
         except ImportError:
             _jieba_ready = False
-            logger.warning("jieba 不可用，中文 FTS 检索质量会下降（关键词召回基本失效）")
+            logger.info(
+                "jieba 未安装，中文 FTS 使用二元组兜底（召回可用，精度略低于分词）"
+            )
     return _jieba_ready
 
 
-def tokenize(text: str) -> str:
-    """把文本切成空格连接的词串，供 FTS5 的 unicode61 tokenizer 索引。
+def _fallback_tokens(text: str) -> list[str]:
+    """无 jieba 时的兜底切词：中文 bigram + 英文/数字整串。"""
+    tokens: list[str] = []
+    for part in re.split(r"([\u4e00-\u9fff]+)", text or ""):
+        if not part:
+            continue
+        if _CJK_RUN_RE.fullmatch(part):
+            if len(part) == 1:
+                tokens.append(part)
+            else:
+                tokens.extend(part[i : i + 2] for i in range(len(part) - 1))
+            continue
+        tokens.extend(m.group(0) for m in _ASCII_RUN_RE.finditer(part))
+    return tokens
 
-    标点会被 jieba 保留为独立 token，FTS5 的 unicode61 会自动丢弃它们，
-    所以这里不需要额外过滤。
-    """
+
+def tokenize(text: str) -> str:
+    """把文本切成空格连接的词串，供 FTS5 的 unicode61 tokenizer 索引。"""
     if not text:
         return ""
     if not jieba_available():
-        return text
+        return " ".join(_fallback_tokens(text))
     import jieba  # noqa: PLC0415
 
     return " ".join(jieba.cut(text))

@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { api, hasKnowledgeDirectoryPicker, selectKnowledgeDirectory } from "./kb-api.js";
 import { showConfirm, showPrompt } from "./kb-modal.js";
 import KnowledgeForceGraph from "./knowledge-force-graph.jsx";
+import KnowledgeGraphCanvas from "./knowledge-graph-canvas.jsx";
+import KnowledgeGlobalSettings from "./knowledge-global-settings.jsx";
 import {
   folderPathFromRelative,
   shouldSkipKnowledgeDir,
@@ -18,6 +20,7 @@ import {
   scrollToHeading,
   useReaderMarkdownEnhance,
 } from "./knowledge-owned-reader.jsx";
+import { locateTextInContainer } from "./knowledge-chunk-locate.js";
 import {
   findOwnedDocByWorkspacePath,
   isKnowledgeBinaryOriginal,
@@ -34,6 +37,58 @@ import { syncKnowledgeAsideForDetail } from "./knowledge-owned-aside.js";
 import "./knowledge-theme-bridge.css";
 import "./knowledge-owned.css";
 import "./knowledge-source-tabs.css";
+
+/**
+ * 逐行 diff（M3 版本对比）：返回 [{type:"same"|"add"|"del", text}]。
+ * LCS 动态规划，行数上限 400；超过就退化成「整段删除 + 整段新增」，
+ * 避免在浏览器里 O(n²) 卡死。
+ */
+function diffWikiLines(oldText, newText) {
+  const oldLines = String(oldText || "").split("\n");
+  const newLines = String(newText || "").split("\n");
+  if (oldLines.length > 400 || newLines.length > 400) {
+    return [
+      ...oldLines.map((text) => ({ type: "del", text })),
+      ...newLines.map((text) => ({ type: "add", text })),
+    ];
+  }
+  const n = oldLines.length;
+  const m = newLines.length;
+  const dp = Array.from({ length: n + 1 }, () => new Uint16Array(m + 1));
+  for (let i = n - 1; i >= 0; i -= 1) {
+    for (let j = m - 1; j >= 0; j -= 1) {
+      dp[i][j] =
+        oldLines[i] === newLines[j]
+          ? dp[i + 1][j + 1] + 1
+          : Math.max(dp[i + 1][j], dp[i][j + 1]);
+    }
+  }
+  const out = [];
+  let i = 0;
+  let j = 0;
+  while (i < n && j < m) {
+    if (oldLines[i] === newLines[j]) {
+      out.push({ type: "same", text: oldLines[i] });
+      i += 1;
+      j += 1;
+    } else if (dp[i + 1][j] >= dp[i][j + 1]) {
+      out.push({ type: "del", text: oldLines[i] });
+      i += 1;
+    } else {
+      out.push({ type: "add", text: newLines[j] });
+      j += 1;
+    }
+  }
+  while (i < n) {
+    out.push({ type: "del", text: oldLines[i] });
+    i += 1;
+  }
+  while (j < m) {
+    out.push({ type: "add", text: newLines[j] });
+    j += 1;
+  }
+  return out;
+}
 
 /** 把 [[slug|label]] 转成 hash 链接，交给完整 Markdown 渲染器处理。 */
 function wikiLinksToMarkdown(bodyMd) {
@@ -896,8 +951,62 @@ function SearchPanel({
   searchMode,
   onSearchMode,
   onOpenDoc,
+  onOpenWikiPage,
   rerankStatus,
+  kbId,
+  docTitles = [],
+  onSearchWith,
 }) {
+  // 检索历史（2026-12-13）：这一页原来只有输入框，进来不知道搜什么。
+  // 用 localStorage 按库存最近 6 条，空态直接给「最近搜过的」和「用文档标题试」。
+  const historyKey = `ko.search.history.${kbId || "default"}`;
+  const [history, setHistory] = useState([]);
+  useEffect(() => {
+    try {
+      const raw = window.localStorage.getItem(historyKey);
+      setHistory(raw ? JSON.parse(raw).slice(0, 6) : []);
+    } catch {
+      setHistory([]);
+    }
+  }, [historyKey]);
+
+  const remember = useCallback(
+    (text) => {
+      const value = String(text || "").trim();
+      if (!value) return;
+      setHistory((prev) => {
+        const next = [value, ...prev.filter((item) => item !== value)].slice(0, 6);
+        try {
+          window.localStorage.setItem(historyKey, JSON.stringify(next));
+        } catch {
+          /* 隐私模式写不进去就算了 */
+        }
+        return next;
+      });
+    },
+    [historyKey],
+  );
+
+  useEffect(() => {
+    if (!busy && hits?.length) remember(query);
+  }, [busy, hits, query, remember]);
+
+  const runQuery = (text) => {
+    const value = String(text || "").trim();
+    if (!value) return;
+    onQuery(value);
+    if (onSearchWith) onSearchWith(value);
+    else onSearch();
+  };
+
+  const suggestions = [
+    ...history.map((item) => ({ key: `h:${item}`, label: item, kind: "最近" })),
+    ...docTitles
+      .filter((title) => title && !history.includes(title))
+      .slice(0, 3)
+      .map((title) => ({ key: `d:${title}`, label: title, kind: "试试" })),
+  ].slice(0, 8);
+
   return (
     <div className="ko-search" data-testid="ko-search-panel">
       <div className="ko-search__bar">
@@ -957,12 +1066,46 @@ function SearchPanel({
       <div className="ko-search__results" data-testid="ko-search-hits">
         {!hits?.length ? (
           <div className="ko-search__empty">
-            <p className="ko-search__empty-title">{query.trim() ? "没有匹配结果" : "检索知识库"}</p>
-            <p className="ko-search__empty-desc">
-              {query.trim()
-                ? "换个关键词，或切换混合 / 关键词 / 语义模式。"
-                : "混合检索同时使用关键词与向量，命中后点卡片打开原文。"}
+            <p className="ko-search__empty-title">
+              {busy ? "正在检索…" : query.trim() ? "没有匹配结果" : "检索知识库"}
             </p>
+            <p className="ko-search__empty-desc">
+              {busy
+                ? "正在按当前模式检索分块，稍等片刻。"
+                : query.trim()
+                  ? "换个关键词，或切换混合 / 关键词 / 语义模式。"
+                  : "混合检索同时使用关键词与向量，命中后点卡片打开原文。"}
+            </p>
+            {!query.trim() && suggestions.length ? (
+              <div className="ko-search__suggest">
+                {suggestions.map((item) => (
+                  <button
+                    className="ko-search__suggest-chip"
+                    key={item.key}
+                    onClick={() => runQuery(item.label)}
+                    type="button"
+                  >
+                    <span className="ko-search__suggest-kind">{item.kind}</span>
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+            ) : null}
+            {query.trim() && history.length ? (
+              <div className="ko-search__suggest">
+                {history.slice(0, 4).map((item) => (
+                  <button
+                    className="ko-search__suggest-chip"
+                    key={`r:${item}`}
+                    onClick={() => runQuery(item)}
+                    type="button"
+                  >
+                    <span className="ko-search__suggest-kind">最近</span>
+                    {item}
+                  </button>
+                ))}
+              </div>
+            ) : null}
           </div>
         ) : (
           <>
@@ -986,15 +1129,24 @@ function SearchPanel({
               ) : null}
             </div>
             <div className="ko-search__list">
-              {hits.map((h) => (
+              {hits.map((h, index) => (
                 <article className="ko-search__hit" key={h.chunkId}>
                   <button
                     className="ko-search__hit-head"
-                    onClick={() => onOpenDoc?.(h.docId)}
+                    onClick={() =>
+                      h.wikiPageId
+                        ? onOpenWikiPage?.(h.wikiSlug || "")
+                        : onOpenDoc?.(h.docId)
+                    }
                     type="button"
                   >
+                    <span className="ko-search__hit-rank" aria-hidden="true">
+                      {index + 1}
+                    </span>
                     <strong>{h.title || h.fileName || "文档"}</strong>
-                    <span className="ko-search__hit-kind">{h.chunkKind || "text"}</span>
+                    <span className={`ko-search__hit-kind${h.wikiPageId ? " is-wiki" : ""}`}>
+                      {h.wikiPageId ? "知识页" : h.chunkKind || "text"}
+                    </span>
                   </button>
                   {h.tags?.length ? (
                     <div className="ko-search__hit-tags">
@@ -1007,12 +1159,122 @@ function SearchPanel({
                   ) : null}
                   <p className="ko-search__hit-body">{h.content}</p>
                   <HitAssets assets={h.assets} />
+                  <button
+                    className="ko-link ko-search__hit-open"
+                    onClick={() =>
+                      h.wikiPageId
+                        ? onOpenWikiPage?.(h.wikiSlug || "")
+                        : onOpenDoc?.(h.docId)
+                    }
+                    type="button"
+                  >
+                    {h.wikiPageId ? "打开知识页" : "打开原文"}
+                  </button>
                 </article>
               ))}
             </div>
           </>
         )}
       </div>
+    </div>
+  );
+}
+
+/** 文档表格视图（2026-12-13）：对标 Octop 的文档列表。
+ *
+ * 文件树只能表达层级，看不出「哪篇失败了、卡在几分块、什么时候更新的」。
+ * 表格把状态放到列上，失败红色、处理中黄色，这一点比树直观得多。
+ */
+const DOC_STATUS_LABEL = {
+  ready: { text: "就绪", tone: "ok" },
+  indexed: { text: "就绪", tone: "ok" },
+  done: { text: "就绪", tone: "ok" },
+  processing: { text: "处理中", tone: "warn" },
+  parsing: { text: "解析中", tone: "warn" },
+  indexing: { text: "索引中", tone: "warn" },
+  pending: { text: "等待", tone: "idle" },
+  failed: { text: "失败", tone: "error" },
+  error: { text: "失败", tone: "error" },
+};
+
+function docTableStatus(doc) {
+  const raw = String(doc?.status || doc?.parseStatus || doc?.indexStatus || "").toLowerCase();
+  if (DOC_STATUS_LABEL[raw]) return DOC_STATUS_LABEL[raw];
+  if (doc?.error) return DOC_STATUS_LABEL.failed;
+  if (Number(doc?.chunkCount || 0) > 0) return DOC_STATUS_LABEL.ready;
+  return DOC_STATUS_LABEL.pending;
+}
+
+function docTypeOf(doc) {
+  const name = String(doc?.fileName || doc?.title || "");
+  const ext = name.includes(".") ? name.split(".").pop() : "";
+  return (ext || "md").toUpperCase().slice(0, 6);
+}
+
+function KnowledgeDocTable({ docs, onOpenDoc, onPreviewDoc, onDeleteDoc }) {
+  const rows = Array.isArray(docs) ? docs : [];
+  if (!rows.length) {
+    return <p className="ko-meta ko-doc-table__empty">这个知识库还没有文档。</p>;
+  }
+  return (
+    <div className="ko-doc-table" data-testid="ko-doc-table" role="table" aria-label="文档列表">
+      <div className="ko-doc-table__head" role="row">
+        <span role="columnheader">文件名</span>
+        <span role="columnheader">类型</span>
+        <span role="columnheader">状态</span>
+        <span role="columnheader">分块</span>
+        <span role="columnheader">更新时间</span>
+        <span role="columnheader">操作</span>
+      </div>
+      {rows.map((doc) => {
+        const status = docTableStatus(doc);
+        const updated = String(doc.updatedAt || doc.createdAt || "").slice(0, 16).replace("T", " ");
+        return (
+          <div className="ko-doc-table__row" key={doc.id} role="row">
+            <button
+              className="ko-doc-table__name"
+              onClick={() => onOpenDoc?.(doc.id)}
+              role="cell"
+              title={doc.title || doc.fileName || ""}
+              type="button"
+            >
+              {doc.title || doc.fileName || "未命名文档"}
+              {doc.folderPath ? <small>{doc.folderPath}</small> : null}
+            </button>
+            <span className="ko-doc-table__type" role="cell">
+              {docTypeOf(doc)}
+            </span>
+            <span className={`ko-doc-table__status is-${status.tone}`} role="cell">
+              {status.text}
+            </span>
+            <span className="ko-doc-table__num" role="cell">
+              {Number(doc.chunkCount || 0)}
+            </span>
+            <span className="ko-doc-table__num" role="cell">
+              {updated || "—"}
+            </span>
+            <span className="ko-doc-table__ops" role="cell">
+              <button className="ko-link" onClick={() => onOpenDoc?.(doc.id)} type="button">
+                打开
+              </button>
+              {onPreviewDoc ? (
+                <button className="ko-link" onClick={() => onPreviewDoc(doc.id)} type="button">
+                  预览
+                </button>
+              ) : null}
+              {onDeleteDoc ? (
+                <button
+                  className="ko-link is-danger"
+                  onClick={() => onDeleteDoc(doc.id)}
+                  type="button"
+                >
+                  删除
+                </button>
+              ) : null}
+            </span>
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -1025,8 +1287,12 @@ function KnowledgeHome({
   onSearch,
   onSyncFolder,
   onWrite,
+  onDeleteDoc,
   globalSettings,
 }) {
+  // 视图切换（2026-12-13）：默认仍是概览（新用户先看怎么开始），
+  // 但要能一键切到表格核对状态——失败文档只有表格里一眼看得出来。
+  const [homeView, setHomeView] = useState("overview");
   const baseName = String(base?.name || "知识库");
   const description = String(base?.description || "集中阅读、检索和维护团队知识");
   return (
@@ -1047,72 +1313,11 @@ function KnowledgeHome({
           <kbd>⌘ K</kbd>
         </div>
       </div>
-      <div className="ko-reader-home__stats" aria-label="知识库统计">
-        <div>
-          <strong>{docs.length}</strong>
-          <span>篇文档</span>
-        </div>
-        <div>
-          <strong>{base?.vectorized ? "已就绪" : "待索引"}</strong>
-          <span>检索状态</span>
-        </div>
-        <div>
-          <strong>{recentDocs.length}</strong>
-          <span>近期更新</span>
-        </div>
-      </div>
-      <p className="ko-reader-home__runtime" data-testid="ko-runtime-models">
-        摘要模型：
-        <strong>{globalSettings?.effectiveChatModel || "未配置"}</strong>
-        {globalSettings?.chatModel ? "（知识库专用）" : "（跟随全局默认）"}
-        <span aria-hidden="true"> · </span>
-        自动摘要：<strong>{base?.summaryEnabled ? "已开启" : "已关闭"}</strong>
-      </p>
-      <section className="ko-reader-home__section">
-        <div className="ko-reader-home__section-head">
-          <h2>开始使用</h2>
-          <span>选择一个入口</span>
-        </div>
-        <div className="ko-reader-home__actions">
-          <button type="button" onClick={onSyncFolder}>
-            <span>↻</span>
-            <strong>同步本地文件夹</strong>
-            <small>改文件后核对清单再同步</small>
-          </button>
-          <button type="button" onClick={onWrite}>
-            <span>＋</span>
-            <strong>写一篇笔记</strong>
-            <small>记录可复用的知识</small>
-          </button>
-        </div>
-      </section>
-      {recentDocs.length ? (
-        <section className="ko-reader-home__section">
-          <div className="ko-reader-home__section-head">
-            <h2>最近更新</h2>
-            <button type="button" onClick={onSearch}>
-              查看全部
-            </button>
-          </div>
-          <div className="ko-reader-home__recent">
-            {recentDocs.map((doc) => (
-              <button key={doc.id} type="button" onClick={() => onOpenDoc(doc.id)}>
-                <span className="ko-reader-home__file">
-                  {String(doc.fileName || doc.title || "文档")
-                    .split(".")
-                    .pop()
-                    .toUpperCase()}
-                </span>
-                <span>
-                  <strong>{doc.title || doc.fileName || "未命名文档"}</strong>
-                  <small>{doc.folderPath || "根目录"}</small>
-                </span>
-                <span aria-hidden="true">›</span>
-              </button>
-            ))}
-          </div>
-        </section>
-      ) : null}
+      <KnowledgeDocTable
+        docs={docs}
+        onDeleteDoc={onDeleteDoc}
+        onOpenDoc={onOpenDoc}
+      />
     </div>
   );
 }
@@ -1141,9 +1346,28 @@ export default function KnowledgeOwnedPage() {
   const [wikiPage, setWikiPage] = useState(null);
   const [wikiDraft, setWikiDraft] = useState("");
   const [wikiPreview, setWikiPreview] = useState(true);
+  const [wikiRevisions, setWikiRevisions] = useState([]);
+  const [wikiHistoryOpen, setWikiHistoryOpen] = useState(false);
+  const [wikiRevisionView, setWikiRevisionView] = useState(null);
+  const [wikiDiff, setWikiDiff] = useState(null);
+  const [wikiMergeOpen, setWikiMergeOpen] = useState(false);
+  const [wikiMergeTarget, setWikiMergeTarget] = useState("");
+  const [globalSettingsOpen, setGlobalSettingsOpen] = useState(false);
   const [wikiBuilding, setWikiBuilding] = useState("");
   const [graphData, setGraphData] = useState({ nodes: [], edges: [] });
-  const [graphKind, setGraphKind] = useState("documents"); // wiki | entity | documents
+  const [graphKind, setGraphKind] = useState("entity"); // 2026-12-13 只保留实体图（Wiki/文档链接图已删）
+  // 实体详情：点画布上的节点后拉 `graph.entity`，看关系与证据段落。
+  const [entityDetail, setEntityDetail] = useState(null);
+  // 实体图搜索（2026-12-13）：图一多就只能靠肉眼找点。后端 `graph.view` 早就支持
+  // `q`（按实体名 LIKE 收敛子图），这里补输入框 + 统计条。
+  const [graphQuery, setGraphQuery] = useState("");
+  const [graphStats, setGraphStats] = useState(null);
+  // 存量库补建（2026-12-13）：后端在「有分块但图是空」时会自动排一次整库抽取，
+  // 这里把排队结果拿下来，空画布上才能说「已经在补了」，而不是让用户以为坏了。
+  const [graphBackfill, setGraphBackfill] = useState(null);
+  // 2026-12-13：建图是后台任务，几十分钟也可能。点完按钮后按 6s 轮询一次
+  // documentsPending，用户不必盯着页面；pending 归零自动停。
+  const graphPollRef = useRef(null);
   const [docLinks, setDocLinks] = useState(null);
   const [tagFilter, setTagFilter] = useState("");
   const [kbTags, setKbTags] = useState([]);
@@ -1200,6 +1424,17 @@ export default function KnowledgeOwnedPage() {
   // 用户点「抽取实体」才能被动打开图谱，Wiki 同理。
   const [settingsWiki, setSettingsWiki] = useState(false);
   const [settingsGraph, setSettingsGraph] = useState(false);
+  // 分块参数（2026-12-13）：后端一直支持 chunkSize/chunkOverlap/chunkStrategy，
+  // 但 UI 从未传过，库只能吃固定 2048 字符——超出向量模型窗口的部分静默丢失。
+  const [settingsChunkSize, setSettingsChunkSize] = useState("");
+  const [settingsChunkOverlap, setSettingsChunkOverlap] = useState("");
+  const [settingsChunkStrategy, setSettingsChunkStrategy] = useState("auto");
+  // 检索参数（2026-12-13）：一次回答取几个片段、上下文预算多少字。
+  // 后端 ask() 原先写死 6 条 / 12000 字，长文档问答容易只看到开头几段。
+  const [settingsRetrievalK, setSettingsRetrievalK] = useState("6");
+  const [settingsContextBudget, setSettingsContextBudget] = useState("12000");
+  // 设置分 tab：常用项一屏看完，分块/检索这类"改完要重建索引"的放到高级。
+  const [settingsTab, setSettingsTab] = useState("general");
   const [syncPreviewOpen, setSyncPreviewOpen] = useState(false);
   const [syncPreviewLoading, setSyncPreviewLoading] = useState(false);
   const [syncPreview, setSyncPreview] = useState(null);
@@ -1510,6 +1745,13 @@ export default function KnowledgeOwnedPage() {
         setWikiSlug(slug);
         setWikiPage(page);
         setWikiDraft(page.bodyMd || "");
+        // 换页时收起上一个页面的历史，避免版本列表串页。
+        setWikiHistoryOpen(false);
+        setWikiRevisionView(null);
+        setWikiDiff(null);
+        setWikiMergeOpen(false);
+        setWikiMergeTarget("");
+        setWikiRevisions([]);
       } catch (e) {
         notify(e?.message || "打开 Wiki 页失败");
       }
@@ -1517,13 +1759,148 @@ export default function KnowledgeOwnedPage() {
     [notify],
   );
 
+  // ── 版本历史（M3）──────────────────────────────────────────────────
+  const loadWikiHistory = useCallback(
+    async (slug = wikiSlug) => {
+      if (!selectedId || !slug) return [];
+      try {
+        const list = await api.listOwnedWikiRevisions(selectedId, slug);
+        setWikiRevisions(list);
+        return list;
+      } catch (e) {
+        notify(e?.message || "读取版本历史失败");
+        return [];
+      }
+    },
+    [notify, selectedId, wikiSlug],
+  );
+
+  const toggleWikiHistory = useCallback(async () => {
+    if (wikiHistoryOpen) {
+      setWikiHistoryOpen(false);
+      setWikiRevisionView(null);
+      return;
+    }
+    setWikiRevisionView(null);
+    setWikiHistoryOpen(true);
+    await loadWikiHistory();
+  }, [loadWikiHistory, wikiHistoryOpen]);
+
+  const openWikiRevision = useCallback(
+    async (version) => {
+      if (!selectedId || !wikiSlug) return;
+      try {
+        const rev = await api.getOwnedWikiRevision(selectedId, wikiSlug, version);
+        setWikiDiff(null);
+        setWikiRevisionView(rev);
+      } catch (e) {
+        notify(e?.message || "读取该版本失败");
+      }
+    },
+    [notify, selectedId, wikiSlug],
+  );
+
+  const revertWikiTo = useCallback(
+    async (version) => {
+      if (!selectedId || !wikiSlug) return;
+      try {
+        const page = await api.revertOwnedWikiPage(selectedId, wikiSlug, version);
+        setWikiPage(page);
+        setWikiDraft(page.bodyMd || "");
+        setWikiRevisionView(null);
+        setWikiDiff(null);
+        await loadWikiHistory(wikiSlug);
+        loadWiki(selectedId);
+        notify(`已回滚到 v${version}`);
+      } catch (e) {
+        notify(e?.message || "回滚失败");
+      }
+    },
+    [loadWiki, loadWikiHistory, notify, selectedId, wikiSlug],
+  );
+
+  const openWikiDiff = useCallback(
+    async (version) => {
+      if (!selectedId || !wikiSlug) return;
+      try {
+        const rev = await api.getOwnedWikiRevision(selectedId, wikiSlug, version);
+        setWikiRevisionView(null);
+        setWikiDiff({ version, lines: diffWikiLines(rev.bodyMd, wikiDraft) });
+      } catch (e) {
+        notify(e?.message || "读取该版本失败");
+      }
+    },
+    [notify, selectedId, wikiDraft, wikiSlug],
+  );
+
+  const mergeWikiConcepts = useCallback(async () => {
+    if (!selectedId || !wikiSlug || !wikiMergeTarget) return;
+    setBusy(true);
+    try {
+      const page = await api.mergeOwnedWikiConcepts(selectedId, wikiSlug, [
+        wikiMergeTarget,
+      ]);
+      setWikiPage(page);
+      setWikiDraft(page.bodyMd || "");
+      setWikiMergeOpen(false);
+      setWikiMergeTarget("");
+      await loadWiki(selectedId);
+      notify("已合并到当前概念页");
+    } catch (e) {
+      notify(e?.message || "合并失败");
+    } finally {
+      setBusy(false);
+    }
+  }, [loadWiki, notify, selectedId, wikiMergeTarget, wikiSlug]);
+
+  useEffect(
+    () => () => {
+      if (graphPollRef.current) window.clearTimeout(graphPollRef.current);
+    },
+    [],
+  );
+
   const loadGraph = useCallback(
-    async (kbId, kind = graphKind) => {
+    async (kbId, kind = graphKind, opts = {}) => {
       if (!kbId) return;
+      setEntityDetail(null);
+      const q = String(opts.q ?? graphQuery ?? "").trim();
       try {
         let g;
         if (kind === "entity") {
-          g = await api.getOwnedKgGraph(kbId);
+          // 实体图优先吃 GraphRAG 的 `graph.view`（带 type / mentions / weight），
+          // 画布的类型图例与节点大小才有数据；接口不可用时退回旧的 kg 三元组，
+          // 至少还有图可看，不会空白。
+          try {
+            // 2026-12-13：侧车刚重启时首个 graph.view 可能空返回（warmup 未完成）。
+            // 重试一次再判空，避免把"有数据"显示成"暂无实体图"。
+            const fetchGraph = () =>
+              api.getOwnedEntityGraph(kbId, { limit: 400, ...(q ? { q } : {}) });
+            let res = await fetchGraph();
+            if (!(res?.graph?.nodes?.length || res?.nodes?.length)) {
+              await new Promise((r) => window.setTimeout(r, 1500));
+              res = await fetchGraph();
+            }
+            // `kb.graph.view` 把 graph 与全库 stats 一起返回，能省一次请求。
+            const graph = res?.graph ?? res;
+            setGraphBackfill(res?.backfill ?? null);
+            if (res?.stats) setGraphStats(res.stats);
+            else {
+              api
+                .getOwnedEntityGraphStats(kbId)
+                .then((stats) => setGraphStats(stats))
+                .catch(() => setGraphStats(null));
+            }
+            if (!graph?.nodes?.length) {
+              // 搜索没命中是正常结果，不能拿全量图盖掉，否则用户以为"搜不到但满屏都是点"。
+              g = q ? { nodes: [], edges: [] } : await api.getOwnedKgGraph(kbId);
+            } else {
+              g = graph;
+            }
+          } catch {
+            if (q) throw new Error("实体图搜索失败");
+            g = await api.getOwnedKgGraph(kbId);
+          }
         } else if (kind === "documents") {
           g = await api.getOwnedKnowledgeDocGraph(kbId, {
             center: selectedDocId || undefined,
@@ -1537,15 +1914,29 @@ export default function KnowledgeOwnedPage() {
         notify(e?.message || "加载图谱失败");
       }
     },
-    [notify, graphKind, selectedDocId],
+    [notify, graphKind, selectedDocId, graphQuery],
   );
 
   useEffect(() => {
     if (!selectedId) return undefined;
     if (tab === "wiki") loadWiki(selectedId);
-    if (KB_GRAPH_UI_ENABLED && tab === "graph") loadGraph(selectedId);
+    // 实体图交给下面的防抖 effect：loadGraph 的依赖里有 graphQuery，
+    // 放在这里会变成"每敲一个字立刻重排整张图"。
+    if (KB_GRAPH_UI_ENABLED && tab === "graph" && graphKind !== "entity") {
+      loadGraph(selectedId);
+    }
     return undefined;
-  }, [tab, selectedId, loadWiki, loadGraph]);
+  }, [tab, selectedId, loadWiki, loadGraph, graphKind]);
+
+  // 实体图搜索防抖：停 300ms 再打接口，输入过程中不重排。
+  useEffect(() => {
+    if (!KB_GRAPH_UI_ENABLED || tab !== "graph" || graphKind !== "entity") return undefined;
+    if (!selectedId) return undefined;
+    const timer = window.setTimeout(() => {
+      loadGraph(selectedId, "entity", { q: graphQuery });
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [graphQuery, graphKind, tab, selectedId, loadGraph]);
 
   // 图谱 UI 关闭时，避免残留 hash/状态停在 graph 空页。
   useEffect(() => {
@@ -1856,6 +2247,14 @@ export default function KnowledgeOwnedPage() {
       settingsEmbChanged ||
       settingsChatChanged ||
       settingsSummary !== Boolean(settingsBase.summaryEnabled) ||
+      settingsWiki !== Boolean(settingsBase.wikiEnabled) ||
+      settingsGraph !== Boolean(settingsBase.graphEnabled) ||
+      String(settingsChunkSize) !== String(settingsBase.chunkSize ?? "") ||
+      String(settingsChunkOverlap) !== String(settingsBase.chunkOverlap ?? "") ||
+      String(settingsChunkStrategy || "auto") !==
+        String(settingsBase.chunkStrategy || "auto") ||
+      Number(settingsRetrievalK) !== Number(settingsBase.retrievalK ?? 6) ||
+      Number(settingsContextBudget) !== Number(settingsBase.contextCharBudget ?? 12000) ||
       settingsVectorChanged
     );
   }, [
@@ -1865,6 +2264,13 @@ export default function KnowledgeOwnedPage() {
     settingsEmbChanged,
     settingsChatChanged,
     settingsSummary,
+    settingsWiki,
+    settingsGraph,
+    settingsChunkSize,
+    settingsChunkOverlap,
+    settingsChunkStrategy,
+    settingsRetrievalK,
+    settingsContextBudget,
     settingsVectorChanged,
   ]);
 
@@ -2275,9 +2681,32 @@ export default function KnowledgeOwnedPage() {
     setSettingsWiki(Boolean(base.wikiEnabled));
     setSettingsGraph(Boolean(base.graphEnabled));
     setSettingsVectorEnabled(base.vectorEnabled !== false);
+    setSettingsChunkSize(String(base.chunkSize ?? base.chunkSizeRecommended ?? ""));
+    setSettingsChunkOverlap(String(base.chunkOverlap ?? base.chunkOverlapRecommended ?? ""));
+    setSettingsChunkStrategy(String(base.chunkStrategy || "auto"));
+    setSettingsRetrievalK(String(base.retrievalK ?? 6));
+    setSettingsContextBudget(String(base.contextCharBudget ?? 12000));
+    setSettingsTab("general");
     setSettingsOpen(true);
     const global = await reloadKbGlobalSettings();
     setSettingsChatModel(String(global?.chatModel || "").trim());
+  }
+
+  // 分块 → 原文定位（2026-12-13）：分块面板只能看切片文本，看不出它落在正文
+  // 哪一段，于是「切得对不对」没法核对。把分块开头回查到渲染后的正文。
+  function focusChunkInBody(chunk) {
+    const text = String(chunk?.content || "");
+    if (!text.trim()) {
+      notify("该分块没有内容");
+      return;
+    }
+    setChunksPanelOpen(false);
+    if (activeIsTextDoc) setReaderFormat("preview");
+    // 面板关闭与视图切回要一帧才生效，否则滚动的还是旧容器。
+    window.setTimeout(() => {
+      const ok = locateTextInContainer(readerBodyRef.current, text);
+      if (!ok) notify("未在正文中找到该分块起点（文档可能已更新，可重建索引后再试）");
+    }, 60);
   }
 
   async function submitBaseSettings() {
@@ -2303,6 +2732,44 @@ export default function KnowledgeOwnedPage() {
     const graphChanged = settingsGraph !== Boolean(base?.graphEnabled);
     const prevVectorOn = base?.vectorEnabled !== false;
     const vectorChanged = settingsVectorEnabled !== prevVectorOn;
+    // 分块参数：后端按 base 行切分，改动只对之后导入/重建的文档生效，
+    // 所以保存前必须说清「要重建索引」，不能让人以为立刻变。
+    const chunkSizeNext = Number(settingsChunkSize);
+    const chunkOverlapNext = Number(settingsChunkOverlap);
+    if (!Number.isFinite(chunkSizeNext) || chunkSizeNext < 64 || chunkSizeNext > 8192) {
+      notify("块大小需在 64–8192 字符之间");
+      return;
+    }
+    if (
+      !Number.isFinite(chunkOverlapNext) ||
+      chunkOverlapNext < 0 ||
+      chunkOverlapNext >= chunkSizeNext
+    ) {
+      notify("重叠必须小于块大小");
+      return;
+    }
+    const chunkChanged =
+      chunkSizeNext !== Number(base?.chunkSize) ||
+      chunkOverlapNext !== Number(base?.chunkOverlap) ||
+      settingsChunkStrategy !== String(base?.chunkStrategy || "auto");
+    // 检索参数：只影响之后的提问，不动索引，所以不弹"重建索引"确认。
+    const retrievalKNext = Number(settingsRetrievalK);
+    const contextBudgetNext = Number(settingsContextBudget);
+    if (!Number.isInteger(retrievalKNext) || retrievalKNext < 1 || retrievalKNext > 20) {
+      notify("检索片段数需在 1–20 之间");
+      return;
+    }
+    if (
+      !Number.isFinite(contextBudgetNext) ||
+      contextBudgetNext < 500 ||
+      contextBudgetNext > 50000
+    ) {
+      notify("上下文预算需在 500–50000 字符之间");
+      return;
+    }
+    const retrievalChanged =
+      retrievalKNext !== Number(base?.retrievalK ?? 6) ||
+      contextBudgetNext !== Number(base?.contextCharBudget ?? 12000);
 
     if (embChanged) {
       const ok = await showConfirm(
@@ -2320,6 +2787,12 @@ export default function KnowledgeOwnedPage() {
       const ok = await showConfirm("开启语义向量后将按当前模型整库重建索引，是否继续？");
       if (!ok) return;
     }
+    if (chunkChanged) {
+      const ok = await showConfirm(
+        "分块参数只影响之后导入或重建索引的文档；已索引文档需点「按当前模型重建索引」才会按新参数重新切分。是否保存？",
+      );
+      if (!ok) return;
+    }
 
     setBusy(true);
     try {
@@ -2335,6 +2808,15 @@ export default function KnowledgeOwnedPage() {
       if (wikiChanged) metaPatch.wikiEnabled = settingsWiki;
       if (graphChanged) metaPatch.graphEnabled = settingsGraph;
       if (vectorChanged) metaPatch.vectorEnabled = settingsVectorEnabled;
+      if (chunkChanged) {
+        metaPatch.chunkSize = chunkSizeNext;
+        metaPatch.chunkOverlap = chunkOverlapNext;
+        metaPatch.chunkStrategy = settingsChunkStrategy;
+      }
+      if (retrievalChanged) {
+        metaPatch.retrievalK = retrievalKNext;
+        metaPatch.contextCharBudget = contextBudgetNext;
+      }
 
       // Only touch embedding binding when it actually changed; a metadata-only
       // save must never trigger a reindex. In-place rebuild is a separate action.
@@ -2364,6 +2846,8 @@ export default function KnowledgeOwnedPage() {
           wikiChanged && settingsWiki ? "「Wiki」页点「生成 Wiki」" : "",
         ].filter(Boolean);
         notify(`已开启。还需到 ${steps.join("、")} 才会产生内容`);
+      } else if (chunkChanged) {
+        notify("分块参数已保存；点「重建索引」后对已有文档生效");
       } else {
         notify("知识库设置已保存");
       }
@@ -2513,8 +2997,11 @@ export default function KnowledgeOwnedPage() {
     }
   }
 
-  async function runSearch() {
-    if (!selectedId || !query.trim()) return;
+  async function runSearch(explicitQuery) {
+    // 2026-12-13：历史记录/推荐词点一下就要能搜，而 setState 是异步的，
+    // 所以允许把查询词直接传进来，别指望刚 setQuery 的 state。
+    const effectiveQuery = String(explicitQuery ?? query ?? "").trim();
+    if (!selectedId || !effectiveQuery) return;
     setBusy(true);
     try {
       const tags = tagFilter
@@ -2522,7 +3009,7 @@ export default function KnowledgeOwnedPage() {
         .map((t) => t.trim().replace(/^#/, ""))
         .filter(Boolean);
       const res = await api.searchOwnedKnowledge(selectedId, {
-        query: query.trim(),
+        query: effectiveQuery,
         mode: searchMode || "hybrid",
         topK: 8,
         tags,
@@ -2788,6 +3275,7 @@ export default function KnowledgeOwnedPage() {
           onFilterChange={setListFilter}
           onOpen={goOwnedDetail}
           onSettings={(base) => openBaseSettings(base)}
+          onOpenSettings={() => setGlobalSettingsOpen(true)}
           onToggleHidden={setBaseHidden}
           showHidden={showHidden}
           onToggleShowHidden={() => setShowHidden((v) => !v)}
@@ -2810,6 +3298,12 @@ export default function KnowledgeOwnedPage() {
               type="file"
               webkitdirectory=""
             />
+
+            {/*
+              可用性自检条（2026-12-13 按用户要求下线）：原先在文档页顶部展示
+              「向量模型 / 索引 / 还没验证过」三行 + 试检索按钮，属于自查用的调试信息，
+              日常使用只会占地方。组件 knowledge-readiness.jsx 保留，需要时可再挂回来。
+            */}
 
             {selected && selected.documentCount > 0 && !selected.vectorized ? (
               <div className="ko-sync-popup is-idle" data-testid="ko-embedding-pending">
@@ -3143,9 +3637,10 @@ export default function KnowledgeOwnedPage() {
                 <nav className="ko-detail-tabs" role="tablist" aria-label="知识库视图">
                   {[
                     { id: "docs", label: "文档" },
-                    { id: "search", label: "检索" },
                     { id: "wiki", label: "Wiki" },
                     ...(KB_GRAPH_UI_ENABLED ? [{ id: "graph", label: "图谱" }] : []),
+                    // 检索放最后（2026-12-13）：Wiki 是日常入口，检索是辅助动作。
+                    { id: "search", label: "检索" },
                   ].map((item) => (
                     <button
                       aria-selected={tab === item.id}
@@ -3758,6 +4253,7 @@ export default function KnowledgeOwnedPage() {
                             globalSettings={kbGlobalSettings}
                             docs={docs}
                             recentDocs={recentDocs}
+                            onDeleteDoc={(id) => void removeDoc(id)}
                             onOpenDoc={(id) => openDocFromCitation(id)}
                             onSearch={() => setTab("search")}
                             onSyncFolder={() => {
@@ -3786,12 +4282,20 @@ export default function KnowledgeOwnedPage() {
                     ) : tab === "search" ? (
                       <SearchPanel
                         busy={busy}
+                        docTitles={docs.map((doc) => doc.title || doc.fileName).filter(Boolean)}
                         hits={hits}
+                        kbId={selectedId}
                         kbTags={kbTags}
                         onOpenDoc={(docId) => openDocFromCitation(docId)}
+                        onOpenWikiPage={(slug) => {
+                          if (!slug) return;
+                          setTab("wiki");
+                          void openWikiPage(selectedId, slug);
+                        }}
                         onQuery={setQuery}
                         onSearch={runSearch}
                         onSearchMode={setSearchMode}
+                        onSearchWith={(text) => void runSearch(text)}
                         onTagFilter={setTagFilter}
                         query={query}
                         searchMode={searchMode}
@@ -3847,6 +4351,59 @@ export default function KnowledgeOwnedPage() {
                                 保存当前页
                               </button>
                             ) : null}
+                            {wikiPage ? (
+                              <button
+                                className="ko-btn"
+                                onClick={() => void toggleWikiHistory()}
+                                type="button"
+                              >
+                                历史{wikiRevisions.length ? ` ${wikiRevisions.length}` : ""}
+                              </button>
+                            ) : null}
+                            {wikiPage && String(wikiPage.pageType) === "concept" ? (
+                              <button
+                                className="ko-btn"
+                                onClick={() => setWikiMergeOpen((value) => !value)}
+                                type="button"
+                              >
+                                合并到…
+                              </button>
+                            ) : null}
+                          </div>
+                        ) : null}
+                        {wikiMergeOpen &&
+                        wikiPage &&
+                        String(wikiPage.pageType) === "concept" ? (
+                          <div className="ko-wiki-merge">
+                            <span className="ko-meta">把当前概念页合并进：</span>
+                            <select
+                              onChange={(e) => setWikiMergeTarget(e.target.value)}
+                              value={wikiMergeTarget}
+                            >
+                              <option value="">选择目标概念页</option>
+                              {(wikiPages || [])
+                                .filter(
+                                  (p) =>
+                                    String(p.pageType) === "concept" &&
+                                    p.slug !== wikiSlug,
+                                )
+                                .map((p) => (
+                                  <option key={p.slug} value={p.slug}>
+                                    {p.title || p.slug}
+                                  </option>
+                                ))}
+                            </select>
+                            <button
+                              className="ko-btn primary"
+                              disabled={!wikiMergeTarget || busy}
+                              onClick={() => void mergeWikiConcepts()}
+                              type="button"
+                            >
+                              合并
+                            </button>
+                            <span className="ko-meta">
+                              合并后当前页会被软删除，来源与正文并入目标页。
+                            </span>
                           </div>
                         ) : null}
                         {/* 空态合并：两个面板都空时摆两个空框只会显得没做完，
@@ -3879,8 +4436,8 @@ export default function KnowledgeOwnedPage() {
                                     type="button"
                                   >
                                     <strong>{p.title}</strong>
-                                    <span>
-                                      {p.pageType} · {p.slug}
+                                    <span title={p.slug}>
+                                      {p.pageType} · {p.sourceRefs?.length || 0} 个来源
                                     </span>
                                   </button>
                                 ))
@@ -3910,6 +4467,146 @@ export default function KnowledgeOwnedPage() {
                                       </span>
                                     ) : null}
                                   </div>
+                                  {wikiPage.sourceRefs?.length ? (
+                                    <div className="ko-wiki-sources">
+                                      <span className="ko-meta">
+                                        来源 {wikiPage.sourceRefs.length} 篇
+                                      </span>
+                                      {wikiPage.sourceRefs.slice(0, 8).map((ref) => {
+                                        const [docId, ...rest] = String(ref).split("|");
+                                        const label = rest.join("|") || docId;
+                                        return (
+                                          <button
+                                            className="ko-tag"
+                                            key={ref}
+                                            onClick={() => openDocFromCitation(docId)}
+                                            title="打开来源文档"
+                                            type="button"
+                                          >
+                                            {label}
+                                          </button>
+                                        );
+                                      })}
+                                    </div>
+                                  ) : null}
+                                  {wikiHistoryOpen ? (
+                                    <div className="ko-wiki-history" data-testid="ko-wiki-history">
+                                      <div className="ko-wiki-history__head">
+                                        <strong>版本历史</strong>
+                                        <span className="ko-meta">
+                                          {wikiRevisions.length
+                                            ? `共 ${wikiRevisions.length} 个历史版本`
+                                            : "暂无历史版本"}
+                                        </span>
+                                        <button
+                                          className="ko-link"
+                                          onClick={() => void toggleWikiHistory()}
+                                          type="button"
+                                        >
+                                          收起
+                                        </button>
+                                      </div>
+                                      {wikiDiff ? (
+                                        <div className="ko-wiki-diff">
+                                          <div className="ko-wiki-diff__head">
+                                            <strong>v{wikiDiff.version} → 当前</strong>
+                                            <span className="ko-meta">
+                                              红色是旧版有、当前没有的行；绿色是当前新增的行
+                                            </span>
+                                            <button
+                                              className="ko-link"
+                                              onClick={() => setWikiDiff(null)}
+                                              type="button"
+                                            >
+                                              关闭
+                                            </button>
+                                          </div>
+                                          <pre>
+                                            {wikiDiff.lines.map((line, index) => (
+                                              <div
+                                                className={`ko-wiki-diff__line is-${line.type}`}
+                                                key={`${line.type}-${index}`}
+                                              >
+                                                {line.type === "add"
+                                                  ? "+ "
+                                                  : line.type === "del"
+                                                    ? "- "
+                                                    : "  "}
+                                                {line.text || " "}
+                                              </div>
+                                            ))}
+                                          </pre>
+                                        </div>
+                                      ) : null}
+                                      {wikiRevisionView ? (
+                                        <div className="ko-wiki-history__preview">
+                                          <div className="ko-meta">
+                                            v{wikiRevisionView.version} ·{" "}
+                                            {String(wikiRevisionView.createdAt || "")
+                                              .slice(0, 16)
+                                              .replace("T", " ")}
+                                            {wikiRevisionView.editSource
+                                              ? ` · ${wikiRevisionView.editSource}`
+                                              : ""}
+                                          </div>
+                                          <pre>{wikiRevisionView.bodyMd}</pre>
+                                          <div className="ko-toolbar">
+                                            <button
+                                              className="ko-btn primary"
+                                              onClick={() =>
+                                                void revertWikiTo(wikiRevisionView.version)
+                                              }
+                                              type="button"
+                                            >
+                                              回滚到此版本
+                                            </button>
+                                            <button
+                                              className="ko-btn"
+                                              onClick={() => setWikiRevisionView(null)}
+                                              type="button"
+                                            >
+                                              返回列表
+                                            </button>
+                                          </div>
+                                        </div>
+                                      ) : (
+                                        <ul className="ko-wiki-history__list">
+                                          {(wikiRevisions || []).map((rev) => (
+                                            <li key={rev.id || rev.version}>
+                                              <button
+                                                className="ko-link"
+                                                onClick={() => void openWikiRevision(rev.version)}
+                                                type="button"
+                                              >
+                                                v{rev.version}
+                                              </button>
+                                              <span className="ko-meta">
+                                                {String(rev.createdAt || "")
+                                                  .slice(0, 16)
+                                                  .replace("T", " ")}
+                                                {" · "}
+                                                {rev.editSource || "pipeline"}
+                                                {" · "}
+                                                {rev.sizeBytes || 0} 字符
+                                              </span>
+                                              <button
+                                                className="ko-link"
+                                                onClick={() => void openWikiDiff(rev.version)}
+                                                type="button"
+                                              >
+                                                对比当前
+                                              </button>
+                                            </li>
+                                          ))}
+                                          {!wikiRevisions.length ? (
+                                            <li className="ko-meta">
+                                              这个页面还没有历史版本；第一次修改后才会出现。
+                                            </li>
+                                          ) : null}
+                                        </ul>
+                                      )}
+                                    </div>
+                                  ) : null}
                                   {wikiPreview ? (
                                     <WikiBodyPreview
                                       bodyMd={wikiDraft}
@@ -3939,48 +4636,36 @@ export default function KnowledgeOwnedPage() {
                         )}
                       </div>
                     ) : KB_GRAPH_UI_ENABLED && tab === "graph" ? (
-                      <div className="ko-graph" data-testid="ko-wiki-graph">
+                      <div
+                        className={`ko-graph${graphKind === "entity" && entityDetail ? " has-detail" : ""}`}
+                        data-testid="ko-wiki-graph"
+                      >
                         <div className="ko-toolbar">
-                          <div className="ko-seg">
-                            <button
-                              className={graphKind === "wiki" ? "active" : ""}
-                              onClick={() => {
-                                setGraphKind("wiki");
-                                loadGraph(selectedId, "wiki");
-                              }}
-                              type="button"
-                            >
-                              Wiki 链接图
-                            </button>
-                            <button
-                              className={graphKind === "documents" ? "active" : ""}
-                              onClick={() => {
-                                setGraphKind("documents");
-                                loadGraph(selectedId, "documents");
-                              }}
-                              type="button"
-                            >
-                              文档链接
-                            </button>
-                            <button
-                              className={graphKind === "entity" ? "active" : ""}
-                              onClick={() => {
-                                setGraphKind("entity");
-                                loadGraph(selectedId, "entity");
-                              }}
-                              type="button"
-                            >
-                              实体图 G2
-                            </button>
-                          </div>
-                          <button
-                            className="ko-btn"
-                            disabled={busy}
-                            onClick={() => loadGraph(selectedId, graphKind)}
-                            type="button"
-                          >
-                            刷新
-                          </button>
+                          {/*
+                            2026-12-13 对标 Octop：工具栏只留「视图分段 + 搜索 + 更新图谱」。
+                            原来的独立「刷新」按钮删掉——更新图谱/搜索后画布本来就会重载，
+                            多一个刷新只是让工具栏更挤。
+                          */}
+                          {graphKind === "entity" ? (
+                            <label className="ko-graph-search">
+                              <input
+                                onChange={(e) => setGraphQuery(e.target.value)}
+                                placeholder="按实体名筛选（如：变压器）"
+                                type="search"
+                                value={graphQuery}
+                              />
+                              {graphQuery ? (
+                                <button
+                                  aria-label="清空筛选"
+                                  className="ko-graph-search__clear"
+                                  onClick={() => setGraphQuery("")}
+                                  type="button"
+                                >
+                                  ×
+                                </button>
+                              ) : null}
+                            </label>
+                          ) : null}
                           {graphKind === "entity" ? (
                             <button
                               className="ko-btn primary"
@@ -3988,9 +4673,21 @@ export default function KnowledgeOwnedPage() {
                               onClick={async () => {
                                 setBusy(true);
                                 try {
-                                  await api.rebuildOwnedKg(selectedId, true);
-                                  notify("已排队抽取实体关系…");
-                                  window.setTimeout(() => loadGraph(selectedId, "entity"), 2000);
+                                  // 抽的是 GraphRAG 实体图（带类型/证据），不是旧的
+                                  // G2 三元组——那是另一套表，画布不吃它。
+                                  await api.extractOwnedEntityGraph(selectedId);
+                                  notify("已排队重建实体图（后台进行，可以离开这个页面）");
+                                  // 轮询到 pending 归零为止：最长 30 分钟，每 6s 一次。
+                                  let polls = 0;
+                                  const tick = async () => {
+                                    polls += 1;
+                                    await loadGraph(selectedId, "entity");
+                                    if (polls < 300 && graphPollRef.current) {
+                                      graphPollRef.current = window.setTimeout(tick, 6000);
+                                    }
+                                  };
+                                  if (graphPollRef.current) window.clearTimeout(graphPollRef.current);
+                                  graphPollRef.current = window.setTimeout(tick, 3000);
                                 } catch (e) {
                                   notify(e?.message || "实体抽取失败");
                                 } finally {
@@ -3999,70 +4696,210 @@ export default function KnowledgeOwnedPage() {
                               }}
                               type="button"
                             >
-                              抽取实体
+                              {busy
+                                ? "排队中…"
+                                : graphStats?.documentsPending
+                                  ? "建图中…"
+                                  : "更新图谱"}
                             </button>
                           ) : null}
-                          <span className="ko-meta">
-                            {graphData.nodes?.length || 0} 节点 · {graphData.edges?.length || 0} 边
-                          </span>
+                          {graphKind === "entity" && graphStats ? (
+                            <span className="ko-graph-chips">
+                              <span className="ko-graph-chip">
+                                {graphStats.entities ?? 0} 个实体
+                              </span>
+                              <span className="ko-graph-chip">
+                                {graphStats.relations ?? 0} 条关系
+                              </span>
+                              <span className="ko-graph-chip">
+                                已处理文档 {graphStats.documentsReady ?? 0}/
+                                {graphStats.documents ?? 0}
+                              </span>
+                              <span className="ko-graph-chip">
+                                已抽取片段{" "}
+                                {graphStats.cachedChunks ?? graphStats.chunks ?? 0}
+                              </span>
+                              {graphStats.documentsPending ? (
+                                <span className="ko-graph-chip is-pending">
+                                  建图中 {graphStats.documentsPending} 篇
+                                </span>
+                              ) : null}
+                            </span>
+                          ) : (
+                            <span className="ko-meta">
+                              {graphData.nodes?.length || 0} 节点 ·{" "}
+                              {graphData.edges?.length || 0} 边
+                            </span>
+                          )}
                         </div>
                         {graphData.nodes?.length && LazyKnowledgeForceGraph ? (
                           <div className="ko-graph-canvas">
-                            <React.Suspense
-                              fallback={
-                                <div
-                                  style={{
-                                    padding: 24,
-                                    textAlign: "center",
-                                    color: "var(--text-tertiary)",
-                                  }}
-                                >
-                                  图谱加载中…
-                                </div>
-                              }
-                            >
-                              <LazyKnowledgeForceGraph
-                                height={420}
-                                mode="compact"
-                                onNodeClick={(n) => {
-                                  if (graphKind === "wiki") {
-                                    const slug = n?.path || n?.id;
-                                    if (slug) {
-                                      setTab("wiki");
-                                      openWikiPage(selectedId, slug);
-                                    }
-                                  } else if (graphKind === "documents") {
-                                    const id = n?.id;
-                                    if (id) {
-                                      setTab("docs");
-                                      setSelectedDocId(id);
-                                    }
+                            {graphKind === "entity" ? (
+                              <KnowledgeGraphCanvas
+                                emptyHint="暂无实体图"
+                                height={460}
+                                onNodeClick={async (n) => {
+                                  const key = n?.id;
+                                  if (!key) return;
+                                  try {
+                                    const detail = await api.getOwnedEntityGraphEntity(
+                                      selectedId,
+                                      key,
+                                    );
+                                    setEntityDetail(detail);
+                                  } catch (e) {
+                                    notify(e?.message || "实体详情加载失败");
                                   }
                                 }}
-                                prepared={null}
                                 rawEdges={graphData.edges}
                                 rawNodes={graphData.nodes}
-                                showDetailPanel={false}
-                                showToolbar={false}
-                                vaultId={selectedId}
-                                width={720}
+                                width={880}
                               />
-                            </React.Suspense>
+                            ) : (
+                              <React.Suspense
+                                fallback={
+                                  <div
+                                    style={{
+                                      padding: 24,
+                                      textAlign: "center",
+                                      color: "var(--text-tertiary)",
+                                    }}
+                                  >
+                                    图谱加载中…
+                                  </div>
+                                }
+                              >
+                                <LazyKnowledgeForceGraph
+                                  height={420}
+                                  mode="compact"
+                                  onNodeClick={(n) => {
+                                    if (graphKind === "wiki") {
+                                      const slug = n?.path || n?.id;
+                                      if (slug) {
+                                        setTab("wiki");
+                                        openWikiPage(selectedId, slug);
+                                      }
+                                    } else if (graphKind === "documents") {
+                                      const id = n?.id;
+                                      if (id) {
+                                        setTab("docs");
+                                        setSelectedDocId(id);
+                                      }
+                                    }
+                                  }}
+                                  prepared={null}
+                                  rawEdges={graphData.edges}
+                                  rawNodes={graphData.nodes}
+                                  showDetailPanel={false}
+                                  showToolbar={false}
+                                  vaultId={selectedId}
+                                  width={720}
+                                  totalEntities={graphStats?.entities ?? null}
+                                />
+                              </React.Suspense>
+                            )}
                           </div>
                         ) : (
                           <div className="ko-empty">
                             {graphKind === "entity"
-                              ? "暂无实体图。点「抽取实体」从文档块生成 G2 关系。"
+                              ? graphQuery.trim()
+                                ? `没有实体名包含「${graphQuery.trim()}」。换个词，或清空筛选看全图。`
+                                : graphBackfill
+                                  ? "正在后台补建实体图（已自动排队），完成后点「刷新」即可看到。"
+                                  : "暂无实体图。先完成文档索引，再点「抽取实体」从分块中抽实体与关系。"
                               : graphKind === "documents"
                                 ? "暂无文档链接。在 Markdown 中使用 [[笔记名]]，索引完成后会出现。"
                                 : "暂无链接图。先到 Wiki 页生成，再回来查看 G1 图谱。"}
                           </div>
                         )}
+                        {graphKind === "entity" && entityDetail ? (
+                          <aside aria-label="实体详情" className="ko-graph-detail">
+                            <div className="ko-gd-head">
+                              <h3>{entityDetail.name}</h3>
+                              <button
+                                aria-label="关闭"
+                                className="ko-gd-close"
+                                onClick={() => setEntityDetail(null)}
+                                type="button"
+                              >
+                                ×
+                              </button>
+                            </div>
+                            <div className="ko-gd-meta">
+                              <span className={`ko-gd-type is-${entityDetail.type || "other"}`}>
+                                <i aria-hidden="true" />
+                                {entityDetail.type || "其他"}
+                              </span>
+                              <span className="ko-gd-mentions">
+                                提及 {entityDetail.passages?.length || 1} 次
+                              </span>
+                            </div>
+                            {entityDetail.description ? (
+                              <p className="ko-gd-desc">{entityDetail.description}</p>
+                            ) : null}
+                            <section className="ko-gd-section">
+                              <h4>关系（{entityDetail.relations?.length || 0}）</h4>
+                              {entityDetail.relations?.length ? (
+                                <ul className="ko-gd-relations">
+                                  {entityDetail.relations.slice(0, 20).map((rel, index) => {
+                                    const outgoing = String(rel.source) === String(entityDetail.key);
+                                    const other = outgoing ? rel.target : rel.source;
+                                    return (
+                                      <li key={`${rel.source}-${rel.relation}-${rel.target}-${index}`}>
+                                        <div className="ko-gd-relation-line">
+                                          <span className="ko-gd-arrow">{outgoing ? "→" : "←"}</span>
+                                          <span className="ko-gd-relation">{rel.relation}</span>
+                                          <strong className="ko-gd-other">{other}</strong>
+                                        </div>
+                                      </li>
+                                    );
+                                  })}
+                                </ul>
+                              ) : (
+                                <p className="ko-gd-empty">没有关联关系</p>
+                              )}
+                            </section>
+                            <section className="ko-gd-section">
+                              <h4>出处片段（{entityDetail.passages?.length || 0}）</h4>
+                              {entityDetail.passages?.length ? (
+                                <ul className="ko-gd-passages">
+                                  {entityDetail.passages.slice(0, 6).map((passage) => (
+                                    <li key={passage.chunkId}>
+                                      <button
+                                        className="ko-gd-snippet"
+                                        onClick={() => {
+                                          setTab("docs");
+                                          setSelectedDocId(passage.docId);
+                                          setEntityDetail(null);
+                                        }}
+                                        type="button"
+                                      >
+                                        <span className="ko-gd-snippet__src">
+                                          切片 {(passage.ordinal ?? 0) + 1}
+                                        </span>
+                                        <span className="ko-gd-snippet__text">
+                                          {String(passage.text || "").slice(0, 220)}
+                                        </span>
+                                      </button>
+                                    </li>
+                                  ))}
+                                </ul>
+                              ) : (
+                                <p className="ko-gd-empty">没有出处片段</p>
+                              )}
+                            </section>
+                          </aside>
+                        ) : null}
                       </div>
                     ) : null}
                   </section>
 
-                  {tab === "docs" && selectedDocId ? (
+                  {/*
+                    2026-12-13 对标 Octop 精简：阅读页右侧那列「文档状态 + 文档信息 +
+                    分块入口」删掉。正文已经占满一屏，信息在「分块（N）」「字数」
+                    这些行内位置都能看到，单独占 288px 反而挤压阅读宽度。
+                  */}
+                  {false && tab === "docs" && selectedDocId ? (
                     <aside className="ko-rail" data-testid="ko-overview-rail">
                       <KnowledgeRailCards
                         contentText={readerMarkdown}
@@ -4094,6 +4931,7 @@ export default function KnowledgeOwnedPage() {
         docId={selectedDocId}
         docLabel={docDisplayName(docContent || selectedDoc)}
         onClose={() => setChunksPanelOpen(false)}
+        onLocate={focusChunkInBody}
         open={chunksPanelOpen && Boolean(selectedDocId)}
       />
 
@@ -4208,8 +5046,8 @@ export default function KnowledgeOwnedPage() {
             aria-labelledby="ko-settings-title"
           >
             <header className="ko-sheet__hero">
-              <span className="ko-sheet__eyebrow">LIBRARY SETTINGS</span>
-              <h2 id="ko-settings-title">库设置</h2>
+              <span className="ko-sheet__eyebrow">LIBRARY INFO</span>
+              <h2 id="ko-settings-title">知识库信息</h2>
               <p className="ko-sheet__lead">{settingsBase.name}</p>
               <button
                 aria-label="关闭"
@@ -4226,10 +5064,31 @@ export default function KnowledgeOwnedPage() {
             </header>
 
             <div className="ko-sheet__body">
-              <section className="ko-sheet__block">
-                <div className="ko-sheet__block-head">
-                  <h3>基本信息</h3>
-                </div>
+              {/*
+                分 tab（2026-12-13）：原先 4 个 section 平铺，一屏看不到底，
+                改分块/检索这种"改完要重建索引"的项还藏在最下面。
+              */}
+              <div className="ko-sheet__tabs" role="tablist">
+                {[["general", "基本信息"]].map(([key, label]) => (
+                  <button
+                    aria-selected={settingsTab === key}
+                    className={`ko-sheet__tab${settingsTab === key ? " is-active" : ""}`}
+                    key={key}
+                    onClick={() => setSettingsTab(key)}
+                    role="tab"
+                    type="button"
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+
+              {settingsTab === "general" ? (
+                <>
+                  <section className="ko-sheet__block">
+                    <div className="ko-sheet__block-head">
+                      <h3>基本信息</h3>
+                    </div>
                 <label className="ko-sheet__field">
                   <span>名称</span>
                   <input
@@ -4255,7 +5114,47 @@ export default function KnowledgeOwnedPage() {
 
               <section className="ko-sheet__block">
                 <div className="ko-sheet__block-head">
-                  <h3>模型与解析</h3>
+                  <h3>当前配置（只读）</h3>
+                </div>
+                <dl className="ko-sheet__kv">
+                  <dt>向量模型</dt>
+                  <dd>
+                    {settingsBase.embeddingModelRef || settingsBase.embeddingModel || "未绑定"}
+                    {settingsBase.embeddingDim ? ` · ${settingsBase.embeddingDim} 维` : ""}
+                  </dd>
+                  <dt>分块</dt>
+                  <dd>
+                    {settingsBase.chunkSize || "—"} 字符 / 重叠{" "}
+                    {settingsBase.chunkOverlap || 0} ·{" "}
+                    {settingsBase.chunkStrategy || "auto"}
+                  </dd>
+                  <dt>检索</dt>
+                  <dd>
+                    {settingsBase.retrievalK ?? 6} 个片段 /{" "}
+                    {settingsBase.contextCharBudget ?? 12000} 字符
+                  </dd>
+                </dl>
+                <p className="ko-sheet__hint">
+                  模型、分块、检索统一在首页「知识库设置」里调整，改完需要重建索引才会
+                  对已入库文档生效；能力开关在下方按库单独设置。
+                </p>
+                <button
+                  className="ko-btn"
+                  disabled={busy}
+                  onClick={() => {
+                    setSettingsOpen(false);
+                    setSettingsKbId("");
+                    setGlobalSettingsOpen(true);
+                  }}
+                  type="button"
+                >
+                  打开知识库设置
+                </button>
+              </section>
+
+              <section className="ko-sheet__block ko-legacy-settings">
+                <div className="ko-sheet__block-head">
+                  <h3>能力开关</h3>
                 </div>
                 <label className="ko-sheet__field">
                   <span>解析摘要模型</span>
@@ -4419,6 +5318,134 @@ export default function KnowledgeOwnedPage() {
                   <span aria-hidden="true" className="ko-sheet__switch-track" />
                 </label>
               </section>
+                </>
+              ) : (
+                <>
+              <section className="ko-sheet__block">
+                <div className="ko-sheet__block-head">
+                  <h3>分块参数</h3>
+                </div>
+                {Number(settingsBase.chunkSize || 0) >
+                Number(settingsBase.chunkSizeRecommended || 0) ? (
+                  <p className="ko-sheet__hint is-warn">
+                    当前 {settingsBase.chunkSize} 字符超出向量模型窗口（
+                    {settingsBase.embeddingMaxTokens} token），约{" "}
+                    {Math.round(
+                      (1 -
+                        Number(settingsBase.chunkSizeRecommended) /
+                          Number(settingsBase.chunkSize)) *
+                        100,
+                    )}
+                    % 的文本不会被向量命中，只能靠关键词。建议改为{" "}
+                    {settingsBase.chunkSizeRecommended} / {settingsBase.chunkOverlapRecommended}{" "}
+                    后重建索引。
+                  </p>
+                ) : (
+                  <p className="ko-sheet__hint">
+                    当前模型可读 {settingsBase.embeddingMaxTokens} token，推荐{" "}
+                    {settingsBase.chunkSizeRecommended} 字符 / 重叠{" "}
+                    {settingsBase.chunkOverlapRecommended}。
+                  </p>
+                )}
+                <div className="ko-sheet__grid">
+                  <label className="ko-sheet__field">
+                    <span>块大小（字符）</span>
+                    <input
+                      disabled={busy}
+                      max={8192}
+                      min={64}
+                      onChange={(e) => setSettingsChunkSize(e.target.value)}
+                      step={20}
+                      type="number"
+                      value={settingsChunkSize}
+                    />
+                  </label>
+                  <label className="ko-sheet__field">
+                    <span>块重叠（字符）</span>
+                    <input
+                      disabled={busy}
+                      max={8191}
+                      min={0}
+                      onChange={(e) => setSettingsChunkOverlap(e.target.value)}
+                      step={10}
+                      type="number"
+                      value={settingsChunkOverlap}
+                    />
+                  </label>
+                </div>
+                <label className="ko-sheet__field">
+                  <span>切分方式</span>
+                  <select
+                    disabled={busy}
+                    onChange={(e) => setSettingsChunkStrategy(e.target.value)}
+                    value={settingsChunkStrategy}
+                  >
+                    <option value="auto">自动（有标题按标题，否则按长度）</option>
+                    <option value="heading">按标题</option>
+                    <option value="recursive">按长度</option>
+                  </select>
+                </label>
+                <button
+                  className="ko-btn"
+                  disabled={busy}
+                  onClick={() => {
+                    setSettingsChunkSize(String(settingsBase.chunkSizeRecommended));
+                    setSettingsChunkOverlap(String(settingsBase.chunkOverlapRecommended));
+                  }}
+                  type="button"
+                >
+                  使用推荐值
+                </button>
+                <p className="ko-sheet__hint">改动只影响之后导入或重建索引的文档。</p>
+              </section>
+
+              {/*
+                检索参数（2026-12-13）：ask() 原先写死 top_k=6、上下文 12000 字，
+                长文档问答只能靠"关键词碰巧命中"，改这里才能按库调宽窄。
+              */}
+              <section className="ko-sheet__block">
+                <div className="ko-sheet__block-head">
+                  <h3>检索参数</h3>
+                </div>
+                <p className="ko-sheet__hint">
+                  只影响之后的提问，不重建索引。当前为 {settingsBase.retrievalK ?? 6} 个片段 /{" "}
+                  {settingsBase.contextCharBudget ?? 12000} 字符。
+                </p>
+                <div className="ko-sheet__grid">
+                  <label className="ko-sheet__field">
+                    <span>检索片段数（k）</span>
+                    <input
+                      disabled={busy}
+                      max={20}
+                      min={1}
+                      onChange={(e) => setSettingsRetrievalK(e.target.value)}
+                      step={1}
+                      type="number"
+                      value={settingsRetrievalK}
+                    />
+                    <span className="ko-sheet__hint">
+                      每次回答塞给模型多少个片段，默认 6；调大更容易凑齐答案，也更容易掺进无关内容。
+                    </span>
+                  </label>
+                  <label className="ko-sheet__field">
+                    <span>上下文预算（字符）</span>
+                    <input
+                      disabled={busy}
+                      max={50000}
+                      min={500}
+                      onChange={(e) => setSettingsContextBudget(e.target.value)}
+                      step={500}
+                      type="number"
+                      value={settingsContextBudget}
+                    />
+                    <span className="ko-sheet__hint">
+                      真正进模型的正文字数上限，默认 12000；按相关度顺序拼，超预算就截断。
+                    </span>
+                  </label>
+                </div>
+              </section>
+                </>
+              )}
             </div>
 
             <footer className="ko-sheet__foot">
@@ -4468,6 +5495,14 @@ export default function KnowledgeOwnedPage() {
           </div>
         </div>
       ) : null}
+      <KnowledgeGlobalSettings
+        notify={notify}
+        onClose={() => setGlobalSettingsOpen(false)}
+        onSaved={() => void loadBases()}
+        open={globalSettingsOpen}
+      />
     </div>
   );
 }
+
+

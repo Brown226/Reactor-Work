@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import time
 import traceback
@@ -218,13 +219,50 @@ async def run_parse_index(
         logger.debug("resolve source folder for assets skipped", exc_info=True)
 
     jobs.update_progress(job_id, {"phase": "parsing", "percent": 15, "message": "解析正文"})
+    text = ""
+    parse_error: Exception | None = None
+    parse_tb = ""
     try:
-        text = parse_file(path, doc_id=doc_id, kb_id=kb_id)
-    except Exception as exc:
+        from knowledge_sidecar.owned import ocr as ocr_mod
+
+        if ocr_mod.is_image(path):
+            if not ocr_mod.enabled():
+                raise ValueError(
+                    "图片需要开启 OCR 才能索引：首页「知识库设置 → 能力 → 图片与扫描件 OCR」"
+                )
+            # 图片没有文本层，直接交给视觉模型（复用当前对话模型）。
+            jobs.update_progress(
+                job_id, {"phase": "ocr", "percent": 16, "message": "识别图片文字"}
+            )
+            text = await asyncio.to_thread(ocr_mod.ocr_path, path)
+            if not text.strip():
+                parse_error = ValueError("图片中没有识别到文字")
+        else:
+            text = parse_file(path, doc_id=doc_id, kb_id=kb_id)
+    except Exception as exc:  # noqa: BLE001 — 先记下，下面尝试 OCR 兜底
+        parse_error = exc
+        parse_tb = traceback.format_exc()
+
+    if not text.strip() and parse_error is not None:
+        # 扫描件：PDF 文本层为空（parse_file 抛「未提取到文本」）时按页 OCR。
+        try:
+            from knowledge_sidecar.owned import ocr as ocr_mod
+
+            if ocr_mod.enabled() and ocr_mod.can_ocr(path):
+                jobs.update_progress(
+                    job_id, {"phase": "ocr", "percent": 17, "message": "识别扫描页"}
+                )
+                text = await asyncio.to_thread(ocr_mod.ocr_path, path)
+        except Exception:
+            logger.warning("ocr fallback failed doc=%s kb=%s", doc_id, kb_id, exc_info=True)
+            text = ""
+
+    if not text.strip() and parse_error is not None:
+        exc = parse_error
         # Keep the full traceback so the UI / kb_jobs.error_message can surface
         # the actual failing frame (e.g. ``markitdown`` converter's ``NameError``)
         # instead of a bare ``name 'os' is not defined``.
-        full_tb = traceback.format_exc()
+        full_tb = parse_tb or str(exc)
         user_msg = str(exc)[:1500]
         # Prepend the last frame's summary to make the message self-contained.
         last_line = full_tb.strip().splitlines()[-1] if full_tb.strip() else user_msg
@@ -241,7 +279,7 @@ async def run_parse_index(
                 (combined, combined, utc_now(), doc_id),
             )
         logger.error("parse_file failed doc=%s kb=%s: %s", doc_id, kb_id, full_tb)
-        raise
+        raise exc
 
     jobs.update_progress(job_id, {"phase": "assets", "percent": 25, "message": "抽取图片"})
     # Drop asset files from a previous run BEFORE extraction writes new ones.
@@ -276,8 +314,11 @@ async def run_parse_index(
 
     pieces = split_text(
         text,
-        chunk_size=int(base_d.get("chunk_size") or 4096),
-        chunk_overlap=int(base_d.get("chunk_overlap") or 512),
+        # Row values are NOT NULL with the same defaults; the fallbacks only
+        # guard hand-written rows. Keep them in step with schema.py — a larger
+        # fallback here would silently outgrow the embedding model's window.
+        chunk_size=int(base_d.get("chunk_size") or 2048),
+        chunk_overlap=int(base_d.get("chunk_overlap") or 256),
         strategy=str(base_d.get("chunk_strategy") or "auto"),
     )
 
@@ -518,6 +559,14 @@ async def run_parse_index(
             jobs.enqueue(kb_id=kb_id, doc_id=doc_id, type="kg_extract", priority=240)
         except Exception:
             logger.debug("kg enqueue skipped", exc_info=True)
+        # GraphRAG 实体图（2026-12-13）：`kg_extract` 只喂旧的 G2 三元组表，
+        # 实体画布吃的是 graph_* 那套；不挂钩子就得让用户手动点「抽取实体」。
+        try:
+            from knowledge_sidecar.owned.graph_extract import enqueue_graph_extract
+
+            enqueue_graph_extract(kb_id, doc_id=doc_id)
+        except Exception:
+            logger.debug("graph_extract enqueue skipped", exc_info=True)
 
     jobs.update_progress(
         job_id,

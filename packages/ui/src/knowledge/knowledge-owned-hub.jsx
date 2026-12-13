@@ -642,6 +642,76 @@ export function KnowledgeInsights({ onAssistantPrompt, onOpen, activities, bases
   );
 }
 
+function KnowledgeBaseCard({ base, docCount, busy, onOpen, onSettings }) {
+  const name = String(base?.name || "未命名知识库");
+  const total = Number(docCount ?? base?.documentCount ?? 0) || 0;
+  const shortId = String(base?.id || "").slice(-6).toUpperCase();
+  const dateText = base?.updatedAt ? " · " + formatShortDate(base.updatedAt) : "";
+  const isBuiltin = Boolean(base?.builtin || base?.isBuiltin || String(base?.id || "").startsWith("kb_builtin"));
+  const [copied, setCopied] = useState(false);
+  const copyId = async () => {
+    try {
+      await navigator.clipboard.writeText(String(base?.id || ""));
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1200);
+    } catch {
+      setCopied(false);
+    }
+  };
+  return (
+    <article className="ko-kb-card" data-testid="ko-kb-card">
+      <header className="ko-kb-card__head">
+        <span className="ko-kb-card__icon" aria-hidden="true">
+          <BookOpen size={18} />
+        </span>
+        <div className="ko-kb-card__titles">
+          <strong title={name}>{name}</strong>
+          {isBuiltin ? <span className="ko-kb-badge">内置</span> : null}
+        </div>
+      </header>
+      <div className="ko-kb-card__meta">
+        {isBuiltin ? null : (
+          <>
+            <span>
+              知识库 ID <code>{shortId || "—"}</code>
+            </span>
+            <button className="ko-link" onClick={copyId} type="button">
+              {copied ? "已复制" : "复制"}
+            </button>
+          </>
+        )}
+      </div>
+      <p className="ko-kb-card__desc">{base?.description || "暂无描述"}</p>
+      <footer className="ko-kb-card__foot">
+        <span className="ko-kb-card__stat">
+          {total} 个文档
+          {dateText}
+        </span>
+        <span className="ko-kb-card__actions">
+          <button className="ko-link" onClick={() => onSettings?.(base)} type="button">
+            设置
+          </button>
+          <button
+            className="ko-btn primary ko-kb-card__open"
+            disabled={busy}
+            onClick={() => onOpen?.(base.id)}
+            type="button"
+          >
+            打开
+          </button>
+        </span>
+      </footer>
+    </article>
+  );
+}
+
+/**
+ * 知识库首页（2026-12-13 重做，对标 Octop）。
+ *
+ * 删掉了原来的四张统计卡、右侧「健康度 / 访问趋势 / 最近活动 / 智能助手」栏和分页条：
+ * 首页要回答的是「有哪些库、进去看哪个」，不是给运营看报表。统计数字在库里都有，
+ * 快捷提问指向的「问 AI」也早已下线，留着只是噪音。
+ */
 export function KnowledgeHubLayout({
   busy,
   loading,
@@ -654,132 +724,125 @@ export function KnowledgeHubLayout({
   onOpen,
   onDelete,
   onSettings,
+  onOpenSettings,
   onRevealDir,
-  onAssistantPrompt,
   onToggleHidden,
-  showHidden,
-  onToggleShowHidden,
 }) {
-  const [insightsOpen, setInsightsOpen] = useState(false);
-  const [activities, setActivities] = useState([]);
-
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      try {
-        const res = await api.listOwnedKnowledgeActivities({ limit: 8 });
-        if (!cancelled) setActivities(res.items || []);
-      } catch {
-        if (!cancelled) setActivities([]);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [bases?.length]);
+  const [view, setView] = useState("card");
+  const list = filteredBases || bases || [];
 
   return (
-    <div className={`ko-hub${insightsOpen ? " is-insights-open" : ""}`}>
-      <KnowledgeHero busy={busy} onCreate={onCreate} primaryAction={bases.length > 0} />
-      <div className="ko-hub__toolbar">
-        <button
-          className="ko-btn ghost"
-          onClick={onToggleShowHidden}
-          title="显示已停用（隐藏）的知识库"
-          type="button"
-        >
-          {showHidden ? "隐藏已停用" : "显示已停用"}
-        </button>
-        <button
-          className="ko-btn ghost ko-hub__insights-toggle"
-          onClick={() => setInsightsOpen((v) => !v)}
-          type="button"
-        >
-          {insightsOpen ? "收起洞察" : "知识洞察"}
-        </button>
+    <div className="ko-hub">
+      <header className="ko-hub__head">
+        <div className="ko-hub__head-copy">
+          <h1>知识库</h1>
+          <p>把会被反复使用的资料放进来，回答时有据可查。上传后先验证检索结果，再绑定到员工或任务。</p>
+        </div>
+        <div className="ko-hub__head-actions">
+          <button className="ko-btn primary" disabled={busy} onClick={onCreate} type="button">
+            + 创建知识库
+          </button>
+          <button className="ko-btn" onClick={onOpenSettings} type="button">
+            知识库设置
+          </button>
+        </div>
+      </header>
+
+      <div className="ko-hub__bar">
+        <span className="ko-hub__count">共 {bases.length} 个知识库</span>
+        <div className="ko-hub__bar-right">
+          <KnowledgeSearch value={listFilter} onChange={onFilterChange} />
+          <div className="ko-seg" role="tablist" aria-label="知识库展示方式">
+            {[
+              { id: "card", label: "卡片" },
+              { id: "table", label: "表格" },
+            ].map((item) => (
+              <button
+                aria-selected={view === item.id}
+                className={view === item.id ? "is-active" : ""}
+                key={item.id}
+                onClick={() => setView(item.id)}
+                role="tab"
+                type="button"
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+        </div>
       </div>
-      <div className={`ko-hub__grid${bases.length ? "" : " ko-hub__grid--empty"}`}>
-        <div className="ko-hub__main">
-          {loading ? (
-            <div className="ko-empty">加载中…</div>
-          ) : bases.length ? (
-            <>
-              <KnowledgeSearch value={listFilter} onChange={onFilterChange} />
-              <KnowledgeStats bases={bases} docCounts={docCounts} />
-              <KnowledgeList
-                bases={filteredBases}
+
+      {loading ? (
+        <div className="ko-empty">加载中…</div>
+      ) : bases.length ? (
+        view === "card" ? (
+          <div className="ko-kb-grid">
+            {list.map((base) => (
+              <KnowledgeBaseCard
+                base={base}
                 busy={busy}
-                docCounts={docCounts}
-                onDelete={onDelete}
+                docCount={docCounts?.[base.id]}
+                key={base.id}
                 onOpen={onOpen}
                 onSettings={onSettings}
-                onRevealDir={onRevealDir}
-                onToggleHidden={onToggleHidden}
               />
-            </>
-          ) : (
-            <div className="ko-empty-hero">
-              <div className="ko-empty-hero__copy">
-                <div className="ko-empty-hero__icon" aria-hidden="true">
-                  <BookOpen size={24} />
-                </div>
-                <h2>把资料变成可检索、可引用的知识</h2>
-                <p>
-                  新建知识库后上传 Markdown / PDF / Office。先验证检索结果，再绑定到员工或任务。
-                </p>
-                <button className="ko-btn primary" disabled={busy} onClick={onCreate} type="button">
-                  新建知识库
-                </button>
-              </div>
-              <ol className="ko-empty-hero__steps" aria-label="知识库使用步骤">
-                <li>
-                  <span className="ko-empty-hero__step-index" aria-hidden="true">
-                    01
-                  </span>
-                  <div>
-                    <strong>新建知识库</strong>
-                    <p>为资料建立一个独立入口。</p>
-                  </div>
-                </li>
-                <li>
-                  <span className="ko-empty-hero__step-index" aria-hidden="true">
-                    02
-                  </span>
-                  <div>
-                    <strong>上传资料</strong>
-                    <p>支持 Markdown、PDF 和 Office 文档。</p>
-                  </div>
-                </li>
-                <li>
-                  <span className="ko-empty-hero__step-index" aria-hidden="true">
-                    03
-                  </span>
-                  <div>
-                    <strong>验证后绑定</strong>
-                    <p>确认检索结果，再绑定到员工或任务。</p>
-                  </div>
-                </li>
-              </ol>
+            ))}
+          </div>
+        ) : (
+          <KnowledgeList
+            bases={list}
+            busy={busy}
+            docCounts={docCounts}
+            onDelete={onDelete}
+            onOpen={onOpen}
+            onRevealDir={onRevealDir}
+            onSettings={onSettings}
+            onToggleHidden={onToggleHidden}
+          />
+        )
+      ) : (
+        <div className="ko-empty-hero">
+          <div className="ko-empty-hero__copy">
+            <div className="ko-empty-hero__icon" aria-hidden="true">
+              <BookOpen size={24} />
             </div>
-          )}
+            <h2>把资料变成可检索、可引用的知识</h2>
+            <p>新建知识库后上传 Markdown / PDF / Office。先验证检索结果，再绑定到员工或任务。</p>
+            <button className="ko-btn primary" disabled={busy} onClick={onCreate} type="button">
+              新建知识库
+            </button>
+          </div>
+          <ol className="ko-empty-hero__steps" aria-label="知识库使用步骤">
+            <li>
+              <span className="ko-empty-hero__step-index" aria-hidden="true">
+                01
+              </span>
+              <div>
+                <strong>新建知识库</strong>
+                <p>为资料建立一个独立入口。</p>
+              </div>
+            </li>
+            <li>
+              <span className="ko-empty-hero__step-index" aria-hidden="true">
+                02
+              </span>
+              <div>
+                <strong>上传资料</strong>
+                <p>支持 Markdown、PDF 和 Office 文档。</p>
+              </div>
+            </li>
+            <li>
+              <span className="ko-empty-hero__step-index" aria-hidden="true">
+                03
+              </span>
+              <div>
+                <strong>验证后绑定</strong>
+                <p>确认检索结果，再绑定到员工或任务。</p>
+              </div>
+            </li>
+          </ol>
         </div>
-        {bases.length ? (
-          <>
-            <button
-              aria-label="关闭洞察"
-              className="ko-insights-backdrop"
-              onClick={() => setInsightsOpen(false)}
-              type="button"
-            />
-            <KnowledgeInsights
-              activities={activities}
-              bases={bases}
-              onAssistantPrompt={onAssistantPrompt}
-              onOpen={onOpen}
-            />
-          </>
-        ) : null}
-      </div>
+      )}
     </div>
   );
 }
@@ -868,3 +931,6 @@ function aggregateBasesHealth(bases) {
   const tone = score >= 85 ? "ok" : score >= 60 ? "warn" : "err";
   return { score, label, tone, hints: hints.slice(0, 3) };
 }
+
+
+

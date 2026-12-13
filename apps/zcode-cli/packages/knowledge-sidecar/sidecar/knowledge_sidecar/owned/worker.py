@@ -119,6 +119,11 @@ async def _dispatch(job: dict[str, Any]) -> None:
             jobs.complete(job["id"])
         elif jtype == "kg_extract":
             await run_kg_extract(job)
+
+        elif jtype == "graph_extract":
+            from knowledge_sidecar.owned.graph_extract import run_graph_extract
+
+            await run_graph_extract(job)
             jobs.complete(job["id"])
         elif jtype == "mem_consolidate":
             from knowledge_sidecar.evoflow.memory.consolidate import run_consolidate_job

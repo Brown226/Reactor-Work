@@ -16,6 +16,44 @@ logger = logging.getLogger(__name__)
 
 RRF_K = 60
 
+# Wiki 页面在索引里表现为一篇合成文档（见 ``owned/wiki_index.py``）。
+# 命中这类 chunk 时给一点权重倾斜：Wiki 页是模型整理过的二次知识，
+# 同一主题下应当排在原始文档碎片前面（WeKnora 用的是 1.3×，保持一致）。
+WIKI_DOC_PREFIX = "wikidoc_"
+WIKI_RRF_BOOST = 1.3
+
+
+def boost_wiki_hits(hits: list[dict[str, Any]], *, factor: float = WIKI_RRF_BOOST) -> int:
+    """Boost wiki-page hits in place and re-sort. Returns how many were boosted."""
+    if not hits:
+        return 0
+    boosted = 0
+    for hit in hits:
+        if not str(hit.get("doc_id") or "").startswith(WIKI_DOC_PREFIX):
+            continue
+        # 纯关键词模式（mode=keyword）没有 rrf_score，只有 score；两种都加权。
+        base = hit.get("rrf_score")
+        if base is None:
+            base = hit.get("score")
+        try:
+            base_f = float(base or 0.0)
+        except (TypeError, ValueError):
+            continue
+        hit["rrf_score"] = base_f * factor
+        if hit.get("score") is not None:
+            try:
+                hit["score"] = float(hit["score"]) * factor
+            except (TypeError, ValueError):
+                pass
+        hit["wiki_boosted"] = True
+        boosted += 1
+    if boosted:
+        hits.sort(
+            key=lambda h: float(h.get("rrf_score") or h.get("score") or 0.0),
+            reverse=True,
+        )
+    return boosted
+
 
 def pack_embedding(values: list[float]) -> bytes:
     return struct.pack(f"{len(values)}f", *values)
@@ -382,7 +420,8 @@ def enrich_hits(hits: list[dict[str, Any]]) -> list[dict[str, Any]]:
             with db_for_kb(kid) as conn:
                 rows = conn.execute(
                     f"""
-                    SELECT c.*, d.title, d.file_name, d.folder_path, d.blob_path, d.tags_json
+                    SELECT c.*, d.title, d.file_name, d.folder_path, d.blob_path,
+                           d.tags_json
                     FROM kb_chunks c
                     JOIN kb_documents d ON d.id = c.doc_id
                     WHERE c.id IN ({placeholders})
@@ -426,6 +465,21 @@ def enrich_hits(hits: list[dict[str, Any]]) -> list[dict[str, Any]]:
                 "title": row["title"],
                 "fileName": row["file_name"],
                 "folderPath": row["folder_path"],
+                # Wiki 页是合成文档：给前端一个直接跳页面的句柄，不当作普通文档打开。
+                # 用 doc_id 前缀判断，避免依赖 kb_documents.source_type 这类可能缺失的列。
+                "sourceType": "wiki" if str(row["doc_id"]).startswith(WIKI_DOC_PREFIX) else "",
+                "wikiPageId": (
+                    str(row["doc_id"])[len(WIKI_DOC_PREFIX) :]
+                    if str(row["doc_id"]).startswith(WIKI_DOC_PREFIX)
+                    else ""
+                ),
+                # 合成文档的 file_name 就是 `<slug>.md`，前端据此直接打开 Wiki 页。
+                "wikiSlug": (
+                    str(row["file_name"])[:-3]
+                    if str(row["doc_id"]).startswith(WIKI_DOC_PREFIX)
+                    and str(row["file_name"]).endswith(".md")
+                    else ""
+                ),
                 "tags": [str(t) for t in tags],
                 "rrfScore": h.get("rrf_score"),
                 "vectorScore": vec,

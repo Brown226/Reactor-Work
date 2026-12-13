@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import json
+import logging
 from typing import Any, Literal
 
 from knowledge_sidecar.evoflow.persistence import config_repositories as cfg_repo
+
+logger = logging.getLogger("knowledge_sidecar.owned.settings")
 
 PRIMARY_KEY = "knowledge.primary"
 DEFAULT_EMBEDDING_KEY = "knowledge.owned.default_embedding_model"
@@ -91,6 +94,35 @@ def set_default_rerank_model(ref: str | None) -> str:
     return val
 
 
+def _entry_field(entry: Any, key: str, default: str = "") -> str:
+    """registry 条目字段读取。
+
+    移植过来的代码把 ``cfg.models`` 当 list[dict] 用（``row.get("kind")``），
+    但本仓的条目是 :class:`ModelConfig` dataclass —— 原来的写法会抛
+    AttributeError 再被 except 吞掉，表现出来就是「后台永远解析不到模型名」。
+    这里两种形状都认。
+    """
+    if isinstance(entry, dict):
+        value = entry.get(key)
+    else:
+        value = getattr(entry, key, None)
+    return str(value or default).strip()
+
+
+def _entry_kind(entry: Any) -> str:
+    """模型种类（embedding / rerank / chat）。"""
+    if isinstance(entry, dict):
+        kind = entry.get("kind")
+        if kind:
+            return str(kind).strip().lower()
+        extra = entry.get("extra")
+    else:
+        extra = getattr(entry, "extra", None)
+    if isinstance(extra, dict):
+        return str(extra.get("kind") or "").strip().lower()
+    return ""
+
+
 def _resolve_registry_chat_model(ref: str) -> str:
     """Validate a registry chat model name; return "" while models are unloaded.
 
@@ -109,16 +141,17 @@ def _resolve_registry_chat_model(ref: str) -> str:
         # Host 下发的 chat 模型在 registry 里 kind=chat；get_model_config 只按
         # embedding/rerank 建索引，所以这里显式按 kind 再查一遍。
         chat_names = {
-            str(row.get("name") or "").strip()
+            _entry_field(row, "name")
             for row in getattr(cfg, "models", None) or []
-            if isinstance(row, dict) and str(row.get("kind") or "").lower() == "chat"
+            if _entry_kind(row) == "chat"
         }
         if val in chat_names:
             return val
+        # 不在目录里也照样保存：目录会随后续 kb.models.set 变化（未登录、换账号、
+        # 服务端下架），保存设置这一步不该因此 500。真正调用时
+        # get_model_spec() 查不到端点会自然降级，并在日志里看得到。
         if cfg.get_model_config(val) is None:
-            raise ValueError(f"chat model not found in registry: {val}")
-    except ValueError:
-        raise
+            logger.warning("对话模型不在当前 registry 里，仍保留设置：%s", val)
     except Exception:
         return val
     return val
@@ -147,21 +180,16 @@ def resolve_chat_model_name() -> str:
     """
     configured = get_chat_model()
     if configured:
-        try:
-            from knowledge_sidecar.evoflow.config.app_config import get_app_config
-
-            if get_app_config().get_model_config(configured) is not None:
-                return configured
-        except Exception:
-            return configured
+        # 用户明确选过就用它 —— 哪怕此刻 registry 里还没这条（未登录 / 目录刚变），
+        # 也绝不能悄悄换成「第一个 chat 模型」，那会用错模型还不告诉人。
+        return configured
     try:
         from knowledge_sidecar.evoflow.config.app_config import get_app_config
 
         cfg = get_app_config()
         for row in getattr(cfg, "models", None) or []:
-            kind = str(row.get("kind") or "").strip().lower() if isinstance(row, dict) else ""
-            if kind == "chat":
-                return str(row.get("name") or "").strip()
+            if _entry_kind(row) == "chat":
+                return _entry_field(row, "name")
         from knowledge_sidecar.evoflow.models.factory import _default_resolved_model_name
 
         return _default_resolved_model_name(cfg)
@@ -180,6 +208,121 @@ def get_default_summary_enabled() -> bool:
 def set_default_summary_enabled(enabled: bool) -> bool:
     val = bool(enabled)
     cfg_repo.set_app_setting(DEFAULT_SUMMARY_KEY, "1" if val else "0")
+    return val
+
+
+# ── 全局默认（2026-12-13）：设置页 → 知识库 ────────────────────────────────
+# 检索参数与新建库的能力开关统一放全局，库设置只读展示，避免「每个库各调一套」。
+DEFAULT_RETRIEVAL_K_KEY = "knowledge.owned.default_retrieval_k"
+DEFAULT_CONTEXT_BUDGET_KEY = "knowledge.owned.default_context_char_budget"
+DEFAULT_VECTOR_ENABLED_KEY = "knowledge.owned.default_vector_enabled"
+DEFAULT_GRAPH_ENABLED_KEY = "knowledge.owned.default_graph_enabled"
+DEFAULT_WIKI_ENABLED_KEY = "knowledge.owned.default_wiki_enabled"
+# 图片 / 扫描件 OCR：开启后复用当前对话模型的视觉能力，不单独选模型。
+OCR_ENABLED_KEY = "knowledge.owned.ocr_enabled"
+# OCR 用的视觉模型（chat 条目名）；空 = 跟随当前对话模型。
+OCR_MODEL_KEY = "knowledge.owned.ocr_model"
+# 全局分块默认值（0 表示不覆盖模型推荐窗口）。
+DEFAULT_CHUNK_SIZE_KEY = "knowledge.owned.default_chunk_size"
+DEFAULT_CHUNK_OVERLAP_KEY = "knowledge.owned.default_chunk_overlap"
+
+_RETRIEVAL_K_DEFAULT = 6
+_CONTEXT_BUDGET_DEFAULT = 12000
+
+
+def _get_int(key: str, default: int, lo: int, hi: int) -> int:
+    raw = cfg_repo.get_app_setting(key)
+    try:
+        value = int(str(raw).strip()) if raw is not None else default
+    except (TypeError, ValueError):
+        return default
+    return max(lo, min(hi, value))
+
+
+def _get_bool(key: str, default: bool) -> bool:
+    raw = cfg_repo.get_app_setting(key)
+    if raw is None:
+        return default
+    return str(raw).strip().lower() in ("1", "true", "yes", "on")
+
+
+def _set_bool(key: str, value: bool) -> bool:
+    val = bool(value)
+    cfg_repo.set_app_setting(key, "1" if val else "0")
+    return val
+
+
+def get_default_retrieval_k() -> int:
+    return _get_int(DEFAULT_RETRIEVAL_K_KEY, _RETRIEVAL_K_DEFAULT, 1, 20)
+
+
+def set_default_retrieval_k(value: int) -> int:
+    val = max(1, min(20, int(value)))
+    cfg_repo.set_app_setting(DEFAULT_RETRIEVAL_K_KEY, str(val))
+    return val
+
+
+def get_default_context_budget() -> int:
+    return _get_int(DEFAULT_CONTEXT_BUDGET_KEY, _CONTEXT_BUDGET_DEFAULT, 500, 50000)
+
+
+def set_default_context_budget(value: int) -> int:
+    val = max(500, min(50000, int(value)))
+    cfg_repo.set_app_setting(DEFAULT_CONTEXT_BUDGET_KEY, str(val))
+    return val
+
+
+def get_default_vector_enabled() -> bool:
+    return _get_bool(DEFAULT_VECTOR_ENABLED_KEY, True)
+
+
+def set_default_vector_enabled(enabled: bool) -> bool:
+    return _set_bool(DEFAULT_VECTOR_ENABLED_KEY, enabled)
+
+
+def get_default_graph_enabled() -> bool:
+    return _get_bool(DEFAULT_GRAPH_ENABLED_KEY, False)
+
+
+def set_default_graph_enabled(enabled: bool) -> bool:
+    return _set_bool(DEFAULT_GRAPH_ENABLED_KEY, enabled)
+
+
+def get_default_wiki_enabled() -> bool:
+    return _get_bool(DEFAULT_WIKI_ENABLED_KEY, False)
+
+
+def set_default_wiki_enabled(enabled: bool) -> bool:
+    return _set_bool(DEFAULT_WIKI_ENABLED_KEY, enabled)
+
+
+def get_ocr_enabled() -> bool:
+    """图片 / 扫描件 OCR 总开关（默认关，避免误把图片发给模型）。"""
+    return _get_bool(OCR_ENABLED_KEY, False)
+
+
+def set_ocr_enabled(enabled: bool) -> bool:
+    return _set_bool(OCR_ENABLED_KEY, enabled)
+
+
+def get_default_chunk_size() -> int:
+    """全局分块大小；0 = 不覆盖，继续按向量模型的推荐窗口走。"""
+    return _get_int(DEFAULT_CHUNK_SIZE_KEY, 0, 0, 8192)
+
+
+def set_default_chunk_size(value: int) -> int:
+    val = max(0, min(8192, int(value)))
+    cfg_repo.set_app_setting(DEFAULT_CHUNK_SIZE_KEY, str(val))
+    return val
+
+
+def get_default_chunk_overlap() -> int:
+    return _get_int(DEFAULT_CHUNK_OVERLAP_KEY, 0, 0, 8191)
+
+
+def set_default_chunk_overlap(value: int) -> int:
+    val = max(0, min(8191, int(value)))
+    cfg_repo.set_app_setting(DEFAULT_CHUNK_OVERLAP_KEY, str(val))
     return val
 
 
@@ -241,5 +384,164 @@ def settings_payload() -> dict[str, Any]:
         "chatModel": get_chat_model(),
         "effectiveChatModel": resolve_chat_model_name(),
         "summaryDefaultEnabled": get_default_summary_enabled(),
+        # 全局默认：检索参数 + 新建库的能力开关（库设置里只读展示）。
+        "defaultRetrievalK": get_default_retrieval_k(),
+        "defaultContextCharBudget": get_default_context_budget(),
+        "defaultVectorEnabled": get_default_vector_enabled(),
+        "defaultGraphEnabled": get_default_graph_enabled(),
+        "defaultWikiEnabled": get_default_wiki_enabled(),
+        "ocrEnabled": get_ocr_enabled(),
+        "ocrModel": get_ocr_model(),
+        "defaultChunkSize": get_default_chunk_size(),
+        "defaultChunkOverlap": get_default_chunk_overlap(),
         "agentKbIds": get_agent_kb_ids(),
+        # 后台真正要用的「模型名 + 端点」。密钥**不出进程**：这里只回
+        # hasApiKey 供界面显示「已带凭据」，绝不把 apiKey 交给渲染层。
+        "modelSpec": _public_model_spec(get_model_spec()),
     }
+
+
+def _public_model_spec(spec: dict) -> dict:
+    """settings RPC 的可见版本：去掉 apiKey，只留一个布尔标记。"""
+    if not spec:
+        return {}
+    return {
+        "name": _entry_field(spec, "name"),
+        "model": _entry_field(spec, "model"),
+        "baseUrl": _entry_field(spec, "baseUrl"),
+        "hasApiKey": bool(_entry_field(spec, "apiKey")),
+    }
+
+
+# ── 2026-12-13：模型下发（Host → sidecar）────────────────────────────────────
+# 背景：/models 路由在「请求上下文」里能看到 chatModels，但后台 worker（建图/摘要）
+# 里 resolve_chat_model_name() 读的是 settings.json，那里没有模型、也没有凭据，
+# 于是永远回落到启发式抽取（实体类型全是 concept）。
+# 这里把「选中的模型 + 地址 + key」落到 settings.json，worker 就能用真模型。
+MODEL_SPEC_KEY = "knowledge.owned.model_spec"
+
+
+def _explicit_model_spec() -> dict:
+    """只读用户/Host 显式写入的那份 spec（不推断）。"""
+    try:
+        raw = cfg_repo.get_app_setting(MODEL_SPEC_KEY)
+    except Exception:
+        return {}
+    if not isinstance(raw, dict):
+        return {}
+    name = _entry_field(raw, "name")
+    if not name:
+        return {}
+    return {
+        "name": name,
+        "model": _entry_field(raw, "model", name) or name,
+        "baseUrl": _entry_field(raw, "baseUrl"),
+        "apiKey": _entry_field(raw, "apiKey"),
+    }
+
+
+def get_model_spec() -> dict:
+    """后台生成能力实际要用的模型：``{name, model, baseUrl, apiKey}``。
+
+    两级来源，先显式后推断：
+
+    1. 设置页保存的 spec（``knowledge.owned.model_spec``）—— 用户亲手选的；
+    2. registry 里的 chat 条目 —— Host 通过 ``kb.models.set`` 下发的目录本来
+       就带 baseUrl/apiKey（企业网关地址与密钥），后台 worker 与 API 同进程，
+       直接读内存 registry 即可。
+
+    第 2 级是关键：以前只认第 1 级，而 UI 从来只保存模型名，于是后台拿不到
+    端点与密钥，图谱抽取只能回落启发式（实体类型清一色 ``concept``）。
+    """
+    explicit = _explicit_model_spec()
+    if explicit.get("baseUrl") and explicit.get("apiKey"):
+        return explicit
+
+    name = explicit.get("name") or resolve_chat_model_name()
+    if not name:
+        return explicit
+
+    entry = None
+    try:
+        from knowledge_sidecar.evoflow.config.app_config import get_app_config
+
+        entry = get_app_config().get_model_config(name)
+    except Exception:
+        entry = None
+
+    spec = {
+        "name": name,
+        "model": explicit.get("model") or name,
+        "baseUrl": explicit.get("baseUrl") or "",
+        "apiKey": explicit.get("apiKey") or "",
+    }
+    if entry is not None:
+        # registry 的 model 才是要发给服务端的真实 id（name 只是本地展示名）。
+        spec["model"] = _entry_field(entry, "model", name) or name
+        spec["baseUrl"] = spec["baseUrl"] or _entry_field(entry, "base_url")
+        spec["apiKey"] = spec["apiKey"] or _entry_field(entry, "api_key")
+    return spec
+
+
+def set_model_spec(spec: dict | None) -> dict:
+    """写入模型配置。传空则清空（回退到 registry 推断）。"""
+    if not spec or not _entry_field(spec, "name"):
+        cfg_repo.set_app_setting(MODEL_SPEC_KEY, None)
+        return {}
+    name = _entry_field(spec, "name")
+    payload = {
+        "name": name,
+        "model": _entry_field(spec, "model", name) or name,
+        "baseUrl": _entry_field(spec, "baseUrl"),
+        "apiKey": _entry_field(spec, "apiKey"),
+    }
+    cfg_repo.set_app_setting(MODEL_SPEC_KEY, payload)
+    return payload
+
+
+def get_ocr_model() -> str:
+    """OCR 指定的视觉模型名；空字符串 = 跟随对话模型。"""
+    try:
+        raw = cfg_repo.get_app_setting(OCR_MODEL_KEY)
+    except Exception:
+        return ""
+    return str(raw or "").strip()
+
+
+def set_ocr_model(name: str | None) -> str:
+    value = str(name or "").strip()
+    cfg_repo.set_app_setting(OCR_MODEL_KEY, value or None)
+    return value
+
+
+def get_model_spec_by_name(name: str) -> dict:
+    """按名字解析一个 chat 条目的 ``{name, model, baseUrl, apiKey}``。
+
+    找不到条目时退回当前对话模型的端点与密钥（大多数情况是同一个网关）。
+    """
+    base = get_model_spec()
+    wanted = str(name or "").strip()
+    if not wanted or wanted == str(base.get("name") or "").strip():
+        return base
+    spec = {
+        "name": wanted,
+        "model": wanted,
+        "baseUrl": base.get("baseUrl") or "",
+        "apiKey": base.get("apiKey") or "",
+    }
+    try:
+        from knowledge_sidecar.evoflow.config.app_config import get_app_config
+
+        entry = get_app_config().get_model_config(wanted)
+    except Exception:
+        entry = None
+    if entry is not None:
+        spec["model"] = _entry_field(entry, "model", wanted) or wanted
+        spec["baseUrl"] = spec["baseUrl"] or _entry_field(entry, "base_url")
+        spec["apiKey"] = spec["apiKey"] or _entry_field(entry, "api_key")
+    return spec
+
+
+def get_ocr_model_spec() -> dict:
+    """OCR 实际要用的模型：显式指定的视觉模型，否则跟随对话模型。"""
+    return get_model_spec_by_name(get_ocr_model())

@@ -139,6 +139,10 @@ def reindex_base(params: dict[str, Any]) -> dict[str, Any]:
     )
 
 
+def reindex_all_bases(_params: dict[str, Any]) -> dict[str, Any]:
+    return svc.reindex_all_bases(force=True)
+
+
 def retry_document(params: dict[str, Any]) -> dict[str, Any]:
     return svc.retry_document_parse(
         _require(params, "kbId"), _require(params, "docId")
@@ -351,7 +355,9 @@ async def ask(params: dict[str, Any]) -> dict[str, Any]:
         _require(params, "kbId"),
         _require(params, "query"),
         doc_id=params.get("docId"),
-        top_k=_int(params, "topK", 6),
+        # 不传 topK 时交给 service 读该库的 retrieval_k（默认 6）；
+        # 以前这里硬传 6，库设置里的条数永远不生效。
+        top_k=_int(params, "topK", 0) or None,
         model_name=params.get("modelName"),
     )
 
@@ -849,11 +855,63 @@ def _set_settings(params: dict[str, Any]) -> dict[str, Any]:
     if "chatModel" in params:
         raw = params["chatModel"]
         kb_settings.set_chat_model(None if raw is None else str(raw))
+    if "modelSpec" in params:
+        # {name, model?, baseUrl, apiKey}；传 null 清空，回退到 registry 推断。
+        raw = params["modelSpec"]
+        kb_settings.set_model_spec(raw if isinstance(raw, dict) else None)
     if "summaryDefaultEnabled" in params and params["summaryDefaultEnabled"] is not None:
         kb_settings.set_default_summary_enabled(bool(params["summaryDefaultEnabled"]))
     if "agentKbIds" in params and isinstance(params["agentKbIds"], list):
         kb_settings.set_agent_kb_ids([str(kid) for kid in params["agentKbIds"]])
-    return kb_settings.settings_payload()
+
+    # 全局默认（2026-12-13）：检索参数落到所有现存库；能力开关只作为新建库默认。
+    applied = 0
+    if "defaultRetrievalK" in params or "defaultContextCharBudget" in params:
+        try:
+            k = kb_settings.set_default_retrieval_k(
+                int(params.get("defaultRetrievalK") or kb_settings.get_default_retrieval_k())
+            )
+            budget = kb_settings.set_default_context_budget(
+                int(
+                    params.get("defaultContextCharBudget")
+                    or kb_settings.get_default_context_budget()
+                )
+            )
+            applied = svc.apply_retrieval_defaults_to_all(
+                retrieval_k=k, context_char_budget=budget
+            )
+        except (TypeError, ValueError):
+            logger.debug("invalid retrieval defaults ignored", exc_info=True)
+    if "defaultVectorEnabled" in params and params["defaultVectorEnabled"] is not None:
+        kb_settings.set_default_vector_enabled(bool(params["defaultVectorEnabled"]))
+    if "defaultGraphEnabled" in params and params["defaultGraphEnabled"] is not None:
+        kb_settings.set_default_graph_enabled(bool(params["defaultGraphEnabled"]))
+    if "defaultWikiEnabled" in params and params["defaultWikiEnabled"] is not None:
+        kb_settings.set_default_wiki_enabled(bool(params["defaultWikiEnabled"]))
+    if "ocrEnabled" in params and params["ocrEnabled"] is not None:
+        kb_settings.set_ocr_enabled(bool(params["ocrEnabled"]))
+    if "ocrModel" in params:
+        kb_settings.set_ocr_model(str(params.get("ocrModel") or ""))
+    if "defaultChunkSize" in params or "defaultChunkOverlap" in params:
+        try:
+            size = kb_settings.set_default_chunk_size(
+                int(params.get("defaultChunkSize") or kb_settings.get_default_chunk_size() or 800)
+            )
+            overlap = kb_settings.set_default_chunk_overlap(
+                int(params.get("defaultChunkOverlap") or kb_settings.get_default_chunk_overlap() or 120)
+            )
+            if overlap >= size:
+                overlap = max(size - 1, 0)
+                kb_settings.set_default_chunk_overlap(overlap)
+            applied = svc.apply_chunk_defaults_to_all(
+                chunk_size=size, chunk_overlap=overlap
+            )
+        except (TypeError, ValueError):
+            logger.debug("invalid chunk defaults ignored", exc_info=True)
+
+    payload = kb_settings.settings_payload()
+    payload["appliedToBases"] = applied
+    return payload
 
 
 # ── Wiki ─────────────────────────────────────────────────────────────────
@@ -891,6 +949,44 @@ def update_wiki_page(params: dict[str, Any]) -> dict[str, Any]:
             editor_id=_opt(params, "editorId", "local") or "local",
         )
     }
+
+
+def list_wiki_revisions(params: dict[str, Any]) -> dict[str, Any]:
+    kb_id = _require(params, "kbId")
+    slug = _require(params, "slug")
+    limit = int(params.get("limit") or 50)
+    return {"revisions": wiki_store.list_revisions(kb_id, slug, limit=limit)}
+
+
+def get_wiki_revision(params: dict[str, Any]) -> dict[str, Any]:
+    kb_id = _require(params, "kbId")
+    slug = _require(params, "slug")
+    version = int(params.get("version") or 0)
+    revision = wiki_store.get_revision(kb_id, slug, version)
+    if revision is None:
+        raise StorageError("REVISION_NOT_FOUND", "该历史版本不存在")
+    return {"revision": revision}
+
+
+def revert_wiki_page(params: dict[str, Any]) -> dict[str, Any]:
+    """把页面回滚到指定版本（当前内容先入历史，回滚本身再生成一个新版本）。"""
+    return {
+        "page": wiki_store.revert_to_version(
+            _require(params, "kbId"),
+            _require(params, "slug"),
+            int(params.get("version") or 0),
+            editor_id=_opt(params, "editorId", "local") or "local",
+        )
+    }
+
+
+def merge_wiki_concepts(params: dict[str, Any]) -> dict[str, Any]:
+    """把若干概念页手工合并进目标页（同义不同名时用）。"""
+    return wiki_store.merge_concept_pages(
+        _require(params, "kbId"),
+        _require(params, "slug"),
+        [str(x) for x in (params.get("sourceSlugs") or [])],
+    )
 
 
 def get_wiki_graph(params: dict[str, Any]) -> dict[str, Any]:
@@ -938,6 +1034,79 @@ def get_kg_stats(params: dict[str, Any]) -> dict[str, Any]:
     return kg_store.stats(_require(params, "kbId"))
 
 
+# ── GraphRAG 只读接口（2026-12-13）────────────────────────────────────────
+# 与上面的 kg_*（G2 三元组，只画图不参与检索）是两套东西：这套按实体 key
+# 合并、每条关系留证据 chunk，供检索与实体详情使用。
+
+
+def graph_view_rpc(params: dict[str, Any]) -> dict[str, Any]:
+    from knowledge_sidecar.owned import graph_store
+    from knowledge_sidecar.owned.kb_conn import db_for_kb
+
+    kb_id = _require(params, "kbId")
+    with db_for_kb(kb_id) as conn:
+        graph_store.ensure_graph_schema(conn)
+        graph = graph_store.graph_view(
+            conn,
+            kb_id,
+            query=str(params.get("q") or ""),
+            limit=_int(params, "limit", 200),
+        )
+        stats = graph_store.graph_stats(conn, kb_id)
+
+    # 存量库兜底（2026-12-13）：图里一个实体都没有、但分块已经建过索引时，
+    # 说明这个库建得比图抽取逻辑更早，自动排一次整库抽取，别让用户对着空画布发呆。
+    backfill = None
+    if not (stats or {}).get("entities"):
+        from knowledge_sidecar.owned.graph_extract import ensure_backfill
+
+        try:
+            backfill = ensure_backfill(kb_id)
+        except Exception:  # 补建失败不能影响看图
+            backfill = None
+    return {"graph": graph, "stats": stats, "backfill": backfill}
+
+
+def graph_stats_rpc(params: dict[str, Any]) -> dict[str, Any]:
+    from knowledge_sidecar.owned import graph_store
+    from knowledge_sidecar.owned.kb_conn import db_for_kb
+
+    kb_id = _require(params, "kbId")
+    with db_for_kb(kb_id) as conn:
+        graph_store.ensure_graph_schema(conn)
+        return graph_store.graph_stats(conn, kb_id)
+
+
+def graph_entity_rpc(params: dict[str, Any]) -> dict[str, Any]:
+    from knowledge_sidecar.owned import graph_store
+    from knowledge_sidecar.owned.kb_conn import db_for_kb
+
+    kb_id = _require(params, "kbId")
+    key = _require(params, "key")
+    with db_for_kb(kb_id) as conn:
+        graph_store.ensure_graph_schema(conn)
+        entity = graph_store.entity_view(conn, kb_id, key)
+    if entity is None:
+        raise StorageError("NOT_FOUND", "实体不存在")
+    return entity
+
+
+def graph_extract_rpc(params: dict[str, Any]) -> dict[str, Any]:
+    from knowledge_sidecar.owned.graph_extract import enqueue_graph_extract
+
+    kb_id = _require(params, "kbId")
+    doc_id = _opt(params, "docId")
+    # 按钮语义是「重建」：整库直接 force，单文档仍按未建过的分块增量跑。
+    return {
+        "job": enqueue_graph_extract(
+            kb_id,
+            doc_id=str(doc_id) if doc_id else None,
+            force=not doc_id,
+        ),
+        "queued": True,
+    }
+
+
 def enqueue_kg_extract_rpc(params: dict[str, Any]) -> dict[str, Any]:
     """排队抽取实体关系（图谱 G2）。
 
@@ -971,6 +1140,7 @@ REGISTRY: dict[str, Any] = {
     "kb.update": update_base,
     "kb.delete": delete_base,
     "kb.reindex": reindex_base,
+    "kb.reindexAll": reindex_all_bases,
     "kb.retryDoc": retry_document,
     # 文档
     "kb.listDocs": list_documents,
@@ -1021,6 +1191,10 @@ REGISTRY: dict[str, Any] = {
     "kb.wiki.list": list_wiki_pages,
     "kb.wiki.get": get_wiki_page,
     "kb.wiki.update": update_wiki_page,
+    "kb.wiki.revisions": list_wiki_revisions,
+    "kb.wiki.revision": get_wiki_revision,
+    "kb.wiki.revert": revert_wiki_page,
+    "kb.wiki.merge": merge_wiki_concepts,
     "kb.wiki.graph": get_wiki_graph,
     "kb.wiki.folders": list_wiki_folders,
     "kb.wiki.rebuild": rebuild_wiki,
@@ -1029,6 +1203,10 @@ REGISTRY: dict[str, Any] = {
     "kb.kg.graph": get_kg_graph,
     "kb.kg.stats": get_kg_stats,
     "kb.kg.extract": enqueue_kg_extract_rpc,
+    "kb.graph.view": graph_view_rpc,
+    "kb.graph.stats": graph_stats_rpc,
+    "kb.graph.entity": graph_entity_rpc,
+    "kb.graph.extract": graph_extract_rpc,
 }
 
 __all__ = ["REGISTRY"]

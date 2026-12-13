@@ -317,6 +317,65 @@ _KNOWN_DIMS: dict[str, int] = {
 }
 
 
+# Known model → max input tokens. Chunking is a *character* budget, so an
+# oversized chunk is silently truncated by the encoder: everything past
+# ``max_tokens`` never reaches the vector index and can only be found by the
+# keyword leg. bge-small-zh is the default local model and only reads 512
+# tokens, which is why a 2048-char chunk loses ~3/4 of its text.
+_KNOWN_MAX_TOKENS: dict[str, int] = {
+    "text-embedding-3-small": 8191,
+    "text-embedding-3-large": 8191,
+    "text-embedding-ada-002": 8191,
+    "baai/bge-small-zh-v1.5": 512,
+    "baai/bge-base-zh-v1.5": 512,
+    "baai/bge-large-zh-v1.5": 512,
+    "baai/bge-m3": 8192,
+    "baai/bge-small-en-v1.5": 512,
+    "bge-small-zh-v1.5": 512,
+    "bge-base-zh-v1.5": 512,
+    "bge-large-zh-v1.5": 512,
+    "bge-m3": 8192,
+    "bge-small-en-v1.5": 512,
+    "sentence-transformers/all-minilm-l6-v2": 512,
+    "sentence-transformers/paraphrase-multilingual-minilm-l12-v2": 128,
+    "intfloat/multilingual-e5-small": 512,
+    "thenlper/gte-small": 512,
+    "shibing624/text2vec-base-chinese": 512,
+    "nomic-ai/nomic-embed-text-v1.5": 8192,
+}
+
+# Conservative input window for models we have no entry for. Assuming too
+# large truncates silently (bad recall, invisible); assuming too small only
+# costs a few more chunks.
+DEFAULT_MAX_TOKENS = 512
+
+
+def known_embedding_max_tokens(model_id: str) -> int:
+    """Return the encoder's input window in tokens (never ``None``)."""
+    if model_id:
+        known = _KNOWN_MAX_TOKENS.get(model_id.strip().lower())
+        if known:
+            return known
+    return DEFAULT_MAX_TOKENS
+
+
+def recommended_chunk_params(model_id: str) -> tuple[int, int]:
+    """Return ``(chunk_size, chunk_overlap)`` in **characters** for a model.
+
+    One CJK character is roughly one token, so the token window doubles as a
+    character budget with a 10% safety margin. Long-context models are capped
+    at 3000 characters: past that a single chunk covers several topics and
+    dilutes the embedding instead of improving recall.
+    """
+    max_tokens = known_embedding_max_tokens(model_id)
+    if max_tokens <= 1024:
+        size = max(320, int(max_tokens * 0.9))
+    else:
+        size = min(3000, int(max_tokens * 0.5))
+    size = max(64, min(8192, size)) // 20 * 20
+    return size, (size // 5) // 10 * 10
+
+
 def known_embedding_dim(model_id: str) -> int | None:
     """Return the vector dimension for a known model id, or ``None`` if unknown.
 

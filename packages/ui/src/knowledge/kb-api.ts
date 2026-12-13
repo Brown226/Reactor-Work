@@ -140,12 +140,30 @@ async function request<T>(
   body?: unknown,
 ): Promise<T> {
   const base = await resolveBaseUrl();
-  const response = await fetch(`${base}${path}`, {
-    method,
-    headers: await gatewayHeaders(body === undefined ? {} : { "Content-Type": "application/json" }),
-    // GET 不能有 body 字段（哪怕 undefined）；只在有 body 时加。
-    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-  });
+  // 2026-12-13 线上事故：侧车被建图任务占满时 RPC 会长时间不返回，页面就永久停在
+  // 「加载中…」。所有知识库请求统一加 25s 超时，超时抛可读错误，让界面能提示并重试，
+  // 而不是无声地转圈。
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 25_000);
+  let response: Response;
+  try {
+    response = await fetch(`${base}${path}`, {
+      method,
+      headers: await gatewayHeaders(body === undefined ? {} : { "Content-Type": "application/json" }),
+      // GET 不能有 body 字段（哪怕 undefined）；只在有 body 时加。
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      signal: controller.signal,
+    });
+  } catch (err) {
+    const aborted = (err as { name?: string })?.name === "AbortError";
+    throw new Error(
+      aborted
+        ? "知识库响应超时（25s）：后台可能正在建索引/建图，稍后重试"
+        : (err as Error)?.message || "知识库请求失败",
+    );
+  } finally {
+    clearTimeout(timer);
+  }
   const payload = (await response.json().catch(() => null)) as
     | (T & { error?: string; code?: string })
     | null;
@@ -210,6 +228,8 @@ export const api = {
     request<{ deleted: boolean }>("DELETE", `/bases/${encodeURIComponent(id)}`),
   reindexOwnedKnowledgeBase: (id: string) =>
     request<unknown>("POST", `/bases/${encodeURIComponent(id)}/reindex`, {}),
+  reindexAllOwnedKnowledgeBases: () =>
+    request<Record<string, unknown>>("POST", "/bases/reindex-all", {}),
 
   // ── 文档 ──────────────────────────────────────────────────────────────
   listOwnedKnowledgeDocuments: (id: string) =>
@@ -375,6 +395,29 @@ export const api = {
       `/bases/${encodeURIComponent(kbId)}/wiki/${encodeURIComponent(slug)}`,
       body,
     ).then((res) => (res.page ?? res) as Record<string, unknown>),
+  // 版本历史（M3）：列表只带摘要，点开某个版本再取完整正文。
+  listOwnedWikiRevisions: (kbId: string, slug: string, limit = 50) =>
+    request<{ revisions?: unknown[] }>(
+      "GET",
+      `/bases/${encodeURIComponent(kbId)}/wiki/${encodeURIComponent(slug)}/revisions?limit=${limit}`,
+    ).then((res) => (res.revisions ?? []) as Record<string, unknown>[]),
+  getOwnedWikiRevision: (kbId: string, slug: string, version: number) =>
+    request<Record<string, unknown>>(
+      "GET",
+      `/bases/${encodeURIComponent(kbId)}/wiki/${encodeURIComponent(slug)}/revisions/${version}`,
+    ).then((res) => (res.revision ?? res) as Record<string, unknown>),
+  revertOwnedWikiPage: (kbId: string, slug: string, version: number) =>
+    request<Record<string, unknown>>(
+      "POST",
+      `/bases/${encodeURIComponent(kbId)}/wiki/${encodeURIComponent(slug)}/revert`,
+      { version },
+    ).then((res) => (res.page ?? res) as Record<string, unknown>),
+  mergeOwnedWikiConcepts: (kbId: string, slug: string, sourceSlugs: string[]) =>
+    request<Record<string, unknown>>(
+      "POST",
+      `/bases/${encodeURIComponent(kbId)}/wiki/${encodeURIComponent(slug)}/merge`,
+      { sourceSlugs },
+    ).then((res) => (res.page ?? res) as Record<string, unknown>),
   // 修复（2026-12-06）：reindex 只重排向量，不会触发首次 wiki 生成；
   // 走独立端点直接入队 wiki_ingest。
   rebuildOwnedWiki: (kbId: string) =>
@@ -408,6 +451,33 @@ export const api = {
           .filter(([, v]) => v !== undefined && v !== null)
           .map(([k, v]) => [k, String(v)]),
       ).toString()}`,
+    ),
+  /**
+   * 实体图（GraphRAG）。与 `getOwnedKgGraph` 的区别：按归一化实体名合并、
+   * 每个节点带 `type`（10 类）与 `mentions`，边带累计 `weight`，
+   * 前端画布的「类型图例 + 按提及数定大小」靠这几个字段。
+   */
+  getOwnedEntityGraph: (kbId: string, options: { q?: string; limit?: number } = {}) =>
+    request<Record<string, unknown>>(
+      "GET",
+      `/bases/${encodeURIComponent(kbId)}/graph?${new URLSearchParams(
+        Object.entries(options)
+          .filter(([, v]) => v !== undefined && v !== null)
+          .map(([k, v]) => [k, String(v)]),
+      ).toString()}`,
+    ),
+  getOwnedEntityGraphStats: (kbId: string) =>
+    request<Record<string, unknown>>("GET", `/bases/${encodeURIComponent(kbId)}/graph/stats`),
+  getOwnedEntityGraphEntity: (kbId: string, key: string) =>
+    request<Record<string, unknown>>(
+      "GET",
+      `/bases/${encodeURIComponent(kbId)}/graph/entity?${new URLSearchParams({ key }).toString()}`,
+    ),
+  extractOwnedEntityGraph: (kbId: string, docId?: string) =>
+    request<Record<string, unknown>>(
+      "POST",
+      `/bases/${encodeURIComponent(kbId)}/graph/extract`,
+      docId ? { docId } : {},
     ),
   getOwnedKnowledgeDocumentLinks: (docId: string) =>
     request<Record<string, unknown>>("GET", `/documents/${encodeURIComponent(docId)}/links`).then(
@@ -458,19 +528,22 @@ export const api = {
   listModels: async (): Promise<{
     models: KnowledgeModelOption[];
     chatModels: KnowledgeModelOption[];
+    rerankModels: KnowledgeModelOption[];
   }> => {
     try {
       const res = await request<{
         models?: KnowledgeModelOption[];
         chatModels?: KnowledgeModelOption[];
+        rerankModels?: KnowledgeModelOption[];
       }>("GET", "/models");
       return {
         models: (res.models ?? []).map(withReadableDisplayName),
         chatModels: (res.chatModels ?? []).map(withReadableDisplayName),
+        rerankModels: (res.rerankModels ?? []).map(withReadableDisplayName),
       };
     } catch (error) {
       log("listModels 从 sidecar 取模型失败，回退空列表", error);
-      return { models: [], chatModels: [] };
+      return { models: [], chatModels: [], rerankModels: [] };
     }
   },
 

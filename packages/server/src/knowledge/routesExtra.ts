@@ -227,6 +227,49 @@ export function registerKnowledgeExtraRoutes(app: Hono, client: KnowledgeClient)
     }),
   );
 
+  // ── Wiki 版本历史（M3）────────────────────────────────────────────────
+  app.get("/api/knowledge/owned/bases/:kbId/wiki/:slug/revisions", async (c) =>
+    handle(c, client, "kb.wiki.revisions", () => ({
+      kbId: c.req.param("kbId"),
+      slug: decodeURIComponent(c.req.param("slug")),
+      ...queryParams(c, ["limit"]),
+    })),
+  );
+
+  app.get("/api/knowledge/owned/bases/:kbId/wiki/:slug/revisions/:version", async (c) =>
+    handle(c, client, "kb.wiki.revision", () => ({
+      kbId: c.req.param("kbId"),
+      slug: decodeURIComponent(c.req.param("slug")),
+      version: Number(c.req.param("version") || 0),
+    })),
+  );
+
+  app.post("/api/knowledge/owned/bases/:kbId/wiki/:slug/revert", async (c) =>
+    handle(c, client, "kb.wiki.revert", async () => {
+      const body = await c.req
+        .json<Record<string, unknown>>()
+        .catch(() => ({}) as Record<string, unknown>);
+      return {
+        kbId: c.req.param("kbId"),
+        slug: decodeURIComponent(c.req.param("slug")),
+        version: Number(body.version || 0),
+      };
+    }),
+  );
+
+  app.post("/api/knowledge/owned/bases/:kbId/wiki/:slug/merge", async (c) =>
+    handle(c, client, "kb.wiki.merge", async () => {
+      const body = await c.req
+        .json<Record<string, unknown>>()
+        .catch(() => ({}) as Record<string, unknown>);
+      return {
+        kbId: c.req.param("kbId"),
+        slug: decodeURIComponent(c.req.param("slug")),
+        sourceSlugs: Array.isArray(body.sourceSlugs) ? body.sourceSlugs : [],
+      };
+    }),
+  );
+
   // ── 知识图谱 ──────────────────────────────────────────────────────────
   app.get("/api/knowledge/owned/bases/:kbId/kg", async (c) =>
     handle(c, client, "kb.kg.graph", () => ({
@@ -270,6 +313,40 @@ export function registerKnowledgeExtraRoutes(app: Hono, client: KnowledgeClient)
       centerDocId: c.req.query("center"),
       depth: c.req.query("depth"),
     })),
+  );
+
+  // ── 实体图（GraphRAG，2026-12-13）──────────────────────────────────────
+  // 与上面的 kg.* 是两套：kg 只画三元组，graph.* 按归一化实体合并、带类型与
+  // 证据分块，前端实体图画布吃这一套。
+  app.get("/api/knowledge/owned/bases/:kbId/graph", async (c) =>
+    handle(c, client, "kb.graph.view", () => ({
+      kbId: c.req.param("kbId"),
+      q: c.req.query("q"),
+      limit: c.req.query("limit"),
+    })),
+  );
+
+  app.get("/api/knowledge/owned/bases/:kbId/graph/stats", async (c) =>
+    handle(c, client, "kb.graph.stats", () => ({ kbId: c.req.param("kbId") })),
+  );
+
+  app.get("/api/knowledge/owned/bases/:kbId/graph/entity", async (c) =>
+    handle(c, client, "kb.graph.entity", () => ({
+      kbId: c.req.param("kbId"),
+      key: c.req.query("key"),
+    })),
+  );
+
+  app.post("/api/knowledge/owned/bases/:kbId/graph/extract", async (c) =>
+    handle(c, client, "kb.graph.extract", async () => {
+      const body = await c.req
+        .json<Record<string, unknown>>()
+        .catch((): Record<string, unknown> => ({}));
+      return {
+        kbId: c.req.param("kbId"),
+        ...(typeof body.docId === "string" ? { docId: body.docId } : {}),
+      };
+    }),
   );
 
   app.get("/api/knowledge/owned/documents/:docId/links", async (c) =>
@@ -317,8 +394,63 @@ export function registerKnowledgeExtraRoutes(app: Hono, client: KnowledgeClient)
   // 接受表单当前值而非读注册表：用户要在保存前就知道端点/密钥/维度对不对。
   app.post("/api/knowledge/owned/models/probe", async (c) =>
     handle(c, client, "kb.models.probe", async () => {
+      /*
+       * 真实探测：早先这里 `return body` 把请求体原样返回，所以设置页的「测试连接」
+       * 永远是"成功"——哪怕 Base URL 打不通、模型名写错、Key 无效。
+       * 现在按类型各打一发最小请求：embedding 探 /embeddings 取实际维度（顺带校验
+       * 用户填的维度对不对），rerank 探 /rerank 看有没有返回打分结果。
+       */
       const body = await c.req.json<Record<string, unknown>>();
-      return body;
+      const kind = String(body.kind ?? "embedding").trim().toLowerCase();
+      const baseUrl = String(body.baseUrl ?? "").trim().replace(/\/+$/, "");
+      const apiKey = String(body.apiKey ?? "").trim();
+      const model = String(body.model ?? "").trim();
+      if (!baseUrl || !model) {
+        return { ok: false, detail: "缺少 Base URL 或模型 ID" };
+      }
+      const startedAt = Date.now();
+      const target = kind === "rerank" ? `${baseUrl}/rerank` : `${baseUrl}/embeddings`;
+      const requestBody =
+        kind === "rerank" ? { model, query: "ping", documents: ["ping"] } : { model, input: "ping" };
+      try {
+        const response = await fetch(target, {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            ...(apiKey ? { authorization: `Bearer ${apiKey}` } : {}),
+          },
+          body: JSON.stringify(requestBody),
+          signal: AbortSignal.timeout(20_000),
+        });
+        const latencyMs = Date.now() - startedAt;
+        if (!response.ok) {
+          const text = await response.text().catch(() => "");
+          return { ok: false, latencyMs, detail: `HTTP ${response.status} ${text.slice(0, 200)}` };
+        }
+        const payload = (await response.json().catch(() => null)) as Record<string, unknown> | null;
+        if (kind === "rerank") {
+          const results = Array.isArray(payload?.results) ? payload.results : [];
+          return { ok: true, latencyMs, resultCount: results.length };
+        }
+        const data = Array.isArray(payload?.data) ? payload.data : [];
+        const first = data[0] as { embedding?: unknown } | undefined;
+        const dimension = Array.isArray(first?.embedding) ? first.embedding.length : undefined;
+        const declared = typeof body.dimension === "number" ? body.dimension : undefined;
+        return {
+          ok: true,
+          latencyMs,
+          ...(dimension ? { dimension } : {}),
+          ...(dimension && declared && dimension !== declared
+            ? { warning: `实际维度 ${dimension} 与填写的 ${declared} 不一致` }
+            : {}),
+        };
+      } catch (error) {
+        return {
+          ok: false,
+          latencyMs: Date.now() - startedAt,
+          detail: String((error as Error)?.message ?? error),
+        };
+      }
     }),
   );
 
@@ -368,6 +500,12 @@ export function registerKnowledgeExtraRoutes(app: Hono, client: KnowledgeClient)
 
   // ── 重建索引 / 重试解析 ───────────────────────────────────────────────
   // EvoFlow 的「重建索引」按钮和文档失败行的「重试」都走这里。
+  // 分块参数改完后「重建全部知识库」；必须放在 /bases/:kbId/... 之前注册，
+  // 避免被参数路由吃掉。
+  app.post("/api/knowledge/owned/bases/reindex-all", async (c) =>
+    handle(c, client, "kb.reindexAll", () => ({})),
+  );
+
   app.post("/api/knowledge/owned/bases/:kbId/reindex", async (c) =>
     handle(c, client, "kb.reindex", async () => {
       const body = await c.req

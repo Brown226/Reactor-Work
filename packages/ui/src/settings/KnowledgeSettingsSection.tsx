@@ -23,6 +23,11 @@ import { setPendingSettingsSection } from "@/lib/settingsNavigation.js";
 import { logger } from "@/logger.js";
 import { SettingsGroupCard, SettingsRow } from "@/settings/SettingsPageParts.js";
 import { KnowledgeLocalModelsSection } from "@/settings/KnowledgeLocalModelsSection.js";
+import {
+  KnowledgeModelPool,
+  type KnowledgeModelItem,
+  type KnowledgeModelKind,
+} from "@/settings/KnowledgeModelPool.js";
 import { syncLocalChatModels } from "@/knowledge/localChatModels.js";
 
 type EngineStatus = "loading" | "running" | "stopped" | "unsupported";
@@ -38,6 +43,8 @@ interface KnowledgeModelOption {
   displayName: string;
   /** embedding 才有；rerank 为 undefined。 */
   dimension?: number;
+  /** `local` / `server`；模型池按来源兜底分组。 */
+  source?: string;
 }
 
 interface KnowledgeSettingsSectionProps {
@@ -65,13 +72,33 @@ function toModelOptions(raw: unknown): KnowledgeModelOption[] {
           ? row.displayName.trim()
           : name;
     const dimension = Number(row.dimension);
+    const source = typeof row.source === "string" ? row.source : undefined;
     out.push({
       name,
       displayName,
       ...(Number.isFinite(dimension) && dimension > 0 ? { dimension } : {}),
+      ...(source ? { source } : {}),
     });
   }
   return out;
+}
+
+/**
+ * 转成模型池条目：补上供应商名，模型池据此分组。
+ *
+ * sidecar 只认模型名，不认供应商；供应商名来自 provider 视图的 modelId 映射。
+ */
+function toPoolItems(
+  options: KnowledgeModelOption[],
+  providerNames: Record<string, string>,
+): KnowledgeModelItem[] {
+  return options.map((option) => ({
+    name: option.name,
+    displayName: option.displayName,
+    ...(option.dimension ? { dimension: option.dimension } : {}),
+    ...(providerNames[option.name] ? { providerName: providerNames[option.name] } : {}),
+    ...(option.source ? { source: option.source } : {}),
+  }));
 }
 
 export function KnowledgeSettingsSection({ isDesktop = false }: KnowledgeSettingsSectionProps) {
@@ -91,6 +118,10 @@ export function KnowledgeSettingsSection({ isDesktop = false }: KnowledgeSetting
   const [defaultChatModel, setDefaultChatModel] = useState("");
   /** 实际生效的 embedding（未显式指定时是目录里的第一个）。 */
   const [effectiveEmbeddingModel, setEffectiveEmbeddingModel] = useState("");
+  /** 模型名 → 供应商展示名（模型池按供应商分组用）。 */
+  const [providerNames, setProviderNames] = useState<Record<string, string>>({});
+  /** provider 体系里的对话模型（带端点与密钥）：模型池的首选数据源。 */
+  const [providerChatModels, setProviderChatModels] = useState<KnowledgeModelItem[]>([]);
   const [modelSaving, setModelSaving] = useState(false);
   const [modelError, setModelError] = useState("");
   /** 切换 embedding 后提示需要重建索引，避免用户以为立刻生效。 */
@@ -121,6 +152,41 @@ export function KnowledgeSettingsSection({ isDesktop = false }: KnowledgeSetting
     const providerSettingsService = services?.providerSettingsService;
     if (providerSettingsService) {
       await syncLocalChatModels(providerSettingsService);
+      // 模型池要按供应商分组展示，而 sidecar 只认模型名、不认供应商。
+      // 这里从 provider 视图补一张 modelId → providerName 的映射。
+      try {
+        const view = await providerSettingsService.getView();
+        const map: Record<string, string> = {};
+        const chatPool: KnowledgeModelItem[] = [];
+        for (const provider of view.providers) {
+          const name = String(provider.providerName || provider.providerId || "").trim();
+          if (!name) continue;
+          const api = provider.effectiveConfig?.api as Record<string, unknown> | undefined;
+          const access = provider.effectiveConfig?.access as Record<string, unknown> | undefined;
+          const baseUrl = typeof api?.baseUrl === "string" ? api.baseUrl.trim() : "";
+          const apiKey = typeof access?.apiKey === "string" ? access.apiKey.trim() : "";
+          for (const model of provider.models) {
+            const id = String(model.modelId || "").trim();
+            if (!id) continue;
+            map[id] = name;
+            // 只有启用且可执行的条目才是真能调的模型。
+            if (!provider.enabled || !provider.executable || !model.enabled) continue;
+            chatPool.push({
+              name: id,
+              displayName: id,
+              providerName: name,
+              source: "local",
+              model: id,
+              ...(baseUrl ? { baseUrl } : {}),
+              ...(apiKey ? { apiKey } : {}),
+            });
+          }
+        }
+        setProviderNames(map);
+        setProviderChatModels(chatPool);
+      } catch (error) {
+        logger.warn("[knowledge-settings] 读取供应商名称失败", error);
+      }
     }
     const headers = { [LOCAL_KNOWLEDGE_GATEWAY_TOKEN_HEADER]: auth.token };
     try {
@@ -212,7 +278,13 @@ export function KnowledgeSettingsSection({ isDesktop = false }: KnowledgeSetting
    * 向量空间变了，旧索引必须显式重建才能生效（spec §8.3）。
    */
   const saveDefaultModels = useCallback(
-    async (next: { embedding?: string; rerank?: string; chat?: string }) => {
+    async (next: {
+      embedding?: string;
+      rerank?: string;
+      chat?: string;
+      /** 对话模型的端点与密钥；sidecar 拿它直接调模型，不依赖 registry。 */
+      modelSpec?: { name: string; model: string; baseUrl: string; apiKey: string } | null;
+    }) => {
       const auth = await gatewayAuth();
       if (!auth?.url) {
         setModelError(label("settings.knowledge.modelSaveUnavailable"));
@@ -221,11 +293,14 @@ export function KnowledgeSettingsSection({ isDesktop = false }: KnowledgeSetting
       setModelSaving(true);
       setModelError("");
       try {
-        const body: Record<string, string> = {};
+        const body: Record<string, unknown> = {};
         if (next.embedding !== undefined) body.defaultEmbeddingModel = next.embedding;
         if (next.rerank !== undefined) body.defaultRerankModel = next.rerank;
         // 聊天模型沿用 sidecar 既有的 chatModel 字段（库设置里也写这一份）。
         if (next.chat !== undefined) body.chatModel = next.chat;
+        // 端点和密钥一并下发：知识库的 registry 可能因为未登录而没有这条模型，
+        // 只存名字的话后台仍然调不通（图谱/摘要会静默回落启发式）。
+        if (next.modelSpec !== undefined) body.modelSpec = next.modelSpec;
         const response = await fetch(`${auth.url}/api/knowledge/owned/settings`, {
           method: "PUT",
           headers: {
@@ -373,107 +448,61 @@ export function KnowledgeSettingsSection({ isDesktop = false }: KnowledgeSetting
         */}
         <KnowledgeLocalModelsSection onSaved={() => void syncAndLoad()} />
 
-        {/* 默认模型常展开（2026-12-06）：折叠后用户找不到在哪改。 */}
+        {/* 默认模型：Tab 化模型池（2026-12-13）。原来三个下拉看不出模型
+            来自哪个供应商，换向量模型又必须重建索引，选错代价太高。 */}
         <div className="border-t border-border px-4 py-3 text-ui-base font-medium text-foreground">
           {label("settings.knowledge.defaultModels")}
         </div>
+        <KnowledgeModelPool
+          chat={
+            providerChatModels.length > 0
+              ? providerChatModels
+              : toPoolItems(chatOptions, providerNames)
+          }
+          embedding={toPoolItems(embeddingOptions, providerNames)}
+          error={modelError}
+          onChange={(kind: KnowledgeModelKind, name: string) => {
+            if (kind === "chat") {
+              const picked = providerChatModels.find((item) => item.name === name);
+              void saveDefaultModels({
+                chat: name,
+                // 选中 provider 模型时把端点/密钥一起写下去；选「自动」则清空。
+                modelSpec:
+                  name && picked?.baseUrl && picked?.apiKey
+                    ? {
+                        name,
+                        model: picked.model || name,
+                        baseUrl: picked.baseUrl,
+                        apiKey: picked.apiKey,
+                      }
+                    : null,
+              });
+              return;
+            }
+            void saveDefaultModels({ [kind]: name } as {
+              embedding?: string;
+              rerank?: string;
+            });
+          }}
+          rerank={toPoolItems(rerankOptions, providerNames)}
+          saving={modelSaving}
+          value={{
+            chat: defaultChatModel,
+            embedding: defaultEmbeddingModel,
+            rerank: defaultRerankModel,
+          }}
+        />
+        {modelChangedHint ? (
+          <p className="px-4 pb-2 text-ui-xs text-warning">
+            {label("settings.knowledge.modelRebuildHint")}
+          </p>
+        ) : null}
+        {effectiveEmbeddingModel ? (
+          <p className="px-4 pb-3 text-ui-xs text-foreground-subtle">
+            {label("settings.knowledge.poolEffective")}：{effectiveEmbeddingModel}
+          </p>
+        ) : null}
         <div className="border-t border-border">
-          <SettingsRow
-            label={label("settings.knowledge.defaultEmbedding")}
-            description={
-              embeddingOptions.length === 0
-                ? label("settings.knowledge.embeddingMissingHint")
-                : modelChangedHint
-                  ? label("settings.knowledge.modelRebuildHint")
-                  : label("settings.knowledge.defaultEmbeddingHint")
-            }
-            control={
-              <select
-                aria-label={label("settings.knowledge.defaultEmbedding")}
-                className="h-8 w-52 rounded-md border border-input bg-input/20 px-2 text-ui-sm text-foreground outline-none disabled:opacity-50"
-                disabled={modelSaving || embeddingOptions.length === 0}
-                onChange={(event) => {
-                  void saveDefaultModels({ embedding: event.target.value });
-                }}
-                value={defaultEmbeddingModel || effectiveEmbeddingModel}
-              >
-                {embeddingOptions.length === 0 ? (
-                  <option value="">{label("settings.knowledge.notConfigured")}</option>
-                ) : null}
-                {embeddingOptions.map((option) => (
-                  <option key={option.name} value={option.name}>
-                    {option.displayName}
-                    {option.dimension ? `（${option.dimension} 维）` : ""}
-                  </option>
-                ))}
-              </select>
-            }
-          />
-          <SettingsRow
-            label={label("settings.knowledge.defaultRerank")}
-            description={
-              rerankOptions.length === 0
-                ? label("settings.knowledge.rerankMissingHint")
-                : label("settings.knowledge.defaultRerankHint")
-            }
-            control={
-              <select
-                aria-label={label("settings.knowledge.defaultRerank")}
-                className="h-8 w-52 rounded-md border border-input bg-input/20 px-2 text-ui-sm text-foreground outline-none disabled:opacity-50"
-                disabled={modelSaving || rerankOptions.length === 0}
-                onChange={(event) => {
-                  void saveDefaultModels({ rerank: event.target.value });
-                }}
-                value={defaultRerankModel}
-              >
-                <option value="">
-                  {rerankOptions.length === 0
-                    ? label("settings.knowledge.notConfigured")
-                    : label("settings.knowledge.rerankAuto")}
-                </option>
-                {rerankOptions.map((option) => (
-                  <option key={option.name} value={option.name}>
-                    {option.displayName}
-                  </option>
-                ))}
-              </select>
-            }
-          />
-          <SettingsRow
-            label={label("settings.knowledge.defaultChat")}
-            description={
-              chatOptions.length === 0
-                ? label("settings.knowledge.chatMissingHint")
-                : label("settings.knowledge.defaultChatHint")
-            }
-            control={
-              <select
-                aria-label={label("settings.knowledge.defaultChat")}
-                className="h-8 w-52 rounded-md border border-input bg-input/20 px-2 text-ui-sm text-foreground outline-none disabled:opacity-50"
-                disabled={modelSaving || chatOptions.length === 0}
-                onChange={(event) => {
-                  void saveDefaultModels({ chat: event.target.value });
-                }}
-                value={defaultChatModel}
-              >
-                <option value="">
-                  {chatOptions.length === 0
-                    ? label("settings.knowledge.notConfigured")
-                    : label("settings.knowledge.chatAuto")}
-                </option>
-                {chatOptions.map((option) => (
-                  <option key={option.name} value={option.name}>
-                    {option.displayName}
-                  </option>
-                ))}
-              </select>
-            }
-          />
-          {modelError ? (
-            <p className="border-t border-border px-4 py-2 text-ui-xs text-destructive">
-              {modelError}
-            </p>
-          ) : null}
           <SettingsRow
             label={label("settings.knowledge.publicHint")}
             description={label("settings.knowledge.desktopDataHint")}

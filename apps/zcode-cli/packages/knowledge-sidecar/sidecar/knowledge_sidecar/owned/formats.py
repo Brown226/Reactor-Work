@@ -29,6 +29,15 @@ SUPPORTED_EXTENSIONS = {
     ".pptx",
     ".xls",
     ".xlsx",
+    # 图片（2026-12-13）：OCR 开启时走视觉模型转文字；关闭时解析会明确报错。
+    ".png",
+    ".jpg",
+    ".jpeg",
+    ".webp",
+    ".bmp",
+    ".tif",
+    ".tiff",
+    ".gif",
 }
 
 # Explicitly rejected (never index / never show in KB file tree).

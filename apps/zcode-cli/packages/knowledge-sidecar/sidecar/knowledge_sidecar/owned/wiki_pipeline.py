@@ -45,9 +45,8 @@ def _is_meaningful_concept(title: str) -> bool:
 
 
 def _slugify_concept(title: str) -> str:
-    raw = re.sub(r"\s+", "-", (title or "").strip().lower())
-    raw = re.sub(r"[^\w\u4e00-\u9fff\-]+", "", raw, flags=re.UNICODE)
-    return (raw or "untitled")[:80]
+    # 标题归一化（剥序号/标点）后统一走 wiki.slugify_concept，避免两套规则漂移。
+    return wiki.slugify_concept(wiki.normalize_concept_title(title))
 
 
 def _doc_body(doc_id: str, *, limit: int = 6000) -> str:
@@ -204,24 +203,21 @@ async def run_wiki_ingest(job: dict[str, Any]) -> None:
         ][:5]
         concept_links: list[str] = []
         for h in headings:
-            cslug = f"concept/{_slugify_concept(h)}"
+            cslug = wiki.concept_slug(h)
             concept_links.append(f"- [[{cslug}|{h}]]")
             # 概念页至少给一段来源文字，不能只有链接。
             concept_body = summary[:300] if summary else excerpt[:300]
-            wiki.upsert_page(
+            # 跨文档聚合：同一个概念被多篇文档提到时并成一页，来源取并集，
+            # 而不是后写的把前一篇覆盖掉（2026-12-13）。
+            wiki.merge_concept_from_doc(
                 kb_id=kb_id,
-                slug=cslug,
                 title=h,
-                page_type="concept",
-                body_md=(
-                    f"# {h}\n\n"
-                    f"{concept_body}\n\n"
-                    f"## 来源\n\n- [[{slug}|{title}]]\n\n"
-                    f"- 返回 [[index|知识库索引]]\n"
-                ),
+                doc_id=did,
+                doc_title=title,
+                snippet=concept_body,
                 summary=concept_body[:200],
-                source_refs=[f"{did}|{title}"],
-                edit_source="pipeline",
+                # 批量生成阶段先不建检索索引，收尾时由 finalize 一次性重建。
+                index=False,
             )
         if concept_links:
             body_parts.extend(["## 相关概念", "", *concept_links, ""])
@@ -235,6 +231,7 @@ async def run_wiki_ingest(job: dict[str, Any]) -> None:
             summary=summary[:500] if summary else (excerpt[:240] if excerpt else ""),
             source_refs=[f"{did}|{title}"],
             edit_source="pipeline",
+            index=False,
         )
         summary_slugs.append((slug, title))
         jobs.update_progress(
@@ -265,6 +262,7 @@ async def run_wiki_ingest(job: dict[str, Any]) -> None:
         body_md="\n".join(lines),
         summary="Wiki 总索引",
         edit_source="pipeline",
+        index=False,
     )
 
     # Enable wiki flag on the registry row (central DB).
@@ -282,14 +280,28 @@ async def run_wiki_ingest(job: dict[str, Any]) -> None:
 async def run_wiki_finalize(job: dict[str, Any]) -> None:
     job_id = job["id"]
     kb_id = job["kb_id"]
-    jobs.update_progress(job_id, {"phase": "wiki_finalize", "percent": 40, "message": "重建链接图"})
+    jobs.update_progress(job_id, {"phase": "wiki_finalize", "percent": 20, "message": "合并重复概念页"})
+    merged = wiki.merge_duplicate_concepts(kb_id)
+    jobs.update_progress(job_id, {"phase": "wiki_finalize", "percent": 30, "message": "重建链接图"})
     stats = wiki.rebuild_link_index(kb_id)
+    # Wiki → 检索索引（2026-12-13）：把每个页面写成一篇合成文档 + chunk，
+    # 让问答和检索能命中整理好的知识页，而不是只有原始文档碎片。
+    jobs.update_progress(job_id, {"phase": "wiki_index", "percent": 60, "message": "建立 Wiki 检索索引"})
+    from knowledge_sidecar.owned import wiki_index
+
+    pages = wiki_index.reindex_kb(kb_id)
+    jobs.update_progress(job_id, {"phase": "wiki_index", "percent": 80, "message": "向量化 Wiki 页"})
+    chunks = await wiki_index.embed_pending(kb_id)
     jobs.update_progress(
         job_id,
         {
             "phase": "done",
             "percent": 100,
-            "message": f"链接图完成 pages={stats['pageCount']} edges={stats['edgeCount']}",
+            "message": (
+                f"链接图完成 pages={stats['pageCount']} edges={stats['edgeCount']}"
+                f"{f'；合并重复概念 {merged} 页' if merged else ''}；"
+                f"已索引 {pages} 页 / {chunks} 块"
+            ),
         },
     )
 

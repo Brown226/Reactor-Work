@@ -208,7 +208,19 @@ html.dark .knowledge-owned-page {
   display: block;
   /* 列表页是普通内容页：给标题与卡片留出与其它 Reactor 页面一致的呼吸感。
      详情页仍是整页工作区（左树 + 阅读器），不加内边距。 */
-  padding: 24px 28px 40px;
+  padding: 8px 24px 32px;
+  /* 层级（2026-12-13）：整页原先是纯白，卡片也是白底，只剩一根浅边——
+     远看一片白。这里给 Hub 一层极浅的品牌色顶光 + 柔和底色，卡片才是纯白，
+     页面 / 卡片 / 页头三层能分开。 */
+  background:
+    radial-gradient(900px 240px at 18% -80px, color-mix(in oklab, var(--color-brand) 13%, transparent), transparent 70%),
+    linear-gradient(180deg, color-mix(in oklab, var(--color-brand) 5%, var(--color-background)) 0, var(--color-background) 340px);
+}
+
+html[data-theme="dark"] .knowledge-owned-page.is-hub,
+html.dark .knowledge-owned-page.is-hub {
+  /* 深色下不要蓝色顶光，交给外壳的统一底色 */
+  background: var(--color-background);
 }
 
 .knowledge-owned-page.is-detail {
@@ -3029,6 +3041,128 @@ html.evopanel-tauri-frameless .ko-topbar--immersive {
   line-height: 1.6;
 }
 
+/* Wiki 命中：和普通文档块区分开，提示这是整理过的知识页 */
+.ko-search__hit-kind.is-wiki {
+  background: var(--ko-accent-soft, #eef3ff);
+  color: var(--ko-accent, #2f57d6);
+  font-weight: 600;
+}
+
+/* Wiki 详情页：来源文档（M2 跨文档聚合后一页可能有多篇来源） */
+.ko-wiki-sources {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 2px 0 10px;
+}
+
+/* Wiki 版本历史（M3） */
+.ko-wiki-history {
+  margin: 0 0 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--ko-line);
+  border-radius: 12px;
+  background: var(--ko-side);
+}
+
+.ko-wiki-history__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.ko-wiki-history__head .ko-link {
+  margin-left: auto;
+}
+
+.ko-wiki-history__list {
+  margin: 0;
+  padding-left: 16px;
+  display: grid;
+  gap: 4px;
+}
+
+.ko-wiki-history__list li {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.ko-wiki-history__preview pre {
+  max-height: 320px;
+  overflow: auto;
+  margin: 6px 0;
+  padding: 10px;
+  border: 1px solid var(--ko-line);
+  border-radius: 10px;
+  background: var(--ko-bg, #fff);
+  font-size: 12px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+}
+
+/* 版本对比（M3 diff）：统一红色删除 / 绿色新增。 */
+.ko-wiki-diff {
+  margin: 8px 0;
+  padding: 10px 12px;
+  border: 1px solid var(--ko-line);
+  border-radius: 12px;
+  background: var(--ko-bg, #fff);
+}
+
+.ko-wiki-diff__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.ko-wiki-diff__head .ko-link {
+  margin-left: auto;
+}
+
+.ko-wiki-diff pre {
+  margin: 0;
+  max-height: 320px;
+  overflow: auto;
+  font-size: 12px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+}
+
+.ko-wiki-diff__line {
+  padding: 0 4px;
+}
+
+.ko-wiki-diff__line.is-add {
+  background: rgba(46, 160, 67, 0.12);
+  color: #1a7f37;
+}
+
+.ko-wiki-diff__line.is-del {
+  background: rgba(207, 34, 46, 0.1);
+  color: #b42318;
+}
+
+/* 概念页手工合并（M2 补充）：一行下拉 + 按钮。 */
+.ko-wiki-merge {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 10px;
+  padding: 10px 12px;
+  border: 1px dashed var(--ko-line);
+  border-radius: 12px;
+  background: var(--ko-side);
+}
+
+.ko-wiki-merge select {
+  min-width: 220px;
+}
+
 .ko-search__hit-tags {
   display: flex;
   flex-wrap: wrap;
@@ -3565,7 +3699,7 @@ button.ko-tag.is-active {
 /* Hub 顶部：标题层级优先，操作保持紧凑。 */
 .ko-hero {
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   justify-content: space-between;
   gap: 24px;
   flex-wrap: wrap;
@@ -4950,7 +5084,7 @@ html[data-theme="light"] .ko-catalog {
 
 @media (max-width: 960px) {
   .knowledge-owned-page.is-hub {
-    padding: 20px;
+    padding: 8px 16px 24px;
   }
 
   .ko-empty-hero {
@@ -5032,7 +5166,7 @@ html[data-theme="light"] .ko-catalog {
 
 @media (max-width: 640px) {
   .knowledge-owned-page.is-hub {
-    padding: 16px;
+    padding: 6px 12px 20px;
   }
 
   .ko-hero {
@@ -5191,6 +5325,35 @@ html[data-theme="light"] .ko-catalog {
   gap: 8px;
   /* 避免 flex 子项被压扁后内容溢出到 footer 之外。 */
   overscroll-behavior: contain;
+}
+.ko-sheet__tabs {
+  flex: 0 0 auto;
+  display: flex;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--ko-ink) 5%, transparent);
+}
+.ko-sheet__tab {
+  flex: 1 1 0;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ko-muted);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 140ms var(--ko-ease), color 140ms var(--ko-ease);
+}
+.ko-sheet__tab:hover {
+  color: var(--ko-ink);
+}
+.ko-sheet__tab.is-active {
+  background: var(--ko-surface, #fff);
+  color: var(--ko-ink);
+  font-weight: 600;
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--ko-ink) 12%, transparent);
 }
 .ko-sheet__block {
   /* 修复原因：block 作为 column flex 的子项默认 flex-shrink:1，内容多时被压扁，
@@ -5754,6 +5917,38 @@ html[data-theme="light"] .ko-catalog {
 .ko-chunk-card__enabled.is-on {
   color: var(--kb-green, #10b981);
   background: rgba(16, 185, 129, 0.12);
+}
+
+/* 分块 → 原文定位（2026-12-13）：面板里看不到切片落在正文哪一段。 */
+.ko-chunk-card__locate {
+  margin-left: auto;
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--ko-accent, var(--kb-blue)) 35%, transparent);
+  background: transparent;
+  color: var(--ko-accent, var(--kb-blue));
+  cursor: pointer;
+}
+
+.ko-chunk-card__locate:hover {
+  background: color-mix(in srgb, var(--ko-accent, var(--kb-blue)) 12%, transparent);
+}
+
+/* 目标段落闪一下，否则用户不知道滚到了哪里。 */
+.ko-chunk-flash {
+  animation: ko-chunk-flash 1.4s ease-out;
+  border-radius: 4px;
+}
+
+@keyframes ko-chunk-flash {
+  0%,
+  60% {
+    background: color-mix(in srgb, var(--ko-accent, var(--kb-blue)) 18%, transparent);
+  }
+  100% {
+    background: transparent;
+  }
 }
 
 .ko-chunk-card__body {
@@ -6416,4 +6611,1772 @@ html.dark .ef-list-pager-cur {
 .ko-search__rerank.is-fallback {
   background: var(--ko-side);
   color: var(--ko-muted);
+}
+
+/* ── 实体图画布（Octop 1.0.3b12 移植，2026-12-13）─────────────────────
+   画布本身用 SVG 画线/圆/文字，缩放靠 transform，不做 canvas 重绘：
+   这样标签碰撞剔除、键盘可达、CSS 主题都能直接用。 */
+.ko-gc {
+  --gc-person: #7c5cff;
+  --gc-organization: #2f8fdd;
+  --gc-location: #12a37a;
+  --gc-product: #d9822b;
+  --gc-technology: #0fb5c9;
+  --gc-event: #e15b8b;
+  --gc-document: #8a8f98;
+  --gc-concept: #b07cff;
+  --gc-time: #c9a227;
+  --gc-other: #9aa3ad;
+
+  position: relative;
+  border: 1px solid var(--ko-line-soft, rgba(255, 255, 255, 0.12));
+  border-radius: 12px;
+  background: var(--kb-bg, #fff);
+  overflow: hidden;
+}
+
+.ko-gc.is-grabbing { cursor: grabbing; }
+
+.ko-gc__canvas {
+  display: block;
+  touch-action: none;
+  cursor: grab;
+  outline: none;
+}
+
+.ko-gc__canvas:focus-visible { box-shadow: inset 0 0 0 2px var(--kb-blue, #4f7cff); }
+
+.ko-gc__edge {
+  stroke: var(--kb-border, #c4c8cf);
+  stroke-opacity: 0.55;
+}
+
+/* 2026-12-13：实体图重设计——点按连接度分三级配色，叶子退到背景，
+   枢纽用强调色，边统一提高一档可见度（原来 0.55 在深色底上几乎看不见）。 */
+.ko-gc__edge {
+  stroke-opacity: 0.42;
+  pointer-events: none;
+}
+.ko-gc__node.is-leaf .ko-gc__dot {
+  fill: color-mix(in srgb, var(--kb-border, #7a7f88) 70%, transparent);
+  stroke: transparent;
+}
+.ko-gc__node.is-mid .ko-gc__dot {
+  fill: color-mix(in srgb, var(--kb-blue, #4f7cff) 55%, var(--kb-border, #7a7f88));
+}
+.ko-gc__node.is-hub .ko-gc__dot {
+  fill: var(--kb-blue, #4f7cff);
+  stroke: color-mix(in srgb, var(--kb-blue, #4f7cff) 35%, transparent);
+  stroke-width: 6;
+  stroke-opacity: 0.35;
+}
+.ko-gc__node.is-hub .ko-gc__label,
+.ko-gc__node.is-mid .ko-gc__label {
+  font-weight: 600;
+}
+
+/* 深色主题下 kb-* 那套 token 还是浅色语义，标签会变成深灰压在深底上。
+   这里统一改用页面自身的前景色，配一圈底色描边，保证任何主题都读得清。 */
+.ko-gc__label {
+  fill: var(--ko-ink);
+  stroke: var(--bg-primary, #0f1012);
+  stroke-width: 3px;
+}
+.ko-gc__edge-label {
+  fill: var(--ko-muted);
+  stroke: var(--bg-primary, #0f1012);
+}
+.ko-gc__edge {
+  stroke: color-mix(in srgb, var(--ko-ink) 32%, transparent);
+  stroke-opacity: 0.5;
+}
+
+.ko-gc__edge.is-active {
+  stroke: var(--kb-blue, #4f7cff);
+  stroke-opacity: 0.9;
+}
+
+.ko-gc__edge.is-dimmed { stroke-opacity: 0.12; }
+
+.ko-gc__node { cursor: pointer; outline: none; }
+.ko-gc__node.is-dimmed { opacity: 0.25; }
+
+.ko-gc__dot {
+  fill: var(--gc-other);
+  stroke: var(--kb-bg, #fff);
+  transition: filter 0.15s ease;
+}
+
+.ko-gc__node:hover .ko-gc__dot,
+.ko-gc__node.is-focused .ko-gc__dot { filter: brightness(1.12) saturate(1.15); }
+.ko-gc__dot.is-selected { stroke: var(--kb-blue, #4f7cff); }
+
+.ko-gc__dot--person { fill: var(--gc-person); }
+.ko-gc__dot--organization { fill: var(--gc-organization); }
+.ko-gc__dot--location { fill: var(--gc-location); }
+.ko-gc__dot--product { fill: var(--gc-product); }
+.ko-gc__dot--technology { fill: var(--gc-technology); }
+.ko-gc__dot--event { fill: var(--gc-event); }
+.ko-gc__dot--document { fill: var(--gc-document); }
+.ko-gc__dot--concept { fill: var(--gc-concept); }
+.ko-gc__dot--time { fill: var(--gc-time); }
+.ko-gc__dot--other { fill: var(--gc-other); }
+
+.ko-gc__halo {
+  fill: none;
+  stroke: var(--kb-blue, #4f7cff);
+  opacity: 0.35;
+}
+
+.ko-gc__label {
+  fill: var(--kb-text-secondary, #5f6672);
+  paint-order: stroke;
+  pointer-events: none;
+  stroke: var(--kb-bg, #fff);
+  stroke-width: 3px;
+  stroke-linejoin: round;
+  user-select: none;
+}
+
+.ko-gc__label.is-strong {
+  fill: var(--kb-text, #1f2329);
+  font-weight: 600;
+}
+
+.ko-gc__edge-label {
+  fill: var(--kb-text-tertiary, #8a909a);
+  paint-order: stroke;
+  pointer-events: none;
+  stroke: var(--kb-bg, #fff);
+  stroke-width: 3px;
+  stroke-linejoin: round;
+  user-select: none;
+}
+
+.ko-gc__hover {
+  position: absolute;
+  transform: translate(-50%, -100%);
+  padding: 6px 9px;
+  border-radius: 8px;
+  border: 1px solid var(--ko-line-soft, rgba(255, 255, 255, 0.12));
+  background: var(--kb-surface, #fff);
+  box-shadow: 0 6px 20px rgba(15, 23, 42, 0.12);
+  pointer-events: none;
+  white-space: nowrap;
+  z-index: 3;
+}
+
+.ko-gc__hover-name {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--kb-text, #1f2329);
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ko-gc__hover-meta {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 2px;
+  font-size: 11px;
+  color: var(--kb-text-tertiary, #8a909a);
+}
+
+.ko-gc__dot-sample {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--gc-other);
+  flex: none;
+}
+
+.ko-gc__dot-sample--person { background: var(--gc-person); }
+.ko-gc__dot-sample--organization { background: var(--gc-organization); }
+.ko-gc__dot-sample--location { background: var(--gc-location); }
+.ko-gc__dot-sample--product { background: var(--gc-product); }
+.ko-gc__dot-sample--technology { background: var(--gc-technology); }
+.ko-gc__dot-sample--event { background: var(--gc-event); }
+.ko-gc__dot-sample--document { background: var(--gc-document); }
+.ko-gc__dot-sample--concept { background: var(--gc-concept); }
+.ko-gc__dot-sample--time { background: var(--gc-time); }
+.ko-gc__dot-sample--other { background: var(--gc-other); }
+
+.ko-gc__legend {
+  position: absolute;
+  left: 10px;
+  bottom: 10px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  max-width: 70%;
+  padding: 6px 8px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--ko-surface-2, #16181d) 82%, transparent);
+  backdrop-filter: blur(6px);
+  border: 1px solid var(--ko-line-soft, rgba(255, 255, 255, 0.12));
+  z-index: 2;
+}
+
+.ko-gc__legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--kb-text-secondary, #5f6672);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.ko-gc__legend-item:hover { background: rgba(15, 23, 42, 0.05); }
+.ko-gc__legend-item.is-off { opacity: 0.35; text-decoration: line-through; }
+
+.ko-gc__controls {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--kb-surface, #fff) 90%, transparent);
+  backdrop-filter: blur(6px);
+  border: 1px solid var(--ko-line-soft, rgba(255, 255, 255, 0.12));
+  z-index: 2;
+}
+
+.ko-gc__controls button {
+  width: 24px;
+  height: 24px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--kb-text-secondary, #5f6672);
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.ko-gc__controls button:hover { background: rgba(15, 23, 42, 0.06); }
+
+.ko-gc__zoom {
+  min-width: 36px;
+  padding: 0 4px;
+  text-align: right;
+  font-size: 11px;
+  color: var(--kb-text-tertiary, #8a909a);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 实体详情：点击画布节点后列出关系与证据段落。 */
+.ko-graph-search {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-width: 220px;
+}
+.ko-graph-search input {
+  width: 100%;
+  height: 30px;
+  padding: 0 26px 0 10px;
+  font-family: inherit;
+  font-size: 13px;
+  color: var(--ko-ink);
+  background: var(--kb-input-bg, var(--bg-primary));
+  border: 1px solid var(--ko-line);
+  border-radius: 8px;
+}
+.ko-graph-search input:focus {
+  border-color: var(--ko-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ko-accent) 16%, transparent);
+  outline: none;
+}
+.ko-graph-search__clear {
+  position: absolute;
+  right: 6px;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--ko-ink) 10%, transparent);
+  color: var(--ko-muted);
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+}
+/* 统计条：全库维度，和「当前图上 N 节点」分开写，搜索收窄时不会互相误导 */
+.ko-graph-stats {
+  padding-left: 8px;
+  border-left: 1px solid var(--ko-line);
+  color: var(--ko-muted);
+  font-variant-numeric: tabular-nums;
+}
+.ko-graph-detail {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--ko-line-soft, rgba(255, 255, 255, 0.12));
+  border-radius: 10px;
+  background: var(--kb-surface, #fff);
+}
+
+.ko-graph-detail__head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.ko-graph-detail__head .ko-btn { margin-left: auto; }
+
+.ko-graph-detail__list {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  font-size: 12px;
+  color: var(--kb-text-secondary, #5f6672);
+}
+
+.ko-graph-detail__list li { margin: 3px 0; }
+
+.ko-graph-detail__quote {
+  margin-left: 6px;
+  color: var(--kb-text-tertiary, #8a909a);
+}
+
+/* ── 库可用性自检（2026-12-13，对标 Octop ReadinessRow）─────────────── */
+.ko-ready {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--ko-line);
+  border-radius: 12px;
+  background: var(--ko-surface, var(--bg-primary));
+}
+.ko-ready.has-issue {
+  border-color: color-mix(in srgb, var(--kb-warning, #d9a406) 45%, var(--ko-line));
+}
+.ko-ready.is-compact {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  font-size: 12px;
+  color: var(--ko-muted);
+}
+.ko-ready__head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.ko-ready__head strong {
+  font-size: 13px;
+  color: var(--ko-ink);
+}
+.ko-ready__head .ko-link-btn {
+  margin-left: auto;
+}
+.ko-ready__list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ko-ready__row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--ko-ink) 3%, transparent);
+}
+.ko-ready__row .ko-btn {
+  flex: 0 0 auto;
+  margin-left: auto;
+}
+.ko-ready__dot {
+  flex: 0 0 auto;
+  width: 8px;
+  height: 8px;
+  margin-top: 5px;
+  border-radius: 50%;
+  background: var(--ko-muted);
+}
+.ko-ready__dot.is-ready,
+.ko-ready__row.is-ready .ko-ready__dot {
+  background: #2f9e44;
+}
+.ko-ready__row.is-warn .ko-ready__dot {
+  background: var(--kb-warning, #d9a406);
+}
+.ko-ready__row.is-error .ko-ready__dot {
+  background: var(--kb-danger, #e03131);
+}
+.ko-ready__row.is-empty .ko-ready__dot,
+.ko-ready__row.is-unknown .ko-ready__dot {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--ko-muted);
+}
+.ko-ready__copy {
+  min-width: 0;
+}
+.ko-ready__copy strong {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ko-ink);
+}
+.ko-ready__copy small {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--ko-muted);
+}
+.ko-ready__state {
+  margin-left: 6px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ko-ink) 8%, transparent);
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--ko-muted);
+}
+.ko-ready__row.is-error .ko-ready__state {
+  background: color-mix(in srgb, var(--kb-danger, #e03131) 14%, transparent);
+  color: var(--kb-danger, #e03131);
+}
+.ko-ready__row.is-warn .ko-ready__state {
+  background: color-mix(in srgb, var(--kb-warning, #d9a406) 18%, transparent);
+  color: color-mix(in srgb, var(--kb-warning, #d9a406) 70%, var(--ko-ink));
+}
+.ko-ready__summary {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ==========================================================================
+   布局 v2（2026-12-13）
+   原来的问题：自检卡横跨整宽把正文压下去；三栏没有视觉层次，正文没有最大
+   行宽；图谱工具条 6 个控件挤一行。这里统一成「吸顶页头 + 三栏 + 居中正文」，
+   只覆盖排版，不动 DOM 结构，出问题回滚这一段即可。
+   ========================================================================== */
+
+/* 1. 三栏：目录窄一点、右侧栏统一 288，正文拿到中间全部剩余宽度 */
+.knowledge-owned-page.is-detail {
+  --ko-side-w: 244px;
+  --ko-rail-w: 288px;
+  --ko-content-max: 920px;
+}
+
+/* 2. 页头（tab 行）吸顶：滚动正文时仍能看到当前在哪个视图 */
+.ko-detail-tabs {
+  position: sticky;
+  top: 0;
+  z-index: 6;
+  gap: 20px;
+  padding: 6px 24px 0;
+  margin: 0;
+  background: color-mix(in srgb, var(--bg-primary, #121316) 92%, transparent);
+  backdrop-filter: blur(8px);
+  border-bottom: 1px solid var(--ko-line-soft);
+}
+.ko-detail-tabs > button {
+  padding: 9px 2px 10px;
+  font-size: 13px;
+  color: var(--ko-muted);
+  border-radius: 0;
+  border-bottom: 2px solid transparent;
+}
+.ko-detail-tabs > button[aria-selected="true"],
+.ko-detail-tabs > button.is-active {
+  color: var(--ko-ink);
+  border-bottom-color: var(--kb-accent, #4c9aff);
+}
+
+/* 3. 自检条：从「大卡片」降级成页头下方一条细状态带 */
+.ko-ready.is-compact {
+  margin: 0 -24px 10px;
+  padding: 5px 24px;
+  border: 0;
+  border-bottom: 1px solid var(--ko-line-soft);
+  border-radius: 0;
+  background: transparent;
+  font-size: 12px;
+  min-height: 32px;
+}
+.ko-ready.is-compact.has-issue {
+  background: color-mix(in srgb, var(--kb-warning, #d9a406) 7%, transparent);
+}
+.ko-ready.is-compact .ko-ready__summary {
+  font-weight: 500;
+}
+.ko-ready.is-compact .ko-btn {
+  height: 24px;
+  padding: 0 10px;
+  font-size: 11px;
+}
+
+/* 4. 正文：给一个最大行宽并居中，读完不横跨 1400px */
+.ko-main > .ko-page-view,
+.ko-main > .ko-reader,
+.ko-main > .ko-empty {
+  width: 100%;
+  max-width: var(--ko-content-max);
+  margin-inline: auto;
+}
+.ko-main {
+  padding-bottom: 8px;
+}
+.ko-page-view {
+  padding: 16px 24px 40px;
+}
+.ko-page-body :where(p, li, blockquote) {
+  line-height: 1.78;
+}
+.ko-page-body :where(h1, h2, h3) {
+  margin-top: 1.4em;
+}
+
+/* 5. 右侧栏：卡片之间拉开节奏，弱化与正文同权重的问题 */
+.ko-rail {
+  padding: 14px 14px 28px;
+  gap: 10px;
+}
+.ko-rail-card {
+  padding: 12px 14px 14px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--ko-ink) 3%, transparent);
+}
+.ko-rail-card__head h3 {
+  font-size: 12px;
+  letter-spacing: 0.02em;
+  color: var(--ko-muted);
+}
+
+/* 6. 工具条：分两行——第一行视图切换 + 动作，第二行搜索占满、统计靠右 */
+.ko-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  padding: 6px 0 8px;
+  margin-bottom: 10px;
+  border-bottom: 1px solid var(--ko-line-soft);
+}
+.ko-toolbar .ko-input,
+.ko-toolbar input[type="search"],
+.ko-toolbar .ko-graph-search {
+  flex: 1 1 280px;
+  min-width: 200px;
+  order: 5;
+}
+.ko-toolbar .ko-btn,
+.ko-toolbar .ko-seg {
+  order: 1;
+}
+.ko-toolbar .ko-btn.primary {
+  order: 4;
+  margin-left: auto;
+}
+.ko-toolbar .ko-meta {
+  order: 6;
+  margin-left: 4px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 7. 目录树：行高与选中态更克制 */
+.ko-catalog {
+  padding: 6px 8px 16px;
+}
+.ko-catalog .ko-tree-row {
+  border-radius: 8px;
+}
+
+@media (max-width: 1280px) {
+  .knowledge-owned-page.is-detail {
+    --ko-content-max: 100%;
+  }
+}
+@media (max-width: 1100px) {
+  .knowledge-owned-page.is-detail {
+    --ko-rail-w: 0px;
+  }
+  .ko-rail {
+    display: none;
+  }
+}
+.ko-ready.is-compact {
+  flex-wrap: wrap;
+  row-gap: 6px;
+}
+.ko-ready__chips {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 0 auto;
+}
+.ko-ready__chip {
+  padding: 1px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--ko-line);
+  font-size: 11px;
+  line-height: 18px;
+  color: var(--ko-muted);
+  white-space: nowrap;
+}
+.ko-ready__chip.is-ready {
+  border-color: color-mix(in srgb, var(--kb-success, #2f9e44) 45%, var(--ko-line));
+  color: color-mix(in srgb, var(--kb-success, #2f9e44) 70%, var(--ko-ink));
+}
+.ko-ready__chip.is-warn {
+  border-color: color-mix(in srgb, var(--kb-warning, #d9a406) 50%, var(--ko-line));
+  color: color-mix(in srgb, var(--kb-warning, #d9a406) 70%, var(--ko-ink));
+}
+.ko-ready__chip.is-error {
+  border-color: color-mix(in srgb, var(--kb-danger, #e03131) 55%, var(--ko-line));
+  color: color-mix(in srgb, var(--kb-danger, #e03131) 70%, var(--ko-ink));
+}
+.ko-ready__row.is-unknown .ko-ready__state {
+  opacity: 0.7;
+}
+.ko-ready.is-compact .ko-ready__list {
+  width: 100%;
+  margin-top: 4px;
+}
+
+/* 实体图文字对比度（放最后 + 提高一级选择器，覆盖前面 kb-* 浅色语义） */
+.knowledge-owned-page .ko-gc__label {
+  fill: var(--ko-ink);
+  stroke: var(--bg-primary, #0f1012);
+  stroke-width: 3px;
+}
+.knowledge-owned-page .ko-gc__edge-label {
+  fill: var(--ko-muted);
+  stroke: var(--bg-primary, #0f1012);
+}
+
+/* 文档表格视图（2026-12-13）：对齐 Octop 的文档列表，状态列常驻可扫。 */
+.ko-reader-home__viewbar {
+  display: inline-flex;
+  gap: 4px;
+  padding: 3px;
+  margin: 4px 0 12px;
+  border: 1px solid var(--ko-line-soft);
+  border-radius: 999px;
+}
+.ko-reader-home__viewtab {
+  border: 0;
+  background: transparent;
+  color: var(--ko-muted);
+  font-size: 12px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+.ko-reader-home__viewtab.is-active {
+  background: color-mix(in srgb, var(--ko-ink) 10%, transparent);
+  color: var(--ko-ink);
+}
+.ko-doc-table {
+  border: 1px solid var(--ko-line-soft);
+  border-radius: 12px;
+  overflow: hidden;
+  margin-top: 4px;
+}
+.ko-doc-table__head,
+.ko-doc-table__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 64px 76px 56px 132px 120px;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 14px;
+}
+.ko-doc-table__head {
+  font-size: 11px;
+  color: var(--ko-muted);
+  border-bottom: 1px solid var(--ko-line-soft);
+  background: color-mix(in srgb, var(--ko-ink) 3%, transparent);
+}
+.ko-doc-table__row + .ko-doc-table__row {
+  border-top: 1px solid color-mix(in srgb, var(--ko-line-soft) 60%, transparent);
+}
+.ko-doc-table__row:hover {
+  background: color-mix(in srgb, var(--ko-ink) 4%, transparent);
+}
+.ko-doc-table__name {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  border: 0;
+  background: transparent;
+  color: var(--ko-ink);
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ko-doc-table__name small {
+  color: var(--ko-muted);
+  font-size: 11px;
+}
+.ko-doc-table__type {
+  font-size: 11px;
+  color: var(--ko-muted);
+  letter-spacing: 0.03em;
+}
+.ko-doc-table__status {
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  justify-self: start;
+  border: 1px solid transparent;
+}
+.ko-doc-table__status.is-ok {
+  color: color-mix(in srgb, var(--kb-success, #2f9e44) 80%, var(--ko-ink));
+  border-color: color-mix(in srgb, var(--kb-success, #2f9e44) 40%, transparent);
+}
+.ko-doc-table__status.is-warn {
+  color: color-mix(in srgb, var(--kb-warning, #d9a406) 85%, var(--ko-ink));
+  border-color: color-mix(in srgb, var(--kb-warning, #d9a406) 40%, transparent);
+}
+.ko-doc-table__status.is-error {
+  color: color-mix(in srgb, var(--kb-danger, #e03131) 85%, var(--ko-ink));
+  border-color: color-mix(in srgb, var(--kb-danger, #e03131) 45%, transparent);
+}
+.ko-doc-table__status.is-idle {
+  color: var(--ko-muted);
+  border-color: var(--ko-line-soft);
+}
+.ko-doc-table__num {
+  font-size: 12px;
+  color: var(--ko-muted);
+  font-variant-numeric: tabular-nums;
+}
+.ko-doc-table__ops {
+  display: inline-flex;
+  gap: 10px;
+}
+.ko-doc-table__ops .ko-link.is-danger {
+  color: color-mix(in srgb, var(--kb-danger, #e03131) 85%, var(--ko-ink));
+}
+.ko-doc-table__empty {
+  padding: 18px 4px;
+}
+@media (max-width: 1100px) {
+  .ko-doc-table__head,
+  .ko-doc-table__row {
+    grid-template-columns: minmax(0, 1fr) 56px 72px 48px 90px;
+  }
+  .ko-doc-table__head > span:last-child,
+  .ko-doc-table__row > .ko-doc-table__ops {
+    display: none;
+  }
+}
+
+/* ===== 知识库首页 v3（2026-12-13，对标 Octop） =====
+   去掉四张统计卡与右侧洞察栏后，这里重建「标题 + 工具栏 + 卡片网格」三段式。
+   旧样式仍留在文件里但不再命中（结构已换），无需逐条删。 */
+.ko-hub {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  /* 内边距统一由 .knowledge-owned-page.is-hub 提供，避免两层 padding 叠出大片留白。 */
+  padding: 0;
+  max-width: 1240px;
+  margin-inline: auto;
+  width: 100%;
+}
+.ko-hub__head {
+  display: flex;
+  /* 标题是「大字 + 说明」两行，右上的主按钮要对齐整块的中线，
+     原来 flex-start 让它贴在最上面，看着比标题高半行（2026-12-13 修）。 */
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  row-gap: 10px;
+}
+.ko-hub__head-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+}
+.ko-hub__head-copy h1 {
+  margin: 0 0 4px;
+  font-size: 24px;
+  font-weight: 680;
+  letter-spacing: -0.01em;
+  color: var(--ko-ink);
+}
+.ko-hub__head-copy p {
+  margin: 0;
+  max-width: 620px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--ko-muted);
+}
+.ko-hub__bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  /* 工具栏做成一条浅色带：页头是白、工具栏是浅灰、卡片回到白，三段有层次。 */
+  padding: 8px 12px;
+  border: 1px solid var(--ko-line-soft);
+  border-radius: 12px;
+  background: color-mix(in oklab, var(--ko-ink) 4%, transparent);
+}
+.ko-hub__count {
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--ko-ink) 5%, transparent);
+  font-size: 12px;
+  color: var(--ko-muted);
+  white-space: nowrap;
+}
+.ko-hub__bar-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+  flex: 1 1 420px;
+  justify-content: flex-end;
+}
+.ko-hub__bar-right .ko-search,
+.ko-hub__bar-right input[type="search"] {
+  flex: 0 1 300px;
+  min-width: 180px;
+}
+.ko-kb-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 12px;
+}
+.ko-kb-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px 18px 14px;
+  border: 1px solid color-mix(in oklab, var(--ko-ink) 12%, transparent);
+  border-radius: 14px;
+  background: var(--color-card);
+  box-shadow:
+    0 1px 2px rgba(16, 24, 40, 0.04),
+    0 4px 12px rgba(16, 24, 40, 0.04);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease;
+}
+.ko-kb-card:hover {
+  border-color: color-mix(in oklab, var(--color-brand) 42%, transparent);
+  box-shadow:
+    0 2px 4px rgba(16, 24, 40, 0.06),
+    0 10px 24px rgba(16, 24, 40, 0.08);
+  transform: translateY(-1px);
+}
+.ko-kb-card__head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.ko-kb-card__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: color-mix(in oklab, var(--color-brand) 14%, transparent);
+  color: var(--color-brand);
+}
+.ko-kb-card__titles {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.ko-kb-card__titles strong {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ko-ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ko-kb-badge {
+  flex: 0 0 auto;
+  font-size: 10px;
+  line-height: 16px;
+  padding: 0 6px;
+  border-radius: 5px;
+  border: 1px solid color-mix(in srgb, var(--ko-ink) 20%, transparent);
+  color: var(--ko-muted);
+}
+.ko-kb-card__meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  color: var(--ko-muted);
+}
+.ko-kb-card__meta code {
+  font-family: var(--ko-mono, ui-monospace, Menlo, monospace);
+  letter-spacing: 0.06em;
+}
+.ko-kb-card__desc {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--ko-muted);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  min-height: 38px;
+}
+.ko-kb-card__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--ko-line-soft);
+}
+.ko-kb-card__stat {
+  font-size: 11px;
+  color: var(--ko-muted);
+}
+.ko-kb-card__actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+.ko-kb-card__open {
+  height: 28px;
+  padding: 0 14px;
+  font-size: 12px;
+}
+@media (max-width: 900px) {
+  .ko-hub {
+    padding: 0;
+  }
+  .knowledge-owned-page.is-hub {
+    padding: 8px 16px 28px;
+  }
+  .ko-kb-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* 检索页 v2（2026-12-13）：空态给推荐词、结果给序号、卡片给「打开原文」。 */
+.ko-search__suggest {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: center;
+  margin-top: 14px;
+  max-width: 720px;
+}
+.ko-search__suggest-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 320px;
+  padding: 5px 12px;
+  border: 1px solid var(--ko-line-soft);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ko-ink);
+  font-size: 12px;
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ko-search__suggest-chip:hover {
+  border-color: color-mix(in srgb, var(--ko-ink) 26%, transparent);
+  background: color-mix(in srgb, var(--ko-ink) 5%, transparent);
+}
+.ko-search__suggest-kind {
+  flex: 0 0 auto;
+  font-size: 10px;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--ko-ink) 8%, transparent);
+  color: var(--ko-muted);
+}
+.ko-search__hit-rank {
+  flex: 0 0 auto;
+  width: 18px;
+  text-align: center;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ko-muted);
+}
+.ko-search__hit-open {
+  align-self: flex-start;
+  margin-top: 6px;
+  font-size: 12px;
+}
+
+/* 结果卡片：标题左对齐、序号弱化，避免居中大字压过正文。 */
+.ko-search__hit-head {
+  justify-content: flex-start;
+  gap: 8px;
+}
+.ko-search__hit-head strong {
+  flex: 1 1 auto;
+  text-align: left;
+  font-size: 13px;
+}
+.ko-search__hit-kind {
+  margin-left: auto;
+}
+
+/* ===== Octop 风格基座（2026-12-13）=====
+   Octop 的克制来自三件事：主按钮是近黑底白字（不是彩色大色块）、卡片只有
+   1px 描边 + 12 圆角、彩色只出现在「选中/链接/状态点」。这里把这三条落到
+   知识库范围内的按钮与卡片上，不改全局主题。 */
+.knowledge-owned-page .ko-btn.primary {
+  background: var(--ko-ink);
+  border-color: transparent;
+  color: var(--bg-primary, #0f1012);
+  font-weight: 600;
+  border-radius: 10px;
+}
+.knowledge-owned-page .ko-btn.primary:hover {
+  filter: brightness(0.92);
+}
+.knowledge-owned-page .ko-btn.primary:disabled {
+  opacity: 0.45;
+}
+.knowledge-owned-page .ko-kb-card,
+.knowledge-owned-page .ko-rail-card,
+.knowledge-owned-page .ko-doc-table,
+.knowledge-owned-page .ko-ready.is-compact {
+  border-radius: 12px;
+}
+.knowledge-owned-page .ko-kb-card {
+  border-color: color-mix(in oklab, var(--ko-ink) 12%, transparent);
+  background: var(--color-card);
+}
+.knowledge-owned-page .ko-kb-card:hover {
+  border-color: color-mix(in oklab, var(--color-brand) 42%, transparent);
+  background: var(--color-card);
+}
+/* 图谱视图切换：现在是彩色块，收成 Octop 那种描边胶囊 */
+.knowledge-owned-page .ko-toolbar .ko-btn.is-active,
+.knowledge-owned-page .ko-graph-switch .is-active {
+  background: color-mix(in srgb, var(--ko-ink) 12%, transparent);
+  color: var(--ko-ink);
+  border-color: color-mix(in srgb, var(--ko-ink) 22%, transparent);
+}
+
+/* 图谱页对齐 Octop（2026-12-13）：
+   1) 工具条变成「分段 + 搜索 + 更新图谱」，搜索占中间宽度；
+   2) 统计从按钮堆里挪到第二行，做成 Octop 那种小 chip（190 个实体 / 234 条关系 / …）。 */
+.knowledge-owned-page .ko-toolbar {
+  padding-bottom: 10px;
+}
+.knowledge-owned-page .ko-toolbar .ko-graph-search {
+  order: 3;
+  flex: 1 1 320px;
+}
+.knowledge-owned-page .ko-toolbar .ko-btn.primary {
+  order: 4;
+  margin-left: 0;
+}
+.knowledge-owned-page .ko-toolbar > .ko-meta,
+.knowledge-owned-page .ko-toolbar .ko-graph-stats {
+  order: 9;
+  flex: 0 0 auto;
+  padding: 2px 10px;
+  border: 1px solid var(--ko-line-soft);
+  border-radius: 999px;
+  font-size: 11px;
+  color: var(--ko-muted);
+}
+.knowledge-owned-page .ko-toolbar > .ko-meta:first-of-type {
+  margin-left: 0;
+}
+
+/* 分段选中态对齐 Octop：中性浅填充，不用绿色/青色高亮。 */
+.knowledge-owned-page .ko-toolbar button.active,
+.knowledge-owned-page .ko-toolbar button[aria-selected="true"] {
+  background: color-mix(in srgb, var(--ko-ink) 12%, transparent);
+  border-color: color-mix(in srgb, var(--ko-ink) 22%, transparent);
+  color: var(--ko-ink);
+}
+
+/* ===== 知识库设置弹窗（2026-12-13 v2）=====
+   上一版照 Octop 1.0.3 做成了右侧抽屉；用户要求弹窗，这里改回居中模态：
+   宽 720、最高 82vh，遮罩居中，内部自行滚动；高级参数按 Octop 的 2×2 网格排。 */
+.knowledge-owned-page .ko-sheet-backdrop {
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}
+.knowledge-owned-page .ko-sheet {
+  width: 720px;
+  max-width: min(720px, calc(100vw - 48px));
+  height: auto;
+  max-height: min(82vh, 780px);
+  border-radius: 16px;
+  border: 1px solid var(--ko-line);
+  box-shadow:
+    0 24px 64px rgba(16, 24, 40, 0.22),
+    0 4px 12px rgba(16, 24, 40, 0.08);
+  animation: ko-modal-in 0.2s var(--ko-ease, ease) both;
+}
+@keyframes ko-modal-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (max-width: 760px) {
+  .knowledge-owned-page .ko-sheet {
+    max-width: calc(100vw - 32px);
+    max-height: 88vh;
+  }
+  .knowledge-owned-page .ko-sheet-backdrop {
+    padding: 16px;
+  }
+}
+.knowledge-owned-page .ko-sheet__hero {
+  padding: 18px 20px 12px;
+  border-bottom: 1px solid var(--ko-line-soft);
+}
+.knowledge-owned-page .ko-sheet__body {
+  padding: 14px 20px 20px;
+  overflow: auto;
+}
+
+/* 库信息弹窗里的只读配置表 */
+.ko-sheet__kv {
+  display: grid;
+  grid-template-columns: 88px minmax(0, 1fr);
+  gap: 8px 12px;
+  margin: 4px 0 12px;
+}
+
+.ko-sheet__kv dt {
+  margin: 0;
+  font-size: 12px;
+  color: var(--ko-muted);
+}
+
+.ko-sheet__kv dd {
+  margin: 0;
+  font-size: 13px;
+  color: var(--ko-ink);
+  word-break: break-word;
+}
+
+/* 库信息弹窗：模型/分块/检索统一到全局设置后，这里只留能力开关。
+   字段与提示隐藏，开关本身保留——能力是否开启确实因库而异。 */
+.ko-sheet__block.ko-legacy-settings .ko-sheet__field,
+.ko-sheet__block.ko-legacy-settings .ko-sheet__check,
+.ko-sheet__block.ko-legacy-settings .ko-sheet__hint {
+  display: none;
+}
+.knowledge-owned-page .ko-sheet__foot {
+  padding: 12px 20px;
+  border-top: 1px solid var(--ko-line-soft);
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+/* 高级参数：Octop 是 2×2 网格（分块大小 / 分块重叠 / 返回条数 / 上下文预算）。 */
+.knowledge-owned-page .ko-sheet__block .ko-form-grid,
+.knowledge-owned-page .ko-sheet__grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px 16px;
+}
+
+/* 分块与检索页的「重建全部」行：按钮 + 一句灰字说明。 */
+.knowledge-owned-page .ko-sheet__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--ko-line-soft);
+}
+
+/* 图谱统计 chip 行（对标 Octop：一行灰色小胶囊，不再拼成一句「实体 X · 关系 Y」）。 */
+.knowledge-owned-page .ko-graph-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.knowledge-owned-page .ko-graph-chip {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 9px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ko-ink) 6%, transparent);
+  color: var(--ko-ink-dim, #9a9a9a);
+  font-size: 12px;
+  line-height: 1;
+  white-space: nowrap;
+}
+.knowledge-owned-page .ko-graph-chip.is-pending {
+  background: color-mix(in srgb, #d9a441 16%, transparent);
+  color: #d9a441;
+}
+
+/* 顶部自检条再压平：胶囊去掉边框，只留文字与状态点，形似 Octop 的灰 chip 行。 */
+.knowledge-owned-page .ko-ready.is-compact .ko-ready__chip {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  color: var(--ko-ink-dim, #9a9a9a);
+  font-size: 12px;
+}
+.knowledge-owned-page .ko-ready.is-compact .ko-ready__chip + .ko-ready__chip::before {
+  content: "·";
+  margin: 0 6px 0 0;
+  color: var(--ko-line-soft);
+}
+
+/* ===== 图谱页对标 Octop（2026-12-13）=====
+   1) 图谱是"整库视角"，左侧文件树没有意义，进来就收起，画布吃满宽度；
+   2) 实体详情从"浮在画布左下角"改成"右侧常驻面板"：画布 1fr + 面板 360。 */
+.knowledge-owned-page:has(.ko-graph) .ko-catalog {
+  display: none;
+}
+.knowledge-owned-page .ko-graph {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 12px;
+  height: 100%;
+  min-height: 0;
+}
+.knowledge-owned-page .ko-graph.has-detail {
+  grid-template-columns: minmax(0, 1fr) 360px;
+}
+.knowledge-owned-page .ko-graph > .ko-toolbar {
+  grid-column: 1 / -1;
+}
+.knowledge-owned-page .ko-graph > .ko-graph-canvas {
+  grid-column: 1;
+  min-height: 0;
+}
+.knowledge-owned-page .ko-graph-detail {
+  position: static;
+  grid-column: 2;
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px 18px;
+  border: 1px solid var(--ko-line-soft);
+  border-radius: 12px;
+  background: var(--ko-surface, var(--bg-primary));
+  overflow: auto;
+  max-height: 100%;
+}
+.knowledge-owned-page .ko-graph-detail__head {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--ko-line-soft);
+}
+.knowledge-owned-page .ko-graph-detail__head strong {
+  font-size: 16px;
+  line-height: 1.3;
+}
+.knowledge-owned-page .ko-graph-detail__head .ko-btn {
+  align-self: flex-start;
+  height: 26px;
+  padding: 0 10px;
+  font-size: 12px;
+}
+
+/* ===== 节点视觉：按实体类型上色（对齐 Octop 的"类型色 + 白描边"）=====
+   原来只有"枢纽/中间/叶子"三级同色，整屏一片青，分不出类型也看不出层次。 */
+.knowledge-owned-page .ko-gc__node .ko-gc__dot {
+  stroke: #ffffff;
+  stroke-width: 1.5;
+  stroke-opacity: 0.9;
+}
+.knowledge-owned-page .ko-gc__dot--人物,
+.knowledge-owned-page .ko-gc__dot--person {
+  fill: #7ea6f6;
+}
+.knowledge-owned-page .ko-gc__dot--地点,
+.knowledge-owned-page .ko-gc__dot--place {
+  fill: #78c79a;
+}
+.knowledge-owned-page .ko-gc__dot--产品,
+.knowledge-owned-page .ko-gc__dot--product {
+  fill: #f0a85c;
+}
+.knowledge-owned-page .ko-gc__dot--技术,
+.knowledge-owned-page .ko-gc__dot--tech,
+.knowledge-owned-page .ko-gc__dot--technology {
+  fill: #5fc2c6;
+}
+.knowledge-owned-page .ko-gc__dot--文档,
+.knowledge-owned-page .ko-gc__dot--document {
+  fill: #c9a86a;
+}
+.knowledge-owned-page .ko-gc__dot--概念,
+.knowledge-owned-page .ko-gc__dot--concept {
+  fill: #9d94e8;
+}
+.knowledge-owned-page .ko-gc__dot--时间,
+.knowledge-owned-page .ko-gc__dot--time {
+  fill: #dfc15a;
+}
+.knowledge-owned-page .ko-gc__dot--组织,
+.knowledge-owned-page .ko-gc__dot--事件,
+.knowledge-owned-page .ko-gc__dot--other,
+.knowledge-owned-page .ko-gc__dot--其他 {
+  fill: #b6bcc7;
+}
+/* 选中：蓝色外环 + 高亮保留，不再给枢纽叠一圈很脏的半透明光晕。 */
+.knowledge-owned-page .ko-gc__node.is-hub .ko-gc__dot {
+  stroke: #ffffff;
+  stroke-width: 2;
+  stroke-opacity: 1;
+}
+.knowledge-owned-page .ko-gc__halo {
+  fill: none;
+  stroke: #4f8cff;
+  stroke-opacity: 0.85;
+}
+
+/* 修：上面把 .ko-graph 改成 grid 后，列宽退回 auto，整块被内容挤成 300px。
+   显式给 1fr，并保证画布有高度，否则 SVG 量到 0 就不渲染。 */
+.knowledge-owned-page .ko-graph {
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.knowledge-owned-page .ko-graph.has-detail {
+  grid-template-columns: minmax(0, 1fr) 360px;
+}
+.knowledge-owned-page .ko-graph > .ko-graph-canvas {
+  width: 100%;
+  height: 100%;
+  min-height: 460px;
+}
+
+/* 再修：图谱块被父级收缩（grid 子项默认 min-width:auto + 无 flex 增长）。 */
+.knowledge-owned-page .ko-graph {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.knowledge-owned-page .ko-main {
+  min-width: 0;
+  flex: 1 1 auto;
+  width: 100%;
+}
+
+/* 关键：.ko-detail-body 是 `[目录列 244][主列 1fr]` 的 grid。图谱页把目录列
+   藏掉后，那一列仍占宽度（还带着录音/占位），主列就只能挤在剩余宽度里。
+   图谱页直接把列定义收成一列。 */
+.knowledge-owned-page .ko-detail-body:has(.ko-graph) {
+  grid-template-columns: minmax(0, 1fr) !important;
+}
+
+/* 叶子节点原来 fill 用的是 border 的 70% 混合，在深底上几乎是"空心白圈"。
+   给一个实心冷灰，白描边保留，整片画布立刻有"点"的感觉而不是一圈圈线。 */
+.knowledge-owned-page .ko-gc__node.is-leaf .ko-gc__dot {
+  fill: #737d8f;
+  stroke: #ffffff;
+  stroke-width: 1;
+  stroke-opacity: 0.55;
+}
+.knowledge-owned-page .ko-gc__node.is-mid .ko-gc__dot {
+  fill: #6fa3d8;
+  stroke: #ffffff;
+  stroke-width: 1.5;
+  stroke-opacity: 0.8;
+}
+
+/* 详情面板标题原来居中（继承旧的浮层样式），改成左对齐，与 Octop 一致。 */
+.knowledge-owned-page .ko-graph-detail__head {
+  align-items: flex-start;
+  text-align: left;
+}
+.knowledge-owned-page .ko-graph-detail__head span.ko-meta {
+  font-size: 12px;
+  color: var(--ko-muted);
+}
+
+/* ===== 实体详情面板：按 Octop 原样复刻（2026-12-13 v2）=====
+   Octop 的排版：标题 16px 加粗 + 右上角 ✕；下面一行「类型圆点徽标 + 提及 N 次」；
+   正文描述两行；「关系（N）」每条是 `← 关系名  对方实体`；「出处片段（N）」是灰底卡片，
+   首行「文件名 · 切片 N」，下面是三行截断的原文。 */
+.knowledge-owned-page .ko-graph-detail {
+  padding: 18px 20px;
+  gap: 0;
+  border-radius: 12px;
+  background: var(--ko-surface-2, var(--bg-secondary));
+}
+.knowledge-owned-page .ko-gd-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.knowledge-owned-page .ko-gd-head h3 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 650;
+  line-height: 1.35;
+  color: var(--ko-ink);
+}
+.knowledge-owned-page .ko-gd-close {
+  flex-shrink: 0;
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ko-muted);
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+.knowledge-owned-page .ko-gd-close:hover {
+  background: color-mix(in srgb, var(--ko-ink) 8%, transparent);
+  color: var(--ko-ink);
+}
+.knowledge-owned-page .ko-gd-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+  font-size: 12px;
+  color: var(--ko-muted);
+}
+.knowledge-owned-page .ko-gd-type {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--ko-ink) 7%, transparent);
+  color: var(--ko-ink);
+  font-size: 12px;
+}
+.knowledge-owned-page .ko-gd-type i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.knowledge-owned-page .ko-gd-type.is-人物 i,
+.knowledge-owned-page .ko-gd-type.is-person i {
+  background: #7ea6f6;
+}
+.knowledge-owned-page .ko-gd-type.is-产品 i,
+.knowledge-owned-page .ko-gd-type.is-product i {
+  background: #f0a85c;
+}
+.knowledge-owned-page .ko-gd-type.is-技术 i,
+.knowledge-owned-page .ko-gd-type.is-tech i {
+  background: #5fc2c6;
+}
+.knowledge-owned-page .ko-gd-type.is-地点 i,
+.knowledge-owned-page .ko-gd-type.is-place i {
+  background: #78c79a;
+}
+.knowledge-owned-page .ko-gd-type.is-概念 i,
+.knowledge-owned-page .ko-gd-type.is-concept i {
+  background: #9d94e8;
+}
+.knowledge-owned-page .ko-gd-desc {
+  margin: 12px 0 0;
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--ko-ink);
+  opacity: 0.85;
+}
+.knowledge-owned-page .ko-gd-section {
+  margin-top: 18px;
+}
+.knowledge-owned-page .ko-gd-section h4 {
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ko-ink);
+  opacity: 0.75;
+}
+.knowledge-owned-page .ko-gd-relations,
+.knowledge-owned-page .ko-gd-passages {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.knowledge-owned-page .ko-gd-relation-line {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  font-size: 13px;
+  line-height: 1.6;
+}
+.knowledge-owned-page .ko-gd-arrow {
+  color: var(--ko-muted);
+}
+.knowledge-owned-page .ko-gd-relation {
+  color: var(--ko-muted);
+}
+.knowledge-owned-page .ko-gd-other {
+  color: var(--ko-ink);
+  font-weight: 600;
+}
+.knowledge-owned-page .ko-gd-snippet {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--ko-ink) 5%, transparent);
+  text-align: left;
+  cursor: pointer;
+}
+.knowledge-owned-page .ko-gd-snippet:hover {
+  border-color: color-mix(in srgb, var(--ko-ink) 16%, transparent);
+}
+.knowledge-owned-page .ko-gd-snippet__src {
+  font-size: 11px;
+  color: var(--ko-muted);
+}
+.knowledge-owned-page .ko-gd-snippet__text {
+  font-size: 12px;
+  line-height: 1.65;
+  color: var(--ko-ink);
+  opacity: 0.8;
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.knowledge-owned-page .ko-gd-empty {
+  margin: 0;
+  font-size: 12px;
+  color: var(--ko-muted);
+}
+
+/* 图例与"共 N 个实体"底部信息（对标 Octop） */
+.knowledge-owned-page .ko-gc__legend {
+  position: absolute;
+  left: 14px;
+  bottom: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  font-size: 12px;
+  color: var(--ko-muted);
+}
+.knowledge-owned-page .ko-gc__legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  padding: 0;
+}
+.knowledge-owned-page .ko-gc__legend-item em {
+  font-style: normal;
+  color: var(--ko-ink);
+  opacity: 0.7;
+}
+.knowledge-owned-page .ko-gc__count {
+  position: absolute;
+  right: 84px;
+  bottom: 16px;
+  font-size: 12px;
+  color: var(--ko-muted);
+  pointer-events: none;
+}
+/* 画布尺寸交给容器：svg 撑满，避免下方留白 */
+.knowledge-owned-page .ko-graph-canvas .ko-gc {
+  height: 100%;
+  min-height: 0;
+}
+.knowledge-owned-page .ko-graph-canvas .ko-gc__canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* ===== 底部图例 / 计数 / 缩放条（2026-12-13 对齐 Octop 深色版）=====
+   问题：图例项继承了按钮底色（白胶囊，看着像选中）；计数被缩放条压住；
+   缩放条是横排、和 Octop 的竖排不一致。 */
+.knowledge-owned-page .ko-gc__legend {
+  left: 16px;
+  bottom: 14px;
+  gap: 18px;
+  align-items: center;
+}
+.knowledge-owned-page .ko-gc__legend-item {
+  background: transparent !important;
+  border: 0 !important;
+  padding: 0 !important;
+  height: auto;
+  color: color-mix(in srgb, var(--ko-ink) 66%, transparent);
+  font-size: 12px;
+  gap: 6px;
+}
+.knowledge-owned-page .ko-gc__legend-item:hover {
+  color: var(--ko-ink);
+}
+.knowledge-owned-page .ko-gc__legend-item.is-off {
+  opacity: 0.35;
+}
+.knowledge-owned-page .ko-gc__legend-item em {
+  font-style: normal;
+  color: color-mix(in srgb, var(--ko-ink) 55%, transparent);
+}
+/* 类型色点：与画布节点同一套色 */
+.knowledge-owned-page .ko-gc__dot-sample {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #b6bcc7;
+  flex-shrink: 0;
+}
+.knowledge-owned-page .ko-gc__dot-sample--concept { background: #9d94e8; }
+.knowledge-owned-page .ko-gc__dot-sample--人物,
+.knowledge-owned-page .ko-gc__dot-sample--person { background: #7ea6f6; }
+.knowledge-owned-page .ko-gc__dot-sample--地点,
+.knowledge-owned-page .ko-gc__dot-sample--place { background: #78c79a; }
+.knowledge-owned-page .ko-gc__dot-sample--产品,
+.knowledge-owned-page .ko-gc__dot-sample--product { background: #f0a85c; }
+.knowledge-owned-page .ko-gc__dot-sample--技术,
+.knowledge-owned-page .ko-gc__dot-sample--technology { background: #5fc2c6; }
+.knowledge-owned-page .ko-gc__dot-sample--文档,
+.knowledge-owned-page .ko-gc__dot-sample--document { background: #c9a86a; }
+.knowledge-owned-page .ko-gc__dot-sample--时间,
+.knowledge-owned-page .ko-gc__dot-sample--time { background: #dfc15a; }
+
+/* 计数文字避开缩放条 */
+.knowledge-owned-page .ko-gc__count {
+  right: 68px;
+  bottom: 20px;
+  color: color-mix(in srgb, var(--ko-ink) 55%, transparent);
+}
+
+/* 缩放条改成竖排（Octop：+ / − / ⛶ / 100%） */
+.knowledge-owned-page .ko-gc__controls {
+  right: 14px;
+  bottom: 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  width: 36px;
+  padding: 6px 4px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--ko-ink) 8%, transparent);
+  border: 1px solid var(--ko-line-soft);
+}
+.knowledge-owned-page .ko-gc__controls button {
+  width: 26px;
+  height: 26px;
+  border: 0;
+  background: transparent;
+  color: var(--ko-ink);
+  font-size: 15px;
+  line-height: 1;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.knowledge-owned-page .ko-gc__controls button:hover {
+  background: color-mix(in srgb, var(--ko-ink) 10%, transparent);
+}
+.knowledge-owned-page .ko-gc__zoom {
+  font-size: 11px;
+  color: color-mix(in srgb, var(--ko-ink) 60%, transparent);
+  padding-top: 2px;
+}
+
+/* 覆盖容器底色：图例整体被当成白胶囊（深色页面上只剩一团白）。 */
+.knowledge-owned-page .ko-gc__legend {
+  background: transparent !important;
+  border: 0 !important;
+  padding: 0 !important;
+  box-shadow: none !important;
+  border-radius: 0 !important;
+  backdrop-filter: none !important;
+}
+/* 缩放条同样压掉白底，走深色半透明。 */
+.knowledge-owned-page .ko-gc__controls {
+  background: color-mix(in srgb, var(--ko-ink) 10%, transparent) !important;
+  box-shadow: none !important;
+}
+
+/* 下拉框：原生 select 的弹层在深色主题下发白、选项灰到看不清。
+   这里强制选项跟随主题（Chromium/Electron 支持 option 背景与前景）。 */
+.knowledge-owned-page select,
+.knowledge-owned-page .ko-sheet select {
+  background: var(--ko-surface-2, #16181d);
+  color: var(--ko-ink, #e8eaee);
+  border: 1px solid var(--ko-line-soft, rgba(255, 255, 255, 0.14));
+}
+.knowledge-owned-page select option,
+.knowledge-owned-page .ko-sheet select option {
+  background: #16181d;
+  color: #e8eaee;
+}
+.knowledge-owned-page select option:checked {
+  background: #1f2937;
+  color: #ffffff;
+}
+
+/* 全局兜底：下拉弹层常被 portal 到 body 外层，作用域选择器打不到。
+   这里不限定 .knowledge-owned-page，直接按元素/角色命中。 */
+select option {
+  background: #16181d !important;
+  color: #e8eaee !important;
+}
+[role="listbox"] {
+  background: #16181d !important;
+  color: #e8eaee !important;
+  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+}
+[role="option"] {
+  color: #e8eaee !important;
+  background: transparent !important;
+}
+[role="option"][data-highlighted],
+[role="option"][aria-selected="true"] {
+  background: #1f2937 !important;
+  color: #ffffff !important;
 }

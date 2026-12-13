@@ -84,6 +84,11 @@ const PYTHON_BUILD_TAG = "3.12.8";
  * 刻意不含：
  * - onnxruntime / torch / sentence-transformers —— 嵌入与重排走 HTTP 服务（spec §2.2）；
  * - pdfplumber / PyMuPDF —— 已在 office-engines，复用那套，避免双份体积；
+ *   注意：**这是运行时依赖，不是可选优化**。sidecar 的 `parser._parse_pdf()`
+ *   在自身 site-packages 里 import 不到 pdfplumber 时，会把兄弟目录
+ *   `…/win32-x64/office-engines/python/Lib/site-packages` 追加到 sys.path 再试。
+ *   因此打包/裁剪安装包时不能把 office-engines 的 python 树去掉，否则 PDF
+ *   会退化成"只能啃未压缩内容流"的兜底解析，扫描件直接失败。
  * - numpy —— 向量计算用纯 Python 余弦（P0 数据量下足够）。
  */
 /**

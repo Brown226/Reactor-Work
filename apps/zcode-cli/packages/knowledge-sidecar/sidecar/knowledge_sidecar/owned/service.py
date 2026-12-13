@@ -29,6 +29,7 @@ from knowledge_sidecar.owned.ids import new_id, utc_now
 from knowledge_sidecar.owned.kb_conn import db_for_kb
 from knowledge_sidecar.owned.pipeline import _model_config_for_base
 from knowledge_sidecar.owned.retrieve import (
+    boost_wiki_hits,
     enrich_hits,
     purge_document_index,
     rerank_by_query_match,
@@ -97,11 +98,10 @@ _CHUNK_SIZE_MIN = 64
 _CHUNK_SIZE_MAX = 8192
 _CHUNK_OVERLAP_MIN = 0
 _CHUNK_OVERLAP_MAX = 4096
-# Character budget defaults (not tokens). Must match CreateBaseBody /
-# gateway defaults — oversized defaults + old no-split ceiling used to
-# collapse multi-FAQ docs into a single retrieval vector.
+# Character budget fallback for rows that predate the model-derived default.
+# New bases derive both values from the bound embedding model's token window
+# (see _recommended_chunk_window) instead of a fixed 2048/256.
 _CHUNK_SIZE_DEFAULT = 2048
-_CHUNK_OVERLAP_DEFAULT = 256
 
 
 def _parse_int_field(raw: Any, *, field: str) -> int:
@@ -125,6 +125,48 @@ def _validate_chunk_overlap(raw: Any, *, chunk_size: int) -> int:
     if n >= chunk_size:
         raise ValueError("chunkOverlap must be less than chunkSize")
     return n
+
+
+_RETRIEVAL_K_MIN, _RETRIEVAL_K_MAX = 1, 20
+_CONTEXT_BUDGET_MIN, _CONTEXT_BUDGET_MAX = 500, 50000
+
+
+def _validate_retrieval_k(raw: Any) -> int:
+    """Per-base answer width (how many chunks go into the prompt)."""
+    try:
+        value = int(raw)
+    except (TypeError, ValueError):
+        raise ValueError("retrieval_k 必须是整数") from None
+    if value < _RETRIEVAL_K_MIN or value > _RETRIEVAL_K_MAX:
+        raise ValueError(f"retrieval_k 必须在 {_RETRIEVAL_K_MIN}–{_RETRIEVAL_K_MAX} 之间")
+    return value
+
+
+def _validate_context_budget(raw: Any) -> int:
+    """Character budget for the assembled prompt context."""
+    try:
+        value = int(raw)
+    except (TypeError, ValueError):
+        raise ValueError("context_char_budget 必须是整数") from None
+    if value < _CONTEXT_BUDGET_MIN or value > _CONTEXT_BUDGET_MAX:
+        raise ValueError(
+            f"context_char_budget 必须在 {_CONTEXT_BUDGET_MIN}–{_CONTEXT_BUDGET_MAX} 之间"
+        )
+    return value
+
+
+def _recommended_chunk_window(model_id: str) -> tuple[int, int]:
+    """Chunk window (characters) that fits the embedding model's input limit.
+
+    The encoder truncates silently at its own window, so a fixed 2048-char
+    default leaves most of a chunk out of the vector index when the bound model
+    only reads 512 tokens (bge-small-zh, the local default).
+    """
+    from knowledge_sidecar.embedding.registry import recommended_chunk_params
+
+    size, overlap = recommended_chunk_params(model_id)
+    size = max(_CHUNK_SIZE_MIN, min(_CHUNK_SIZE_MAX, size))
+    return size, max(_CHUNK_OVERLAP_MIN, min(overlap, size - 1))
 
 
 def _normalize_content_mode(raw: Any) -> str:
@@ -274,6 +316,9 @@ def _row_base(row: Any) -> dict[str, Any]:
             has_key = bool(ready)
         except Exception:
             pass
+    from knowledge_sidecar.embedding.registry import known_embedding_max_tokens
+
+    rec_size, rec_overlap = _recommended_chunk_window(str(d.get("embedding_model") or ""))
     return {
         "id": d["id"],
         "name": d["name"],
@@ -281,6 +326,13 @@ def _row_base(row: Any) -> dict[str, Any]:
         "chunkSize": d.get("chunk_size"),
         "chunkOverlap": d.get("chunk_overlap"),
         "chunkStrategy": d.get("chunk_strategy"),
+        # Derived so the UI can flag a chunk window the encoder cannot read in
+        # full (see graph/前端方案 §2.1) without duplicating the model table.
+        "chunkSizeRecommended": rec_size,
+        "chunkOverlapRecommended": rec_overlap,
+        "embeddingMaxTokens": known_embedding_max_tokens(str(d.get("embedding_model") or "")),
+        "retrievalK": d.get("retrieval_k") or 6,
+        "contextCharBudget": d.get("context_char_budget") or 12000,
         "embeddingMode": d.get("embedding_mode"),
         "embeddingModel": d.get("embedding_model"),
         "embeddingModelRef": d.get("embedding_model_ref") or "",
@@ -376,7 +428,7 @@ def _document_counts_by_kb(rows: list[Any]) -> dict[str, int]:
             with db_for_kb(kid) as conn:
                 counts[kid] = int(
                     conn.execute(
-                        "SELECT COUNT(*) FROM kb_documents WHERE kb_id=? AND deleted_at IS NULL",
+                        "SELECT COUNT(*) FROM kb_documents WHERE kb_id=? AND deleted_at IS NULL AND COALESCE(source_type, '') <> 'wiki'",
                         (kid,),
                     ).fetchone()[0]
                 )
@@ -390,7 +442,7 @@ def _document_counts_by_kb(rows: list[Any]) -> dict[str, int]:
                 for kid in pending:
                     counts[kid] = int(
                         conn.execute(
-                            "SELECT COUNT(*) FROM kb_documents WHERE kb_id=? AND deleted_at IS NULL",
+                            "SELECT COUNT(*) FROM kb_documents WHERE kb_id=? AND deleted_at IS NULL AND COALESCE(source_type, '') <> 'wiki'",
                             (kid,),
                         ).fetchone()[0]
                     )
@@ -415,6 +467,7 @@ def _document_health_by_kb(rows: list[Any]) -> dict[str, dict[str, int]]:
                     SELECT parse_status, COUNT(*) AS c
                     FROM kb_documents
                     WHERE kb_id=? AND deleted_at IS NULL
+                      AND COALESCE(source_type, '') <> 'wiki'
                     GROUP BY parse_status
                     """,
                     (kid,),
@@ -424,6 +477,7 @@ def _document_health_by_kb(rows: list[Any]) -> dict[str, dict[str, int]]:
                         """
                         SELECT COUNT(*) FROM kb_documents
                         WHERE kb_id=? AND deleted_at IS NULL
+                          AND COALESCE(source_type, '') <> 'wiki'
                           AND parse_status='completed'
                           AND COALESCE(vector_status, '') IN ('degraded', 'failed', 'pending', 'building')
                         """,
@@ -571,12 +625,18 @@ def create_base(payload: dict[str, Any]) -> dict[str, Any]:
     key_ref = ""
     api_key = binding.get("embedding_api_key") or ""
     raw_chunk_size = payload.get("chunkSize", payload.get("chunk_size", None))
-    chunk_size = (
-        _CHUNK_SIZE_DEFAULT if raw_chunk_size is None else _validate_chunk_size(raw_chunk_size)
-    )
+    default_size, default_overlap = _recommended_chunk_window(model)
+    # 全局默认（设置 → 知识库 → 分块与检索）优先于模型推荐窗口；0 表示不覆盖。
+    global_size = owned_settings.get_default_chunk_size()
+    global_overlap = owned_settings.get_default_chunk_overlap()
+    if global_size:
+        default_size = global_size
+    if global_overlap:
+        default_overlap = min(global_overlap, max(default_size - 1, 0))
+    chunk_size = default_size if raw_chunk_size is None else _validate_chunk_size(raw_chunk_size)
     raw_chunk_overlap = payload.get("chunkOverlap", payload.get("chunk_overlap", None))
     chunk_overlap = (
-        _CHUNK_OVERLAP_DEFAULT
+        min(default_overlap, max(chunk_size - 1, 0))
         if raw_chunk_overlap is None
         else _validate_chunk_overlap(raw_chunk_overlap, chunk_size=chunk_size)
     )
@@ -621,6 +681,22 @@ def create_base(payload: dict[str, Any]) -> dict[str, Any]:
                 now,
             ),
         )
+        # 新建库的检索参数与能力开关跟随全局默认（2026-12-13）。
+        # INSERT 里这几个列还是历史常量，创建后立刻按全局默认覆盖一次。
+        conn.execute(
+            """
+            UPDATE kb_bases SET vector_enabled=?, wiki_enabled=?, graph_enabled=?,
+              retrieval_k=?, context_char_budget=? WHERE id=?
+            """,
+            (
+                1 if payload.get("vectorEnabled", owned_settings.get_default_vector_enabled()) else 0,
+                1 if payload.get("wikiEnabled", owned_settings.get_default_wiki_enabled()) else 0,
+                1 if payload.get("graphEnabled", owned_settings.get_default_graph_enabled()) else 0,
+                int(payload.get("retrievalK") or owned_settings.get_default_retrieval_k()),
+                int(payload.get("contextCharBudget") or owned_settings.get_default_context_char_budget()),
+                kb_id,
+            ),
+        )
     _write_kb_meta(kb_id, storage_dir, name=name)
     out = get_base(kb_id)  # type: ignore[return-value]
     owned_activity.record(
@@ -630,6 +706,34 @@ def create_base(payload: dict[str, Any]) -> dict[str, Any]:
         detail={"name": name},
     )
     return out
+
+
+def apply_retrieval_defaults_to_all(*, retrieval_k: int, context_char_budget: int) -> int:
+    """把全局检索参数写到所有现存库（只影响提问，不重建索引）。"""
+    now = utc_now()
+    with db() as conn:
+        cur = conn.execute(
+            """
+            UPDATE kb_bases SET retrieval_k=?, context_char_budget=?, updated_at=?
+            WHERE deleted_at IS NULL
+            """,
+            (int(retrieval_k), int(context_char_budget), now),
+        )
+        return int(cur.rowcount or 0)
+
+
+def apply_chunk_defaults_to_all(*, chunk_size: int, chunk_overlap: int) -> int:
+    """把全局分块参数写到所有现存库；只对新文档/重建索引生效。"""
+    now = utc_now()
+    with db() as conn:
+        cur = conn.execute(
+            """
+            UPDATE kb_bases SET chunk_size=?, chunk_overlap=?, updated_at=?
+            WHERE deleted_at IS NULL
+            """,
+            (int(chunk_size), int(chunk_overlap), now),
+        )
+        return int(cur.rowcount or 0)
 
 
 def update_base(kb_id: str, payload: dict[str, Any]) -> dict[str, Any]:
@@ -652,6 +756,8 @@ def update_base(kb_id: str, payload: dict[str, Any]) -> dict[str, Any]:
     # 等于这两个能力做了却用不上。改为库设置里可随时开关。
     wiki_enabled = payload.get("wikiEnabled", payload.get("wiki_enabled"))
     graph_enabled = payload.get("graphEnabled", payload.get("graph_enabled"))
+    retrieval_k = payload.get("retrievalK", payload.get("retrieval_k"))
+    context_char_budget = payload.get("contextCharBudget", payload.get("context_char_budget"))
     vector_enabled_raw = payload.get("vectorEnabled", payload.get("vector_enabled", _MISSING))
 
     embedding_touch = any(
@@ -687,6 +793,12 @@ def update_base(kb_id: str, payload: dict[str, Any]) -> dict[str, Any]:
         if description is not None:
             sets.append("description=?")
             vals.append(str(description))
+        if retrieval_k is not None:
+            sets.append("retrieval_k=?")
+            vals.append(_validate_retrieval_k(retrieval_k))
+        if context_char_budget is not None:
+            sets.append("context_char_budget=?")
+            vals.append(_validate_context_budget(context_char_budget))
         if chunk_size is not None:
             sets.append("chunk_size=?")
             vals.append(_validate_chunk_size(chunk_size))
@@ -1369,6 +1481,8 @@ def list_documents(kb_id: str) -> list[dict[str, Any]]:
             """
             SELECT * FROM kb_documents
             WHERE kb_id=? AND deleted_at IS NULL
+              -- Wiki 页是合成文档（source_type='wiki'），不进文档树，只进检索索引。
+              AND COALESCE(source_type, '') <> 'wiki'
             ORDER BY folder_path ASC, sort_order ASC, file_name ASC
             """,
             (kb_id,),
@@ -2212,7 +2326,7 @@ async def ask(
     query: str,
     *,
     doc_id: str | None = None,
-    top_k: int = 6,
+    top_k: int | None = None,
     model_name: str | None = None,
 ) -> dict[str, Any]:
     """One-shot RAG Q&A over an owned base; returns answer + citations (non-streaming)."""
@@ -2220,9 +2334,12 @@ async def ask(
     q = (query or "").strip()
     if not q:
         raise ValueError("query required")
-    if not get_base(kb_id):
+    base = get_base(kb_id)
+    if not base:
         raise ValueError("knowledge base not found")
-    k = max(1, min(int(top_k or 6), 20))
+    # 每库可调（2026-12-13）：不传就用库设置，缺省 6 条 / 12000 字，与旧硬编码一致。
+    k = max(1, min(int(top_k or base.get("retrievalK") or 6), 20))
+    char_budget = int(base.get("contextCharBudget") or 12000)
     # 召回池（2026-12-04）：原来 fetch_k = k（默认 6），意味着重排序只能在这 6 条里
     # 排序，几乎没有发挥空间。改成至少 30 条候选再精排到 k；指定 doc_id 时下面还要
     # 按文档过滤，过滤会损耗一批，所以同样取 30 起步。
@@ -2258,17 +2375,6 @@ async def ask(
     else:
         items = items[:k]
 
-    citations = [
-        {
-            "docId": it.get("docId"),
-            "title": it.get("title") or it.get("fileName") or "",
-            "chunkId": it.get("chunkId"),
-            "snippet": (str(it.get("content") or "")[:280]).strip(),
-        }
-        for it in items
-        if it.get("chunkId")
-    ]
-
     if not items:
         return {
             "answer": "知识库中未检索到与问题相关的内容，请换个问法或先完成文档索引。",
@@ -2277,19 +2383,38 @@ async def ask(
             "mode": result.get("mode") or "hybrid",
         }
 
+    # 按库预算拼上下文：预算用完就停，引用清单只列真正进 prompt 的片段，
+    # 否则会出现「引用了模型根本没看到的片段」。
     ctx_parts: list[str] = []
-    for i, it in enumerate(items, start=1):
+    used_items: list[dict[str, Any]] = []
+    used_chars = 0
+    for it in items:
         title = it.get("title") or it.get("fileName") or "文档"
         header = it.get("contextHeader") or ""
         body = str(it.get("content") or "").strip()
         if len(body) > 1200:
             body = body[:1199] + "…"
-        block = f"[{i}] 标题：{title}"
+        block = f"[{len(used_items) + 1}] 标题：{title}"
         if header:
             block += f"\n章节：{header}"
         block += f"\n{body}"
+        if used_items and used_chars + len(block) > char_budget:
+            break
         ctx_parts.append(block)
+        used_items.append(it)
+        used_chars += len(block)
     context = "\n\n---\n\n".join(ctx_parts)
+
+    citations = [
+        {
+            "docId": it.get("docId"),
+            "title": it.get("title") or it.get("fileName") or "",
+            "chunkId": it.get("chunkId"),
+            "snippet": (str(it.get("content") or "")[:280]).strip(),
+        }
+        for it in used_items
+        if it.get("chunkId")
+    ]
     focus = ""
     if doc_id:
         doc = get_document(doc_id)
@@ -2956,6 +3081,26 @@ def resync_base(kb_id: str, *, prune_missing: bool = False) -> dict[str, Any]:
     raise ValueError("no sync source remembered; import a folder first")
 
 
+def reindex_all_bases(*, force: bool = True) -> dict[str, Any]:
+    """给所有知识库排队重建索引（分块参数改完后用）。"""
+    bases = list_bases()
+    done = 0
+    queued = 0
+    failed: list[dict[str, str]] = []
+    for base in bases:
+        kb_id = str(base.get("id") or "").strip()
+        if not kb_id:
+            continue
+        try:
+            res = reindex_base(kb_id, force=force)
+            queued += int(res.get("reindexQueued") or 0)
+            done += 1
+        except Exception as exc:  # 一个库失败不影响其它库
+            failed.append({"kbId": kb_id, "error": str(exc)[:200]})
+            logger.warning("reindex-all failed kb=%s", kb_id, exc_info=True)
+    return {"bases": done, "queued": queued, "failed": failed}
+
+
 def delete_document(doc_id: str, *, record_activity: bool = True) -> None:
     title = ""
     kb_id = _kb_id_for_doc(doc_id) or ""
@@ -2976,6 +3121,14 @@ def delete_document(doc_id: str, *, record_activity: bool = True) -> None:
             (now, now, doc_id),
         )
         purge_document_index(conn, doc_id)
+    # Wiki 级联（2026-12-13）：删掉这篇文档的摘要页，并从概念页里摘掉它的来源小节，
+    # 否则合成检索文档会一直引用一篇已删除的文档。
+    try:
+        from knowledge_sidecar.owned import wiki as wiki_mod
+
+        wiki_mod.purge_source_doc(kb_id, doc_id)
+    except Exception:
+        logger.warning("wiki purge skipped doc=%s kb=%s", doc_id, kb_id, exc_info=True)
     # Drop queued/running jobs for this document so the worker never picks up
     # a deleted doc and burns retries on "document not found".
     jobs.cancel_jobs_for_doc(doc_id, reason="document deleted")
@@ -3267,7 +3420,15 @@ async def search(
     kg_boosted = False
     if base.get("graphEnabled") and mode in ("hybrid", "keyword", "fulltext", "semantic", "vector"):
         try:
-            kg_hits = kg_store.search_graph_chunks(kb_id, query, top_k=12)
+            kg_hits = list(kg_store.search_graph_chunks(kb_id, query, top_k=12))
+            # GraphRAG 图腿（2026-12-13）：先用归一化实体名做种子、按关系权重
+            # 取一跳证据分块，再叠在 kg 腿之前；预算封顶 12 条，失败即降级。
+            try:
+                from knowledge_sidecar.owned.graph_expand import expand_query_chunks
+
+                kg_hits = expand_query_chunks(kb_id, query, top_k=12) + kg_hits
+            except Exception:
+                pass
             if kg_hits:
                 # Soft-merge: prepend missing kg chunks, keep fetch_k
                 seen = {h["chunk_id"] for h in fused}
@@ -3283,6 +3444,10 @@ async def search(
                 kg_boosted = True
         except Exception:
             pass
+
+    # Wiki 页加权（2026-12-13）：Wiki 页已是模型整理过的二次知识，
+    # 同一主题下应排在原始文档碎片前面；只影响排序，不改变召回集合。
+    wiki_boosted = boost_wiki_hits(fused)
 
     items = enrich_hits(fused)
     if tag_filters:
@@ -3319,6 +3484,8 @@ async def search(
         # False = keyword-only by design (no embedding model bound), not broken.
         "vectorConfigured": vector_expected,
         "kgBoosted": kg_boosted,
+        # 命中里有多少条是 Wiki 页（加权过），前端可据此打「知识页」标记。
+        "wikiBoosted": wiki_boosted,
         "tags": tag_filters,
         # 重排序诊断：rerankApplied=True 表示候选经过了模型精排；
         # 否则 rerankError 说明原因（no_rerank_model / 具体异常 / mode_not_reranked）。

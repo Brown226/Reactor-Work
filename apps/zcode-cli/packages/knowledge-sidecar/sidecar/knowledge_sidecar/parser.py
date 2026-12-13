@@ -59,7 +59,16 @@ TEXT_EXTENSIONS = {
 
 
 def supported_extensions() -> set[str]:
-    return set(TEXT_EXTENSIONS) | {".docx", ".pptx", ".xlsx", ".pdf", ".doc", ".ppt", ".xls"}
+    images = {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".tif", ".tiff", ".gif"}
+    return set(TEXT_EXTENSIONS) | images | {
+        ".docx",
+        ".pptx",
+        ".xlsx",
+        ".pdf",
+        ".doc",
+        ".ppt",
+        ".xls",
+    }
 
 
 @dataclass
@@ -370,6 +379,31 @@ def _xlsx_sheet_markdown(
 # ── PDF ─────────────────────────────────────────────────────────────────────
 
 
+def _ensure_office_engines_on_path() -> None:
+    """把兄弟目录 office-engines 的 site-packages 挂到 sys.path（复用其原生包）。
+
+    打包时 knowledge-engines 与 office-engines 是两棵独立资产树，而且
+    `scripts/prepare-knowledge-assets.mjs` 刻意不重复打带 C 扩展的包
+    （pdfplumber / Pillow / pypdfium2 / cryptography 只在 office-engines 里）。
+    所以这里按目录约定复用：``…/win32-x64/knowledge-engines/python/Lib/site-packages``
+    → ``…/win32-x64/office-engines/python/Lib/site-packages``。
+    缺失时静默返回，交给 PDF 兜底解析。
+    """
+    try:
+        import sys
+        import sysconfig
+
+        if any("office-engines" in str(p) for p in sys.path):
+            return
+        purelib = Path(sysconfig.get_paths()["purelib"]).resolve()
+        engines_root = purelib.parents[3]  # site-packages -> Lib -> python -> <engines>
+        candidate = engines_root / "office-engines" / "python" / "Lib" / "site-packages"
+        if candidate.is_dir():
+            sys.path.append(str(candidate))
+    except Exception:  # pragma: no cover - 纯防御
+        return
+
+
 def _parse_pdf(path: Path) -> ParseResult:
     """PDF 解析：优先 pdfplumber（office-engines 已带），否则退回纯标准库。
 
@@ -379,7 +413,13 @@ def _parse_pdf(path: Path) -> ParseResult:
     try:
         import pdfplumber  # noqa: PLC0415 — 可选依赖，缺失时走兜底
     except ImportError:
-        return _parse_pdf_stdlib(path)
+        # 打包/安装形态下 pdfplumber 只存在于 office-engines 资产树里，
+        # 先把那条路径补上再试一次，避免"明明带了却用不到"。
+        _ensure_office_engines_on_path()
+        try:
+            import pdfplumber  # noqa: PLC0415
+        except ImportError:
+            return _parse_pdf_stdlib(path)
 
     pages: list[str] = []
     with pdfplumber.open(path) as pdf:
@@ -391,7 +431,7 @@ def _parse_pdf(path: Path) -> ParseResult:
     if not markdown.strip():
         return ParseResult(
             ok=False,
-            error="PDF 未提取到文本（可能是扫描件，需 OCR；请用 ocr-tools 先识别）",
+            error="PDF 未提取到文本（可能是扫描件）。请在「知识库设置 → 能力」开启图片与扫描件 OCR 后重建索引",
         )
     return ParseResult(
         ok=True,

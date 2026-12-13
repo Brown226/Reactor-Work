@@ -394,32 +394,6 @@ export function scrollToHeading(container, headingText) {
   }
 }
 
-function CircularGauge({ value = 92, label = "健康" }) {
-  const v = Math.max(0, Math.min(100, Number(value) || 0));
-  const r = 36;
-  const c = 2 * Math.PI * r;
-  const offset = c * (1 - v / 100);
-  return (
-    <div className="ko-gauge">
-      <svg viewBox="0 0 96 96" className="ko-gauge__svg" aria-hidden="true">
-        <circle cx="48" cy="48" r={r} className="ko-gauge__track" />
-        <circle
-          cx="48"
-          cy="48"
-          r={r}
-          className="ko-gauge__value"
-          strokeDasharray={c}
-          strokeDashoffset={offset}
-        />
-      </svg>
-      <div className="ko-gauge__center">
-        <strong>{v}</strong>
-        <span>{label}</span>
-      </div>
-    </div>
-  );
-}
-
 function chunkKindLabel(kind) {
   const k = String(kind || "text");
   if (k === "table") return "表格";
@@ -433,6 +407,7 @@ export function DocumentChunksPanel({
   docId,
   docLabel = "",
   onClose,
+  onLocate,
 }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -576,6 +551,16 @@ export function DocumentChunksPanel({
                     >
                       {chunk.enabled ? "可检索" : "未启用"}
                     </span>
+                    {onLocate ? (
+                      <button
+                        className="ko-chunk-card__locate"
+                        onClick={() => onLocate(chunk)}
+                        title="跳到原文对应位置"
+                        type="button"
+                      >
+                        定位
+                      </button>
+                    ) : null}
                   </div>
                   <div className="ko-chunk-card__body">
                     {chunk.headingPath ? (
@@ -679,9 +664,8 @@ export function KnowledgeRailCards({
     <div className="ko-rail-stack" data-testid="ko-overview-rail-stack">
       <section className={`ko-rail-card ko-rail-card--health is-${healthInfo.tone || "ok"}`}>
         <header className="ko-rail-card__head">
-          <h3>知识健康度</h3>
+          <h3>文档状态</h3>
         </header>
-        <CircularGauge value={healthInfo.score} label={healthInfo.label} />
         <ul className="ko-rail-hints">
           {healthInfo.hints.map((h, idx) => (
             <li

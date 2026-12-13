@@ -19,6 +19,10 @@ CREATE TABLE IF NOT EXISTS kb_bases (
   chunk_size              INTEGER NOT NULL DEFAULT 2048,
   chunk_overlap           INTEGER NOT NULL DEFAULT 256,
   chunk_strategy          TEXT NOT NULL DEFAULT 'auto',
+  -- 检索可调项（2026-12-13）：默认值与旧硬编码一致（ask 取 6 条、上下文 12000 字），
+  -- 所以加了列也不改变既有库的行为。
+  retrieval_k             INTEGER NOT NULL DEFAULT 6,
+  context_char_budget     INTEGER NOT NULL DEFAULT 12000,
   embedding_mode          TEXT NOT NULL DEFAULT 'cloud',
   embedding_model         TEXT NOT NULL DEFAULT 'text-embedding-3-small',
   embedding_base_url      TEXT NOT NULL DEFAULT '',
@@ -656,6 +660,8 @@ def ensure_schema(conn: sqlite3.Connection) -> None:
         # content files are copied in or referenced in place.
         ("storage_dir", "TEXT NOT NULL DEFAULT ''"),
         ("content_mode", "TEXT NOT NULL DEFAULT 'copy'"),
+        ("retrieval_k", "INTEGER NOT NULL DEFAULT 6"),
+        ("context_char_budget", "INTEGER NOT NULL DEFAULT 12000"),
     ):
         if col not in base_cols:
             conn.execute(f"ALTER TABLE kb_bases ADD COLUMN {col} {decl}")
