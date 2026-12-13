@@ -24,7 +24,6 @@ import {
   Wallet,
   RefreshCw,
   User,
-  Database,
 } from "lucide-react";
 import { isSettingsSectionEnabled, type SettingsSectionId } from "@/lib/settingsNavigation.js";
 import type { Theme } from "@/useTheme.js";
@@ -116,14 +115,11 @@ const BASE_SETTINGS_SECTIONS: SettingsSectionDefinition[] = [
     titleId: "settings.memory",
     groupId: "agentCapabilities",
   },
-  // 知识库紧跟记忆：两者都是 agent 的知识来源（记忆=关于用户的小事实，
-  // 知识库=用户主动上传的资料）。放相邻便于理解分工。
-  {
-    id: "knowledge",
-    icon: Database,
-    titleId: "settings.knowledge.title",
-    groupId: "agentCapabilities",
-  },
+  // 知识库整页已于 2026-12-13 下线。
+  // 它原本只有「本地模型」「默认模型」两块配置，两部分现在都归并到
+  // 「模型设置 → 对话 / 向量 / 重排序」，这里再留一个入口只是重复。
+  // `KnowledgeSettingsSection` 组件仍保留（知识库正文页在别处复用），
+  // 只是不再作为设置项出现。
   {
     id: "plugin",
     icon: Blocks,

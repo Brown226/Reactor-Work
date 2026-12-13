@@ -2859,6 +2859,8 @@ const enUS: Record<string, string> = {
   "workspaceSidebar.unavailableLocalDirectory":
     "The workspace directory does not exist or cannot be accessed. You can only view history for now. Restore the directory and restart Reactor to continue.",
   "workspaceSidebar.toggleSidebar": "Toggle sidebar",
+  "workspaceSidebar.expandNavigation": "Expand navigation",
+  "workspaceSidebar.collapseNavigation": "Collapse navigation",
   "workspaceSidebar.resizeSidebar": "Resize sidebar",
   "workspaceSidebar.showFileTree": "Show files",
   "workspaceFileTree.title": "Workspace",

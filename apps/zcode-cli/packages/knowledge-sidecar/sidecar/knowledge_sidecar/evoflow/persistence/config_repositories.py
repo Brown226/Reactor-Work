@@ -150,6 +150,8 @@ def list_models() -> list[dict[str, Any]]:
                 "kind": str(entry.extra.get("kind") or ""),
                 "source": str(entry.extra.get("source") or "env"),
                 "embedding_dim": entry.embedding_dim or entry.dimensions,
+                # 视觉能力（OCR 用）：只由 Host 下发条目携带，环境变量回退没有。
+                "supportsImage": bool(entry.extra.get("supportsImage")),
             }
         )
     return out

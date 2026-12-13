@@ -223,6 +223,33 @@ html.dark .knowledge-owned-page.is-hub {
   background: var(--color-background);
 }
 
+/* 开启「背景主题」后，知识库页自己不再铺底色：遮罩统一由外层主列
+   （`.knowledge-main`）压一整层，页面内的 padding、顶部空带都被覆盖到，
+   不会出现「边缘/顶带没盖住」的亮边。 */
+:root[data-app-background] .knowledge-owned-page.is-hub,
+:root[data-app-background] .knowledge-owned-page.is-detail {
+  background: transparent;
+}
+
+/* 和主内容区一致的点：遮罩 = 主题底色 × 用户设置的 scrim 百分比。
+   用 `--color-background` 会被知识库页自己的层叠上下文解析成不透明底，
+   所以这里直接按同一个公式算。
+
+   ## 为什么不再向上 `inset` 吃掉顶带
+
+   早先以为漏的是「顶带那 3rem」，给伪元素加了负 `top`。真正的成因是
+   `.knowledge-main` 用了 `bg-transparent`：顶带不属于任何内容页，透明之后
+   露出的是 Windows 的 acrylic 材质（浅灰）而不是壁纸，所以看起来像"遮罩缺一块"。
+   把主列改回 `bg-background` 之后，遮罩自然从视口顶部铺起，这里只需保持
+   与主列同一份底色公式，不再越界。 */
+:root[data-app-background] .knowledge-main {
+  background: color-mix(
+    in oklab,
+    var(--app-background-base) var(--app-background-scrim, 0%),
+    transparent
+  );
+}
+
 .knowledge-owned-page.is-detail {
   /* 同 .is-hub：不继承 Panel 的过期高度，交给 flex 按可用空间分配。 */
   flex: 1 1 0%;

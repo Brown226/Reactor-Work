@@ -19,12 +19,19 @@ import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 
 export type ProviderModelKindTab = "text" | "image" | "video" | "embedding" | "rerank";
 
+/**
+ * 分段顺序按「实际可用性」排，不按服务端枚举顺序。
+ *
+ * 对话 → 向量 → 重排序 → 图像 → 视频：
+ * 前三个是**当下真在用**的（对话跑会话、向量/重排序跑知识库检索），
+ * 图像和视频暂时没有服务端实例、也没有自己的配置入口，放最后不占视线。
+ */
 export const PROVIDER_MODEL_KIND_TABS: Array<{ kind: ProviderModelKindTab; labelId: string }> = [
   { kind: "text", labelId: "settings.modelProvider.tabText" },
-  { kind: "image", labelId: "settings.modelProvider.tabImage" },
-  { kind: "video", labelId: "settings.modelProvider.tabVideo" },
   { kind: "embedding", labelId: "settings.modelProvider.tabEmbedding" },
   { kind: "rerank", labelId: "settings.modelProvider.tabRerank" },
+  { kind: "image", labelId: "settings.modelProvider.tabImage" },
+  { kind: "video", labelId: "settings.modelProvider.tabVideo" },
 ];
 
 const ModelKindContext = createContext<ProviderModelKindTab>("text");

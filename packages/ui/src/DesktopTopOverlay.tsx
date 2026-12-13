@@ -46,6 +46,11 @@ interface DesktopTopOverlayProps {
   newTaskDisabledReason?: string;
   /** Web Bot 视图：Bot 侧栏从 y=0 开始且 z-25，顶部浮层需抬到 z-30 才不被盖住。 */
   aboveBotSidebar?: boolean;
+  /**
+   * 侧栏收起成 56px 图标轨道时置 true：顶部只保留品牌标（点它展开侧栏），
+   * 右侧的返回/前进/新建任务不再显示——轨道已经很窄，这三个入口属于展开态的工作区工具条。
+   */
+  railCollapsed?: boolean;
 }
 
 export function DesktopTopOverlay({
@@ -77,6 +82,7 @@ export function DesktopTopOverlay({
   hideTaskNavigationButtons = false,
   newTaskDisabledReason,
   aboveBotSidebar = false,
+  railCollapsed = false,
 }: DesktopTopOverlayProps) {
   const { intl } = useZCodeIntl();
   const SidebarToggleIcon = isSidebarVisible ? PanelLeftClose : PanelLeftOpen;
@@ -88,7 +94,8 @@ export function DesktopTopOverlay({
   const newTaskTitle = intl.formatMessage({ id: "sidebar.newTask" });
   const taskBackTitle = intl.formatMessage({ id: "taskNav.back" });
   const taskForwardTitle = intl.formatMessage({ id: "taskNav.forward" });
-  const isNewTaskButtonVisible = showNewTaskButton ?? !isSidebarVisible;
+  const isNewTaskButtonVisible =
+    (showNewTaskButton ?? !isSidebarVisible) && !railCollapsed;
   const macTopOverlayPaddingStyle =
     isMacDesktop && !isMacFullscreen && Number.isFinite(macWindowControlsLeftPaddingPx)
       ? { paddingLeft: `${Math.round(macWindowControlsLeftPaddingPx ?? 96)}px` }
@@ -99,9 +106,6 @@ export function DesktopTopOverlay({
         paddingRight: WINDOWS_CAPTION_CONTROLS_RIGHT_INSET_VAR,
       }
     : undefined;
-  // Bot 视图下睿核智伴侧栏会被自动收起，宽度变量变成 0；外层 shell 是 overflow-hidden，
-  // 一旦把浮层宽度绑到这个变量上，整组按钮会被裁成 0 宽（点了看不到）。
-  // 这里在 Bot 视图解除绑定，让按钮按内容宽度渲染。
   const topOverlayWidthStyle =
     isSidebarVisible && !aboveBotSidebar
       ? { width: "var(--workspace-sidebar-panel-width)" }
@@ -194,8 +198,9 @@ export function DesktopTopOverlay({
               </DesktopTopOverlayActionButton>
             )}
 
-            {/* 远程控制移动端左上角空间有限，任务前进/后退在这里会与主操作拥挤重叠。*/}
-            {hideTaskNavigationButtons ? null : (
+            {/* 远程控制移动端左上角空间有限，任务前进/后退在这里会与主操作拥挤重叠。
+                收起成图标轨道时同理：轨道里只留品牌标，返回/前进不再占位。*/}
+            {hideTaskNavigationButtons || railCollapsed ? null : (
               <>
                 <DesktopTopOverlayActionButton
                   title={taskBackTitle}

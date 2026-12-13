@@ -561,6 +561,9 @@ def list_models(_params: dict[str, Any]) -> dict[str, Any]:
                     "display_name": str(row.get("display_name") or name),
                     "model": model_id,
                     "supportsChat": True,
+                    # OCR 下拉只列支持图片输入的模型；这里显式给布尔值，
+                    # 让渲染层不用去猜、也不会把缺失当成"支持"。
+                    "supportsImage": bool(row.get("supportsImage")),
                     "source": str(row.get("source") or source),
                 }
             )
@@ -661,6 +664,9 @@ def set_models(params: dict[str, Any]) -> dict[str, Any]:
                 "api_key": str(item.get("apiKey") or item.get("api_key") or "").strip() or api_key,
                 "source": str(item.get("source") or "").strip() or "server",
             }
+            if kind == "chat" and item.get("supportsImage") is True:
+                # 只做单向置真：没带或为假都按"不支持图片"处理。
+                entry["supportsImage"] = True
             if kind == "embedding" and item.get("dimension") is not None:
                 try:
                     entry["dimension"] = int(item["dimension"])
@@ -747,6 +753,9 @@ def set_local_chat_models(params: dict[str, Any]) -> dict[str, Any]:
                 "base_url": str(item.get("baseUrl") or item.get("base_url") or "").strip(),
                 "api_key": str(item.get("apiKey") or item.get("api_key") or "").strip(),
                 "provider_id": str(item.get("providerId") or item.get("provider_id") or "").strip(),
+                # 视觉能力必须跟着这条本地通道一起过来：OCR 下拉只认这个标记，
+                # 丢了它，本地供应商里的视觉模型会被整批筛掉，看起来像「模型不全」。
+                "supportsImage": item.get("supportsImage") is True,
             }
         )
     _set(entries)

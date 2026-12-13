@@ -45,6 +45,14 @@ export interface KnowledgeCatalogModel {
   readonly apiKey?: string;
   /** 来源：服务端下发 or 用户本地配置。缺省按 server 处理。 */
   readonly source?: "server" | "local";
+  /**
+   * 是否支持图片输入（视觉能力）。
+   *
+   * OCR 那条链路必须靠它筛：扫描件识别要模型真能读图，把纯文本模型列进去
+   * 用户选了也只会得到「模型不支持图片」的运行时错误，而且错在下一次上传时
+   * 才暴露。缺省视为 false —— 宁可让下拉少一项，也不能让用户选到一个必然失败的。
+   */
+  readonly supportsImage?: boolean;
 }
 
 /** Host 凭据库中的非秘密知识库模型投影。 */

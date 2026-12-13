@@ -138,6 +138,9 @@ def set_runtime_models(entries: list[dict[str, Any]]) -> None:
                 extra={
                     "kind": kind,
                     "source": str(raw.get("source") or "").strip() or "server",
+                    # 视觉能力只对 chat 有意义：OCR 模型下拉靠它筛，缺了就只能把
+                    # 纯文本模型也列进去，用户选中后在上传扫描件时才会失败。
+                    **({"supportsImage": True} if raw.get("supportsImage") is True else {}),
                 },
             )
         )
@@ -173,6 +176,9 @@ def set_local_chat_models(entries: list[dict[str, Any]]) -> None:
                     "kind": "chat",
                     "source": "local",
                     "provider_id": str(raw.get("provider_id") or "").strip(),
+                    # OCR 下拉靠这个标记筛视觉模型；本地通道漏掉它，视觉模型就会被
+                    # 当成"不支持图片"整批隐藏，表现为「OCR 模型不全」。
+                    **({"supportsImage": True} if raw.get("supportsImage") is True else {}),
                 },
             )
         )

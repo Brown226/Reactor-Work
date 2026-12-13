@@ -1194,6 +1194,24 @@ export function ModelProviderSection({
     return visibleKeys[0] ?? null;
   }, [selectedNodeKey, visibleNavigationGroups]);
 
+  /*
+   * 右侧详情面板必须跟着**可见集合**取选中项。
+   *
+   * 导航 hook 的 `selectedNavItem` 是从全量 navigationItems 解析的：清空选中后它会
+   * 回退到全表第一项（「睿核智伴 服务端」），于是切到「向量模型」时左栏只剩
+   * SiliconFlow、右侧却挂着上一类供应商的 Base URL —— 就是那个"残留"。
+   * 这里单独从 visibleNavigationGroups 里按 effectiveSelectedNodeKey 找一次。
+   */
+  const effectiveSelectedNavItem = useMemo(() => {
+    if (!effectiveSelectedNodeKey) return null;
+    for (const group of visibleNavigationGroups) {
+      for (const item of group.items) {
+        if (resolveModelProviderSideSelectionKey(item) === effectiveSelectedNodeKey) return item;
+      }
+    }
+    return null;
+  }, [effectiveSelectedNodeKey, visibleNavigationGroups]);
+
   if (loadError) {
     return (
       <div className="flex min-h-64 flex-col items-center justify-center gap-3 text-ui-base">
@@ -1275,7 +1293,7 @@ export function ModelProviderSection({
           connectionSelections={effectiveConnectionSelections}
           activeProviderFamily={effectiveProviderFamilyDomain}
           providerSettingsView={providerSettingsView}
-          selectedNavItem={selectedNavItem}
+          selectedNavItem={effectiveSelectedNavItem}
           navigationItems={navigationItems}
           connectionSettingsFailed={familyConnectionSettingsFailed}
           startPlanSubscriptionCount={(() => {

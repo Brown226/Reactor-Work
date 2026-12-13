@@ -443,7 +443,8 @@ async function readProviderKnowledgeModels(): Promise<KnowledgeCatalogModel[]> {
   interface ProviderRule {
     readonly providerId?: string;
     readonly config?: {
-      readonly access?: { readonly apiKey?: unknown };
+      /** 索引签名：不同认证方式把密钥放在不同字段名里（apiKey / token / accessToken …）。 */
+      readonly access?: { readonly apiKey?: unknown; readonly [field: string]: unknown };
       readonly api?: { readonly baseUrl?: unknown };
       readonly personalModelIds?: readonly unknown[];
     };
@@ -451,7 +452,13 @@ async function readProviderKnowledgeModels(): Promise<KnowledgeCatalogModel[]> {
   interface ModelRule {
     readonly providerId?: string;
     readonly modelId?: string;
-    readonly config?: { readonly kind?: unknown };
+    readonly config?: {
+      readonly kind?: unknown;
+      readonly properties?: {
+        readonly dimension?: unknown;
+        readonly inputFormat?: { readonly supportsImage?: unknown };
+      };
+    };
   }
   try {
     // 品牌重命名后配置根从 `~/.zcode` 迁到了 `~/.reactor`（`settingService` 写的是
@@ -486,29 +493,50 @@ async function readProviderKnowledgeModels(): Promise<KnowledgeCatalogModel[]> {
       const providerId = rule.providerId?.trim();
       if (!providerId) continue;
       const rawBaseUrl = rule.config?.api?.baseUrl;
-      const rawApiKey = rule.config?.access?.apiKey;
+      const access = rule.config?.access;
+      // 不看 `access.type`：oauth / 浏览器登录 / coding-plan 最终都是同一个
+      // `Authorization: Bearer <token>`，只是字段名不同。按字段名兜底取第一个非空值，
+      // 让服务端下发的模型和本地供应商走同一套判定。
+      const apiKey = ["apiKey", "api_key", "token", "accessToken", "key"]
+        .map((field) => (access ? access[field] : undefined))
+        .find((value): value is string => typeof value === "string" && value.trim() !== "")
+        ?.trim() ?? "";
       endpoints.set(providerId, {
         baseUrl: typeof rawBaseUrl === "string" ? rawBaseUrl.trim() : "",
-        apiKey: typeof rawApiKey === "string" ? rawApiKey : "",
+        apiKey,
       });
     }
     const models: KnowledgeCatalogModel[] = [];
     const seen = new Set<string>();
     for (const rule of modelRules) {
       const kind = String(rule.config?.kind ?? "").trim().toLowerCase();
-      if (kind !== "embedding" && kind !== "rerank") continue;
+      if (kind !== "embedding" && kind !== "rerank" && kind !== "text" && kind !== "chat") {
+        continue;
+      }
+      // provider 侧把对话模型标成 text，知识库侧统一叫 chat：两套命名只在这里对齐。
+      const catalogKind: KnowledgeCatalogModel["kind"] =
+        kind === "text" || kind === "chat" ? "chat" : kind;
       const modelId = rule.modelId?.trim();
       const providerId = rule.providerId?.trim();
       if (!modelId || !providerId) continue;
-      const dedupeKey = `${kind}:${modelId}`;
+      const dedupeKey = `${catalogKind}:${modelId}`;
       if (seen.has(dedupeKey)) continue;
       seen.add(dedupeKey);
       const endpoint = endpoints.get(providerId);
+      // 维度只对 embedding 有意义：模型设置里填的值要一路带到 sidecar，
+      // 否则那边只能退回"按实际返回猜"，配置项就白填了。
+      const rawDimension = Number(rule.config?.properties?.dimension);
+      // 视觉能力同样只对 chat 有意义，但 OCR 下拉要靠它筛，所以必须带过去。
+      const supportsImage = rule.config?.properties?.inputFormat?.supportsImage === true;
       models.push({
         id: `provider:${providerId}:${modelId}`,
         model: modelId,
         displayName: modelId,
-        kind,
+        kind: catalogKind,
+        ...(catalogKind === "embedding" && Number.isFinite(rawDimension) && rawDimension > 0
+          ? { dimension: rawDimension }
+          : {}),
+        ...(catalogKind === "chat" && supportsImage ? { supportsImage: true } : {}),
         ...(endpoint?.baseUrl ? { baseUrl: endpoint.baseUrl } : {}),
         ...(endpoint?.apiKey ? { apiKey: endpoint.apiKey } : {}),
         source: "local",

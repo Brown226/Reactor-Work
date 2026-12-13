@@ -29,14 +29,44 @@ interface LocalChatModelEntry {
   baseUrl: string;
   apiKey: string;
   providerId: string;
+  /** 视觉能力：OCR 下拉只列支持图片输入的模型，这里必须如实带上。 */
+  supportsImage: boolean;
 }
 
+/** 模型级 kind：provider 侧对话模型标 `text`，缺省也按 text 处理。 */
+function readModelKind(model: { effectiveConfig?: unknown }): string {
+  const config = model.effectiveConfig as Record<string, unknown> | undefined;
+  const raw = typeof config?.kind === "string" ? config.kind.trim().toLowerCase() : "";
+  return raw || "text";
+}
+
+/** 从模型的 `properties.inputFormat.supportsImage` 读视觉能力，缺省 false。 */
+function readSupportsImage(model: { effectiveConfig?: unknown }): boolean {
+  const config = model.effectiveConfig as Record<string, unknown> | undefined;
+  const properties = config?.properties as Record<string, unknown> | undefined;
+  const inputFormat = properties?.inputFormat as Record<string, unknown> | undefined;
+  return inputFormat?.supportsImage === true;
+}
+
+/**
+ * 从 provider 的 access 配置里取出可用的密钥。
+ *
+ * 早先这里按 `type` 白名单过滤，只认 `api-key` 与 `zhipu-coding-plan-api-key`，
+ * 结果是 oauth / 浏览器登录 之类认证方式的供应商整批进不了知识库 —— 它们在
+ * 请求时最终都会落成同一个 `Authorization: Bearer <token>`，密钥字段名不同而已。
+ *
+ * 现在不看 type：按已知字段名依次挑第一个非空字符串。字段名兜底的顺序是
+ * `apiKey` → `api_key` → `token` → `accessToken` → `key`，覆盖现有几种认证形态。
+ * 全都为空才判定为不可用——空密钥发出去只会得到 401，比不显示更糟。
+ */
 function readApiKey(access: unknown): string {
   if (!access || typeof access !== "object") return "";
   const raw = access as Record<string, unknown>;
-  const type = typeof raw.type === "string" ? raw.type : "";
-  if (type !== "api-key" && type !== "zhipu-coding-plan-api-key") return "";
-  return typeof raw.apiKey === "string" ? raw.apiKey.trim() : "";
+  for (const field of ["apiKey", "api_key", "token", "accessToken", "key"] as const) {
+    const value = raw[field];
+    if (typeof value === "string" && value.trim()) return value.trim();
+  }
+  return "";
 }
 
 function readBaseUrl(api: unknown): string {
@@ -48,8 +78,9 @@ function readBaseUrl(api: unknown): string {
 /**
  * 从 provider 视图里挑出可作为知识库聊天模型的条目。
  *
- * 判定条件：供应商已启用且可执行、模型已启用且可执行、有可用的 baseUrl 与密钥。
- * 不做名字猜测 —— provider 体系不区分「文本/向量」，猜测会把 embedding 混进来。
+ * 判定条件：供应商已启用且可执行、模型已启用且可执行、模型类型为对话（text）、
+ * 有可用的 baseUrl 与密钥。按模型上的 `kind` 判定而不是猜名字 —— 猜名字会把
+ * embedding 混进来，用户在「解析摘要模型」里选到它之后每次调用都会失败。
  */
 export function collectLocalChatModels(view: ProviderSettingsView | null): LocalChatModelEntry[] {
   if (!view) return [];
@@ -62,6 +93,9 @@ export function collectLocalChatModels(view: ProviderSettingsView | null): Local
     if (!baseUrl || !apiKey) continue;
     for (const model of provider.models) {
       if (!model.enabled || !model.executable) continue;
+      // 注释一直说「只注入聊天模型」，但早先这里没有真正判 kind，
+      // 结果向量 / 重排序模型也混进了对话框的下拉里。补上这道闸。
+      if (readModelKind(model) !== "text") continue;
       const name = String(model.modelId || "").trim();
       if (!name || seen.has(name)) continue;
       seen.add(name);
@@ -72,6 +106,7 @@ export function collectLocalChatModels(view: ProviderSettingsView | null): Local
         baseUrl,
         apiKey,
         providerId: provider.providerId,
+        supportsImage: readSupportsImage(model),
       });
     }
   }

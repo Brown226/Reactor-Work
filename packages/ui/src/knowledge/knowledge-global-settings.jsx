@@ -22,6 +22,15 @@ export default function KnowledgeGlobalSettings({ open, onClose, onSaved, notify
   const [models, setModels] = useState([]);
   const [chatModels, setChatModels] = useState([]);
   const [rerankModels, setRerankModels] = useState([]);
+  /*
+   * OCR 下拉的候选：只保留明确支持图片输入的对话模型。
+   *
+   * 之前这里直接复用 chatModels，等于把纯文本模型也列进去 —— 用户选中之后
+   * 只有在下次上传扫描件时才会撞上「模型不支持图片」。`supportsImage` 由 Host
+   * 从模型设置里的「输入类型」投影下来，缺省按 false 处理：宁可少列一项，
+   * 也不让下拉里出现一个必然失败的选项。
+   */
+  const visionModels = chatModels.filter((m) => m && m.supportsImage === true);
   const [form, setForm] = useState({
     defaultEmbeddingModel: "",
     defaultRerankModel: "",
@@ -281,14 +290,14 @@ export default function KnowledgeGlobalSettings({ open, onClose, onSaved, notify
               <label className="ko-sheet__field">
                 <span>OCR 视觉模型（图片 / 扫描件）</span>
                 <select
-                  disabled={loading || saving}
+                  disabled={loading || saving || !visionModels.length}
                   onChange={(e) => patch("ocrModel", e.target.value)}
                   value={form.ocrModel}
                 >
                   <option value="">
-                    {chatModels.length ? "跟随对话模型（需支持图片输入）" : "暂无可用对话模型"}
+                    {visionModels.length ? "跟随对话模型（需支持图片输入）" : "暂无支持图片输入的模型"}
                   </option>
-                  {chatModels.map((m) => (
+                  {visionModels.map((m) => (
                     <option key={m.name} value={m.name}>
                       {m.display_name || m.name}
                     </option>
@@ -297,12 +306,12 @@ export default function KnowledgeGlobalSettings({ open, onClose, onSaved, notify
               </label>
               <p className="ko-sheet__hint">
                 OCR 模型只在「能力 → 图片与扫描件 OCR」开启后才会被调用；
-                选一个明确支持图片输入的视觉模型更稳，不选就复用上面的对话模型。
+                下拉里只列出输入类型含图片的模型，不选就复用上面的对话模型。
               </p>
-              {!chatModels.length ? (
+              {!visionModels.length ? (
                 <p className="ko-sheet__hint">
-                  现在还没有可用的对话模型。请先到「设置 → 模型」添加一个支持图片输入的
-                  模型，否则 OCR 无法工作。
+                  当前没有支持图片输入的模型。请先到「设置 → 模型设置」给某个对话模型
+                  勾上「输入类型 → 图片」，它才会出现在这里，否则 OCR 无法工作。
                 </p>
               ) : null}
             </section>

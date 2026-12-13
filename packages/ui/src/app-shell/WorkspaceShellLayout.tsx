@@ -81,6 +81,7 @@ import { TaskFindDialog } from "@/quickpick/TaskFindDialog.js";
 import { WebRemoteControlMobileShell } from "@/WebRemoteControlMobileShell.js";
 import { resolveTopOverlayLeadingPaddingClass, WorkspaceHeader } from "@/WorkspaceHeader.js";
 import { WorkspaceSidebar, type SidebarFileTreeOpenRequest } from "@/WorkspaceSidebar.js";
+import { WorkspaceSidebarExpandHandle } from "@/WorkspaceSidebar/WorkspaceSidebarExpandHandle.js";
 import { AnimatedSidePanePanel } from "@/app-shell/AnimatedSidePanePanel.js";
 import {
   findScreenshotSurfaceTabForRender,
@@ -150,6 +151,8 @@ const WEB_REMOTE_CONTROL_VIEWPORT_HEIGHT_FALLBACK_PX = 800;
 const WEB_REMOTE_CONTROL_DRAG_CLICK_THRESHOLD_PX = 4;
 const WORKSPACE_SIDEBAR_DEFAULT_WIDTH_PX = 264;
 const WORKSPACE_SIDEBAR_MIN_WIDTH_PX = 264;
+// 收起态改成 56px 图标轨道（对齐 Octop）：宽度不再压到 6px 只留一条边。
+const WORKSPACE_SIDEBAR_COLLAPSED_RAIL_WIDTH_PX = 56;
 const WORKSPACE_SIDEBAR_MAX_WIDTH_RATIO = 0.5;
 const WORKSPACE_SIDEBAR_WIDTH_STORAGE_KEY = "zcode:workspace-shell:sidebar-width-px";
 const LEGACY_WORKSPACE_SHELL_LAYOUT_STORAGE_KEY =
@@ -523,7 +526,15 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
   const workspaceResizeHandleInsetPx = resolveWorkspaceShellResizeHandleInsetPx(
     workspaceShellRadiusOptions,
   );
-  const collapsedSidebarWidthPx = hasDesktopPanelInset ? (isWindowsDesktop ? 6 : 4) : 0;
+  // 桌面 Windows/Linux 收起成图标轨道；macOS 的红绿灯占位仍按原行为留边，Web/远控不启用轨道。
+  const supportsCollapsedSidebarRail = Boolean(isDesktop) && !isMacDesktop && !isWebRemoteControlShell;
+  const collapsedSidebarWidthPx = supportsCollapsedSidebarRail
+    ? WORKSPACE_SIDEBAR_COLLAPSED_RAIL_WIDTH_PX
+    : hasDesktopPanelInset
+      ? isWindowsDesktop
+        ? 6
+        : 4
+      : 0;
   const [isWebRemoteControlNavigationCollapsed, setIsWebRemoteControlNavigationCollapsed] =
     useState(() => (isWebRemoteControlShell ? consumeWebRemoteControlCollapseIntent() : false));
   const [webRemoteControlNavigationHeightPx, setWebRemoteControlNavigationHeightPx] = useState(
@@ -883,17 +894,11 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
   const fullViewConversationTitle =
     activeTaskTitle?.trim() || intl.formatMessage({ id: "taskList.untitled" });
   // 完整视图保留左侧任务列表与左上角按钮组，侧栏显隐只由用户开关决定。
-  //
-  // [本地定制] Agents 集群：那一页自带完整的两栏导航（Bot 侧栏 + 对话），
-  // 进入时把睿核智伴侧栏收起，避免两套导航并排。
-  //
-  // 这里**不再**用渲染层的 `&& !isBotMainView` 强制隐藏：那会让左上角按钮翻转
-  // 一个不生效的布尔值（点下去毫无反应），用户也没法在集群里把睿核智伴侧栏调回来。
-  // 改成「进入时一次性收起、退出时恢复」——写的是真实的 `isSidebarVisible`，
-  // 于是左上角按钮在集群里正常工作；退出时还原进入前的展开状态。
   const isBotMainView = workspaceMainView === "bot";
   const isKnowledgeMainView = workspaceMainView === "knowledge";
   const isSidebarPanelVisible = isSidebarVisible;
+  // 收起态保留 56px 图标轨道：面板继续渲染并接收指针事件，由侧栏自己决定渲染展开态还是轨道。
+  const isSidebarRailCollapsed = supportsCollapsedSidebarRail && !isSidebarPanelVisible;
   const {
     panelRef: terminalPanelRef,
     panelElementRef: terminalPanelElementRef,
@@ -941,36 +946,32 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
     };
   }, [handleToggleSidebar, handleToggleSidePane, isSidebarVisible, isSidePaneOpen, workspaceKey]);
 
-  // [本地定制] 进入 Agents 集群时收起睿核智伴侧栏，离开时还原。
-  //
-  // 为什么用「一次性写入 + 还原」而不是渲染层强制隐藏：
-  // - 强制隐藏会让左上角按钮翻转一个不生效的布尔值，点下去毫无反应；
-  // - 用户也没法在集群里把睿核智伴侧栏调回来（他想同时看两套导航时应该允许）。
-  //
-  // 用 ref 记住进入前的展开态，靠 toggle 精确还原——`handleToggleSidebar` 是
-  // 唯一的写入入口（没有暴露 setter），只有在状态与目标不一致时才调它，
-  // 所以用户中途手动开合过也不会被这次还原覆盖成错的。
+  // [本地定制] Agents 集群不再接管原生侧栏的显隐：集群页面就挂在原生侧栏右侧，
+  // 用户进来前后的布局完全一致（下面只保留 BotClusterView 的回调稳定化）。
+  // [本地定制] Agents 集群：进集群时把全局侧栏收成 56px 图标轨道，离开时还原。
+  // 集群是「全局轨道 | Bot 侧栏 | 会话」三列并排，全局轨道必须在布局里（不是浮层），
+  // Bot 侧栏才能从它右边顺延；只收起、不隐藏，左上角 logo 仍可把全局侧栏展开。
   const sidebarVisibleBeforeBotRef = useRef<boolean | null>(null);
-  const isSidebarVisibleRef = useRef(isSidebarVisible);
-  const toggleSidebarRef = useRef(handleToggleSidebar);
-  isSidebarVisibleRef.current = isSidebarVisible;
-  toggleSidebarRef.current = handleToggleSidebar;
   useEffect(() => {
     if (isBotMainView) {
-      // 只在进入的那一次记录并收起；之后用户在集群里手动开合都算他的意图。
       if (sidebarVisibleBeforeBotRef.current === null) {
         sidebarVisibleBeforeBotRef.current = isSidebarVisibleRef.current;
         if (isSidebarVisibleRef.current) toggleSidebarRef.current();
       }
       return;
     }
-    // 离开集群：还原进入前的状态（仅在确实被我们改过时）。
     const before = sidebarVisibleBeforeBotRef.current;
     sidebarVisibleBeforeBotRef.current = null;
     if (before !== null && isSidebarVisibleRef.current !== before) {
       toggleSidebarRef.current();
     }
   }, [isBotMainView]);
+
+  // 知识库窄窗自动收起仍需要读取最新的侧栏状态与切换入口。
+  const isSidebarVisibleRef = useRef(isSidebarVisible);
+  const toggleSidebarRef = useRef(handleToggleSidebar);
+  isSidebarVisibleRef.current = isSidebarVisible;
+  toggleSidebarRef.current = handleToggleSidebar;
 
   // [本地定制] BotClusterView 用 memo 隔离侧栏开合的重渲染；这里把文件端口
   // 回调也稳定下来，否则每次 shell 渲染都会生成新函数，memo 失效。
@@ -2938,30 +2939,17 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
           ref={workspaceSidebarPanelElementRef}
           data-panel=""
           data-workspace-sidebar-panel="true"
+          data-sidebar-rail={isSidebarRailCollapsed ? "collapsed" : undefined}
           id="sidebar"
-          style={
-            isBotMainView && !isWebRemoteControlShell
-              ? { width: `${workspaceSidebarPanelWidthPx}px` }
-              : undefined
-          }
           className={cn(
             "w-[var(--workspace-sidebar-panel-width)] max-w-[50%] flex-none overflow-hidden duration-200 ease-out",
-            // [Bot 适配] Bot 视图里睿核智伴侧栏改为覆盖式滑入：如果继续用 width 过渡，
-            // 每一帧都会挤压 Bot 主区，触发 portal 几何同步与整棵聊天树 reflow，实测掉到 20fps。
-            // 这里用 transform 走合成层，Bot 主区宽度保持不变；宽度由内联 style 固定。
-            isBotMainView && !isWebRemoteControlShell
-              ? cn(
-                  "absolute inset-y-0 left-0 z-40 border-r border-border bg-sidebar shadow-md transition-transform will-change-transform motion-reduce:transition-none",
-                  isSidebarPanelVisible
-                    ? "translate-x-0"
-                    : "pointer-events-none -translate-x-full",
-                )
-              : cn(
-                  "transition-[width,opacity] data-[workspace-sidebar-resizing=true]:transition-opacity motion-reduce:transition-none",
-                  isSidebarPanelVisible
-                    ? "opacity-100"
-                    : "pointer-events-none opacity-0",
-                ),
+            // [Bot 适配] 集群页面就挂在原生侧栏右侧：侧栏保持普通布局，开合只走宽度过渡。
+            // 早前这里用覆盖式滑入是为了护住 Bot 自带左栏，现在 Bot 左栏已经移除，不需要了。
+            "transition-[width,opacity] data-[workspace-sidebar-resizing=true]:transition-opacity motion-reduce:transition-none",
+            // 收起态不再是“淡出消失”：桌面端保留图标轨道，面板继续可见、可交互。
+            isSidebarPanelVisible || isSidebarRailCollapsed
+              ? "opacity-100"
+              : "pointer-events-none opacity-0",
             // Bugfix：性能优化曾删掉展开/收起的宽度过渡，导致侧栏瞬切。
             // 恢复原动画；拖动仍直接跟手，不把指针位移变成延迟的尺寸过渡。
             isWebRemoteControlShell &&
@@ -2986,7 +2974,7 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
               isWebRemoteControlShell && "max-md:min-h-0 max-md:flex-1",
               !renderWebRemoteNavigationPanel && "max-md:hidden",
             )}
-            aria-hidden={!isSidebarPanelVisible || !renderWebRemoteNavigationPanel}
+            aria-hidden={(!isSidebarPanelVisible && !isSidebarRailCollapsed) || !renderWebRemoteNavigationPanel}
           >
             <ScopedErrorBoundary
               scope="workspace-sidebar"
@@ -3004,6 +2992,16 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
             </ScopedErrorBoundary>
           </aside>
         </div>
+
+        {/* 收起态的展开手柄：贴在 56px 轨道右缘的胶囊按钮，hover/focus 才显形（对齐 Octop 的 seam 控件）。
+            Agents 集群里不显示：那一条是「全局轨道 | Bot 侧栏」的接缝，加手柄会压在 Bot 侧栏上；
+            集群里展开全局侧栏仍可用左上角 logo。 */}
+        {isSidebarRailCollapsed && !isBotMainView ? (
+          <WorkspaceSidebarExpandHandle
+            onExpand={handleToggleSidebar}
+            shortcutLabel={toggleSidebarShortcutLabel}
+          />
+        ) : null}
 
         {isSidebarPanelVisible && renderWebRemoteNavigationPanel ? (
           <div
@@ -3025,8 +3023,6 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
               "after:pointer-events-none after:absolute after:rounded-full after:bg-foreground-subtlest/50 platform-mac-desktop:after:bg-resize-handle platform-windows-desktop:after:bg-resize-handle platform-linux-desktop:after:bg-resize-handle after:opacity-0 after:transition-opacity after:content-[''] after:inset-y-[var(--workspace-panel-radius)] after:w-0.5",
               "hover:after:opacity-100 data-[separator=hover]:after:opacity-100 data-[separator=active]:after:opacity-100 focus-visible:after:opacity-100 [[data-workspace-sidebar-resizing=true]_&]:after:opacity-100",
               hasDesktopPanelInset && "after:inset-y-[var(--workspace-resize-handle-inset)]",
-              // Bot 视图的侧栏是浮层，拖动把手留在主流程里会多出一条 1px 空带。
-              isBotMainView && !isWebRemoteControlShell && "hidden",
               isWebRemoteControlShell && "max-md:hidden",
             )}
           />
@@ -3135,7 +3131,23 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
                             scope="workspace-header"
                             resetKeys={workspaceOnlyResetKeys}
                             variant="compact"
-                            className="border-b"
+                            className={cn(
+                              "border-b",
+                              // [本地定制] 知识库 / Agents 集群不要那条横贯窗口的顶栏。
+                              //
+                              // 这条 header 只在 `shouldRenderMainViewHeader` 为真时渲染，
+                              // 而插件市场 / 市场被显式排除，所以它们没有这栏 —— 知识库和
+                              // 集群（workspaceMainView === "bot"）原先落在渲染范围内，顶部
+                              // 就多出一条空白带。
+                              //
+                              // 这里不整体去掉 header（窗口的最小化 / 最大化 / 关闭按钮
+                              // 都在里面，去掉就关不了窗口），改成浮层：从 flex 流里拿出来、
+                              // 去掉底色与分隔线，让内容直接顶到窗口上沿，按钮仍然
+                              // 固定在右上角。`pointer-events-none` 让空白区域不挡住下面的
+                              // 卡片，按钮自己恢复可点击。
+                              (isKnowledgeMainView || workspaceMainView === "bot") &&
+                                "pointer-events-none absolute inset-x-0 top-0 z-30 border-0 bg-transparent [&_button]:pointer-events-auto [&>div]:bg-transparent",
+                            )}
                           >
                             <WorkspaceHeader
                               reserveWindowControls={!isSidePaneVisible}
@@ -3427,7 +3439,19 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
                             // knowledge/KnowledgeView.tsx）。页面自带标题与
                             // 面包屑，顶部再加一条空拖拽带只会切出黑边，
                             // 所以这里关掉顶带并让浮层让位。
-                            <main className="flex h-full min-h-0 flex-1 flex-col bg-background">
+                            //
+                            // 背景：这一列**必须**沿用 `bg-background`，和其它主视图
+                            // （插件市场、市场、对话）保持一致。
+                            //
+                            // 曾经这里改成 `bg-transparent` 让壁纸直接透出来，结果窗口
+                            // 顶部那条 3rem 拖拽带没有任何底色托底 —— 它不属于任何
+                            // 内容页，透明之后露出的是 Windows 的 acrylic 材质（浅灰），
+                            // 于是右上角窗控区出现一块比正文明显更亮的矩形。
+                            // `bg-background` 在背景主题下会被解析成「主题底色 × scrim」
+                            // 的半透明混色，本身就是遮罩层，壁纸照样透得出来。
+                            // 页面自己不再叠第二层底（见 knowledge-owned.css 的
+                            // `:root[data-app-background]` 规则），避免遮罩加深两倍。
+                            <main className="knowledge-main flex h-full min-h-0 flex-1 flex-col bg-background">
                               <AutomationsMainBreadcrumbFrame
                                 isDesktop={Boolean(isDesktop)}
                                 showTopStrip={false}
@@ -3517,19 +3541,14 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
             canGoBack={canGoBack}
             canGoForward={canGoForward}
             showNewTaskButton={showTopOverlayNewTaskButton}
-            // [本地定制] Bot 视图会主动收起睿核智伴侧栏，isWebCollapsed 为 true；
-            // 如果沿用这条规则，Web 端进入集群后返回箭头会被一起隐藏，用户无路可退。
-            hideTaskNavigationButtons={
-              isBotMainView ? simplifyHeaderForNarrowRemote : isWebCollapsed || simplifyHeaderForNarrowRemote
-            }
-            // [本地定制] 不依赖 isDesktop 判断：Web 版可能被平台服务识别成 desktop，
-            // 而 Web 没有原生标题栏，Bot 侧栏（body portal，z-25）会从 y=0 盖住浮层。
-            // 桌面端 Bot 侧栏从顶栏下方开始，提升 z-index 不产生重叠副作用。
-            aboveBotSidebar={isBotMainView}
+            hideTaskNavigationButtons={isWebCollapsed || simplifyHeaderForNarrowRemote}
+            // [本地定制] 桌面端集群和普通视图一样，顶栏浮层让在原生侧栏上方；只有 Web 远控
+            // （侧栏是覆盖式浮层、从 y=0 开始）需要抬 z-index 并解除宽度绑定。
+            aboveBotSidebar={isBotMainView && isWebRemoteControlShell}
+            // 收起成 56px 轨道时，顶部只留品牌标；返回/前进/新建任务不再显示。
+            railCollapsed={isSidebarRailCollapsed}
             appLogoUrl={appLogoUrl}
             platform={platform}
-            // 左上角按钮只管睿核智伴自己的侧栏，Bot 视图下也一样（进入时已自动收起，
-            // 用户可以随时把它调回来）。Bot 侧栏的开关是集群内那个方形图标，两者互不越界。
             onToggleSidebar={handleToggleSidebar}
             onCreateTask={handleCreateTaskInChat}
             onGoBack={primaryNavigationBack}

@@ -227,7 +227,18 @@ export function ProviderConnectionSection({
   onBaseUrlCompositionEnd?: () => void;
 }) {
   const { intl } = useZCodeIntl();
-  const showApiFormat = shouldShowProviderApiFormat(provider);
+  /*
+   * 向量 / 重排序模型不走进 provider 的 API 格式。
+   *
+   * `providerApiTypeDataSchema` 只有 anthropic-messages / openai-chat-completions /
+   * openai-responses 三种，全都描述**对话**报文（`/messages`、`/chat/completions`、
+   * `/responses`），没有任何一个是 `/embeddings` 或 `/rerank`。所以这个下拉在非对话
+   * 类型下毫无意义：选了也不会改变请求路径。真实端点由「设置 → 知识库 → 本地模型」
+   * 决定，那里才有 embedding / rerank 的探测与维度配置。
+   */
+  const modelKind = useProviderModelKind();
+  const isChatKind = modelKind === "text";
+  const showApiFormat = shouldShowProviderApiFormat(provider) && isChatKind;
   const readOnlyBaseUrl = provider.config.api?.baseUrl ?? "";
   const resolvedApiFormat = provider.config.api?.type ?? "anthropic-messages";
 

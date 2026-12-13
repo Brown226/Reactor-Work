@@ -1,10 +1,12 @@
-import { SidebarTooltipProvider } from "@/ControlHintTooltip.js";
+import { SidebarTooltipProvider, ControlHintTooltip } from "@/ControlHintTooltip.js";
 export { readProjectSidebarView } from "@/project-sidebar/view-preference.js";
 import { SortableProjects } from "@/project-sidebar/SortableProjects.js";
 export { ArchiveManagement } from "@/project-sidebar/ArchiveManagement.js";
 export { useWebRemoteControlRendererActions } from "@/project-sidebar/useWebRemoteControlRendererActions.js";
 export { ProjectManagement } from "@/project-sidebar/ProjectManagement.js";
 import { memo, useCallback, useMemo, useRef, useState } from "react";
+import { PanelLeftClose } from "lucide-react";
+import { cn } from "@/components/lib/utils.js";
 import { ScrollFadeViewport } from "@/components/ui/scroll-fade-viewport.js";
 import { TID_SIDEBAR } from "@zcode/shared/test-ids";
 import { remoteHostIdFromWorkspaceIdentity } from "@/project-sidebar/contract.js";
@@ -56,6 +58,7 @@ import { ProjectSidebarListHeader } from "@/project-sidebar/ProjectSidebarListHe
 import { ProjectSidebarNavigation } from "@/project-sidebar/ProjectSidebarNavigation.js";
 import { HomeOnlyWorkspaceRows } from "@/project-sidebar/HomeOnlyWorkspaceRows.js";
 import { WorkspaceSidebarFooter } from "@/WorkspaceSidebarFooter.js";
+import { WorkspaceSidebarCollapsedRail } from "@/WorkspaceSidebar/WorkspaceSidebarCollapsedRail.js";
 import { SidebarBottomActivity } from "@/sidebar-activity/SidebarBottomActivity.js";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 import { useTabStoreApi } from "@/store/TabStoreProvider.js";
@@ -237,13 +240,63 @@ export const ProjectSidebar = memo(function ProjectSidebar(props: ProjectSidebar
   const banner = useMemo(() => <SidebarBottomActivity />, []);
   // 手机远控 home-only 没有 base attachment，也就没有项目契约；改用 relay 层工作区列表与重连入口。
   const homeOnlySwitcher = service ? undefined : props.webRemoteControlWorkspaceSwitcher;
+  // 桌面 Windows/Linux 收起态渲染 56px 图标轨道（对齐 Octop）。展开态继续挂载但隐藏，
+  // 这样任务列表滚动位置、外部 app-control 任务导航的注册都不因收起/展开而重建。
+  const collapsedRail =
+    props.isSidebarVisible === false &&
+    Boolean(props.isDesktop) &&
+    !props.isMacDesktop &&
+    !props.isWebRemoteControl;
   return (
     <ProjectTaskListContext.Provider value={taskPresentation}>
       <SidebarTooltipProvider>
-        <aside data-testid={TID_SIDEBAR} className="flex h-full min-h-0 flex-col overflow-hidden">
-          <div
-            className={`h-12 shrink-0 [app-region:drag] ${props.isWebRemoteControl ? "max-md:hidden" : ""}`}
+        {collapsedRail ? (
+          <WorkspaceSidebarCollapsedRail
+            props={props}
+            onCreate={props.onCreateTask}
+            onOpenSettings={openSettings}
+            onExpand={() => props.onToggleSidebar?.()}
+            onOpenView={(nextView) => {
+              // 轨道上的「分组」入口：先落到对应视图，再把侧栏展开显示内容。
+              setView(nextView);
+              props.onToggleSidebar?.();
+            }}
           />
+        ) : null}
+        <aside
+          data-testid={TID_SIDEBAR}
+          className={cn(
+            "flex h-full min-h-0 flex-col overflow-hidden",
+            // 展开态继续挂载但不可见：收起/展开不重建任务列表，外部任务导航注册也不丢。
+            collapsedRail && "hidden",
+          )}
+        >
+          <div
+            className={cn(
+              // 展开态把「收起导航」放在品牌行右端（对齐 Octop）；macOS 留给红绿灯，保持原留白。
+              "flex h-12 shrink-0 items-center justify-end pr-1.5 [app-region:drag]",
+              props.isWebRemoteControl && "max-md:hidden",
+            )}
+          >
+            {props.isDesktop && !props.isMacDesktop && props.onToggleSidebar ? (
+              <ControlHintTooltip
+                title={intl.formatMessage({ id: "workspaceSidebar.collapseNavigation" })}
+                shortcut={props.toggleSidebarShortcutLabel}
+                side="bottom"
+              >
+                <button
+                  type="button"
+                  aria-label={intl.formatMessage({ id: "workspaceSidebar.collapseNavigation" })}
+                  aria-expanded={true}
+                  aria-controls="sidebar"
+                  onClick={() => props.onToggleSidebar?.()}
+                  className="inline-flex size-7 items-center justify-center rounded-md text-foreground-subtle transition-colors hover:bg-surface-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-border-hover [app-region:no-drag]"
+                >
+                  <PanelLeftClose className="size-4" aria-hidden="true" />
+                </button>
+              </ControlHintTooltip>
+            ) : null}
+          </div>
           {/* 内联改名聚焦曾把 hidden 容器横向滚动，导致手机整栏左移；滑动面板只裁切，不允许焦点滚动。 */}
           <div className="relative min-h-0 flex-1 overflow-clip">
             <div

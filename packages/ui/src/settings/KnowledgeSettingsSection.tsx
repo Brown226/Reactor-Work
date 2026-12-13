@@ -22,7 +22,6 @@ import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 import { setPendingSettingsSection } from "@/lib/settingsNavigation.js";
 import { logger } from "@/logger.js";
 import { SettingsGroupCard, SettingsRow } from "@/settings/SettingsPageParts.js";
-import { KnowledgeLocalModelsSection } from "@/settings/KnowledgeLocalModelsSection.js";
 import {
   KnowledgeModelPool,
   type KnowledgeModelItem,
@@ -442,66 +441,11 @@ export function KnowledgeSettingsSection({ isDesktop = false }: KnowledgeSetting
         </div>
 
         {/*
-          本地向量/重排序模型：与 provider 分开配，凭据只存这一份。
-          保存后走 syncAndLoad：下面的列表请求本身会触发 Host 重新投影模型并下发，
-          于是本地条目立刻出现在「默认模型」下拉里。
+          「默认模型」整块已移除（2026-12-13）。
+          模型类型与端点现在只在「设置 → 模型设置 → 对话 / 向量 / 重排序」里配一次，
+          知识库这边再选一遍等于给同一件事开两个入口，而且换模型要重建索引，
+          选错的代价全落在用户身上。当前生效的模型由 Host 投影决定，页面只报状态。
         */}
-        <KnowledgeLocalModelsSection onSaved={() => void syncAndLoad()} />
-
-        {/* 默认模型：Tab 化模型池（2026-12-13）。原来三个下拉看不出模型
-            来自哪个供应商，换向量模型又必须重建索引，选错代价太高。 */}
-        <div className="border-t border-border px-4 py-3 text-ui-base font-medium text-foreground">
-          {label("settings.knowledge.defaultModels")}
-        </div>
-        <KnowledgeModelPool
-          chat={
-            providerChatModels.length > 0
-              ? providerChatModels
-              : toPoolItems(chatOptions, providerNames)
-          }
-          embedding={toPoolItems(embeddingOptions, providerNames)}
-          error={modelError}
-          onChange={(kind: KnowledgeModelKind, name: string) => {
-            if (kind === "chat") {
-              const picked = providerChatModels.find((item) => item.name === name);
-              void saveDefaultModels({
-                chat: name,
-                // 选中 provider 模型时把端点/密钥一起写下去；选「自动」则清空。
-                modelSpec:
-                  name && picked?.baseUrl && picked?.apiKey
-                    ? {
-                        name,
-                        model: picked.model || name,
-                        baseUrl: picked.baseUrl,
-                        apiKey: picked.apiKey,
-                      }
-                    : null,
-              });
-              return;
-            }
-            void saveDefaultModels({ [kind]: name } as {
-              embedding?: string;
-              rerank?: string;
-            });
-          }}
-          rerank={toPoolItems(rerankOptions, providerNames)}
-          saving={modelSaving}
-          value={{
-            chat: defaultChatModel,
-            embedding: defaultEmbeddingModel,
-            rerank: defaultRerankModel,
-          }}
-        />
-        {modelChangedHint ? (
-          <p className="px-4 pb-2 text-ui-xs text-warning">
-            {label("settings.knowledge.modelRebuildHint")}
-          </p>
-        ) : null}
-        {effectiveEmbeddingModel ? (
-          <p className="px-4 pb-3 text-ui-xs text-foreground-subtle">
-            {label("settings.knowledge.poolEffective")}：{effectiveEmbeddingModel}
-          </p>
-        ) : null}
         <div className="border-t border-border">
           <SettingsRow
             label={label("settings.knowledge.publicHint")}
