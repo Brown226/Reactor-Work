@@ -43,6 +43,11 @@ type SkillItem struct {
 	Curation    SkillCuration `json:"curation"`
 	// Reactor：技能内容（SKILL.md/附件）最近更新时间；与 state.installedAt 比对得出 hasUpdate。
 	ContentUpdatedAt *time.Time `json:"contentUpdatedAt,omitempty"`
+	// PackageKind 技能包形态：single（单个 SKILL.md）/ pack（打包技能，含多个子技能）。
+	// Reactor 的「套件」语义已并入 pack，市场卡片据此决定是否展示「含 N 项技能」。
+	PackageKind string `json:"packageKind"`
+	// SubSkillCount 打包技能内含的子技能数量；single 恒为 0（不输出清单，避免列表膨胀）。
+	SubSkillCount int `json:"subSkillCount"`
 	// 市场卡片统计：安装人数（user_skill_state.installed）与使用次数（resource_usage）。
 	Hot  int64 `json:"hot"`
 	Uses int64 `json:"uses"`

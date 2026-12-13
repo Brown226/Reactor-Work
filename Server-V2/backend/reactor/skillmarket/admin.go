@@ -13,4 +13,6 @@ func (s *Service) registerAdmin(router chi.Router) {
 	router.Get("/market/usage", s.adminMarketUsage)
 	// 连接器分析：只统计远端 MCP 的网关调用，本机连接器无调用数据。
 	router.Get("/market/connector-usage", s.adminConnectorUsage)
+	// 插件分析：下载量 + 可见人数（安装/启用是客户端本地状态，服务端不统计）。
+	router.Get("/market/plugin-usage", s.adminPluginUsage)
 }

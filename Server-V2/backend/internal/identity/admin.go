@@ -295,12 +295,13 @@ func (s *Service) resetUserPassword(w http.ResponseWriter, r *http.Request) {
 func (s *Service) createUser(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	var input struct {
-		Name      string   `json:"name"`
-		LoginName string   `json:"login_name"`
-		Email     string   `json:"email"`
-		Role      string   `json:"role"`
-		Password  string   `json:"password"`
-		GroupIDs  []string `json:"group_ids"`
+		Name       string   `json:"name"`
+		LoginName  string   `json:"login_name"`
+		Email      string   `json:"email"`
+		Role       string   `json:"role"`
+		Supervisor bool     `json:"supervisor"`
+		Password   string   `json:"password"`
+		GroupIDs   []string `json:"group_ids"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&input); err != nil {
 		slog.WarnContext(r.Context(), "操作失败", "module", "identity", "operation", "createUser", "error", err)
@@ -311,13 +312,17 @@ func (s *Service) createUser(w http.ResponseWriter, r *http.Request) {
 	input.LoginName = strings.ToLower(strings.TrimSpace(input.LoginName))
 	input.Email = strings.ToLower(strings.TrimSpace(input.Email))
 	// 账号必填，邮箱可选（为空时只用于登录名登录，不发送通知）。
-	if input.Name == "" || !validLoginName(input.LoginName) || (input.Email != "" && !validEmail(input.Email)) || (input.Role != "admin" && input.Role != "user") {
+	if input.Name == "" || !validLoginName(input.LoginName) || (input.Email != "" && !validEmail(input.Email)) || (input.Role != "admin" && input.Role != "user") || (input.Supervisor && input.Role != "user") {
 		writeError(r.Context(), w, http.StatusBadRequest, "invalid_request", "姓名、账号、邮箱或角色无效")
 		return
 	}
 	groupIDs, err := normalizeCreationGroups(input.GroupIDs)
 	if err != nil {
 		writeError(r.Context(), w, http.StatusBadRequest, "invalid_request", err.Error())
+		return
+	}
+	if input.Supervisor && len(groupIDs) == 0 {
+		writeError(r.Context(), w, http.StatusBadRequest, "invalid_request", "主管至少需要选择一个分组")
 		return
 	}
 	password := strings.TrimSpace(input.Password)
@@ -332,7 +337,7 @@ func (s *Service) createUser(w http.ResponseWriter, r *http.Request) {
 	actor, _ := UserFromContext(r.Context())
 	result, writeErr := s.writer.CreateUser(r.Context(), member.CreateUser{
 		ActorID: actor.ID, Name: input.Name, LoginName: input.LoginName, Email: input.Email,
-		Role: input.Role, Password: password, GroupIDs: groupIDs,
+		Role: input.Role, Supervisor: input.Supervisor, Password: password, GroupIDs: groupIDs,
 	})
 	user, err := userFromMember(result), writeErr
 	if err != nil {

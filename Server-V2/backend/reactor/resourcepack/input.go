@@ -7,15 +7,17 @@ import (
 )
 
 type createPackInput struct {
-	Version  string  `json:"version"`
-	Platform string  `json:"platform"`
-	Notes    *string `json:"notes"`
+	Version   string  `json:"version"`
+	Platform  string  `json:"platform"`
+	Component string  `json:"component"`
+	Notes     *string `json:"notes"`
 }
 
 type createPackFields struct {
-	Platform string
-	Version  string
-	Notes    *string
+	Platform  string
+	Version   string
+	Component string
+	Notes     *string
 }
 
 func (in createPackInput) fields() (createPackFields, error) {
@@ -30,10 +32,16 @@ func (in createPackInput) fields() (createPackFields, error) {
 	if len(version) > 64 || hasControlChar(version) {
 		return createPackFields{}, badRequest("invalid_version", "版本号非法（最长 64 字符，不能含控制字符）")
 	}
+	// 组件可留空：留空时沿用「一个平台一个包」的旧语义，上传带 pack.json 的包后会被包内清单回填。
+	component := strings.TrimSpace(in.Component)
+	if component != "" && !packManifestComponentPattern.MatchString(component) {
+		return createPackFields{}, badRequest("invalid_component", "组件名需为小写字母开头的 kebab-case（如 office、docs、dwg）")
+	}
 	return createPackFields{
-		Platform: platform,
-		Version:  version,
-		Notes:    normalizedOptionalText(in.Notes),
+		Platform:  platform,
+		Version:   version,
+		Component: component,
+		Notes:     normalizedOptionalText(in.Notes),
 	}, nil
 }
 

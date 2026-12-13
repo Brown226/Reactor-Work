@@ -406,6 +406,17 @@ export const terminologyApi = {
       method: "POST",
       body: JSON.stringify({ items: items.map(terminologyPayload) }),
     }),
+
+  template: () => download(`${ADMIN_API}/terminology/template`),
+
+  importExcel: (file: File) => {
+    const form = new FormData()
+    form.append("file", file)
+    return api<{ inserted: number; skipped: number; invalid: number }>(
+      `${ADMIN_API}/terminology/import-excel`,
+      { method: "POST", body: form }
+    )
+  },
 }
 
 export type RuleLibraryStatus = "draft" | "published" | "archived"

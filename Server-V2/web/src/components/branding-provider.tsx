@@ -76,7 +76,7 @@ export function BrandingProvider({ children }: { children: ReactNode }) {
     for (const rel of ["icon", "apple-touch-icon"]) {
       const link = document.querySelector<HTMLLinkElement>(`link[rel="${rel}"]`)
       if (link) {
-        link.href = logoURL || "/monkeyai-logo.webp"
+        link.href = logoURL || "/reactor-logo.png"
         if (rel === "icon") link.type = logoURL ? "image/png" : "image/webp"
       }
     }

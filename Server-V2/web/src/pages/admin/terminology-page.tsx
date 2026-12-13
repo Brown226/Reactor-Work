@@ -66,6 +66,15 @@ type TerminologyForm = {
   aliases: string
 }
 
+function triggerDownload(blob: Blob, fileName: string) {
+  const href = URL.createObjectURL(blob)
+  const anchor = document.createElement("a")
+  anchor.href = href
+  anchor.download = fileName
+  anchor.click()
+  URL.revokeObjectURL(href)
+}
+
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
@@ -315,44 +324,19 @@ export function TerminologyPage() {
     }
   }
 
-  const importFile = async (file: File | null) => {
+  const importExcelFile = async (file: File | null) => {
     if (!file) return
     setImporting(true)
     try {
-      const parsed: unknown = JSON.parse(await file.text())
-      const rawItems = Array.isArray(parsed)
-        ? parsed
-        : typeof parsed === "object" &&
-            parsed !== null &&
-            Array.isArray((parsed as { items?: unknown }).items)
-          ? (parsed as { items: unknown[] }).items
-          : null
-      if (!rawItems) {
-        throw new Error(t("pages.governance.common.importInvalid"))
-      }
-      const items = rawItems.flatMap((entry): TerminologyInput[] => {
-        if (typeof entry !== "object" || entry === null) return []
-        const item = entry as Record<string, unknown>
-        const term = String(item.term ?? "").trim()
-        if (!term) return []
-        const aliases = item.aliases
-        return [
-          {
-            term,
-            category: String(item.category ?? "") || undefined,
-            aliases: Array.isArray(aliases)
-              ? aliases.map(String)
-              : String(aliases ?? ""),
-          },
-        ]
-      })
-      if (items.length === 0) {
-        throw new Error(t("pages.governance.common.importInvalid"))
-      }
-      await terminologyApi.import(items)
+      const result = await terminologyApi.importExcel(file)
       showToast({
         status: "success",
         title: t("pages.governance.common.importDone"),
+        description: t("pages.governance.common.excelImportResult", {
+          inserted: result.inserted,
+          skipped: result.skipped,
+          invalid: result.invalid,
+        }),
       })
       setRevision((value) => value + 1)
     } catch (reason) {
@@ -362,13 +346,26 @@ export function TerminologyPage() {
     }
   }
 
+  const downloadTemplate = async () => {
+    setBusy(true)
+    try {
+      triggerDownload(
+        await terminologyApi.template(),
+        "terminology-template.xlsx"
+      )
+    } catch (reason) {
+      showToast({ status: "error", title: messageOf(reason) })
+    } finally {
+      setBusy(false)
+    }
+  }
+
   return (
     <section className="flex min-h-0 flex-1 flex-col p-4 pt-px md:h-[calc(100vh-5rem)] md:flex-none md:overflow-hidden">
       <Card className="min-h-0 flex-1">
         <CardContent className="min-h-0 flex-1 gap-4 px-0">
           <div className="flex flex-wrap items-center gap-2 px-[var(--card-spacing)]">
-            <form
-              onSubmit={applySearch}
+            <form              onSubmit={applySearch}
               className="flex flex-wrap items-center gap-2"
             >
               <Input
@@ -433,14 +430,22 @@ export function TerminologyPage() {
               >
                 {t("pages.governance.common.refresh")}
               </Button>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={busy}
+                onClick={() => void downloadTemplate()}
+              >
+                {t("pages.governance.common.downloadTemplate")}
+              </Button>
               <label className="inline-flex">
                 <input
                   className="sr-only"
                   type="file"
-                  accept=".json,application/json"
+                  accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
                   disabled={importing}
                   onChange={(event) => {
-                    void importFile(event.target.files?.[0] ?? null)
+                    void importExcelFile(event.target.files?.[0] ?? null)
                     event.target.value = ""
                   }}
                 />
@@ -450,7 +455,7 @@ export function TerminologyPage() {
                   loading={importing}
                   render={<span />}
                 >
-                  {t("pages.governance.common.importJson")}
+                  {t("pages.governance.common.importExcel")}
                 </Button>
               </label>
               <Button

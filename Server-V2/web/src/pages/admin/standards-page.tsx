@@ -166,7 +166,6 @@ export function StandardsPage() {
   const [pendingDelete, setPendingDelete] = useState<Standard | null>(null)
   const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false)
   const [busy, setBusy] = useState(false)
-  const [importing, setImporting] = useState(false)
   const [importingExcel, setImportingExcel] = useState(false)
 
   const requestKey = JSON.stringify([
@@ -374,67 +373,6 @@ export function StandardsPage() {
     }
   }
 
-  const importFile = async (file: File | null) => {
-    if (!file) return
-    setImporting(true)
-    try {
-      const parsed: unknown = JSON.parse(await file.text())
-      const rawItems = Array.isArray(parsed)
-        ? parsed
-        : typeof parsed === "object" &&
-            parsed !== null &&
-            Array.isArray((parsed as { items?: unknown }).items)
-          ? (parsed as { items: unknown[] }).items
-          : null
-      if (!rawItems) {
-        throw new Error(t("pages.governance.common.importInvalid"))
-      }
-      const items = rawItems.flatMap((entry): StandardInput[] => {
-        if (typeof entry !== "object" || entry === null) return []
-        const item = entry as Record<string, unknown>
-        const standardNo = String(
-          item.standardNo ?? item.standard_no ?? ""
-        ).trim()
-        const standardName = String(
-          item.standardName ?? item.standard_name ?? ""
-        ).trim()
-        if (!standardNo || !standardName) return []
-        return [
-          {
-            standardNo,
-            standardName,
-            status: STATUSES.includes(item.status as StandardStatus)
-              ? (item.status as StandardStatus)
-              : "unknown",
-            category: String(item.category ?? "") || null,
-            publishDate:
-              String(item.publishDate ?? item.publish_date ?? "") || null,
-            implementDate:
-              String(item.implementDate ?? item.implement_date ?? "") || null,
-            abolishDate:
-              String(item.abolishDate ?? item.abolish_date ?? "") || null,
-            replaceInfo:
-              String(item.replaceInfo ?? item.replace_info ?? "") || null,
-            ident: String(item.ident ?? "") || null,
-          },
-        ]
-      })
-      if (items.length === 0) {
-        throw new Error(t("pages.governance.common.importInvalid"))
-      }
-      await standardsApi.import(items)
-      showToast({
-        status: "success",
-        title: t("pages.governance.common.importDone"),
-      })
-      setRevision((value) => value + 1)
-    } catch (reason) {
-      showToast({ status: "error", title: messageOf(reason) })
-    } finally {
-      setImporting(false)
-    }
-  }
-
   const exportCsv = async () => {
     setBusy(true)
     try {
@@ -606,7 +544,7 @@ export function StandardsPage() {
               <Button
                 type="button"
                 variant="outline"
-                disabled={busy || importing}
+                disabled={busy}
                 onClick={() => setRevision((value) => value + 1)}
               >
                 {t("pages.governance.common.refresh")}
@@ -619,26 +557,6 @@ export function StandardsPage() {
               >
                 {t("pages.governance.standards.downloadTemplate")}
               </Button>
-              <label className="inline-flex">
-                <input
-                  className="sr-only"
-                  type="file"
-                  accept=".json,application/json"
-                  disabled={importing}
-                  onChange={(event) => {
-                    void importFile(event.target.files?.[0] ?? null)
-                    event.target.value = ""
-                  }}
-                />
-                <Button
-                  type="button"
-                  variant="outline"
-                  loading={importing}
-                  render={<span />}
-                >
-                  {t("pages.governance.common.importJson")}
-                </Button>
-              </label>
               <label className="inline-flex">
                 <input
                   className="sr-only"

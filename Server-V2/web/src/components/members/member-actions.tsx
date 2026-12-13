@@ -26,6 +26,8 @@ export type MemberActionUser = {
   id: string
   name: string
   email: string
+  /** 账号（users.login_name）；旧接口未返回时为空，仅用于批量添加的重复预检。 */
+  login_name?: string
   avatar_url?: string | null
   role: "admin" | "user"
   status: "active" | "disabled"

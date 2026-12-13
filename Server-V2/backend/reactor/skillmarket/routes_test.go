@@ -55,6 +55,7 @@ func TestAdminRoutesRegistered(t *testing.T) {
 		{http.MethodPut, "/skills/" + id + "/curation"},
 		{http.MethodGet, "/market/usage"},
 		{http.MethodGet, "/market/connector-usage"},
+		{http.MethodGet, "/market/plugin-usage"},
 	} {
 		if !router.Match(chi.NewRouteContext(), route.method, route.path) {
 			t.Fatalf("Admin 路由未注册: %s %s", route.method, route.path)

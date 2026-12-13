@@ -4,6 +4,7 @@ import {
   GroupSelect,
   type GroupSelectProps,
   type GroupSelectOption,
+  type GroupSelectionMode,
 } from "@/components/group-select"
 import {
   AUTHORIZATION_GROUP_TREE,
@@ -20,6 +21,8 @@ type Props = {
   disabled?: boolean
   renderSelection?: GroupSelectProps["renderSelection"]
   cascadeGroups?: boolean
+  /** 只渲染分组、只渲染成员，或两者都渲染。默认 both。 */
+  selectionMode?: GroupSelectionMode
   value: AuthorizationSelection
   onValueChange: (value: AuthorizationSelection) => void
   groups?: AuthorizationGroupNode[]
@@ -42,6 +45,7 @@ export function AuthorizationSelect({
   placeholder,
   disabled = false,
   cascadeGroups = true,
+  selectionMode = "both",
   renderSelection,
   value,
   onValueChange,
@@ -83,7 +87,7 @@ export function AuthorizationSelect({
       emptyText={t("pages.models.noMatchingAuthorization")}
       locale={i18n.resolvedLanguage ?? i18n.language}
       multiple
-      selectionMode="both"
+      selectionMode={selectionMode}
       cascadeGroups={cascadeGroups}
       renderSelection={renderSelection}
       searchable

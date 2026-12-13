@@ -85,7 +85,6 @@ import { useSkillTags } from "@/hooks/use-skill-tags"
 import { TAG_KINDS, type TagKind } from "@/lib/skill-tags"
 import { api } from "@/lib/api"
 import { ProxySettings } from "@/components/proxy-settings"
-import { PaidLicenseCard } from "@/components/paid-license-card"
 import { AboutCard } from "@/components/about-card"
 import { ProductDocsCard } from "@/components/product-docs-card"
 import {
@@ -103,10 +102,6 @@ const OAUTH_PROVIDERS = [
     labelKey: "pages.otherSettings.oauth.providers.microsoft",
   },
   { value: "gitlab", labelKey: "pages.otherSettings.oauth.providers.gitlab" },
-  {
-    value: "baizhiyun",
-    labelKey: "pages.otherSettings.oauth.providers.baizhiyun",
-  },
   { value: "oidc", labelKey: "pages.otherSettings.oauth.providers.oidc" },
 ] as const
 
@@ -503,8 +498,7 @@ export function OtherSettingsPage() {
       !name ||
       !clientId ||
       (!clientSecret && !editingOauthConnection) ||
-      ((oauthProvider === "oidc" || oauthProvider === "baizhiyun") &&
-        !issuerUrl) ||
+      (oauthProvider === "oidc" && !issuerUrl) ||
       (oidcFields && Object.values(oidcFields).some((field) => !field))
     ) {
       return
@@ -1182,8 +1176,7 @@ export function OtherSettingsPage() {
                         required
                       />
                     </Field>
-                    {(oauthProvider === "oidc" ||
-                      oauthProvider === "baizhiyun") && (
+                    {oauthProvider === "oidc" && (
                       <Field>
                         <FieldLabel htmlFor="oauth-issuer-url">
                           {t("pages.otherSettings.oauth.issuerUrl")}
@@ -1314,11 +1307,6 @@ export function OtherSettingsPage() {
                           </Field>
                         </FieldGroup>
                       </FieldSet>
-                    )}
-                    {oauthProvider === "baizhiyun" && (
-                      <FieldDescription>
-                        {t("pages.otherSettings.oauth.baizhiyunScopes")}
-                      </FieldDescription>
                     )}
                   </FieldGroup>
                   <DialogFooter>
@@ -2036,7 +2024,6 @@ export function OtherSettingsPage() {
         </AlertDialogContent>
       </AlertDialog>
       <ProductDocsCard className="order-6" />
-      <PaidLicenseCard className="order-7" />
       <AboutCard className="order-8" />
     </section>
   )

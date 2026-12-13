@@ -71,10 +71,10 @@ export function BrandLogoSettings({
             <img
               alt={t("pages.otherSettings.brandInfo.logo")}
               className="size-full object-contain"
-              src={replacement?.previewURL || "/monkeyai-logo.webp"}
+              src={replacement?.previewURL || "/reactor-logo.png"}
               onError={(event) => {
-                if (!event.currentTarget.src.endsWith("/monkeyai-logo.webp"))
-                  event.currentTarget.src = "/monkeyai-logo.webp"
+                if (!event.currentTarget.src.endsWith("/reactor-logo.png"))
+                  event.currentTarget.src = "/reactor-logo.png"
               }}
             />
           )}

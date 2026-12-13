@@ -51,6 +51,16 @@ func TestListResourceUsageSkill(t *testing.T) {
 	if d.LastInstalledAt == nil {
 		t.Error("last_installed_at 不应为 NULL")
 	}
+	// 可见人数：all_users 授权展开到 3 个未删除用户。
+	if d.VisibleUsers != 3 {
+		t.Errorf("visible_users = %d, want 3（all_users 覆盖全部用户）", d.VisibleUsers)
+	}
+	if b := byName["b-user-grant"]; b.VisibleUsers != 1 {
+		t.Errorf("b-user-grant visible_users = %d, want 1（单人授权）", b.VisibleUsers)
+	}
+	if e := byName["e-no-grant"]; e.VisibleUsers != 0 {
+		t.Errorf("e-no-grant visible_users = %d, want 0（上架但没人能用）", e.VisibleUsers)
+	}
 
 	e := byName["e-no-grant"]
 	if e.InstalledUsers != 1 || e.LastInstalledAt != nil {
@@ -253,5 +263,46 @@ func TestListResourceUsageExpert(t *testing.T) {
 	}
 	if _, ok := byName["d-expert-deleted"]; ok {
 		t.Error("已删除专家不应出现在排行里")
+	}
+}
+
+// 打包技能：审计里报的是包内子技能名（如 sub-one），聚合时必须反查到父资源，
+// 否则这类使用永远对不上资源、统计恒为 0。
+func TestListResourceUsageMapsPackSubSkill(t *testing.T) {
+	s, f := fixtureService(t)
+	ctx := t.Context()
+	packID := f.skillH // 复用 fixture 里的技能行，改成 pack 形态
+	if _, err := s.pool.Exec(ctx, `
+		UPDATE skills
+		SET package_kind = 'pack',
+		    package_contents = '{"count":2,"skills":[{"name":"sub-one"},{"name":"sub-two"}]}'::jsonb
+		WHERE id = $1`, packID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.pool.Exec(ctx, `
+		INSERT INTO resource_usage (event_id, user_id, kind, resource_name, resource_source, used_at) VALUES
+		('pack-1', $1, 'skill', 'sub-one', 'remote', now()),
+		('pack-2', $2, 'skill', 'sub-one', 'remote', now()),
+		('pack-3', $1, 'skill', 'sub-two', 'remote', now())`,
+		f.aliceID, f.bobID); err != nil {
+		t.Fatal(err)
+	}
+
+	items, err := s.listResourceUsage(ctx, "skill")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got *resourceUsage
+	for i := range items {
+		if items[i].ID == packID {
+			got = &items[i]
+		}
+	}
+	if got == nil {
+		t.Fatal("未返回打包技能资源")
+	}
+	if got.Calls != 3 || got.UsedUsers != 2 {
+		t.Errorf("打包技能 calls=%d used_users=%d, want 3/2（子技能应归到父资源）",
+			got.Calls, got.UsedUsers)
 	}
 }

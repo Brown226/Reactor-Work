@@ -69,15 +69,12 @@ function AccountDialogBody({
   const [data, setData] = useState<AccountDetails | null>(null)
   const [member, setMember] = useState<AccountMember | null>(null)
   const [loadFailed, setLoadFailed] = useState(false)
-  const [pendingAction, setPendingAction] = useState<
-    "adjust" | "wallet" | null
-  >(null)
+  const [pendingAction, setPendingAction] = useState<"adjust" | null>(null)
   const busy = pendingAction !== null
   const [adjustOpen, setAdjustOpen] = useState(false)
   const [adjustmentType, setAdjustmentType] = useState<"add" | "deduct">("add")
   const [adjustmentAmount, setAdjustmentAmount] = useState("")
   const [adjustmentReason, setAdjustmentReason] = useState("")
-  const [external, setExternal] = useState("")
   const running = useRef(false)
   const accountPath = `/api/admin/v1/billing/accounts/${encodeURIComponent(userId)}`
   const memberPath = `/api/admin/v1/users/${encodeURIComponent(userId)}`
@@ -89,7 +86,6 @@ function AccountDialogBody({
       ]).then(([person, value]) => {
         setMember(person)
         setData(value)
-        setExternal(value?.external_user_id ?? "")
         setLoadFailed(false)
       }),
     [accountPath, memberPath, billing]
@@ -103,7 +99,7 @@ function AccountDialogBody({
   useEffect(() => {
     loadAccount()
   }, [loadAccount])
-  const run = async (kind: "adjust" | "wallet") => {
+  const run = async (kind: "adjust") => {
     if (!billing || running.current) return
     running.current = true
     setPendingAction(kind)
@@ -124,11 +120,6 @@ function AccountDialogBody({
         setAdjustmentAmount("")
         setAdjustmentReason("")
       }
-      if (kind === "wallet")
-        await api(`${accountPath}/wallet`, {
-          method: "PUT",
-          body: JSON.stringify({ external_user_id: external }),
-        })
       await load()
       onChanged?.()
       showToast({
@@ -240,45 +231,6 @@ function AccountDialogBody({
                       </div>
                     )}
                   </dl>
-                  {data?.wallet.configured && (
-                    <div className="space-y-3 border-t pt-4">
-                      <Field>
-                        <FieldLabel htmlFor="wallet-user">
-                          百智云用户 ID
-                        </FieldLabel>
-                        <Input
-                          id="wallet-user"
-                          value={external}
-                          onChange={(e) => setExternal(e.target.value)}
-                        />
-                        <FieldDescription>
-                          保存时由服务端核实用户身份。此操作不发放或转移积分。
-                        </FieldDescription>
-                      </Field>
-                      <Button
-                        variant="outline"
-                        disabled={busy || !external.trim()}
-                        loading={pendingAction === "wallet"}
-                        onClick={() => void run("wallet")}
-                      >
-                        核实并绑定
-                      </Button>
-                      {data.wallet_available !== undefined && (
-                        <p>
-                          百智云当前可用：
-                          {displayCredits(data.wallet_available)} 积分{" "}
-                          <span className="text-xs text-muted-foreground">
-                            （{dateTime(data.wallet_queried_at)} 查询）
-                          </span>
-                        </p>
-                      )}
-                      {data.wallet_error && (
-                        <p className="text-sm text-destructive">
-                          {data.wallet_error}
-                        </p>
-                      )}
-                    </div>
-                  )}
                 </div>
               ) : null}
             </div>

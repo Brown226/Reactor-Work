@@ -217,7 +217,7 @@ try {
       if (p === "/avatar-valid.webp")
         return route.fulfill({
           contentType: "image/webp",
-          body: await readFile(path.join(dist, "monkeyai-logo.webp")),
+          body: await readFile(path.join(dist, "reactor-logo.png")),
         })
       if (p === "/avatar-missing.webp")
         return route.fulfill({ status: 404, body: "" })
@@ -257,7 +257,7 @@ try {
     const expectedImage =
       scenario === "avatar"
         ? "http://auth.test/avatar-valid.webp"
-        : "/monkeyai-logo.webp"
+        : "/reactor-logo.png"
     await page.waitForFunction((src) => {
       const image = document.querySelector('[data-slot="card-header"] img')
       return (

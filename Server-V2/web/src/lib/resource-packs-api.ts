@@ -7,6 +7,10 @@ export type ResourcePack = {
   id: number
   version: string
   platform: string
+  /** 组件标识（docs / office / dwg）；历史包为空串。 */
+  component: string
+  displayName: string | null
+  description: string | null
   notes: string | null
   fileName: string | null
   sizeBytes: number | null

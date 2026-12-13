@@ -62,6 +62,10 @@ func newSkillMarketTestPool(t *testing.T) *pgxpool.Pool {
 	})
 	for _, file := range []string{
 		"../../migrations/000001_initial_create_schema.up.sql",
+		// 名称国际化（skills/experts/connectors.name_i18n）与分组主管列，
+		// 分析页展示显示名、安装态联表都要用到。
+		"../../migrations/000017_resource_import.up.sql",
+		"../../migrations/000053_group_supervisors.up.sql",
 		"../../migrations/000071_reactor_skill_market.up.sql",
 		"../../migrations/000082_reactor_expert_preset.up.sql",
 		"../../migrations/000083_reactor_skill_curation.up.sql",
@@ -69,12 +73,16 @@ func newSkillMarketTestPool(t *testing.T) *pgxpool.Pool {
 		"../../migrations/000091_reactor_expert_enabled.up.sql",
 		"../../migrations/000092_reactor_skill_dismissal.up.sql",
 		"../../migrations/000096_reactor_skill_installed_at.up.sql",
+		// 打包技能：package_kind / package_contents（子技能 → 父资源映射）。
+		"../../migrations/000098_reactor_skill_pack.up.sql",
 		// 连接器分析读 connectors.transport（本机 vs 远端）。
 		// 不引 000018（resource_origin）：它依赖 resource_import_bindings 等本测试未建的
 		// 表，只补它给 connectors 加的那一列即可。
 		"../../migrations/000101_reactor_engineering_connector.up.sql",
 		// 使用侧聚合读 resource_usage（审计回流的事实表）。
 		"../../migrations/000104_reactor_resource_usage.up.sql",
+		// 可见人数要把 role 授权展开；000111 给 grants 加 role 列。
+		"../../migrations/000111_resource_grant_role.up.sql",
 	} {
 		applySQLFile(t, pool, file)
 	}

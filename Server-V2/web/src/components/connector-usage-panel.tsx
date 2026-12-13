@@ -12,19 +12,22 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { api } from "@/lib/api"
-import { base } from "@/lib/resources"
+import { base, localized } from "@/lib/resources"
 
 const key = "resources.connectorUsage"
 
 type ConnectorUsageItem = {
   id: string
   name: string
+  name_i18n?: Record<string, string>
   enabled: boolean
   transport: string
   description: string
+  description_i18n?: Record<string, string>
   calls: number
   failed_calls: number
   used_users: number
+  visible_users: number
   last_used_at: string | null
   /** false = 本机连接器，不经网关，调用数据不可信。 */
   counts_calls: boolean
@@ -39,7 +42,8 @@ type ConnectorUsageItem = {
  * 「本机诊断」而不是一个会误导人的 0。
  */
 export function ConnectorUsagePanel() {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const language = i18n.resolvedLanguage ?? i18n.language
   const [items, setItems] = useState<ConnectorUsageItem[]>()
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string>()
@@ -111,6 +115,9 @@ export function ConnectorUsagePanel() {
             <TableHead>{t(`${key}.columns.name`)}</TableHead>
             <TableHead>{t(`${key}.columns.transport`)}</TableHead>
             <TableHead className="text-end">
+              {t(`${key}.columns.visibleUsers`)}
+            </TableHead>
+            <TableHead className="text-end">
               {t(`${key}.columns.calls`)}
             </TableHead>
             <TableHead className="text-end">
@@ -126,11 +133,26 @@ export function ConnectorUsagePanel() {
         <TableBody>
           {rows.map((row) => (
             <TableRow key={row.id}>
-              <TableCell className="font-medium">{row.name}</TableCell>
+              <TableCell className="font-medium">
+                {
+                  localized(
+                    {
+                      name: row.name,
+                      name_i18n: row.name_i18n,
+                      description: row.description,
+                      description_i18n: row.description_i18n,
+                    },
+                    language
+                  ).name
+                }
+              </TableCell>
               <TableCell className="text-muted-foreground">
                 {row.transport === "local"
                   ? t(`${key}.transport.local`)
                   : t(`${key}.transport.remote`)}
+              </TableCell>
+              <TableCell className="text-end tabular-nums">
+                {row.visible_users}
               </TableCell>
               {row.counts_calls ? (
                 <>

@@ -21,6 +21,11 @@ type resourcePack struct {
 	CreatedBy   *string
 	CreatedAt   time.Time
 	UpdatedAt   time.Time
+	// 组件维度：一个平台可并存多个组件（docs / office / dwg）。历史数据为空串，
+	// 表示「一个平台一个包」的旧语义。
+	Component   string
+	DisplayName *string
+	Description *string
 }
 
 func (p *resourcePack) hasArtifact() bool {

@@ -9,7 +9,7 @@ export const rolesOpsZhCN = {
   },
   roleLabels: {
     admin: "平台管理员",
-    group_admin: "部门负责人",
+    group_admin: "二级管理员",
     user: "普通用户",
   },
   roles: {
@@ -97,10 +97,7 @@ export const rolesOpsZhCN = {
   },
   usage: {
     title: "组合用量",
-    description:
-      "按分组、模型、用户或日期查看调用、Token 与已结算积分；日期按 {{timeZone}} 聚合。",
-    groupBasis:
-      "多分组用户按最早创建的有效主分组归属，避免总额重复计算；无有效分组计入“未分组”。",
+    description: "按分组、模型、用户或日期查看调用量、Token 与已结算积分。",
     exportCurrentPage: "导出当前页 CSV",
     groupBy: "统计维度",
     range: "时间范围",
@@ -111,6 +108,8 @@ export const rolesOpsZhCN = {
     searchPlaceholder: "分组、模型、用户、邮箱或日期",
     selectBothDates: "自定义范围需要同时选择开始和结束日期。",
     thresholdTitle: "额度预警与阻断",
+    thresholdShort: "额度预警",
+    notConfigured: "未配置",
     thresholdDescription:
       "复用现有额度预警规则与计费账户，不在报表内维护第二套阈值。",
     manageWarnings: "管理预警规则",

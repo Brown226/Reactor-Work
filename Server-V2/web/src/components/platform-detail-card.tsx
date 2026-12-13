@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { Link } from "react-router-dom"
 
 import { TableLoadError } from "@/components/table-load-error"
 import { TableLoading } from "@/components/table-loading"
@@ -31,15 +30,12 @@ import {
 } from "@/components/ui/table"
 import {
   listPlatformModels,
-  listPlatformSessions,
   listPlatformUsers,
   type PlatformKey,
   type PlatformModelsPage,
   type PlatformRange,
-  type PlatformSessionsPage,
   type PlatformUsersPage,
 } from "@/lib/reactor-roles-ops-api"
-import { CONSOLE_ROUTES } from "@/lib/routes"
 import { formatTokens } from "@/lib/token-format"
 
 const PAGE_SIZE = 20
@@ -51,8 +47,8 @@ const PLATFORM_FILTERS: Array<PlatformKey | "all"> = [
   "untagged",
 ]
 
-type DetailKind = "sessions" | "models" | "users"
-type DetailPage = PlatformSessionsPage | PlatformModelsPage | PlatformUsersPage
+type DetailKind = "models" | "users"
+type DetailPage = PlatformModelsPage | PlatformUsersPage
 
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
@@ -92,17 +88,13 @@ export function PlatformDetailCard({ kind }: { kind: DetailKind }) {
   const loading = loadedKey !== requestKey
 
   const titleKey =
-    kind === "sessions"
-      ? "pages.rolesOps.platform.sessionDetailsTitle"
-      : kind === "models"
-        ? "pages.rolesOps.platform.modelDetailsTitle"
-        : "pages.rolesOps.platform.userDetailsTitle"
+    kind === "models"
+      ? "pages.rolesOps.platform.modelDetailsTitle"
+      : "pages.rolesOps.platform.userDetailsTitle"
   const descriptionKey =
-    kind === "sessions"
-      ? "pages.rolesOps.platform.sessionDetailsDescription"
-      : kind === "models"
-        ? "pages.rolesOps.platform.modelDetailsDescription"
-        : "pages.rolesOps.platform.userDetailsDescription"
+    kind === "models"
+      ? "pages.rolesOps.platform.modelDetailsDescription"
+      : "pages.rolesOps.platform.userDetailsDescription"
 
   useEffect(() => {
     const timer = window.setTimeout(
@@ -121,17 +113,12 @@ export function PlatformDetailCard({ kind }: { kind: DetailKind }) {
       ...(platformFilter === "all" ? {} : { platform: platformFilter }),
     } as const
     const request =
-      kind === "sessions"
-        ? listPlatformSessions({
+      kind === "models"
+        ? listPlatformModels(common)
+        : listPlatformUsers({
             ...common,
-            ...(search ? { uid: search } : {}),
+            ...(search ? { search } : {}),
           })
-        : kind === "models"
-          ? listPlatformModels(common)
-          : listPlatformUsers({
-              ...common,
-              ...(search ? { search } : {}),
-            })
 
     request
       .then((result) => {
@@ -157,8 +144,6 @@ export function PlatformDetailCard({ kind }: { kind: DetailKind }) {
         ? t("pages.rolesOps.platform.allPlatforms")
         : t(`pages.rolesOps.platform.${value}`),
   }))
-  const sessions =
-    kind === "sessions" ? (data as PlatformSessionsPage | null) : null
   const models = kind === "models" ? (data as PlatformModelsPage | null) : null
   const users = kind === "users" ? (data as PlatformUsersPage | null) : null
   const total = data?.total ?? 0
@@ -174,73 +159,6 @@ export function PlatformDetailCard({ kind }: { kind: DetailKind }) {
         )}
       </TableCell>
     </TableRow>
-  )
-
-  const renderSessions = () => (
-    <>
-      <TableHeader className="sticky top-0 z-10 bg-card">
-        <TableRow>
-          <TableHead>{t("pages.rolesOps.platform.sessionUser")}</TableHead>
-          <TableHead>{t("pages.rolesOps.platform.platform")}</TableHead>
-          <TableHead>{t("pages.rolesOps.platform.clientVersion")}</TableHead>
-          <TableHead>{t("pages.rolesOps.platform.firstSeen")}</TableHead>
-          <TableHead>{t("pages.rolesOps.platform.lastSeen")}</TableHead>
-          <TableHead>{t("pages.rolesOps.platform.sessionId")}</TableHead>
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {sessions?.items.length
-          ? sessions.items.map((row) => (
-              <TableRow key={row.sessionId}>
-                <TableCell>
-                  <div>{row.userName || row.uid}</div>
-                  <div className="text-xs text-muted-foreground">
-                    {row.userEmail}
-                  </div>
-                </TableCell>
-                <TableCell>
-                  <span className="inline-flex items-center gap-1.5">
-                    <span
-                      className="size-1.5 rounded-full"
-                      style={{
-                        backgroundColor: {
-                          desktop: "var(--color-emerald-500)",
-                          web: "var(--color-sky-500)",
-                          untagged: "var(--color-zinc-400)",
-                        }[row.platform],
-                      }}
-                    />
-                    {t(`pages.rolesOps.platform.${row.platform}`, {
-                      defaultValue: row.platform,
-                    })}
-                  </span>
-                </TableCell>
-                <TableCell className="font-mono text-xs text-muted-foreground">
-                  {row.clientVersion ?? "—"}
-                </TableCell>
-                <TableCell className="whitespace-nowrap">
-                  {dateTimeFormatter.format(new Date(row.firstSeenAt))}
-                </TableCell>
-                <TableCell className="whitespace-nowrap">
-                  {dateTimeFormatter.format(new Date(row.lastSeenAt))}
-                </TableCell>
-                <TableCell className="max-w-48 truncate font-mono text-xs">
-                  <Link
-                    to={CONSOLE_ROUTES.sessionDetail.replace(
-                      ":sessionId",
-                      row.sessionId
-                    )}
-                    className="underline-offset-2 hover:underline"
-                    title={row.sessionId}
-                  >
-                    {row.sessionId}
-                  </Link>
-                </TableCell>
-              </TableRow>
-            ))
-          : emptyRow(6)}
-      </TableBody>
-    </>
   )
 
   const renderModels = () => (
@@ -385,7 +303,7 @@ export function PlatformDetailCard({ kind }: { kind: DetailKind }) {
                 ))}
               </SelectContent>
             </Select>
-            {kind !== "models" ? (
+            {kind === "users" ? (
               <Input
                 className="w-56"
                 value={searchInput}
@@ -393,11 +311,7 @@ export function PlatformDetailCard({ kind }: { kind: DetailKind }) {
                   setSearchInput(event.target.value)
                   setPage(1)
                 }}
-                placeholder={
-                  kind === "sessions"
-                    ? t("pages.rolesOps.platform.searchSessionUser")
-                    : t("pages.rolesOps.platform.searchUser")
-                }
+                placeholder={t("pages.rolesOps.platform.searchUser")}
               />
             ) : null}
           </div>
@@ -415,11 +329,7 @@ export function PlatformDetailCard({ kind }: { kind: DetailKind }) {
         ) : null}
         <div className="max-h-[28rem] overflow-auto">
           <Table aria-busy={loading}>
-            {kind === "sessions"
-              ? renderSessions()
-              : kind === "models"
-                ? renderModels()
-                : renderUsers()}
+            {kind === "models" ? renderModels() : renderUsers()}
           </Table>
         </div>
         <TablePagination

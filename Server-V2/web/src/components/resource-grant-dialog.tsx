@@ -161,32 +161,31 @@ export function ResourceGrantDialog({
     }
   }
 
+  // 「全部」的说明已经紧跟在下拉框下面，底部不再重复一遍。
   const summary =
-    scopeKind === "all"
-      ? t("resources.grantAllSummary")
-      : scopeKind === "role"
-        ? t("resources.grantRoleSummary", {
-            names: roles
-              .map((role) =>
-                t(`pages.governance.interfaceMode.roleOptions.${role}`, {
-                  defaultValue: role,
-                })
-              )
+    scopeKind === "role"
+      ? t("resources.grantRoleSummary", {
+          names: roles
+            .map((role) =>
+              t(`pages.governance.interfaceMode.roleOptions.${role}`, {
+                defaultValue: role,
+              })
+            )
+            .join("、"),
+        })
+      : scopeKind === "group"
+        ? t("resources.grantGroupSummary", {
+            names: authorization.groupIds
+              .map((id) => groupNames.get(id) ?? id)
               .join("、"),
           })
-        : scopeKind === "group"
-          ? t("resources.grantGroupSummary", {
-              names: authorization.groupIds
-                .map((id) => groupNames.get(id) ?? id)
+        : scopeKind === "user"
+          ? t("resources.grantMemberSummary", {
+              names: authorization.memberIds
+                .map((id) => memberNames.get(id) ?? id)
                 .join("、"),
             })
-          : scopeKind === "user"
-            ? t("resources.grantMemberSummary", {
-                names: authorization.memberIds
-                  .map((id) => memberNames.get(id) ?? id)
-                  .join("、"),
-              })
-            : null
+          : null
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -268,6 +267,9 @@ export function ResourceGrantDialog({
                 id={`resource-grant-${resource?.id ?? "new"}`}
                 groups={subjects.groups}
                 members={subjects.members}
+                // 范围互斥：选「分组」就只能挑分组，选「成员」就只能挑人，
+                // 否则列表里会同时出现另一类，选中了也不会被保存。
+                selectionMode={scopeKind === "group" ? "groups" : "users"}
                 disabled={saving}
                 value={authorization}
                 onValueChange={setAuthorization}

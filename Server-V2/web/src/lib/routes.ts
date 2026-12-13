@@ -41,7 +41,6 @@ export const CONSOLE_ROUTES = {
   softwareUpdates: `${CONSOLE_PATH}/system/software-updates`,
   pluginMarket: `${CONSOLE_PATH}/resources/plugins`,
   desktopPolicy: `${CONSOLE_PATH}/system/desktop-policy`,
-  desktopAudit: `${CONSOLE_PATH}/system/desktop-audit`,
   quotaAlerts: `${CONSOLE_PATH}/system/quota-alerts`,
   rolePermissions: `${CONSOLE_PATH}/settings/roles`,
 } as const
@@ -274,13 +273,6 @@ export const ADMIN_CONSOLE_PAGES = [
     sectionPath: CONSOLE_ROUTES.models,
     titleKey: "pages.resourcePacks.title",
     descriptionKey: "pages.resourcePacks.description",
-  },
-  {
-    path: CONSOLE_ROUTES.desktopAudit,
-    sectionKey: "sections.desktop",
-    sectionPath: CONSOLE_ROUTES.security,
-    titleKey: "pages.batch2.desktopAudit.title",
-    descriptionKey: "pages.batch2.desktopAudit.description",
   },
 ] as const
 

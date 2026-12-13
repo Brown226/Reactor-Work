@@ -9,6 +9,9 @@ export const governanceZhCN = {
     cancel: "取消",
     save: "保存",
     importJson: "导入 JSON",
+    importExcel: "导入 Excel",
+    downloadTemplate: "下载模板",
+    excelImportResult: "新增 {{inserted}} 条，跳过 {{skipped}} 条，无效 {{invalid}} 条",
     exportCsv: "导出 CSV",
     actions: "操作",
     bulkDelete: "批量删除",
@@ -177,7 +180,7 @@ export const governanceZhCN = {
     roleOptions: {
       admin: "管理员",
       user: "普通用户",
-      group_admin: "组管理员",
+      group_admin: "二级管理员",
     },
     groupIds: "授权分组",
     uids: "授权用户",

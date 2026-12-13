@@ -9,7 +9,7 @@ export const rolesOpsEnUS = {
   },
   roleLabels: {
     admin: "Platform administrator",
-    group_admin: "Group administrator",
+    group_admin: "Secondary administrator",
     user: "Standard user",
   },
   roles: {
@@ -104,9 +104,7 @@ export const rolesOpsEnUS = {
   usage: {
     title: "Combined usage",
     description:
-      "Review requests, tokens, and settled credits by group, model, user, or date. Dates are aggregated in {{timeZone}}.",
-    groupBasis:
-      "Users in multiple groups are counted once under their earliest active primary group; users without an active group appear as Ungrouped.",
+      "Requests, tokens, and settled credits by group, model, user, or date.",
     exportCurrentPage: "Export current page CSV",
     groupBy: "Group by",
     range: "Date range",
@@ -117,6 +115,8 @@ export const rolesOpsEnUS = {
     searchPlaceholder: "Group, model, user, email, or date",
     selectBothDates: "Select both a start date and an end date.",
     thresholdTitle: "Quota warnings and blocking",
+    thresholdShort: "Quota alerts",
+    notConfigured: "Not set",
     thresholdDescription:
       "Reuses the existing quota alert rules and billing accounts; the report does not keep a second set of thresholds.",
     manageWarnings: "Manage alert rules",

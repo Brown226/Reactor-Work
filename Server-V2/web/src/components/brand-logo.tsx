@@ -10,7 +10,7 @@ export function BrandLogo({
   return (
     <img
       {...props}
-      src={logoURL || "/monkeyai-logo.webp"}
+      src={logoURL || "/reactor-logo.png"}
       onError={logoURL ? failLogo : undefined}
     />
   )

@@ -108,7 +108,7 @@ try {
           ? null
           : i === 200
             ? "/missing-avatar.webp"
-            : ` /monkeyai-logo.webp?member=${i} `,
+            : ` /reactor-logo.png?member=${i} `,
     }))
     await page.route("**/*", async (route) => {
       const request = route.request(),

@@ -24,7 +24,7 @@ import { api } from "@/lib/api"
 import {
   MAX_BULK_MEMBERS,
   createBulkMembers,
-  parseBulkEmails,
+  parseBulkMembers,
   validateBulkMembers,
   type BulkMemberRole,
   type BulkMemberRow,
@@ -39,7 +39,7 @@ type CreatedMember = MemberActionUser & {
 
 export function BulkAddMembersForm({
   groups,
-  existingEmails,
+  existingLoginNames,
   saving,
   onSavingChange,
   onCreated,
@@ -47,7 +47,7 @@ export function BulkAddMembersForm({
   onClose,
 }: {
   groups: MemberGroup[]
-  existingEmails: string[]
+  existingLoginNames: string[]
   saving: boolean
   onSavingChange: (saving: boolean) => void
   onCreated: (members: CreatedMember[]) => void
@@ -66,16 +66,16 @@ export function BulkAddMembersForm({
     completed: number
     total: number
   } | null>(null)
-  const knownEmails = useMemo(
-    () => new Set(existingEmails.map((email) => email.trim().toLowerCase())),
-    [existingEmails]
+  const knownLoginNames = useMemo(
+    () => new Set(existingLoginNames.map((name) => name.trim().toLowerCase())),
+    [existingLoginNames]
   )
-  const issues = rows ? validateBulkMembers(rows, knownEmails, role) : new Map()
+  const issues = rows ? validateBulkMembers(rows, knownLoginNames, role) : new Map()
   const key = "pages.membersAndGroups.bulk"
 
   const preview = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    const parsed = parseBulkEmails(input)
+    const parsed = parseBulkMembers(input)
     if (!parsed.length) {
       setInputError(t(`${key}.empty`))
       return
@@ -97,8 +97,8 @@ export function BulkAddMembersForm({
             ...row,
             ...patch,
             name:
-              patch.email !== undefined && row.name === row.email
-                ? patch.email
+              patch.loginName !== undefined && row.name === row.loginName
+                ? patch.loginName
                 : (patch.name ?? row.name),
             error: undefined,
           }
@@ -202,8 +202,8 @@ export function BulkAddMembersForm({
       {rows === null && (
         <Field>
           <div className="flex items-center justify-between gap-2">
-            <FieldLabel htmlFor="bulk-member-emails">
-              {t(`${key}.emails`)}
+            <FieldLabel htmlFor="bulk-member-accounts">
+              {t(`${key}.accounts`)}
             </FieldLabel>
             <a
               className="text-xs text-muted-foreground underline-offset-2 hover:underline"
@@ -214,7 +214,7 @@ export function BulkAddMembersForm({
             </a>
           </div>
           <Textarea
-            id="bulk-member-emails"
+            id="bulk-member-accounts"
             value={input}
             onChange={(event) => {
               setInput(event.target.value)
@@ -258,21 +258,24 @@ export function BulkAddMembersForm({
                 >
                   <div className="grid gap-2 sm:grid-cols-2">
                     <Field>
-                      <FieldLabel htmlFor={`bulk-email-${row.id}`}>
-                        {t(`${key}.email`)}
+                      <FieldLabel htmlFor={`bulk-login-${row.id}`}>
+                        {t(`${key}.account`)}
                       </FieldLabel>
                       <Input
-                        id={`bulk-email-${row.id}`}
-                        type="email"
+                        id={`bulk-login-${row.id}`}
+                        type="text"
+                        autoCapitalize="none"
+                        autoCorrect="off"
+                        spellCheck={false}
                         aria-invalid={
-                          issue === "invalidEmail" ||
-                          issue === "duplicateEmail" ||
-                          issue === "existingEmail"
+                          issue === "invalidLoginName" ||
+                          issue === "duplicateLoginName" ||
+                          issue === "existingLoginName"
                         }
-                        value={row.email}
+                        value={row.loginName}
                         disabled={saving}
                         onChange={(event) =>
-                          updateRow(row.id, { email: event.target.value })
+                          updateRow(row.id, { loginName: event.target.value })
                         }
                       />
                     </Field>
@@ -296,7 +299,7 @@ export function BulkAddMembersForm({
                       type="password"
                       autoComplete="new-password"
                       aria-label={t(`${key}.password`, {
-                        email: row.email,
+                        account: row.loginName,
                       })}
                       placeholder={t(`${key}.passwordPlaceholder`)}
                       value={row.password}

@@ -8,6 +8,8 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import { useTranslation } from "react-i18next"
 
 import { useAppToast } from "@/components/animated-toast-provider"
+import { PluginUsagePanel } from "@/components/plugin-usage-panel"
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { SkillTagSelect } from "@/components/skill-tag-select"
 import { TagFilterBar } from "@/components/tag-filter-bar"
 import { useTagsOfKind } from "@/hooks/use-skill-tags"
@@ -174,6 +176,8 @@ export function PluginMarketPage() {
   )
 
   const [revision, setRevision] = useState(0)
+  // 列表 / 分析两个视图；分析是纯只读，切换不触发列表请求。
+  const [view, setView] = useState<"plugins" | "analysis">("plugins")
   const [response, setResponse] = useState<{
     key: string
     items?: AdminPlugin[]
@@ -483,55 +487,91 @@ export function PluginMarketPage() {
     <section className="flex min-h-0 flex-1 flex-col p-4 pt-px md:h-[calc(100vh-5rem)] md:flex-none md:overflow-hidden">
       <Card className="min-h-0 flex-1">
         <CardContent className="min-h-0 flex-1 gap-4 px-0">
-          <div className="flex flex-wrap items-center gap-2 px-[var(--card-spacing)]">
-            <Badge variant="secondary">
-              {t("pages.batch3.pluginMarket.total", { count: total })}
-            </Badge>
-            <form
-              className="flex items-center gap-2"
-              onSubmit={(event) => {
-                event.preventDefault()
-                setPage(1)
-                setSearch(searchDraft.trim())
-              }}
+          <div className="flex flex-wrap items-center gap-3 px-[var(--card-spacing)]">
+            <Tabs
+              value={view}
+              onValueChange={(value) =>
+                setView(value as "plugins" | "analysis")
+              }
             >
-              <Input
-                value={searchDraft}
-                placeholder={t("pages.batch3.pluginMarket.searchPlaceholder")}
-                onChange={(event) => setSearchDraft(event.target.value)}
-                className="h-8 w-56"
-              />
-              <Button type="submit" size="xs" variant="outline">
-                {t("pages.batch3.pluginMarket.search")}
-              </Button>
-            </form>
+              <TabsList className="shrink-0">
+                <TabsTrigger value="plugins">
+                  {t("pages.batch3.pluginMarket.title")}
+                </TabsTrigger>
+                <TabsTrigger value="analysis">
+                  {t("resources.pluginUsage.tab")}
+                </TabsTrigger>
+              </TabsList>
+            </Tabs>
+            {view === "plugins" && (
+              <>
+                <form
+                  className="flex items-center gap-2"
+                  onSubmit={(event) => {
+                    event.preventDefault()
+                    setPage(1)
+                    setSearch(searchDraft.trim())
+                  }}
+                >
+                  <Input
+                    value={searchDraft}
+                    placeholder={t(
+                      "pages.batch3.pluginMarket.searchPlaceholder"
+                    )}
+                    onChange={(event) => setSearchDraft(event.target.value)}
+                    className="h-8 w-56"
+                  />
+                  <Button type="submit" size="xs" variant="outline">
+                    {t("pages.batch3.pluginMarket.search")}
+                  </Button>
+                </form>
+                <Badge variant="secondary">
+                  {t("pages.batch3.pluginMarket.total", { count: total })}
+                </Badge>
+              </>
+            )}
             <div className="ms-auto flex flex-wrap items-center gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                disabled={loading}
-                onClick={reload}
-              >
-                {t("pages.batch3.pluginMarket.refresh")}
-              </Button>
-              <Button type="button" onClick={openCreate}>
-                <HugeiconsIcon icon={PlusSignIcon} data-icon="inline-start" />
-                {t("pages.batch3.pluginMarket.upload")}
-              </Button>
+              {view === "plugins" && (
+                <>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={loading}
+                    onClick={reload}
+                  >
+                    {t("pages.batch3.pluginMarket.refresh")}
+                  </Button>
+                  <Button type="button" onClick={openCreate}>
+                    <HugeiconsIcon
+                      icon={PlusSignIcon}
+                      data-icon="inline-start"
+                    />
+                    {t("pages.batch3.pluginMarket.upload")}
+                  </Button>
+                </>
+              )}
             </div>
           </div>
-          <div className="shrink-0">
-            <TagFilterBar
-              disabled={loading}
-              tags={availableTags}
-              value={tag}
-              onChange={(next) => {
-                setPage(1)
-                setTag(next)
-              }}
-            />
-          </div>
+          {view === "plugins" && (
+            <div className="shrink-0">
+              <TagFilterBar
+                disabled={loading}
+                tags={availableTags}
+                value={tag}
+                onChange={(next) => {
+                  setPage(1)
+                  setTag(next)
+                }}
+              />
+            </div>
+          )}
 
+          {view === "analysis" ? (
+            <div className="min-h-0 flex-1 overflow-auto px-[var(--card-spacing)] pb-2">
+              <PluginUsagePanel />
+            </div>
+          ) : (
+            <>
           <ScrollArea
             horizontal
             className="min-h-0 min-w-0 flex-1 [&_[data-slot=table-container]]:h-full [&_[data-slot=table-container]]:overflow-visible"
@@ -773,6 +813,8 @@ export function PluginMarketPage() {
                 ›
               </Button>
             </div>
+          )}
+            </>
           )}
         </CardContent>
       </Card>

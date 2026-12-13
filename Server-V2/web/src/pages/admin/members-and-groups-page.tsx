@@ -191,7 +191,7 @@ export function MembersAndGroupsPage() {
   const [newUser, setNewUser] = useState({
     name: "",
     loginName: "",
-    role: "user" as User["role"],
+    role: "user" as "user" | "admin" | "group_admin",
     password: "",
   })
 
@@ -505,7 +505,9 @@ export function MembersAndGroupsPage() {
           body: JSON.stringify({
             name: newUser.name,
             login_name: newUser.loginName,
-            role: newUser.role,
+            // 主管沿用分组主管模型：账号本身是普通用户，再设为所选分组的主管。
+            role: newUser.role === "group_admin" ? "user" : newUser.role,
+            supervisor: newUser.role === "group_admin",
             password: newUser.password,
             group_ids: newMemberGroupIDs,
           }),
@@ -1020,6 +1022,7 @@ export function MembersAndGroupsPage() {
                       <Select
                         items={{
                           user: t("pages.membersAndGroups.bulk.member"),
+                          group_admin: t("pages.membersAndGroups.bulk.supervisor"),
                           admin: t("pages.membersAndGroups.bulk.administrator"),
                         }}
                         value={newUser.role}
@@ -1027,7 +1030,7 @@ export function MembersAndGroupsPage() {
                           if (value === null) return
                           setNewUser((current) => ({
                             ...current,
-                            role: value as User["role"],
+                            role: value as "user" | "admin" | "group_admin",
                             password: value === "admin" ? current.password : "",
                           }))
                         }}
@@ -1038,6 +1041,9 @@ export function MembersAndGroupsPage() {
                         <SelectContent alignItemWithTrigger={false}>
                           <SelectItem value="user">
                             {t("pages.membersAndGroups.bulk.member")}
+                          </SelectItem>
+                          <SelectItem value="group_admin">
+                            {t("pages.membersAndGroups.bulk.supervisor")}
                           </SelectItem>
                           <SelectItem value="admin">
                             {t("pages.membersAndGroups.bulk.administrator")}
@@ -1131,7 +1137,9 @@ export function MembersAndGroupsPage() {
                         !newUser.name.trim() ||
                         !newUser.loginName.trim() ||
                         (newUser.role === "admin" &&
-                          newUser.password.length < 12)
+                          newUser.password.length < 12) ||
+                        (newUser.role === "group_admin" &&
+                          newMemberGroupIDs.length === 0)
                       }
                     >
                       {t("pages.membersAndGroups.bulk.createOne")}
@@ -1143,7 +1151,9 @@ export function MembersAndGroupsPage() {
                 {createOpen && (
                   <BulkAddMembersForm
                     groups={groups}
-                    existingEmails={users.map((user) => user.email)}
+                    existingLoginNames={users
+                      .map((user) => user.login_name ?? "")
+                      .filter(Boolean)}
                     saving={batchSaving}
                     onSavingChange={setBatchSaving}
                     createdMembers={createdMembers}

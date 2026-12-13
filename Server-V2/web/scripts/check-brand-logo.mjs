@@ -227,17 +227,17 @@ try {
           (expected) =>
             document.querySelector('img[alt="Logo"]')?.getAttribute("src") ===
             expected,
-          url || "/monkeyai-logo.webp"
+          url || "/reactor-logo.png"
         )
         assert.equal(
           await page.locator('link[rel="icon"]').getAttribute("href"),
-          url || "/monkeyai-logo.webp"
+          url || "/reactor-logo.png"
         )
         assert.equal(
           await page
             .locator('link[rel="apple-touch-icon"]')
             .getAttribute("href"),
-          url || "/monkeyai-logo.webp"
+          url || "/reactor-logo.png"
         )
         if (url) await sidebar(url)
       }
@@ -257,7 +257,7 @@ try {
         .waitFor()
       assert.equal(
         await page.locator("img").first().getAttribute("src"),
-        "/monkeyai-logo.webp"
+        "/reactor-logo.png"
       )
       authenticated = true
       await go("/admin/settings/other")
@@ -309,7 +309,7 @@ try {
       assert.equal(writes.length, 1)
       assert.equal(
         await page.locator('link[rel="icon"]').getAttribute("href"),
-        "/monkeyai-logo.webp"
+        "/reactor-logo.png"
       )
       await page.locator("#team-name").fill("更新团队")
       await page.locator("#tool-name").fill("更新产品")
@@ -438,7 +438,7 @@ try {
         .waitFor()
       assert.equal(
         await page.locator("img").first().getAttribute("src"),
-        "/monkeyai-logo.webp"
+        "/reactor-logo.png"
       )
       unavailable = true
       await page.reload()
@@ -447,7 +447,7 @@ try {
         .waitFor()
       assert.equal(
         await page.locator("img").first().getAttribute("src"),
-        "/monkeyai-logo.webp"
+        "/reactor-logo.png"
       )
       assert.deepEqual(errors, [])
       assert.equal(

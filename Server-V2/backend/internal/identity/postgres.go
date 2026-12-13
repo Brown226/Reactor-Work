@@ -234,6 +234,8 @@ type supervisedGroup struct {
 
 type adminListUser struct {
 	User
+	// 账号（users.login_name）；历史 LDAP 成员可能为空。
+	LoginName        *string           `json:"login_name,omitempty"`
 	SupervisedGroups []supervisedGroup `json:"supervised_groups"`
 }
 
@@ -250,7 +252,11 @@ func (s *Service) listUsers(ctx context.Context) ([]adminListUser, error) {
 			return nil, fmt.Errorf("读取成员主管分组: %w", err)
 		}
 		user := User{ID: row.ID, Name: row.Name, Email: row.Email, AvatarURL: row.AvatarUrl, Role: row.Role, Status: row.Status, JoinedAt: row.JoinedAt, LastLoginAt: row.LastLoginAt}
-		users = append(users, adminListUser{User: user, SupervisedGroups: groups})
+		users = append(users, adminListUser{
+			User:             user,
+			LoginName:        row.LoginName,
+			SupervisedGroups: groups,
+		})
 	}
 	return users, nil
 }

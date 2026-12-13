@@ -2,9 +2,10 @@ package identity
 
 // Reactor：成员 Excel 批量导入（对齐标准清单的 Excel 模式：模板下载 + 文件解析 + 逐行结果）。
 //
-// 模板列：姓名 / 邮箱 / 分组（可选，多个用顿号或逗号分隔）。角色固定 user——
+// 模板列：姓名 / 账号 / 分组（可选，多个用顿号或逗号分隔）。角色固定 user——
 // 管理员账号涉及 ≥12 位密码策略，仍走单个创建；初始密码由服务端生成
-// （与单个创建一致），创建后标记首次登录强制改密。
+// （与单个创建一致，默认「账号@123」），创建后标记首次登录强制改密。
+// 兼容旧模板：账号列若填的是邮箱，按邮箱前缀推导账号并把该邮箱保存到用户资料。
 // 逐行独立处理：单行失败不影响其它行，响应里给出逐行结果供管理台展示。
 
 import (
@@ -22,12 +23,13 @@ import (
 
 const userImportMaxRows = 500
 
-var userImportTemplateHeaders = []string{"姓名", "邮箱", "分组（可选，多个用顿号分隔）"}
+var userImportTemplateHeaders = []string{"姓名", "账号", "分组（可选，多个用顿号分隔）"}
 
 type userImportRow struct {
 	Row        int    `json:"row"`
 	Name       string `json:"name"`
-	Email      string `json:"email"`
+	LoginName  string `json:"login_name"`
+	Email      string `json:"email,omitempty"`
 	Status     string `json:"status"`
 	Message    string `json:"message,omitempty"`
 	InitialPWD string `json:"initial_password,omitempty"`
@@ -44,7 +46,7 @@ func (s *Service) userImportTemplate(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	// 示例行：让管理员拿到模板就知道每列填什么。
-	samples := []string{"张三", "zhangsan@example.com", "CAD 岗位、BIM 岗位"}
+	samples := []string{"张三", "zhangsan", "CAD 岗位、BIM 岗位"}
 	for i, sample := range samples {
 		cell, _ := excelize.CoordinatesToCellName(i+1, 2)
 		if err := book.SetCellValue(sheet, cell, sample); err != nil {
@@ -108,22 +110,29 @@ func (s *Service) importUsers(w http.ResponseWriter, r *http.Request) {
 			return ""
 		}
 		name := pad(0)
-		email := strings.ToLower(pad(1))
-		item := userImportRow{Row: lineNo, Name: name, Email: email, Status: "created"}
-		if name == "" && email == "" {
+		identifier := strings.ToLower(pad(1))
+		// 兼容旧模板：账号列填邮箱时按前缀推导账号，邮箱仍保存到用户资料。
+		email := ""
+		if strings.Contains(identifier, "@") {
+			email = identifier
+			identifier = accountFromEmail(identifier)
+		}
+		loginName := identifier
+		item := userImportRow{Row: lineNo, Name: name, LoginName: loginName, Email: email, Status: "created"}
+		if name == "" && loginName == "" {
 			continue // 整行空白：不算失败，直接跳过
 		}
 		var groupIDs []string
 		valid := true
 		switch {
-		case name == "" || !validEmail(email):
-			item.Status, item.Message = "failed", "姓名或邮箱无效"
+		case name == "" || !validLoginName(loginName):
+			item.Status, item.Message = "failed", "姓名或账号无效"
 			valid = false
-		case seen[email] != 0:
-			item.Status, item.Message = "failed", fmt.Sprintf("与第 %d 行邮箱重复", seen[email])
+		case seen[loginName] != 0:
+			item.Status, item.Message = "failed", fmt.Sprintf("与第 %d 行账号重复", seen[loginName])
 			valid = false
 		default:
-			seen[email] = lineNo
+			seen[loginName] = lineNo
 		}
 		if valid {
 			groupIDs, err = s.resolveGroupNames(r.Context(), pad(2))
@@ -137,14 +146,7 @@ func (s *Service) importUsers(w http.ResponseWriter, r *http.Request) {
 			items = append(items, item)
 			continue
 		}
-		// 批量导入的默认密码与账号绑定；账号从邮箱前缀推导（邮箱本身可留空）。
-		loginName := accountFromEmail(email)
-		if !validLoginName(loginName) {
-			item.Status, item.Message = "failed", "无法从邮箱推导账号，请单独创建"
-			failed++
-			items = append(items, item)
-			continue
-		}
+		// 批量导入的默认密码与账号绑定（账号@123），首次登录强制改密。
 		password := loginName + "@123"
 		user, err := s.writer.CreateUser(r.Context(), member.CreateUser{
 			ActorID: actor.ID, Name: name, LoginName: loginName, Email: email,
@@ -204,6 +206,8 @@ func classifyUserWriteError(err error) string {
 		return "席位授权不可用"
 	case errors.Is(err, member.ErrGroupUnavailable):
 		return "分组不可用"
+	case errors.As(err, &dbError) && dbError.Code == "23505" && dbError.ConstraintName == "users_login_name_active_key":
+		return "该账号已存在"
 	case errors.As(err, &dbError) && dbError.Code == "23505" && dbError.ConstraintName == "users_email_active_key":
 		return "该邮箱已存在"
 	default:

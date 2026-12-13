@@ -17,6 +17,9 @@ import (
 type publicPack struct {
 	Version      string  `json:"version"`
 	Platform     string  `json:"platform"`
+	Component    string  `json:"component"`
+	DisplayName  *string `json:"displayName"`
+	Description  *string `json:"description"`
 	Notes        *string `json:"notes"`
 	FileName     *string `json:"fileName"`
 	SizeBytes    *int64  `json:"sizeBytes"`
@@ -29,6 +32,9 @@ func serializePublicPack(value *resourcePack) publicPack {
 	return publicPack{
 		Version:      value.Version,
 		Platform:     value.Platform,
+		Component:    value.Component,
+		DisplayName:  value.DisplayName,
+		Description:  value.Description,
 		Notes:        value.Notes,
 		FileName:     value.FileName,
 		SizeBytes:    value.SizeBytes,

@@ -133,10 +133,10 @@ func (w *Writers) CreateUser(ctx context.Context, in member.CreateUser) (member.
 			return member.User{}, err
 		}
 		if _, err := tx.Exec(ctx, `
-			INSERT INTO group_users (group_id, user_id, assigned_by_user_id)
-			VALUES ($1, $2, $3)
+			INSERT INTO group_users (group_id, user_id, assigned_by_user_id, is_supervisor)
+			VALUES ($1, $2, $3, $4)
 			ON CONFLICT (group_id, user_id) WHERE removed_at IS NULL DO NOTHING`,
-			groupID, user.ID, actor); err != nil {
+			groupID, user.ID, actor, in.Supervisor); err != nil {
 			return member.User{}, err
 		}
 	}

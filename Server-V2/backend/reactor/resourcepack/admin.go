@@ -16,6 +16,9 @@ type adminPack struct {
 	ID           int64   `json:"id"`
 	Version      string  `json:"version"`
 	Platform     string  `json:"platform"`
+	Component    string  `json:"component"`
+	DisplayName  *string `json:"displayName"`
+	Description  *string `json:"description"`
 	Notes        *string `json:"notes"`
 	FileName     *string `json:"fileName"`
 	SizeBytes    *int64  `json:"sizeBytes"`
@@ -34,6 +37,9 @@ func serializePack(value *resourcePack) adminPack {
 		ID:           value.ID,
 		Version:      value.Version,
 		Platform:     value.Platform,
+		Component:    value.Component,
+		DisplayName:  value.DisplayName,
+		Description:  value.Description,
 		Notes:        value.Notes,
 		FileName:     value.FileName,
 		SizeBytes:    value.SizeBytes,
@@ -220,6 +226,41 @@ func (s *Service) adminUploadArtifact(w http.ResponseWriter, r *http.Request) {
 		writeArtifactError(r, w, err)
 		return
 	}
+	// 上传即验包身份：带 pack.json 的包，其 platform/version 必须与登记记录一致，
+	// 否则就是「传错包」——过去这种错误只在用户真的用某个能力时才暴露。
+	artifactPath, pathErr := s.artifactPath(saved.StoredName)
+	if pathErr != nil {
+		s.discardArtifact(r, saved.StoredName)
+		resource.Fail(r.Context(), w, errPackFileMissing)
+		return
+	}
+	manifest, manifestErr := readPackManifest(artifactPath)
+	if manifestErr != nil {
+		s.discardArtifact(r, saved.StoredName)
+		resource.Fail(r.Context(), w, badRequest(
+			"pack_manifest_invalid",
+			"包内 pack.json 无法解析或不合规："+manifestErr.Error(),
+		))
+		return
+	}
+	if manifest != nil {
+		if normalized, ok := normalizePackPlatform(manifest.Platform); !ok || normalized != current.Platform {
+			s.discardArtifact(r, saved.StoredName)
+			resource.Fail(r.Context(), w, badRequest(
+				"pack_manifest_platform_mismatch",
+				"包内 pack.json 的平台（"+manifest.Platform+"）与登记的 "+current.Platform+" 不一致",
+			))
+			return
+		}
+		if manifest.Version != current.Version {
+			s.discardArtifact(r, saved.StoredName)
+			resource.Fail(r.Context(), w, badRequest(
+				"pack_manifest_version_mismatch",
+				"包内 pack.json 的版本（"+manifest.Version+"）与登记的 "+current.Version+" 不一致",
+			))
+			return
+		}
+	}
 	updated, err := s.store.AttachArtifact(r.Context(), id, saved)
 	if err != nil {
 		s.discardArtifact(r, saved.StoredName)
@@ -230,6 +271,26 @@ func (s *Service) adminUploadArtifact(w http.ResponseWriter, r *http.Request) {
 		s.discardArtifact(r, saved.StoredName)
 		resource.Fail(r.Context(), w, conflict("resource_pack_state_changed", "记录状态已变化，产物未登记（请重试）"))
 		return
+	}
+	// 包内清单存在时回填组件身份（component/displayName/description），供管理端与客户端展示。
+	if manifest != nil {
+		withMeta, metaErr := s.store.SetManifestMeta(
+			r.Context(),
+			id,
+			manifest.Component,
+			optionalManifestText(manifest.DisplayName),
+			optionalManifestText(manifest.Description),
+		)
+		if metaErr != nil {
+			slog.WarnContext(r.Context(), "运行资源包组件身份回填失败",
+				"module", "reactor.resourcepack",
+				"operation", "set_manifest_meta",
+				"pack_id", id,
+				"error", metaErr,
+			)
+		} else if withMeta != nil {
+			updated = withMeta
+		}
 	}
 	if current.StoredName != nil && *current.StoredName != saved.StoredName {
 		if err := s.deleteArtifactFile(*current.StoredName); err != nil {

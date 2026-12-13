@@ -22,17 +22,22 @@ import (
 
 // connectorUsage 是单个连接器的使用聚合。
 type connectorUsage struct {
-	ID          string `json:"id"`
-	Name        string `json:"name"`
-	Enabled     bool   `json:"enabled"`
-	Transport   string `json:"transport"`
-	Description string `json:"description"`
+	ID          string            `json:"id"`
+	Name        string            `json:"name"`
+	NameI18n    map[string]string `json:"name_i18n,omitempty"`
+	Enabled     bool              `json:"enabled"`
+	Transport   string            `json:"transport"`
+	Description string            `json:"description"`
+	// 与 name_i18n 同口径；分析页展示中文名而不是 slug。
+	DescriptionI18n map[string]string `json:"description_i18n,omitempty"`
 	// 远端 MCP 才有意义；本机连接器恒为 0 / null（不经网关）。
 	Calls       int64      `json:"calls"`
 	FailedCalls int64      `json:"failed_calls"`
 	UsedUsers   int64      `json:"used_users"`
 	LastUsedAt  *time.Time `json:"last_used_at"`
 	CountsCalls bool       `json:"counts_calls"`
+	// 可见人数：授权展开到具体用户后的去重计数；0 = 上架但没人能用。
+	VisibleUsers int64 `json:"visible_users"`
 }
 
 type connectorUsageResponse struct {
@@ -61,9 +66,39 @@ func (s *Service) adminConnectorUsage(w http.ResponseWriter, r *http.Request) {
 // 前端据此显示「本机诊断，不产生网关调用」而不是一个 0。
 func (s *Service) listConnectorUsage(ctx context.Context) ([]connectorUsage, error) {
 	rows, err := s.pool.Query(ctx, `
-		SELECT c.id::text, c.name, c.enabled, c.transport, c.description,
+		WITH RECURSIVE group_tree AS (
+			SELECT g.id, g.id AS root
+			FROM groups g
+			WHERE g.deleted_at IS NULL
+			UNION ALL
+			SELECT c.id, t.root
+			FROM groups c
+			JOIN group_tree t ON c.parent_id = t.id
+			WHERE c.deleted_at IS NULL
+		), visible AS (
+			SELECT rag.resource_id, count(DISTINCT u.id) AS visible_users
+			FROM resource_access_grants rag
+			JOIN users u ON u.deleted_at IS NULL AND (
+				rag.all_users
+				OR (rag.user_id IS NOT NULL AND u.id = rag.user_id)
+				OR (rag.role IS NOT NULL AND u.role = rag.role)
+				OR (rag.group_id IS NOT NULL AND EXISTS (
+					SELECT 1
+					FROM group_tree t
+					JOIN group_users gu ON gu.group_id = t.id
+					WHERE t.root = rag.group_id
+					  AND gu.user_id = u.id
+					  AND gu.removed_at IS NULL
+				))
+			)
+			WHERE rag.resource_type = 'connector'
+			GROUP BY rag.resource_id
+		)
+		SELECT c.id::text, c.name, c.name_i18n, c.enabled, c.transport, c.description,
+			c.description_i18n,
 			COALESCE(u.calls, 0), COALESCE(u.failed_calls, 0),
-			COALESCE(u.used_users, 0), u.last_used_at
+			COALESCE(u.used_users, 0), u.last_used_at,
+			COALESCE(v.visible_users, 0)
 		FROM connectors c
 		LEFT JOIN (
 			SELECT connector_id,
@@ -74,6 +109,7 @@ func (s *Service) listConnectorUsage(ctx context.Context) ([]connectorUsage, err
 			FROM mcp_tool_calls
 			GROUP BY connector_id
 		) u ON u.connector_id = c.id
+		LEFT JOIN visible v ON v.resource_id = c.id
 		WHERE c.deleted_at IS NULL
 		ORDER BY COALESCE(u.calls, 0) DESC, lower(c.name) ASC, c.id ASC`)
 	if err != nil {
@@ -83,9 +119,9 @@ func (s *Service) listConnectorUsage(ctx context.Context) ([]connectorUsage, err
 	items := []connectorUsage{}
 	for rows.Next() {
 		var item connectorUsage
-		if err := rows.Scan(&item.ID, &item.Name, &item.Enabled, &item.Transport,
-			&item.Description, &item.Calls, &item.FailedCalls, &item.UsedUsers,
-			&item.LastUsedAt); err != nil {
+		if err := rows.Scan(&item.ID, &item.Name, &item.NameI18n, &item.Enabled, &item.Transport,
+			&item.Description, &item.DescriptionI18n, &item.Calls, &item.FailedCalls,
+			&item.UsedUsers, &item.LastUsedAt, &item.VisibleUsers); err != nil {
 			return nil, err
 		}
 		// 只有走服务端代理的远端 MCP 才有可信调用数据。

@@ -33,7 +33,6 @@ import { LoginPage } from "@/pages/login-page"
 import { DeviceAuthorizationPage } from "@/pages/device-authorization-page"
 import { ClientLoginPage } from "@/pages/client-login-page"
 import { ConversationHistoryPage } from "@/pages/admin/conversation-history-page"
-import { DesktopAuditPage } from "@/pages/admin/desktop-audit-page"
 import { MemberAnalysisPage } from "@/pages/admin/member-analysis-page"
 import { TaskAnalysisPage } from "@/pages/admin/task-analysis-page"
 import { MembersAndGroupsPage } from "@/pages/admin/members-and-groups-page"
@@ -278,14 +277,6 @@ export function App() {
               element={
                 <RequireAdminPage>
                   <ResourcePacksPage />
-                </RequireAdminPage>
-              }
-            />
-            <Route
-              path={CONSOLE_ROUTES.desktopAudit.slice(CONSOLE_PATH.length + 1)}
-              element={
-                <RequireAdminPage>
-                  <DesktopAuditPage />
                 </RequireAdminPage>
               }
             />

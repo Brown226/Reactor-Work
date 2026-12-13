@@ -35,6 +35,7 @@ type packStore interface {
 	List(context.Context, packListFilter) ([]*resourcePack, int64, error)
 	Get(context.Context, int64) (*resourcePack, error)
 	AttachArtifact(context.Context, int64, packArtifact) (*resourcePack, error)
+	SetManifestMeta(context.Context, int64, string, *string, *string) (*resourcePack, error)
 	Update(context.Context, int64, packPatch) (*resourcePack, error)
 	Delete(context.Context, int64) (*resourcePack, error)
 	ListPublishedByPlatform(context.Context, string) ([]*resourcePack, error)
@@ -46,7 +47,8 @@ type postgresStore struct {
 }
 
 const packColumns = `id, version, platform, notes, file_name, stored_name,
-	size_bytes, sha256_hex, published, published_at, created_by, created_at, updated_at`
+	size_bytes, sha256_hex, published, published_at, created_by, created_at, updated_at,
+	component, display_name, description`
 
 func scanPack(row pgx.Row) (*resourcePack, error) {
 	var value resourcePack
@@ -64,6 +66,9 @@ func scanPack(row pgx.Row) (*resourcePack, error) {
 		&value.CreatedBy,
 		&value.CreatedAt,
 		&value.UpdatedAt,
+		&value.Component,
+		&value.DisplayName,
+		&value.Description,
 	); err != nil {
 		return nil, err
 	}
@@ -72,11 +77,12 @@ func scanPack(row pgx.Row) (*resourcePack, error) {
 
 func (s *postgresStore) Create(ctx context.Context, fields createPackFields, actor *string) (*resourcePack, error) {
 	created, err := scanPack(s.pool.QueryRow(ctx, `
-		INSERT INTO reactor_resource_pack (version, platform, notes, created_by)
-		VALUES ($1, $2, $3, $4)
+		INSERT INTO reactor_resource_pack (version, platform, component, notes, created_by)
+		VALUES ($1, $2, $3, $4, $5)
 		RETURNING `+packColumns,
 		fields.Version,
 		fields.Platform,
+		fields.Component,
 		stringValue(fields.Notes),
 		stringValue(actor),
 	))
@@ -164,8 +170,31 @@ func (s *postgresStore) AttachArtifact(ctx context.Context, id int64, artifact p
 	return value, err
 }
 
-func (s *postgresStore) Update(ctx context.Context, id int64, patch packPatch) (*resourcePack, error) {
-	tx, err := s.pool.Begin(ctx)
+// SetManifestMeta 用包内 pack.json 回填组件身份（管理员创建时可留空，上传后以包内清单为准）。
+func (s *postgresStore) SetManifestMeta(
+	ctx context.Context,
+	id int64,
+	component string,
+	displayName *string,
+	description *string,
+) (*resourcePack, error) {
+	value, err := scanPack(s.pool.QueryRow(ctx, `
+		UPDATE reactor_resource_pack
+		SET component = CASE WHEN $2 = '' THEN component ELSE $2 END,
+		    display_name = COALESCE($3, display_name),
+		    description = COALESCE($4, description),
+		    updated_at = now()
+		WHERE id = $1
+		RETURNING `+packColumns,
+		id, component, displayName, description,
+	))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	return value, err
+}
+
+func (s *postgresStore) Update(ctx context.Context, id int64, patch packPatch) (*resourcePack, error) {	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -231,12 +260,17 @@ func (s *postgresStore) Delete(ctx context.Context, id int64) (*resourcePack, er
 }
 
 func (s *postgresStore) ListPublishedByPlatform(ctx context.Context, platform string) ([]*resourcePack, error) {
+	// 每个组件只返回最新一条已发布版本：客户端按组件比对，不需要看到历史版本。
+	// 外层再按发布时间倒序，保持「第一条是最近发布」的既有消费习惯（component 为空的历史包同样适用）。
 	rows, err := s.pool.Query(ctx, `
-		SELECT `+packColumns+`
-		FROM reactor_resource_pack
-		WHERE platform = $1 AND published = true
-			AND stored_name IS NOT NULL AND sha256_hex IS NOT NULL
-			AND size_bytes IS NOT NULL
+		SELECT `+packColumns+` FROM (
+			SELECT DISTINCT ON (component) `+packColumns+`
+			FROM reactor_resource_pack
+			WHERE platform = $1 AND published = true
+				AND stored_name IS NOT NULL AND sha256_hex IS NOT NULL
+				AND size_bytes IS NOT NULL
+			ORDER BY component, published_at DESC NULLS LAST, id DESC
+		) AS latest
 		ORDER BY published_at DESC NULLS LAST, id DESC`,
 		platform,
 	)

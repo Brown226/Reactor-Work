@@ -71,10 +71,6 @@ import { api } from "@/lib/api"
 import { CONSOLE_ROUTES } from "@/lib/routes"
 import { cn } from "@/lib/utils"
 import {
-  WalletSettings,
-  type WalletInput,
-} from "@/components/billing/wallet-settings"
-import {
   credits,
   cycleNames,
   dateTime,
@@ -133,7 +129,6 @@ export function BillingSettingsPage() {
   const [busy, setBusy] = useState("")
   const [settingsLoadFailed, setSettingsLoadFailed] = useState(false)
   const [quotasLoadFailed, setQuotasLoadFailed] = useState(false)
-  const [walletVersion, setWalletVersion] = useState(0)
   const [query, setQuery] = useState("")
   const [memberSort, setMemberSort] = useState<QuotaMemberSort>("name-asc")
   const [memberViewport, setMemberViewport] = useState<HTMLDivElement | null>(
@@ -202,9 +197,13 @@ export function BillingSettingsPage() {
           setCycle(
             result.policy.pending_cycle ?? result.policy.quota_refresh_cycle
           )
-          setMode(result.policy.charging_mode)
+          // 远程计费已下线；历史数据若仍是 remote，界面按本地计费呈现。
+          setMode(
+            result.policy.charging_mode === "remote"
+              ? "local"
+              : result.policy.charging_mode
+          )
           setEnabled(result.policy.enabled)
-          setWalletVersion((value) => value + 1)
         })
         .catch((error: Error) => {
           if (signal?.aborted) return
@@ -298,7 +297,6 @@ export function BillingSettingsPage() {
   }
   const save = async (
     section: string,
-    wallet?: WalletInput,
     pricingOverride?: PricingSettings,
     cycleOverride?: string
   ): Promise<boolean> => {
@@ -312,13 +310,11 @@ export function BillingSettingsPage() {
               memory_credits_per_gib_hour:
                 environment.memory_credits_per_gib_hour,
             }
-          : section === "wallet"
-            ? wallet
-            : section === "pricing"
-              ? (pricingOverride ?? pricing)
-              : section === "cycle"
-                ? { quota_refresh_cycle: cycleOverride ?? cycle }
-                : { charging_mode: mode, enabled }
+          : section === "pricing"
+            ? (pricingOverride ?? pricing)
+            : section === "cycle"
+              ? { quota_refresh_cycle: cycleOverride ?? cycle }
+              : { charging_mode: mode, enabled }
       const result = await api<BillingSettings>(
         `/api/admin/v1/billing/settings/${section}`,
         {
@@ -338,19 +334,14 @@ export function BillingSettingsPage() {
       showToast({
         status: "success",
         title:
-          section === "wallet"
-            ? result.policy.charging_mode === "remote" && result.policy.enabled
-              ? "百智云连接配置已保存，无需重启。"
-              : "百智云连接配置已保存，无需重启；请保存计费方式以启用远程计费。"
-            : section === "cycle"
-              ? `重置设置已保存，将于 ${dateTime(result.next_refresh_at)} 重置，当前余额不变。`
-              : section === "environment"
-                ? "云电脑计费已保存。"
-                : "设置已保存，对新调用生效。",
+          section === "cycle"
+            ? `重置设置已保存，将于 ${dateTime(result.next_refresh_at)} 重置，当前余额不变。`
+            : section === "environment"
+              ? "云电脑计费已保存。"
+              : "设置已保存，对新调用生效。",
       })
     } catch (e) {
       showToast({ status: "error", title: (e as Error).message })
-      if (section === "wallet") throw e
       return false
     } finally {
       setBusy("")
@@ -403,7 +394,7 @@ export function BillingSettingsPage() {
   const savedLocalBilling =
     settings?.policy.enabled && settings.policy.charging_mode === "local"
   const savedBillingStateLabel = t(
-    `pages.billingSettings.groupQuota.${settings?.policy.enabled ? "remoteBilling" : "billingDisabled"}`
+    `pages.billingSettings.groupQuota.${settings?.policy.enabled ? "localBilling" : "billingDisabled"}`
   )
   const quotaCycleName = t(
     `pages.billingSettings.quotaRefresh.cycleLabels.${cycle}`
@@ -605,10 +596,6 @@ export function BillingSettingsPage() {
       value: "local",
       label: t("pages.billingSettings.chargingMethod.modes.local"),
     },
-    {
-      value: "remote",
-      label: t("pages.billingSettings.chargingMethod.modes.remote"),
-    },
   ]
   const memberSortItems = [
     {
@@ -749,12 +736,7 @@ export function BillingSettingsPage() {
                 {(dirtyMode || busy === "mode") && (
                   <CardAction>
                     <Button
-                      disabled={
-                        (enabled &&
-                          mode === "remote" &&
-                          !settings?.wallet.configured) ||
-                        !!busy
-                      }
+                      disabled={!!busy}
                       onClick={() => void save("mode")}
                     >
                       {busy === "mode"
@@ -863,16 +845,6 @@ export function BillingSettingsPage() {
                           {t("pages.billingSettings.quotaRefresh.resetNow")}
                         </Button>
                       </ItemGroup>
-                    )}
-                    {enabled && mode === "remote" && (
-                      <div className="space-y-3">
-                        <WalletSettings
-                          key={walletVersion}
-                          info={settings.wallet}
-                          busy={!!busy}
-                          onSave={(input) => save("wallet", input)}
-                        />
-                      </div>
                     )}
                   </>
                 ) : (

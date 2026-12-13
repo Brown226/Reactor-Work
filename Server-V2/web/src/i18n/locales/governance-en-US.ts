@@ -9,6 +9,10 @@ export const governanceEnUS = {
     cancel: "Cancel",
     save: "Save",
     importJson: "Import JSON",
+    importExcel: "Import Excel",
+    downloadTemplate: "Download template",
+    excelImportResult:
+      "{{inserted}} added, {{skipped}} skipped, {{invalid}} invalid",
     exportCsv: "Export CSV",
     actions: "Actions",
     bulkDelete: "Bulk delete",
@@ -184,7 +188,7 @@ export const governanceEnUS = {
     roleOptions: {
       admin: "Administrator",
       user: "User",
-      group_admin: "Group administrator",
+      group_admin: "Secondary administrator",
     },
     groupIds: "Authorized groups",
     uids: "Authorized users",

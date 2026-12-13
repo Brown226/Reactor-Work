@@ -2,7 +2,7 @@ package reactorrolepermissions
 
 import "sort"
 
-const CatalogVersion = "2026-11-28.1"
+const CatalogVersion = "2026-12-12.1"
 
 const (
 	RoleAdmin      = "admin"
@@ -39,7 +39,7 @@ var roleCatalog = []Role{
 		Description: "全公司范围，默认拥有全部权限点", Editable: true,
 	},
 	{
-		Key: RoleGroupAdmin, LegacyKey: "dept_head", Label: "部门负责人", Scope: "groups",
+		Key: RoleGroupAdmin, LegacyKey: "dept_head", Label: "二级管理员", Scope: "groups",
 		Description: "所辖分组及成员范围；由分组主管关系动态投影", Editable: true,
 	},
 	{
@@ -49,14 +49,14 @@ var roleCatalog = []Role{
 }
 
 var permissionCatalog = []Permission{
-	{Code: "admin:users:read", LegacyCode: "admin:users:read", Label: "查看成员", Group: "成员与组织", Description: "查看成员列表与资料", Method: "GET", Path: "/api/admin/v1/users"},
-	{Code: "admin:users:create", LegacyCode: "admin:users:create", Label: "创建成员", Group: "成员与组织", Description: "创建本地成员与管理员", Method: "POST", Path: "/api/admin/v1/users"},
+	{Code: "admin:users:read", LegacyCode: "admin:users:read", Label: "查看成员", Group: "成员与组织", Description: "查看成员列表与资料", Method: "GET", Path: "/api/admin/v1/users*"},
+	{Code: "admin:users:create", LegacyCode: "admin:users:create", Label: "创建成员", Group: "成员与组织", Description: "创建本地成员、管理员或批量导入", Method: "POST", Path: "/api/admin/v1/users*"},
 	{Code: "admin:users:update", LegacyCode: "admin:users:*:update", Label: "编辑成员", Group: "成员与组织", Description: "修改成员资料、角色与状态", Method: "PATCH", Path: "/api/admin/v1/users/{userID}"},
 	{Code: "admin:users:delete", LegacyCode: "admin:users:*:delete", Label: "删除成员", Group: "成员与组织", Description: "删除成员", Method: "DELETE", Path: "/api/admin/v1/users/{userID}"},
 	{Code: "admin:users:reset-password:create", LegacyCode: "admin:users:*:reset-password:create", Label: "重置成员密码", Group: "成员与组织", Description: "管理员重置成员登录密码", Method: "POST", Path: "/api/admin/v1/users/{userID}/reset-password"},
 	{Code: "admin:groups:read", LegacyCode: "admin:depts:tree:read", Label: "查看分组", Group: "成员与组织", Description: "查看分组树、成员与主管", Method: "GET", Path: "/api/admin/v1/groups"},
 	{Code: "admin:groups:create", Label: "创建分组", Group: "成员与组织", Description: "新建分组或子分组", Method: "POST", Path: "/api/admin/v1/groups"},
-	{Code: "admin:groups:update", Label: "编辑分组", Group: "成员与组织", Description: "重命名或调整分组", Method: "PATCH", Path: "/api/admin/v1/groups/{groupID}"},
+	{Code: "admin:groups:update", Label: "编辑分组", Group: "成员与组织", Description: "重命名、移动或调整分组", Method: "*", Path: "/api/admin/v1/groups/*"},
 	{Code: "admin:groups:delete", Label: "删除分组", Group: "成员与组织", Description: "删除分组", Method: "DELETE", Path: "/api/admin/v1/groups/{groupID}"},
 	{Code: "admin:groups:members:update", Label: "调整分组成员", Group: "成员与组织", Description: "设置分组成员或移动成员", Method: "PUT", Path: "/api/admin/v1/groups/{groupID}/members"},
 	{Code: "admin:groups:supervisors:update", Label: "设置分组主管", Group: "成员与组织", Description: "设置分组主管，影响 group_admin 有效角色", Method: "PUT", Path: "/api/admin/v1/groups/{groupID}/supervisors"},
@@ -69,14 +69,24 @@ var permissionCatalog = []Permission{
 	{Code: "admin:billing:read", Label: "查看计费与额度", Group: "运营与审计", Description: "查看账户、流水与额度", Method: "GET", Path: "/api/admin/v1/billing/*"},
 	{Code: "admin:billing:update", Label: "调整计费与额度", Group: "运营与审计", Description: "调整额度、充值或计费设置", Method: "*", Path: "/api/admin/v1/billing/*"},
 	{Code: "admin:sessions:read", Label: "查看会话管理", Group: "运营与审计", Description: "查看会话索引与上报明细", Method: "GET", Path: "/api/admin/v1/sessions*"},
-	{Code: "admin:platform-ops:read", Label: "查看平台运营", Group: "运营与审计", Description: "查看桌面端/Web 端双平台运营看板", Method: "GET", Path: "/api/admin/v1/metrics/platform/*"},
+	{Code: "admin:sessions:delete", Label: "清理会话", Group: "运营与审计", Description: "删除会话及其上报明细", Method: "DELETE", Path: "/api/admin/v1/sessions/{id}"},
+	{Code: "admin:platform-ops:read", Label: "查看平台运营", Group: "运营与审计", Description: "查看桌面端/Web 端运营看板与组合用量", Method: "GET", Path: "/api/admin/v1/metrics/*"},
+	{Code: "admin:market:read", Label: "查看资源市场分析", Group: "运营与审计", Description: "查看技能、专家、连接器与插件市场的使用分析", Method: "GET", Path: "/api/admin/v1/market/*"},
 
 	{Code: "admin:models:read", Label: "查看模型", Group: "模型与资源", Description: "查看模型与供应商配置", Method: "GET", Path: "/api/admin/v1/models*"},
 	{Code: "admin:models:update", Label: "管理模型", Group: "模型与资源", Description: "新增、编辑、发现或删除模型", Method: "*", Path: "/api/admin/v1/models*"},
-	{Code: "admin:resources:read", Label: "查看资源授权", Group: "模型与资源", Description: "查看技能、规则、专家、连接器与知识库授权", Method: "GET", Path: "/api/admin/v1/resources/*"},
-	{Code: "admin:resources:update", Label: "管理资源授权", Group: "模型与资源", Description: "调整资源可见范围与读写级别", Method: "PUT", Path: "/api/admin/v1/resources/*"},
+	{Code: "admin:model-providers:read", Label: "查看模型供应商", Group: "模型与资源", Description: "查看供应商配置与测试结果", Method: "GET", Path: "/api/admin/v1/model-providers*"},
+	{Code: "admin:model-providers:update", Label: "管理模型供应商", Group: "模型与资源", Description: "新增、编辑、测试或删除供应商", Method: "*", Path: "/api/admin/v1/model-providers*"},
+	{Code: "admin:resources:read", Label: "查看资源授权", Group: "模型与资源", Description: "查看技能、规则、专家、连接器与知识库授权", Method: "GET", Path: "/api/admin/v1/{resources,skills,experts,rules,connectors}*"},
+	{Code: "admin:resources:update", Label: "管理资源授权", Group: "模型与资源", Description: "调整资源可见范围与读写级别", Method: "*", Path: "/api/admin/v1/{resources,skills,experts,rules,connectors}*"},
+	{Code: "admin:resource-packs:read", Label: "查看资源包", Group: "模型与资源", Description: "查看运行资源包与分发状态", Method: "GET", Path: "/api/admin/v1/resource-packs*"},
+	{Code: "admin:resource-packs:update", Label: "管理资源包", Group: "模型与资源", Description: "上传、编辑或删除运行资源包", Method: "*", Path: "/api/admin/v1/resource-packs*"},
+	{Code: "admin:kb:read", Label: "查看知识库治理", Group: "模型与资源", Description: "查看知识库广场审核、发布与成员", Method: "GET", Path: "/api/admin/v1/kb/*"},
+	{Code: "admin:kb:update", Label: "管理知识库治理", Group: "模型与资源", Description: "审核、发布知识库或调整成员", Method: "*", Path: "/api/admin/v1/kb/*"},
+	{Code: "admin:api-keys:read", Label: "查看 API 密钥", Group: "模型与资源", Description: "查看管理面 API 密钥", Method: "GET", Path: "/api/admin/v1/api-keys*"},
+	{Code: "admin:api-keys:update", Label: "管理 API 密钥", Group: "模型与资源", Description: "创建或删除管理面 API 密钥", Method: "*", Path: "/api/admin/v1/api-keys*"},
 	{Code: "admin:settings:read", Label: "查看系统设置", Group: "模型与资源", Description: "查看品牌、认证、邮件等设置", Method: "GET", Path: "/api/admin/v1/settings*"},
-	{Code: "admin:settings:update", Label: "修改系统设置", Group: "模型与资源", Description: "修改品牌、认证、邮件等设置", Method: "PUT", Path: "/api/admin/v1/settings/*"},
+	{Code: "admin:settings:update", Label: "修改系统设置", Group: "模型与资源", Description: "修改品牌、认证、邮件等设置", Method: "*", Path: "/api/admin/v1/settings*"},
 
 	{Code: "admin:desktop-policy:read", Label: "查看桌面策略", Group: "桌面与治理", Description: "查看组织级桌面策略", Method: "GET", Path: "/api/admin/v1/desktop-policy"},
 	{Code: "admin:desktop-policy:update", Label: "修改桌面策略", Group: "桌面与治理", Description: "修改组织级桌面策略", Method: "PUT", Path: "/api/admin/v1/desktop-policy"},
@@ -91,6 +101,8 @@ var permissionCatalog = []Permission{
 	{Code: "admin:skill-market:update", Label: "管理技能市场", Group: "桌面与治理", Description: "维护技能目录与市场配置", Method: "*", Path: "/api/admin/v1/skills*"},
 	{Code: "admin:plugin-market:read", Label: "查看插件市场", Group: "桌面与治理", Description: "查看服务端托管的插件市场与插件包", Method: "GET", Path: "/api/admin/v1/plugins*"},
 	{Code: "admin:plugin-market:update", Label: "管理插件市场", Group: "桌面与治理", Description: "上传、编辑、上下架或删除插件", Method: "*", Path: "/api/admin/v1/plugins*"},
+	{Code: "admin:plugin-policy:read", Label: "查看插件策略", Group: "桌面与治理", Description: "查看插件按角色/分组/用户的可用性策略", Method: "GET", Path: "/api/admin/v1/plugin-policies"},
+	{Code: "admin:plugin-policy:update", Label: "管理插件策略", Group: "桌面与治理", Description: "修改插件可用性策略", Method: "*", Path: "/api/admin/v1/plugin-policies"},
 	{Code: "admin:governance:read", Label: "查看治理配置", Group: "桌面与治理", Description: "查看标准、术语、规范库与界面模式", Method: "GET", Path: "/api/admin/v1/{standards,terminology,rule-libraries,interface-mode}*"},
 	{Code: "admin:governance:update", Label: "管理治理配置", Group: "桌面与治理", Description: "维护标准、术语、规范库与界面模式", Method: "*", Path: "/api/admin/v1/{standards,terminology,rule-libraries,interface-mode}*"},
 	{Code: "admin:ldap:read", Label: "查看 LDAP 同步", Group: "桌面与治理", Description: "查看 LDAP/AD 同步状态与日志", Method: "GET", Path: "/api/admin/v1/ldap*"},
@@ -115,6 +127,8 @@ var roleDefaults = map[string][]string{
 		"admin:billing:read",
 		"admin:statistics:read",
 		"admin:sessions:read",
+		"admin:platform-ops:read",
+		"admin:feedback:read",
 		"agent:me:read",
 		"agent:permissions:read",
 		"agent:resources:read",

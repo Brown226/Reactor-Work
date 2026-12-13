@@ -270,7 +270,7 @@ ORDER BY lower(u.name),lower(u.email),u.id
 LIMIT sqlc.arg(result_limit);
 
 -- name: ListUsers :many
-SELECT u.id, u.name, u.email,
+SELECT u.id, u.name, u.email, u.login_name,
     coalesce(nullif(btrim(u.custom_avatar_url), ''), nullif(btrim(u.avatar_url), ''), '')::text AS avatar_url,
     u.role, u.status, u.joined_at, u.last_login_at,
     coalesce(s.groups, '[]'::jsonb)::jsonb AS supervised_groups

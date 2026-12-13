@@ -139,8 +139,8 @@ function RealtimeMetricCard({
   loading: boolean
 }) {
   return (
-    <Card className="gap-2 bg-muted/40 p-2 shadow-none ring-1 ring-border/70">
-      <CardHeader className="flex min-h-7 flex-row items-center gap-3 px-3 py-0">
+    <Card className="gap-1.5 bg-muted/40 p-1.5 shadow-none ring-1 ring-border/70">
+      <CardHeader className="flex min-h-6 flex-row items-center gap-2 px-2 py-0">
         <HugeiconsIcon
           className="shrink-0 text-muted-foreground"
           icon={icon}
@@ -158,7 +158,7 @@ function RealtimeMetricCard({
       </CardHeader>
       <CardContent
         className={cn(
-          "min-h-20 flex-row items-center rounded-xl border border-border/60 bg-card p-5",
+          "min-h-0 flex-row items-center rounded-lg border border-border/60 bg-card px-3 py-2.5",
           loading ? "justify-center" : "justify-between"
         )}
         aria-busy={loading}
@@ -169,7 +169,7 @@ function RealtimeMetricCard({
           <>
             <p
               className={cn(
-                "min-w-0 break-words text-2xl font-medium tabular-nums tracking-tight",
+                "min-w-0 break-words text-xl font-medium tabular-nums tracking-tight",
                 valueClassName
               )}
               title={pendingLabel}
@@ -356,13 +356,12 @@ export function RealtimeStatusPage({
         !overviewOnly && "flex-1 p-4 pt-0"
       )}
     >
-      <div className="flex flex-col gap-5">
-        <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
+      <div className="flex flex-col gap-4">
+        <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
           {METRICS.filter(
             (metric) => !overviewOnly || PERIOD_METRICS.has(metric.key)
           ).map(renderMetric)}
         </div>
-        {!overviewOnly && <PlatformDetailCard kind="models" />}
         <div className="flex flex-col gap-2">
           <div className="grid gap-5 lg:grid-cols-2">
             {!overviewOnly && (
@@ -410,6 +409,7 @@ export function RealtimeStatusPage({
             />
           </div>
         </div>
+        {!overviewOnly && <PlatformDetailCard kind="models" />}
       </div>
     </section>
   )

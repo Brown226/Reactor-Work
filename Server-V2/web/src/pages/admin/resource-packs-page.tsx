@@ -282,6 +282,9 @@ export function ResourcePacksPage() {
             >
               <TableHeader className="sticky top-0 z-10">
                 <TableRow>
+                  <TableHead>
+                    {t("pages.resourcePacks.columns.component")}
+                  </TableHead>
                   <TableHead className="ps-[var(--card-spacing)]">
                     {t("pages.resourcePacks.columns.version")}
                   </TableHead>
@@ -304,7 +307,25 @@ export function ResourcePacksPage() {
                 {packs.length ? (
                   packs.map((pack) => (
                     <TableRow key={pack.id}>
-                      <TableCell className="ps-[var(--card-spacing)] align-top font-mono font-medium">
+                      <TableCell className="ps-[var(--card-spacing)] align-top">
+                        {pack.component ? (
+                          <>
+                            <p className="font-mono text-xs font-medium">
+                              {pack.component}
+                            </p>
+                            {pack.displayName && (
+                              <p className="max-w-40 truncate text-xs text-muted-foreground">
+                                {pack.displayName}
+                              </p>
+                            )}
+                          </>
+                        ) : (
+                          <span className="text-xs text-muted-foreground">
+                            {t("pages.resourcePacks.legacyComponent")}
+                          </span>
+                        )}
+                      </TableCell>
+                      <TableCell className="align-top font-mono font-medium">
                         {pack.version || "—"}
                       </TableCell>
                       <TableCell className="whitespace-nowrap align-top font-mono text-xs text-muted-foreground">

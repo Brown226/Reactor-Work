@@ -28,11 +28,14 @@ import (
 
 // resourceUsage 是单个资源的安装 + 使用聚合。
 type resourceUsage struct {
-	Kind            string     `json:"kind"`
-	ID              string     `json:"id"`
-	Name            string     `json:"name"`
-	Enabled         bool       `json:"enabled"`
-	InstalledUsers  int64      `json:"installed_users"`
+	Kind   string `json:"kind"`
+	ID     string `json:"id"`
+	Name   string `json:"name"`
+	// 管理端列表展示的是 name_i18n 里的显示名（如「AutoCAD 图纸绘制」），
+	// 分析页必须用同一口径，否则只有英文 slug。
+	NameI18n       map[string]string `json:"name_i18n,omitempty"`
+	Enabled        bool              `json:"enabled"`
+	InstalledUsers int64             `json:"installed_users"`
 	EnabledUsers    int64      `json:"enabled_users"`
 	FavoritedUsers  int64      `json:"favorited_users"`
 	LastInstalledAt *time.Time `json:"last_installed_at"`
@@ -40,6 +43,8 @@ type resourceUsage struct {
 	UsedUsers  int64      `json:"used_users"`
 	Calls      int64      `json:"calls"`
 	LastUsedAt *time.Time `json:"last_used_at"`
+	// 可见人数：授权展开到具体用户后的去重计数；0 表示上架但没人能用。
+	VisibleUsers int64 `json:"visible_users"`
 }
 
 type resourceUsageResponse struct {
@@ -100,8 +105,39 @@ func (s *Service) listResourceUsage(ctx context.Context, kind string) ([]resourc
 	}
 	// 表名与列名来自上方白名单常量，不是用户输入，无注入面。
 	// resource_usage 按 resource_name 关联：审计事件里只有名字（资源可能已删除）。
+	// 打包技能：审计里报的是包内子技能名，这里用 package_contents 反查父资源，
+	// 精确同名资源优先，避免把子技能的使用漏掉或算错资源。
+	// 可见人数：把 grants 展开到具体用户（分组授权含子分组），
+	// 用来区分「已上架」和「真的有人能用」——两者在管理台经常被混为一谈。
 	query := `
-		WITH install AS (
+		WITH RECURSIVE group_tree AS (
+			SELECT g.id, g.id AS root
+			FROM groups g
+			WHERE g.deleted_at IS NULL
+			UNION ALL
+			SELECT c.id, t.root
+			FROM groups c
+			JOIN group_tree t ON c.parent_id = t.id
+			WHERE c.deleted_at IS NULL
+		), visible AS (
+			SELECT rag.resource_id, count(DISTINCT u.id) AS visible_users
+			FROM resource_access_grants rag
+			JOIN users u ON u.deleted_at IS NULL AND (
+				rag.all_users
+				OR (rag.user_id IS NOT NULL AND u.id = rag.user_id)
+				OR (rag.role IS NOT NULL AND u.role = rag.role)
+				OR (rag.group_id IS NOT NULL AND EXISTS (
+					SELECT 1
+					FROM group_tree t
+					JOIN group_users gu ON gu.group_id = t.id
+					WHERE t.root = rag.group_id
+					  AND gu.user_id = u.id
+					  AND gu.removed_at IS NULL
+				))
+			)
+			WHERE rag.resource_type = $2
+			GROUP BY rag.resource_id
+		), install AS (
 			SELECT st.` + stateKey + ` AS resource_id,
 				count(*) FILTER (WHERE st.installed) AS installed_users,
 				count(*) FILTER (WHERE st.installed AND st.enabled) AS enabled_users,
@@ -110,28 +146,51 @@ func (s *Service) listResourceUsage(ctx context.Context, kind string) ([]resourc
 			FROM ` + stateTable + ` st
 			GROUP BY st.` + stateKey + `
 		), usage AS (
-			SELECT resource_name,
-				count(DISTINCT user_id) AS used_users,
+			SELECT mapped.resource_name,
+				count(DISTINCT mapped.user_id) AS used_users,
 				count(*) AS calls,
-				max(used_at) AS last_used_at
-			FROM resource_usage
-			WHERE kind = $1
-			  -- 只认服务端下发的资源：审计里只有名字，本机/插件技能一旦重名
-			  -- 会把它们的使用算到同名服务端资源头上。专家全部来自服务端，
-			  -- resource_source 为 NULL，不参与这条过滤。
-			  AND (kind <> 'skill' OR resource_source = 'remote')
-			GROUP BY resource_name
+				max(mapped.used_at) AS last_used_at
+			FROM (
+				SELECT COALESCE(direct.name, pack_parent.name, ru.resource_name) AS resource_name,
+					ru.user_id, ru.used_at
+				FROM resource_usage ru
+				LEFT JOIN LATERAL (
+					SELECT s.name FROM skills s
+					WHERE s.name = ru.resource_name AND s.deleted_at IS NULL
+					LIMIT 1
+				) direct ON true
+				LEFT JOIN LATERAL (
+					SELECT parent.name
+					FROM skills parent
+					WHERE parent.package_kind = 'pack'
+					  AND parent.deleted_at IS NULL
+					  AND EXISTS (
+						SELECT 1
+						FROM jsonb_array_elements(parent.package_contents -> 'skills') item
+						WHERE item ->> 'name' = ru.resource_name
+					  )
+					LIMIT 1
+				) pack_parent ON true
+				WHERE ru.kind = $1
+				  -- 只认服务端下发的资源：审计里只有名字，本机/插件技能一旦重名
+				  -- 会把它们的使用算到同名服务端资源头上。专家全部来自服务端，
+				  -- resource_source 为 NULL，不参与这条过滤。
+				  AND (ru.kind <> 'skill' OR ru.resource_source = 'remote')
+			) mapped
+			GROUP BY mapped.resource_name
 		)
-		SELECT r.id::text, r.name, r.enabled,
+		SELECT r.id::text, r.name, r.name_i18n, r.enabled,
 			COALESCE(i.installed_users, 0), COALESCE(i.enabled_users, 0),
 			COALESCE(i.favorited_users, 0), i.last_installed_at,
-			COALESCE(u.used_users, 0), COALESCE(u.calls, 0), u.last_used_at
+			COALESCE(u.used_users, 0), COALESCE(u.calls, 0), u.last_used_at,
+			COALESCE(v.visible_users, 0)
 		FROM ` + resourceTable + ` r
 		LEFT JOIN install i ON i.resource_id = r.id
 		LEFT JOIN usage u ON u.resource_name = r.name
+		LEFT JOIN visible v ON v.resource_id = r.id
 		WHERE r.deleted_at IS NULL
 		ORDER BY COALESCE(i.installed_users, 0) DESC, lower(r.name) ASC, r.name ASC, r.id ASC`
-	rows, err := s.pool.Query(ctx, query, kind)
+	rows, err := s.pool.Query(ctx, query, kind, kind)
 	if err != nil {
 		return nil, err
 	}
@@ -140,9 +199,10 @@ func (s *Service) listResourceUsage(ctx context.Context, kind string) ([]resourc
 	for rows.Next() {
 		var item resourceUsage
 		item.Kind = kind
-		if err := rows.Scan(&item.ID, &item.Name, &item.Enabled, &item.InstalledUsers,
+		if err := rows.Scan(&item.ID, &item.Name, &item.NameI18n, &item.Enabled,
+			&item.InstalledUsers,
 			&item.EnabledUsers, &item.FavoritedUsers, &item.LastInstalledAt,
-			&item.UsedUsers, &item.Calls, &item.LastUsedAt); err != nil {
+			&item.UsedUsers, &item.Calls, &item.LastUsedAt, &item.VisibleUsers); err != nil {
 			return nil, err
 		}
 		items = append(items, item)

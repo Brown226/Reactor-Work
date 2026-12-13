@@ -12,7 +12,7 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { api } from "@/lib/api"
-import { base } from "@/lib/resources"
+import { base, localized } from "@/lib/resources"
 
 const key = "resources.usage"
 
@@ -22,10 +22,12 @@ type MarketUsageItem = {
   kind: string
   id: string
   name: string
+  name_i18n?: Record<string, string>
   enabled: boolean
   installed_users: number
   enabled_users: number
   favorited_users: number
+  visible_users: number
   last_installed_at: string | null
   used_users: number
   calls: number
@@ -44,7 +46,8 @@ type MarketUsageItem = {
  * docs/specs/resource-analysis-tab.md。
  */
 export function MarketUsagePanel({ kind }: { kind: MarketUsageKind }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const language = i18n.resolvedLanguage ?? i18n.language
   const [items, setItems] = useState<MarketUsageItem[]>()
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string>()
@@ -124,6 +127,9 @@ export function MarketUsagePanel({ kind }: { kind: MarketUsageKind }) {
               {t(`${key}.columns.favoritedUsers`)}
             </TableHead>
             <TableHead className="text-end">
+              {t(`${key}.columns.visibleUsers`)}
+            </TableHead>
+            <TableHead className="text-end">
               {t(`${key}.columns.usedUsers`)}
             </TableHead>
             <TableHead className="text-end">
@@ -136,7 +142,18 @@ export function MarketUsagePanel({ kind }: { kind: MarketUsageKind }) {
         <TableBody>
           {rows.map((row) => (
             <TableRow key={row.id}>
-              <TableCell className="font-medium">{row.name}</TableCell>
+              <TableCell className="font-medium">
+                {
+                  localized(
+                    {
+                      name: row.name,
+                      name_i18n: row.name_i18n,
+                      description: "",
+                    },
+                    language
+                  ).name
+                }
+              </TableCell>
               <TableCell className="text-end tabular-nums">
                 {row.installed_users}
               </TableCell>
@@ -147,9 +164,14 @@ export function MarketUsagePanel({ kind }: { kind: MarketUsageKind }) {
                 {row.favorited_users}
               </TableCell>
               <TableCell className="text-end tabular-nums">
+                {row.visible_users}
+              </TableCell>
+              <TableCell className="text-end tabular-nums">
                 {row.used_users}
               </TableCell>
-              <TableCell className="text-end tabular-nums">{row.calls}</TableCell>
+              <TableCell className="text-end tabular-nums">
+                {row.calls}
+              </TableCell>
               <TableCell className="text-muted-foreground">
                 {row.last_used_at
                   ? new Date(row.last_used_at).toLocaleString()

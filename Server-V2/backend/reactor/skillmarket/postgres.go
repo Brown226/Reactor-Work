@@ -84,7 +84,9 @@ const skillColumns = `s.id::text, s.name, s.description,
 	sc.category, sc.author, sc.version, sc.icon, sc.updated_at,
 	COALESCE((SELECT count(*) FROM user_skill_state st2 WHERE st2.skill_id = s.id AND st2.installed), 0),
 	COALESCE((SELECT count(*) FROM resource_usage ru WHERE ru.kind = 'skill' AND ru.resource_name = s.name), 0),
-	COALESCE(s.name_i18n, '{}'::jsonb)::text`
+	COALESCE(s.name_i18n, '{}'::jsonb)::text,
+	COALESCE(s.package_kind, 'single'),
+	COALESCE((s.package_contents ->> 'count')::int, 0)`
 
 const expertColumns = `e.id::text, e.name, e.description,
 	COALESCE((
@@ -260,6 +262,7 @@ func scanSkillItem(row pgx.Row) (SkillItem, error) {
 		&item.Curation.Icon, &updatedAt,
 		&item.Hot, &item.Uses,
 		&translations,
+		&item.PackageKind, &item.SubSkillCount,
 	)
 	item.Title = localizedTitle(item.Name, translations)
 	item.State.UsedAt = usedAt

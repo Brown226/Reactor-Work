@@ -38,14 +38,16 @@ type InitialAdmin struct {
 }
 
 type CreateUser struct {
-	ActorID  string
-	Name     string
+	ActorID string
+	Name    string
 	// LoginName 是管理台填写的账号（登录名）；Email 可留空，仅用于通知。
 	LoginName string
 	Email     string
-	Role     string
-	Password string
-	GroupIDs []string
+	Role      string
+	// Supervisor 为 true 时，成员在所选分组内被设为主管（有效角色 group_admin）。
+	Supervisor bool
+	Password   string
+	GroupIDs   []string
 }
 
 type UpdateUser struct {

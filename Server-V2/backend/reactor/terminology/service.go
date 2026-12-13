@@ -38,6 +38,8 @@ func (s *Service) RegisterAdmin(router chi.Router) {
 	router.Get("/terminology/categories", s.categories)
 	router.Post("/terminology/bulk-delete", s.bulkDelete)
 	router.Post("/terminology/import", s.importJSON)
+	router.Get("/terminology/template", s.template)
+	router.Post("/terminology/import-excel", s.importExcel)
 	router.Get("/terminology/{id}", s.get)
 	router.Patch("/terminology/{id}", s.update)
 	router.Delete("/terminology/{id}", s.delete)

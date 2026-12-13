@@ -215,7 +215,7 @@ export function ClientLoginPage() {
           <div className="mx-auto mb-5 flex max-w-full items-center justify-center gap-3">
             <img
               key={avatarURL || logoURL}
-              src={avatarSrc || logoURL || "/monkeyai-logo.webp"}
+              src={avatarSrc || logoURL || "/reactor-logo.png"}
               alt={avatarSrc ? request?.user?.name || "用户头像" : productName}
               width={48}
               height={48}

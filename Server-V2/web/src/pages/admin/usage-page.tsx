@@ -13,6 +13,11 @@ import { Button, buttonVariants } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover"
+import {
   Select,
   SelectContent,
   SelectItem,
@@ -246,7 +251,7 @@ export function UsagePage() {
   const total = customIncomplete ? 0 : (report?.total ?? 0)
 
   return (
-    <section className="flex min-h-0 flex-1 flex-col gap-4 p-4 pt-px">
+    <section className="flex min-h-0 flex-1 flex-col gap-4 p-4 pt-px md:h-[calc(100vh-5rem)] md:flex-none">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-lg font-semibold">
@@ -256,9 +261,6 @@ export function UsagePage() {
             {t("pages.rolesOps.usage.description", {
               timeZone: report?.timeZone ?? "Asia/Shanghai",
             })}
-          </p>
-          <p className="mt-1 text-xs text-muted-foreground">
-            {t("pages.rolesOps.usage.groupBasis")}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -280,57 +282,72 @@ export function UsagePage() {
 
       {error ? <TableLoadError error={error} onRetry={retry} /> : null}
 
-      <Card>
-        <CardContent className="space-y-3 pt-4">
-          <div className="flex flex-wrap items-end gap-3">
-            <div className="space-y-1">
-              <span className="text-xs text-muted-foreground">
-                {t("pages.rolesOps.usage.groupBy")}
-              </span>
-              <div className="flex rounded-md border p-1">
+      <Card size="sm">
+        <CardContent className="py-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <Select
+              items={GROUPS.map((value) => ({
+                value,
+                label: t(`pages.rolesOps.usage.groups.${value}`),
+              }))}
+              value={groupBy}
+              onValueChange={(value) => {
+                setGroupBy(value as UsageGroupBy)
+                setPage(1)
+              }}
+            >
+              <SelectTrigger
+                className="h-8 w-32"
+                aria-label={t("pages.rolesOps.usage.groupBy")}
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
                 {GROUPS.map((value) => (
-                  <Button
+                  <SelectItem
                     key={value}
-                    type="button"
-                    size="sm"
-                    variant={groupBy === value ? "default" : "ghost"}
-                    onClick={() => {
-                      setGroupBy(value)
-                      setPage(1)
-                    }}
+                    value={value}
+                    label={t(`pages.rolesOps.usage.groups.${value}`)}
                   >
                     {t(`pages.rolesOps.usage.groups.${value}`)}
-                  </Button>
+                  </SelectItem>
                 ))}
-              </div>
-            </div>
-            <div className="space-y-1">
-              <span className="text-xs text-muted-foreground">
-                {t("pages.rolesOps.usage.range")}
-              </span>
-              <div className="flex rounded-md border p-1">
+              </SelectContent>
+            </Select>
+            <Select
+              items={RANGES.map((value) => ({
+                value,
+                label: t(`pages.rolesOps.platform.ranges.${value}`),
+              }))}
+              value={range}
+              onValueChange={(value) => {
+                setRange(value as UsageRange)
+                setFromDate(undefined)
+                setToDate(undefined)
+                setPage(1)
+              }}
+            >
+              <SelectTrigger
+                className="h-8 w-32"
+                aria-label={t("pages.rolesOps.usage.range")}
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
                 {RANGES.map((value) => (
-                  <Button
+                  <SelectItem
                     key={value}
-                    type="button"
-                    size="sm"
-                    variant={
-                      !customActive && range === value ? "default" : "ghost"
-                    }
-                    onClick={() => {
-                      setRange(value)
-                      setFromDate(undefined)
-                      setToDate(undefined)
-                      setPage(1)
-                    }}
+                    value={value}
+                    label={t(`pages.rolesOps.platform.ranges.${value}`)}
                   >
                     {t(`pages.rolesOps.platform.ranges.${value}`)}
-                  </Button>
+                  </SelectItem>
                 ))}
-              </div>
-            </div>
+              </SelectContent>
+            </Select>
             <DatePickerField
               id="usage-from"
+              className="w-36 sm:w-36 [&_button]:h-8"
               label={t("pages.rolesOps.usage.fromDate")}
               placeholder={t("pages.rolesOps.usage.fromDate")}
               locale={locale}
@@ -343,6 +360,7 @@ export function UsagePage() {
             />
             <DatePickerField
               id="usage-to"
+              className="w-36 sm:w-36 [&_button]:h-8"
               label={t("pages.rolesOps.usage.toDate")}
               placeholder={t("pages.rolesOps.usage.toDate")}
               locale={locale}
@@ -354,118 +372,122 @@ export function UsagePage() {
               disabled={fromDate ? { before: fromDate } : undefined}
             />
             {fromDate || toDate ? (
-              <Button type="button" variant="ghost" onClick={resetDates}>
+              <Button type="button" size="sm" variant="ghost" onClick={resetDates}>
                 {t("pages.rolesOps.usage.clearDates")}
               </Button>
             ) : null}
-            <div className="min-w-52 flex-1 space-y-1">
-              <span className="text-xs text-muted-foreground">
-                {t("pages.rolesOps.usage.search")}
-              </span>
-              <Input
-                value={search}
-                onChange={(event) => {
-                  setSearch(event.target.value)
-                  setPage(1)
-                }}
-                placeholder={t("pages.rolesOps.usage.searchPlaceholder")}
-              />
-            </div>
-            <div className="w-36 space-y-1">
-              <span className="text-xs text-muted-foreground">
-                {t("pages.rolesOps.platform.platform")}
-              </span>
-              <Select
-                items={PLATFORMS.map((value) => ({
-                  value,
-                  label:
-                    value === "all"
-                      ? t("pages.rolesOps.platform.allPlatforms")
-                      : t(`pages.rolesOps.platform.${value}`),
-                }))}
-                value={platform}
-                onValueChange={(value) => {
-                  setPlatform(value as PlatformKey | "all")
-                  setPage(1)
-                }}
+            <Input
+              value={search}
+              onChange={(event) => {
+                setSearch(event.target.value)
+                setPage(1)
+              }}
+              className="h-8 w-40"
+              placeholder={t("pages.rolesOps.usage.searchPlaceholder")}
+              aria-label={t("pages.rolesOps.usage.search")}
+            />
+            <Select
+              items={PLATFORMS.map((value) => ({
+                value,
+                label:
+                  value === "all"
+                    ? t("pages.rolesOps.platform.allPlatforms")
+                    : t(`pages.rolesOps.platform.${value}`),
+              }))}
+              value={platform}
+              onValueChange={(value) => {
+                setPlatform(value as PlatformKey | "all")
+                setPage(1)
+              }}
+            >
+              <SelectTrigger
+                className="h-8 w-32"
+                aria-label={t("pages.rolesOps.platform.platform")}
               >
-                <SelectTrigger className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {PLATFORMS.map((value) => (
-                    <SelectItem
-                      key={value}
-                      value={value}
-                      label={
-                        value === "all"
-                          ? t("pages.rolesOps.platform.allPlatforms")
-                          : t(`pages.rolesOps.platform.${value}`)
-                      }
-                    >
-                      {value === "all"
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {PLATFORMS.map((value) => (
+                  <SelectItem
+                    key={value}
+                    value={value}
+                    label={
+                      value === "all"
                         ? t("pages.rolesOps.platform.allPlatforms")
-                        : t(`pages.rolesOps.platform.${value}`)}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
+                        : t(`pages.rolesOps.platform.${value}`)
+                    }
+                  >
+                    {value === "all"
+                      ? t("pages.rolesOps.platform.allPlatforms")
+                      : t(`pages.rolesOps.platform.${value}`)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Popover>
+              <PopoverTrigger
+                render={
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="h-8"
+                    title={t("pages.rolesOps.usage.thresholdDescription")}
+                  />
+                }
+              >
+                {t("pages.rolesOps.usage.thresholdShort")}
+                <Badge variant="outline" className="ms-1">
+                  {thresholdError
+                    ? "—"
+                    : warnThresholds.length
+                      ? warnThresholds.map((value) => `${value}%`).join(" / ")
+                      : t("pages.rolesOps.usage.notConfigured")}
+                </Badge>
+              </PopoverTrigger>
+              <PopoverContent align="end" className="w-72 space-y-2 p-3 text-sm">
+                <p className="font-medium">
+                  {t("pages.rolesOps.usage.thresholdTitle")}
+                </p>
+                <p className="text-muted-foreground">
+                  {t("pages.rolesOps.usage.thresholdDescription")}
+                </p>
+                {thresholdError ? (
+                  <p className="text-muted-foreground">
+                    {t("pages.rolesOps.usage.thresholdUnavailable")}
+                  </p>
+                ) : null}
+                <p className="text-muted-foreground">
+                  {t("pages.rolesOps.usage.blockHint")}
+                </p>
+                <div className="flex flex-wrap gap-2 pt-1">
+                  <Link
+                    to={CONSOLE_ROUTES.quotaAlerts}
+                    className={buttonVariants({ variant: "outline", size: "sm" })}
+                  >
+                    {t("pages.rolesOps.usage.manageWarnings")}
+                  </Link>
+                  <Link
+                    to={CONSOLE_ROUTES.billingSettings}
+                    className={buttonVariants({ variant: "outline", size: "sm" })}
+                  >
+                    {t("pages.rolesOps.usage.manageQuota")}
+                  </Link>
+                </div>
+              </PopoverContent>
+            </Popover>
             {customIncomplete ? (
               <p className="text-sm text-destructive">
                 {t("pages.rolesOps.usage.selectBothDates")}
               </p>
             ) : null}
           </div>
-          <div className="flex flex-wrap items-center gap-3 border-t pt-3 text-sm">
-            <span
-              className="font-medium"
-              title={t("pages.rolesOps.usage.thresholdDescription")}
-            >
-              {t("pages.rolesOps.usage.thresholdTitle")}
-            </span>
-            <span className="text-muted-foreground">
-              {t("pages.rolesOps.usage.warnThresholds")}
-            </span>
-            {thresholdError ? (
-              <span className="text-muted-foreground">
-                {t("pages.rolesOps.usage.thresholdUnavailable")}
-              </span>
-            ) : warnThresholds.length ? (
-              warnThresholds.map((threshold) => (
-                <Badge key={threshold} variant="outline">
-                  {threshold}%
-                </Badge>
-              ))
-            ) : (
-              <span className="text-muted-foreground">
-                {t("pages.rolesOps.usage.noWarnThresholds")}
-              </span>
-            )}
-            <span className="text-muted-foreground">
-              {t("pages.rolesOps.usage.blockHint")}
-            </span>
-            <span className="ms-auto flex flex-wrap gap-2">
-              <Link
-                to={CONSOLE_ROUTES.quotaAlerts}
-                className={buttonVariants({ variant: "outline", size: "sm" })}
-              >
-                {t("pages.rolesOps.usage.manageWarnings")}
-              </Link>
-              <Link
-                to={CONSOLE_ROUTES.billingSettings}
-                className={buttonVariants({ variant: "outline", size: "sm" })}
-              >
-                {t("pages.rolesOps.usage.manageQuota")}
-              </Link>
-            </span>
-          </div>
         </CardContent>
       </Card>
 
       <Card className="min-h-0 flex-1">
-        <CardContent className="min-h-0 flex-1 gap-4 px-0">
-          <div className="max-h-[min(58vh,680px)] overflow-auto">
+        <CardContent className="min-h-0 flex-1 gap-2 px-0 pb-0">
+          <div className="min-h-0 flex-1 overflow-auto">
             <Table aria-busy={isLoading}>
               <TableHeader className="sticky top-0 z-10">
                 <TableRow>

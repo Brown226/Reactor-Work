@@ -1139,7 +1139,7 @@ func (q *Queries) GetUserSupervisedGroups(ctx context.Context, userID string) ([
 }
 
 const listUsers = `-- name: ListUsers :many
-SELECT u.id, u.name, u.email,
+SELECT u.id, u.name, u.email, u.login_name,
     coalesce(nullif(btrim(u.custom_avatar_url), ''), nullif(btrim(u.avatar_url), ''), '')::text AS avatar_url,
     u.role, u.status, u.joined_at, u.last_login_at,
     coalesce(s.groups, '[]'::jsonb)::jsonb AS supervised_groups
@@ -1160,6 +1160,7 @@ type ListUsersRow struct {
 	ID               string
 	Name             string
 	Email            string
+	LoginName        *string
 	AvatarUrl        string
 	Role             string
 	Status           string
@@ -1181,6 +1182,7 @@ func (q *Queries) ListUsers(ctx context.Context) ([]ListUsersRow, error) {
 			&i.ID,
 			&i.Name,
 			&i.Email,
+			&i.LoginName,
 			&i.AvatarUrl,
 			&i.Role,
 			&i.Status,

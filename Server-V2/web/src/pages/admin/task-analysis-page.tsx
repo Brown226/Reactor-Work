@@ -11,7 +11,6 @@ import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react"
 
 import { TaskOverviewCards } from "@/components/task-overview-cards"
 import { TaskModelUsageCard } from "@/components/task-model-usage-card"
-import { PlatformDetailCard } from "@/components/platform-detail-card"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { useStatistics } from "@/hooks/use-statistics"
@@ -156,7 +155,6 @@ export function TaskAnalysisPage({
     <section className="flex min-w-0 flex-1 flex-col gap-5 p-4 pt-0">
       {header}
       <TaskAnalysisContent overview={request.data} />
-      <PlatformDetailCard kind="sessions" />
     </section>
   )
 }

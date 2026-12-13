@@ -151,10 +151,31 @@ export function CreditRequestsPage() {
     }
   }
 
+  // 表头抽出来：空数据时只渲染表头 + 撑满剩余高度的空态，
+  // 避免整张表被替换掉导致「表头消失」或空态只占一行高度。
+  const tableHeader = (
+    <TableHeader>
+      <TableRow>
+        <TableHead>{t("pages.batch3.creditRequests.applicant")}</TableHead>
+        <TableHead>{t("pages.batch3.creditRequests.amount")}</TableHead>
+        <TableHead>{t("pages.batch3.creditRequests.reason")}</TableHead>
+        <TableHead>{t("pages.batch3.creditRequests.status")}</TableHead>
+        <TableHead>{t("pages.batch3.creditRequests.requestedAt")}</TableHead>
+        <TableHead>{t("pages.batch3.creditRequests.reviewedBy")}</TableHead>
+        <TableHead className="text-right">
+          {t("pages.batch3.creditRequests.actions")}
+        </TableHead>
+      </TableRow>
+    </TableHeader>
+  )
+
   return (
-    <div className="space-y-4" data-testid="credit-requests-page">
-      <Card>
-        <CardContent className="space-y-4">
+    <div
+      className="flex min-h-0 flex-col gap-3 md:h-[calc(100vh-5rem)]"
+      data-testid="credit-requests-page"
+    >
+      <Card className="min-h-0 flex-1">
+        <CardContent className="min-h-0 flex-1 gap-3">
           <div className="flex flex-wrap items-center gap-3">
             <Select
               value={filter}
@@ -194,45 +215,19 @@ export function CreditRequestsPage() {
             />
           ) : loading ? (
             <TableLoading />
+          ) : items.length === 0 ? (
+            <div className="flex min-h-0 flex-1 flex-col">
+              <Table>{tableHeader}</Table>
+              <div className="flex flex-1 flex-col items-center justify-center pb-12 text-sm text-muted-foreground">
+                {t("pages.batch3.creditRequests.empty")}
+              </div>
+            </div>
           ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>
-                    {t("pages.batch3.creditRequests.applicant")}
-                  </TableHead>
-                  <TableHead>
-                    {t("pages.batch3.creditRequests.amount")}
-                  </TableHead>
-                  <TableHead>
-                    {t("pages.batch3.creditRequests.reason")}
-                  </TableHead>
-                  <TableHead>
-                    {t("pages.batch3.creditRequests.status")}
-                  </TableHead>
-                  <TableHead>
-                    {t("pages.batch3.creditRequests.requestedAt")}
-                  </TableHead>
-                  <TableHead>
-                    {t("pages.batch3.creditRequests.reviewedBy")}
-                  </TableHead>
-                  <TableHead className="text-right">
-                    {t("pages.batch3.creditRequests.actions")}
-                  </TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {items.length === 0 ? (
-                  <TableRow>
-                    <TableCell
-                      colSpan={7}
-                      className="text-center text-muted-foreground"
-                    >
-                      {t("pages.batch3.creditRequests.empty")}
-                    </TableCell>
-                  </TableRow>
-                ) : (
-                  items.map((item) => (
+            <div className="min-h-0 flex-1 overflow-auto">
+              <Table>
+                {tableHeader}
+                <TableBody>
+                  {items.map((item) => (
                     <TableRow key={item.id}>
                       <TableCell>
                         <div className="font-medium">
@@ -291,28 +286,27 @@ export function CreditRequestsPage() {
                         ) : null}
                       </TableCell>
                     </TableRow>
-                  ))
-                )}
-              </TableBody>
-            </Table>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
           )}
+          <TablePagination
+            page={page}
+            pageSize={pageSize}
+            itemCount={items.length}
+            total={total}
+            loading={loading}
+            error={Boolean(error)}
+            onPageSizeChange={(size) => {
+              setPageSize(size)
+              setPage(1)
+            }}
+            onPrevious={() => setPage((value) => Math.max(1, value - 1))}
+            onNext={() => setPage((value) => value + 1)}
+          />
         </CardContent>
       </Card>
-
-      <TablePagination
-        page={page}
-        pageSize={pageSize}
-        itemCount={items.length}
-        total={total}
-        loading={loading}
-        error={Boolean(error)}
-        onPageSizeChange={(size) => {
-          setPageSize(size)
-          setPage(1)
-        }}
-        onPrevious={() => setPage((value) => Math.max(1, value - 1))}
-        onNext={() => setPage((value) => value + 1)}
-      />
 
       {review ? (
         <Dialog open onOpenChange={(open) => !open && setReview(null)}>
