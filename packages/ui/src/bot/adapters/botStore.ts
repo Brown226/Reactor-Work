@@ -70,6 +70,8 @@ export interface DsBotChatItem {
   kind?: "user" | "bot" | string;
   text?: string;
   time?: number;
+  /** [本地定制] `kind === "process"` 的过程摘要条目（工具调用 / 中间叙述）。 */
+  steps?: Array<{ kind: "text" | "tool"; label: string; text?: string }>;
   id?: string;
   /** 群聊消息的发言人（chatRow 的 `post` 分支按 botId + name 渲染）。 */
   botId?: string;
@@ -282,6 +284,48 @@ const chatCursors = new Map<string, string>();
 const rosterSnapshots = new Map<string, DsBotRoster>();
 
 /**
+ * 落地一份花名册快照到 localStorage（按工作区键）。
+ *
+ * 内存快照只能救「同一次运行内的切换」；应用重启/HMR 换模块后 Map 就空了，
+ * 首屏仍会停在「正在设置你的主 Bot…」。落盘后下次挂载可以同步 hydrate。
+ */
+const ROSTER_SNAPSHOT_PREFIX = "ds-bot:roster-snapshot:";
+
+function readStoredRosterSnapshot(keys: string[]): DsBotRoster | null {
+  if (typeof localStorage === "undefined") return null;
+  for (const key of keys) {
+    try {
+      const raw = localStorage.getItem(`${ROSTER_SNAPSHOT_PREFIX}${key}`);
+      if (!raw) continue;
+      const value = JSON.parse(raw) as DsBotRoster | null;
+      if (value && value.ready === true && value.byId && Array.isArray(value.bots)) {
+        return value;
+      }
+    } catch {
+      // 单个键损坏就当没有，继续尝试下一个键。
+    }
+  }
+  return null;
+}
+
+function writeStoredRosterSnapshot(keys: string[], roster: DsBotRoster): void {
+  if (typeof localStorage === "undefined") return;
+  let payload: string;
+  try {
+    payload = JSON.stringify(roster);
+  } catch {
+    return;
+  }
+  for (const key of keys) {
+    try {
+      localStorage.setItem(`${ROSTER_SNAPSHOT_PREFIX}${key}`, payload);
+    } catch {
+      // 配额满 / 隐私模式：内存快照仍然有效，不因为落盘失败打断首屏。
+    }
+  }
+}
+
+/**
  * 单个工作区的 Agents 集群 store。
  *
  * 生命周期由视图层持有（`useBotStore`），不是模块级单例：不同工作区各有自己的
@@ -290,7 +334,10 @@ const rosterSnapshots = new Map<string, DsBotRoster>();
 export function createBotStore(deps: BotStoreDeps) {
   const listeners = new Set<FeedListener>();
   const workspaceKey = deps.workspaceIdentity?.trim() || deps.workspacePath;
-  let cached: DsBotRoster | null = null;
+  const snapshotKeys = [...new Set([workspaceKey, deps.workspacePath])];
+  // 先同步 hydrate 上次的花名册：首帧就能画出侧栏，后台再换真实结果。
+  let cached: DsBotRoster | null = readStoredRosterSnapshot(snapshotKeys);
+  let hydratedFromStorage = cached !== null;
   let inflight: Promise<DsBotRoster> | null = null;
   let refreshing: Promise<DsBotRoster> | null = null;
   let lastPendingSignature = "";
@@ -574,24 +621,28 @@ export function createBotStore(deps: BotStoreDeps) {
       // 缓存里还是旧目录的话，模型菜单会一直显示过期条目。
       if (
         cached &&
-        payload?.models !== undefined &&
+        typeof payload?.models === "string" &&
+        payload.models !== "" &&
         payload.models !== cached.modelsKey
       ) {
         cached = null;
       }
       // 重挂载优先用上一次的花名册快照：ready 之后侧栏不再停在「正在设置」，
       // 随后在后台换成这次读到的真实结果。
+      //
+      // 注意首帧 `models` 常常是空串：vendor 重挂载时还没有自己的 modelsKey，
+      // 只是先拿一次 state。空串表示「未知」，不能当成「模型目录变了」而拒绝快照，
+      // 否则每次切回来都会退化成真实的冷加载。
       let fromSnapshot = false;
-      if (
-        !cached &&
-        (payload?.models === undefined ||
-          payload.models === rosterSnapshots.get(workspaceKey)?.modelsKey)
-      ) {
-        const snapshot = rosterSnapshots.get(workspaceKey);
-        if (snapshot) {
-          cached = snapshot;
-          fromSnapshot = true;
-        }
+      const requestedModels = payload?.models;
+      const snapshot = rosterSnapshots.get(workspaceKey);
+      const snapshotModelsCompatible =
+        requestedModels === undefined ||
+        requestedModels === "" ||
+        snapshot?.modelsKey === requestedModels;
+      if (!cached && snapshot && snapshotModelsCompatible) {
+        cached = snapshot;
+        fromSnapshot = true;
       }
       if (!cached) {
         if (inflight) return inflight;
@@ -599,6 +650,7 @@ export function createBotStore(deps: BotStoreDeps) {
           .then((roster) => {
             cached = roster;
             rosterSnapshots.set(workspaceKey, roster);
+            writeStoredRosterSnapshot(snapshotKeys, roster);
             return roster;
           })
           .finally(() => {
@@ -606,12 +658,14 @@ export function createBotStore(deps: BotStoreDeps) {
           });
         return inflight;
       }
-      if (fromSnapshot && !inflight) {
+      if ((fromSnapshot || hydratedFromStorage) && !inflight) {
         // 快照只负责首帧；真实数据（新建/删除的 Agent、外部审批）靠这次刷新补齐。
+        hydratedFromStorage = false;
         inflight = loadRoster()
           .then((roster) => {
             cached = roster;
             rosterSnapshots.set(workspaceKey, roster);
+            writeStoredRosterSnapshot(snapshotKeys, roster);
             return roster;
           })
           .catch(() => cached as DsBotRoster)
@@ -621,45 +675,51 @@ export function createBotStore(deps: BotStoreDeps) {
       }
       // 缓存命中时也要刷新待处理交互：审批/提问是外部事件，不刷新的话卡片永远不会出现。
       // 只有集合真的变化才提升 revision，避免每 7.5 秒无意义地重绘整个侧栏。
-      if (refreshing) return refreshing;
+      //
+      // 关键：这里**不能 await**。readPending 会为每个会话发一次 IPC，会话多时
+      // 要几百毫秒到几秒；之前它把每次 `state` 都拖到它返回，重挂载时侧栏就一直
+      // 停在「正在设置你的主 Bot…」。现在先返回已知的花名册，刷新在后台跑，
+      // 下一轮轮询再带回审批/提问。
       const current = cached;
-      refreshing = (async () => {
-        const targets = [
-          ...current.bots
-            .filter((bot) => bot.sessionId?.startsWith("sess_"))
-            .map((bot) => ({
-              sessionId: bot.sessionId as string,
-              botId: bot.id,
-            })),
-          ...(current.rooms ?? []).flatMap((room) =>
-            Object.entries(room.memberSessions ?? {}).map(
-              ([taskId, botId]) => ({
-                sessionId: taskId,
-                botId,
-                roomId: room.id,
-              }),
+      if (!refreshing) {
+        refreshing = (async () => {
+          const targets = [
+            ...current.bots
+              .filter((bot) => bot.sessionId?.startsWith("sess_"))
+              .map((bot) => ({
+                sessionId: bot.sessionId as string,
+                botId: bot.id,
+              })),
+            ...(current.rooms ?? []).flatMap((room) =>
+              Object.entries(room.memberSessions ?? {}).map(
+                ([taskId, botId]) => ({
+                  sessionId: taskId,
+                  botId,
+                  roomId: room.id,
+                }),
+              ),
             ),
-          ),
-        ];
-        const next = await readPending(deps, targets).catch(() => null);
-        if (!next) return current;
-        const signature = pendingSignature(next.questions, next.approvals);
-        if (signature === lastPendingSignature) return current;
-        lastPendingSignature = signature;
-        cached = {
-          ...current,
-          revision: Date.now(),
-          questions: next.questions,
-          work: {
-            ...(current.work ?? { bots: {}, rooms: {}, approvals: [] }),
-            approvals: next.approvals,
-          },
-        };
-        return cached;
-      })().finally(() => {
-        refreshing = null;
-      });
-      return refreshing;
+          ];
+          const next = await readPending(deps, targets).catch(() => null);
+          if (!next) return current;
+          const signature = pendingSignature(next.questions, next.approvals);
+          if (signature === lastPendingSignature) return current;
+          lastPendingSignature = signature;
+          cached = {
+            ...current,
+            revision: Date.now(),
+            questions: next.questions,
+            work: {
+              ...(current.work ?? { bots: {}, rooms: {}, approvals: [] }),
+              approvals: next.approvals,
+            },
+          };
+          return cached;
+        })().finally(() => {
+          refreshing = null;
+        });
+      }
+      return current;
     },
 
     /** 丢掉缓存并通知视图重拉（新建/删除 Agent、会话标题变化等）。 */
