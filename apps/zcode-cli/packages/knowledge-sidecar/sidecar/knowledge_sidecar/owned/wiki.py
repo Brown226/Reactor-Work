@@ -191,6 +191,36 @@ def _source_marker(doc_id: str) -> str:
     return f"<!-- src:{doc_id} -->"
 
 
+# 概念页正文上限（2026-12-13）。每个来源都会追加一节，热门概念能被几十篇文档
+# 追加到几万字，然后被切成几十个 wiki_chunk —— 同一页在检索里被摊薄成很多
+# 小碎片，反而排不过普通文档。超限时保留最新的来源，老的折叠成一句提示。
+MAX_CONCEPT_BODY_CHARS = 12000
+
+
+def _trim_concept_body(body: str, limit: int = MAX_CONCEPT_BODY_CHARS) -> str:
+    if len(body) <= limit:
+        return body
+    idx = body.find("\n## 来自《")
+    if idx < 0:
+        return body[:limit]
+    head = body[:idx].strip()
+    blocks = [b.strip() for b in re.split(r"(?=\n## 来自《)", body[idx:]) if b.strip()]
+    kept: list[str] = []
+    total = len(head) + 60  # 给折叠提示预留空间
+    for block in reversed(blocks):
+        if total + len(block) > limit:
+            break
+        kept.insert(0, block)
+        total += len(block) + 2
+    omitted = len(blocks) - len(kept)
+    note = (
+        f"\n\n> 更早的 {omitted} 个来源小节因篇幅上限已折叠，可在「来源」里按文档查回。"
+        if omitted
+        else ""
+    )
+    return "\n\n".join(part for part in [head, *kept, note.strip()] if part)
+
+
 def merge_concept_from_doc(
     *,
     kb_id: str,
@@ -220,7 +250,7 @@ def merge_concept_from_doc(
         body = str(existing.get("bodyMd") or "")
         if marker in body:
             return existing
-        body = body.rstrip() + "\n\n" + section + "\n"
+        body = _trim_concept_body(body.rstrip() + "\n\n" + section + "\n")
         refs = list(existing.get("sourceRefs") or [])
         if source_ref not in refs:
             refs.append(source_ref)
@@ -515,31 +545,42 @@ def upsert_page(
         ).fetchone()
         if existing:
             page_id = existing["id"]
-            version = int(existing["version"] or 1) + 1
-            # revision snapshot of previous
-            conn.execute(
-                """
-                INSERT OR IGNORE INTO wiki_page_revisions(
-                  id, page_id, version, title, body_md, summary, page_type, status,
-                  aliases_json, edit_source, editor_id, created_at
-                ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
-                """,
-                (
-                    new_id("wrev_"),
-                    page_id,
-                    int(existing["version"] or 1),
-                    existing["title"],
-                    existing["body_md"],
-                    existing["summary"] or "",
-                    existing["page_type"],
-                    existing["status"],
-                    existing["aliases_json"] or "[]",
-                    existing["last_edit_source"] or "pipeline",
-                    existing["last_editor_id"] or "",
-                    now,
-                ),
+            # 内容没变就不涨版本（2026-12-13）：重建 Wiki 会把同一页反复写，
+            # 每次都 +1 的话 50 版上限很快被「重建噪声」占满，真正要找回的那次
+            # 人工编辑反而先被 prune 掉。
+            unchanged = (
+                str(existing["title"]) == str(title)
+                and str(existing["body_md"] or "") == str(body_md or "")
+                and str(existing["summary"] or "") == str(summary or "")
+                and str(existing["page_type"]) == str(page_type)
             )
-            _prune_revisions(conn, page_id)
+            version = int(existing["version"] or 1)
+            if not unchanged:
+                version += 1
+                # revision snapshot of previous
+                conn.execute(
+                    """
+                    INSERT OR IGNORE INTO wiki_page_revisions(
+                      id, page_id, version, title, body_md, summary, page_type, status,
+                      aliases_json, edit_source, editor_id, created_at
+                    ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
+                    """,
+                    (
+                        new_id("wrev_"),
+                        page_id,
+                        int(existing["version"] or 1),
+                        existing["title"],
+                        existing["body_md"],
+                        existing["summary"] or "",
+                        existing["page_type"],
+                        existing["status"],
+                        existing["aliases_json"] or "[]",
+                        existing["last_edit_source"] or "pipeline",
+                        existing["last_editor_id"] or "",
+                        now,
+                    ),
+                )
+                _prune_revisions(conn, page_id)
             conn.execute(
                 """
                 UPDATE wiki_pages SET

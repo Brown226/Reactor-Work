@@ -125,6 +125,12 @@ async def _dispatch(job: dict[str, Any]) -> None:
 
             await run_graph_extract(job)
             jobs.complete(job["id"])
+        elif jtype == "fts_rebuild":
+            # 切词方案变更后的关键词索引重建：只重写 FTS，不解析、不打向量。
+            from knowledge_sidecar.owned import service as owned_service
+
+            owned_service.rebuild_fts(kb_id)
+            jobs.complete(job["id"])
         elif jtype == "mem_consolidate":
             from knowledge_sidecar.evoflow.memory.consolidate import run_consolidate_job
 

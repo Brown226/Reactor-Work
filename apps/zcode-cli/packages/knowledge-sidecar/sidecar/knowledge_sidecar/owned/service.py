@@ -508,6 +508,11 @@ def list_bases(
     include_hidden: bool = True,
 ) -> list[dict[str, Any]]:
     ensure_owned_kb_worker_started()
+    # 切词方案变更的自动修复：第一次列库时对比签名，不一致就排队重建关键词索引。
+    try:
+        ensure_fts_tokenizer_current()
+    except Exception:
+        logger.debug("fts tokenizer check skipped", exc_info=True)
     with db() as conn:
         rows = conn.execute("SELECT * FROM kb_bases WHERE deleted_at IS NULL ORDER BY updated_at DESC").fetchall()
     # Documents live in each KB's own index DB, so counts are gathered per KB.
@@ -3101,11 +3106,82 @@ def reindex_all_bases(*, force: bool = True) -> dict[str, Any]:
     return {"bases": done, "queued": queued, "failed": failed}
 
 
+def rebuild_fts(kb_id: str) -> int:
+    """按当前切词方案重建一个库的关键词索引（不重新解析、不重新向量化）。"""
+    from knowledge_sidecar.owned.retrieve import index_fts
+
+    with db_for_kb(kb_id) as conn:
+        rows = conn.execute(
+            "SELECT id, doc_id, content FROM kb_chunks WHERE enabled=1"
+        ).fetchall()
+        conn.execute("DELETE FROM kb_chunks_fts")
+        for r in rows:
+            index_fts(
+                conn,
+                chunk_id=str(r["id"]),
+                kb_id=kb_id,
+                doc_id=str(r["doc_id"]),
+                content=str(r["content"] or ""),
+            )
+    logger.info("fts rebuilt kb=%s chunks=%s", kb_id, len(rows))
+    return len(rows)
+
+
+# 本进程内只校验一次：None=还没校验，""=已校验但无需重建，其它=最近一次签名。
+_FTS_SIGNATURE_STATE: str | None = None
+
+
+def ensure_fts_tokenizer_current() -> int:
+    """切词方案变了就排队全库重建关键词索引，返回排队的库数。
+
+    为什么必须重建：FTS 里存的是**切好的词串**，jieba 会把「变压器油温」切成
+    「变压器 油温」，二元组兜底只切「变压 压器 …」。两种方案产出的 token 不同，
+    换方案后旧索引对新查询基本匹配不上——中文召回会悄悄变差，且没有任何报错。
+    """
+    global _FTS_SIGNATURE_STATE
+    from knowledge_sidecar import tokenize
+    from knowledge_sidecar.owned import settings as owned_settings
+
+    current = tokenize.tokenizer_signature()
+    if _FTS_SIGNATURE_STATE == current:
+        return 0
+    stored = owned_settings.get_fts_tokenizer_signature()
+    if stored == current:
+        _FTS_SIGNATURE_STATE = current
+        return 0
+    # 先记签名再排队：即便这次进程崩溃，也不会每次启动都重复排队。
+    owned_settings.set_fts_tokenizer_signature(current)
+    _FTS_SIGNATURE_STATE = current
+    with db() as conn:
+        rows = conn.execute(
+            "SELECT id FROM kb_bases WHERE deleted_at IS NULL"
+        ).fetchall()
+    queued = 0
+    for r in rows:
+        kid = str(r["id"] or "").strip()
+        if not kid:
+            continue
+        try:
+            jobs.enqueue(kb_id=kid, type="fts_rebuild", priority=60)
+            queued += 1
+        except Exception:
+            logger.debug("fts rebuild enqueue failed kb=%s", kid, exc_info=True)
+    if queued:
+        logger.info(
+            "fts tokenizer changed %s→%s, queued rebuild for %s kb(s)",
+            stored or "unknown",
+            current,
+            queued,
+        )
+    return queued
+
+
 def delete_document(doc_id: str, *, record_activity: bool = True) -> None:
     title = ""
     kb_id = _kb_id_for_doc(doc_id) or ""
     if not kb_id:
         raise ValueError("document not found")
+    chunk_ids: list[str] = []
     with db_for_kb(kb_id) as conn:
         row = conn.execute(
             "SELECT kb_id, title, file_name FROM kb_documents WHERE id=? AND deleted_at IS NULL",
@@ -3116,6 +3192,11 @@ def delete_document(doc_id: str, *, record_activity: bool = True) -> None:
         kb_id = str(row["kb_id"] or kb_id)
         title = str(row["title"] or row["file_name"] or doc_id)
         now = utc_now()
+        # 分块 id 要趁删除前记下来：图谱节点是按 chunk_id 引用证据的。
+        chunk_ids = [
+            str(r["id"])
+            for r in conn.execute("SELECT id FROM kb_chunks WHERE doc_id=?", (doc_id,))
+        ]
         conn.execute(
             "UPDATE kb_documents SET deleted_at=?, updated_at=? WHERE id=?",
             (now, now, doc_id),
@@ -3129,6 +3210,22 @@ def delete_document(doc_id: str, *, record_activity: bool = True) -> None:
         wiki_mod.purge_source_doc(kb_id, doc_id)
     except Exception:
         logger.warning("wiki purge skipped doc=%s kb=%s", doc_id, kb_id, exc_info=True)
+    # 图谱级联（2026-12-13）：两套图（G2 三元组 kg_nodes/edges 与实体图
+    # graph_entities/relations）都要摘掉这篇文档的证据，否则统计虚高、按实体取证据为空。
+    try:
+        from knowledge_sidecar.owned import kg as kg_mod
+
+        kg_mod.purge_document_chunks(kb_id, chunk_ids)
+    except Exception:
+        logger.warning("kg purge skipped doc=%s kb=%s", doc_id, kb_id, exc_info=True)
+    try:
+        from knowledge_sidecar.owned import graph_store
+
+        with db_for_kb(kb_id) as conn:
+            graph_store.ensure_graph_schema(conn)
+            graph_store.clear_document(conn, kb_id, doc_id)
+    except Exception:
+        logger.debug("graph_store purge skipped doc=%s", doc_id, exc_info=True)
     # Drop queued/running jobs for this document so the worker never picks up
     # a deleted doc and burns retries on "document not found".
     jobs.cancel_jobs_for_doc(doc_id, reason="document deleted")

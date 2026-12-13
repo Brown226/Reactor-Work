@@ -78,6 +78,16 @@ def tokenize(text: str) -> str:
     return " ".join(jieba.cut(text))
 
 
+def tokenizer_signature() -> str:
+    """当前 FTS 切词方案的名字，用来判断索引是否需要重建。
+
+    写入侧把切好的词串存进 FTS；两种方案切出来的 token 不同（jieba 会合并成
+    「变压器」，bigram 只有「变压」「压器」），所以**换方案后旧索引就匹配不上**。
+    把签名落库，启动时对比一次即可知道要不要重建。
+    """
+    return "jieba" if jieba_available() else "bigram"
+
+
 def query_tokens(query: str) -> list[str]:
     """把查询切成 token 列表，供拼 FTS5 的 OR 表达式。
 
@@ -95,4 +105,4 @@ def query_tokens(query: str) -> list[str]:
     return tokens
 
 
-__all__ = ["jieba_available", "query_tokens", "tokenize"]
+__all__ = ["jieba_available", "query_tokens", "tokenize", "tokenizer_signature"]

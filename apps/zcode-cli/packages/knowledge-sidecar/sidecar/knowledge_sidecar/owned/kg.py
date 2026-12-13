@@ -372,6 +372,47 @@ def delete_by_kb(kb_id: str) -> None:
         conn.execute("DELETE FROM kg_nodes WHERE kb_id=?", (kb_id,))
 
 
+def purge_document_chunks(kb_id: str, chunk_ids: list[str]) -> dict[str, int]:
+    """删文档后清掉它在 G2 图里的痕迹（2026-12-13）。
+
+    原先只有整库删除才清图，单篇删除后节点的 ``chunk_ids_json`` 仍指向已不存在
+    的分块：图谱统计虚高、按实体取证据永远取空。这里按分块 id 反推实体，
+    摘掉引用；一个实体如果一个分块都不剩，就把它和相连的边一起删掉。
+    """
+    ids = {str(c) for c in chunk_ids or [] if str(c)}
+    if not ids:
+        return {"nodes": 0, "edges": 0}
+    removed_nodes = 0
+    removed_edges = 0
+    with _kg_conn(kb_id) as conn:
+        rows = conn.execute(
+            "SELECT id, chunk_ids_json FROM kg_nodes WHERE kb_id=?", (kb_id,)
+        ).fetchall()
+        touched: list[Any] = []
+        for r in rows:
+            chunks = _loads(r["chunk_ids_json"], [])
+            keep = [c for c in chunks if str(c) not in ids]
+            if len(keep) == len(chunks):
+                continue
+            if not keep:
+                conn.execute("DELETE FROM kg_nodes WHERE id=?", (r["id"],))
+                removed_nodes += 1
+                touched.append(r["id"])
+            else:
+                conn.execute(
+                    "UPDATE kg_nodes SET chunk_ids_json=?, updated_at=? WHERE id=?",
+                    (json.dumps(keep, ensure_ascii=False), utc_now(), r["id"]),
+                )
+        if touched:
+            placeholders = ",".join("?" * len(touched))
+            cur = conn.execute(
+                f"DELETE FROM kg_edges WHERE kb_id=? AND (src_node_id IN ({placeholders}) OR dst_node_id IN ({placeholders}))",
+                [kb_id, *touched, *touched],
+            )
+            removed_edges += int(cur.rowcount or 0)
+    return {"nodes": removed_nodes, "edges": removed_edges}
+
+
 def stats(kb_id: str) -> dict[str, int]:
     with _kg_conn(kb_id) as conn:
         n = conn.execute("SELECT COUNT(*) AS c FROM kg_nodes WHERE kb_id=?", (kb_id,)).fetchone()["c"]

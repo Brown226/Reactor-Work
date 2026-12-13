@@ -166,7 +166,15 @@ def ocr_pdf(path: str | Path, *, max_pages: int = MAX_PDF_PAGES) -> str:
             doc.close()
         except Exception:
             pass
-    return "\n\n".join(texts).strip()
+    text = "\n\n".join(texts).strip()
+    # 页数上限是省钱用的，但静默截断会让用户以为整份扫描件都进了索引。
+    # 把截断事实写进正文，检索结果和阅读页都能看到。
+    if total > max_pages:
+        text = (
+            f"{text}\n\n> 本文件共 {total} 页，OCR 只识别了前 {max_pages} 页"
+            f"（单文件识别页数上限）。如需完整内容，请拆分后重新导入。"
+        ).strip()
+    return text
 
 
 def ocr_path(path: str | Path) -> str:

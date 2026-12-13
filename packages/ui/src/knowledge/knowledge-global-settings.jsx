@@ -124,11 +124,11 @@ export default function KnowledgeGlobalSettings({ open, onClose, onSaved, notify
         !initial ||
         k !== Number(initial.defaultRetrievalK) ||
         budget !== Number(initial.defaultContextCharBudget);
+      // 清空也是有效操作（= 复位成「跟随模型推荐」），所以不能只在有值时才算变化。
       const chunkChanged =
-        chunkSize !== null &&
-        (!initial ||
-          String(initial.defaultChunkSize || "") !== chunkSizeText ||
-          String(initial.defaultChunkOverlap || "") !== chunkOverlapText);
+        !initial ||
+        String(initial.defaultChunkSize ?? "") !== chunkSizeText ||
+        String(initial.defaultChunkOverlap ?? "") !== chunkOverlapText;
       const payload = {
         defaultEmbeddingModel: form.defaultEmbeddingModel || null,
         defaultRerankModel: form.defaultRerankModel || null,
@@ -146,13 +146,14 @@ export default function KnowledgeGlobalSettings({ open, onClose, onSaved, notify
         payload.defaultContextCharBudget = budget;
       }
       if (chunkChanged) {
+        // null 明确表示「不覆盖」：后端会存 0，且不会改动现有库的分块值。
         payload.defaultChunkSize = chunkSize;
-        payload.defaultChunkOverlap = chunkOverlap ?? 0;
+        payload.defaultChunkOverlap = chunkOverlap;
       }
       await api.setOwnedKnowledgeSettings(payload);
       notify?.(
         retrievalChanged || chunkChanged
-          ? "全局设置已保存；分块/检索参数已同步到所有知识库（分块需重建索引才生效）"
+          ? "全局设置已保存；分块/检索参数已同步（分块需重建索引才生效）"
           : "全局设置已保存",
       );
       onSaved?.();
@@ -324,7 +325,7 @@ export default function KnowledgeGlobalSettings({ open, onClose, onSaved, notify
                     max={8192}
                     min={64}
                     onChange={(e) => patch("defaultChunkSize", e.target.value)}
-                    placeholder="800（按模型推荐）"
+                    placeholder="留空 = 跟随模型推荐"
                     step={20}
                     type="number"
                     value={form.defaultChunkSize}
@@ -337,7 +338,7 @@ export default function KnowledgeGlobalSettings({ open, onClose, onSaved, notify
                     max={8191}
                     min={0}
                     onChange={(e) => patch("defaultChunkOverlap", e.target.value)}
-                    placeholder="120（按模型推荐）"
+                    placeholder="留空 = 跟随模型推荐"
                     step={10}
                     type="number"
                     value={form.defaultChunkOverlap}

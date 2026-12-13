@@ -225,6 +225,8 @@ OCR_MODEL_KEY = "knowledge.owned.ocr_model"
 # 全局分块默认值（0 表示不覆盖模型推荐窗口）。
 DEFAULT_CHUNK_SIZE_KEY = "knowledge.owned.default_chunk_size"
 DEFAULT_CHUNK_OVERLAP_KEY = "knowledge.owned.default_chunk_overlap"
+# FTS 切词方案签名（jieba / bigram）。与当前运行环境不一致时全库重建关键词索引。
+FTS_TOKENIZER_SIG_KEY = "knowledge.owned.fts_tokenizer_signature"
 
 _RETRIEVAL_K_DEFAULT = 6
 _CONTEXT_BUDGET_DEFAULT = 12000
@@ -318,6 +320,21 @@ def set_default_chunk_size(value: int) -> int:
 
 def get_default_chunk_overlap() -> int:
     return _get_int(DEFAULT_CHUNK_OVERLAP_KEY, 0, 0, 8191)
+
+
+def get_fts_tokenizer_signature() -> str:
+    """上次建索引用的切词方案；空字符串 = 本机从未记录过。"""
+    try:
+        raw = cfg_repo.get_app_setting(FTS_TOKENIZER_SIG_KEY)
+    except Exception:
+        return ""
+    return str(raw or "").strip()
+
+
+def set_fts_tokenizer_signature(value: str) -> str:
+    sig = str(value or "").strip()
+    cfg_repo.set_app_setting(FTS_TOKENIZER_SIG_KEY, sig or None)
+    return sig
 
 
 def set_default_chunk_overlap(value: int) -> int:

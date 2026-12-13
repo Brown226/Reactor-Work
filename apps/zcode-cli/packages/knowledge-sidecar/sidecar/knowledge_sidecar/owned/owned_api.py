@@ -894,17 +894,30 @@ def _set_settings(params: dict[str, Any]) -> dict[str, Any]:
         kb_settings.set_ocr_model(str(params.get("ocrModel") or ""))
     if "defaultChunkSize" in params or "defaultChunkOverlap" in params:
         try:
-            size = kb_settings.set_default_chunk_size(
-                int(params.get("defaultChunkSize") or kb_settings.get_default_chunk_size() or 800)
-            )
-            overlap = kb_settings.set_default_chunk_overlap(
-                int(params.get("defaultChunkOverlap") or kb_settings.get_default_chunk_overlap() or 120)
-            )
-            if overlap >= size:
+            # 语义：键缺失 = 保持当前值；显式传 null/空串 = 复位成「跟随模型推荐」（存 0）。
+            # 这里不能用 `or` 兜底：`0` 是合法值（重叠 0），会被当成假值吞掉。
+            if "defaultChunkSize" in params:
+                raw_size = params.get("defaultChunkSize")
+                size = 0 if raw_size in (None, "") else int(raw_size)
+            else:
+                size = kb_settings.get_default_chunk_size()
+            size = kb_settings.set_default_chunk_size(size)
+            if "defaultChunkOverlap" in params:
+                raw_overlap = params.get("defaultChunkOverlap")
+                overlap = 0 if raw_overlap in (None, "") else int(raw_overlap)
+            else:
+                overlap = kb_settings.get_default_chunk_overlap()
+            overlap = kb_settings.set_default_chunk_overlap(overlap)
+            # size=0 表示不覆盖：不要拿 0 去写各库（0 会把分块切坏）。
+            if size and overlap >= size:
                 overlap = max(size - 1, 0)
                 kb_settings.set_default_chunk_overlap(overlap)
-            applied = svc.apply_chunk_defaults_to_all(
-                chunk_size=size, chunk_overlap=overlap
+            applied = (
+                svc.apply_chunk_defaults_to_all(
+                    chunk_size=size, chunk_overlap=overlap
+                )
+                if size
+                else 0
             )
         except (TypeError, ValueError):
             logger.debug("invalid chunk defaults ignored", exc_info=True)

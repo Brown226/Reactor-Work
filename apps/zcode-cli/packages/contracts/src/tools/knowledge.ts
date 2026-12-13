@@ -87,7 +87,14 @@ export const KnowledgeOutputSchema = z
           content: z.string(),
           /** 融合后排序分（越大越靠前）；不同来源不可直接比较，仅用于观察排序。 */
           score: z.number().nullable(),
-          source: z.enum(["keyword", "vector", "hybrid", "title"]).nullable(),
+          /**
+           * 命中的召回腿：keyword/vector 单腿、hybrid 融合、title 标题命中；
+           * kg / graph_entity 是图谱那一路（G2 三元组 / 实体图扩展），
+           * 合并进列表后仍保留来源，便于排查「这条为什么被召回」。
+           */
+          source: z
+            .enum(["keyword", "vector", "hybrid", "title", "kg", "graph_entity"])
+            .nullable(),
           /**
            * 可直接粘进回答的 Markdown 引用链接（zcode-knowledge://）。
            * 模型应原样放在相关句子后，界面会渲染成可点击的原文弹窗。
