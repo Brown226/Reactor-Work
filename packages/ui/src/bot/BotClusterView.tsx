@@ -25,6 +25,7 @@ import {
   type TurnFileChange,
 } from "@/bot/adapters/botTurnChanges.js";
 import { createBotWorkspaceRouting } from "@/bot/adapters/botWorkspaceRouting.js";
+import { createBotClusterLabels } from "@/bot/adapters/botClusterLabels.js";
 import { applyBotModelSelection } from "@/bot/adapters/botModelSelection.js";
 import { useOptionalPlatform } from "@/hooks/usePlatform.js";
 import {
@@ -361,6 +362,9 @@ function BotClusterMain({
       html.style.setProperty("--reactor-bot-box-left", `${Math.round(box.left)}px`);
       html.style.setProperty("--reactor-bot-box-top", `${Math.round(box.top)}px`);
       html.style.setProperty("--reactor-bot-box-height", `${Math.round(box.height)}px`);
+      // 顶栏浮层（DesktopTopOverlay）也挂在集群外面，它要靠这个变量把返回/前进
+      // 右移到 Bot 侧栏右侧，不压在 Bot 左栏上。
+      html.style.setProperty("--reactor-bot-side-w", `${width}px`);
     };
     sync();
     const observer =
@@ -400,6 +404,7 @@ function BotClusterMain({
       html.style.removeProperty("--reactor-bot-box-left");
       html.style.removeProperty("--reactor-bot-box-top");
       html.style.removeProperty("--reactor-bot-box-height");
+      html.style.removeProperty("--reactor-bot-side-w");
     };
   }, []);
 
@@ -890,7 +895,6 @@ function BotClusterMain({
       // 端口只声明本适配器调用的子集，按 never 断言即可（与上方 deps 一致）。
       platform: platform as never,
       providerSettingsService: services.providerSettingsService as never,
-      botsService: services.botsService as never,
       ...(services.cuaPermissionService
         ? { cuaPermissionService: services.cuaPermissionService as never }
         : {}),
@@ -989,7 +993,7 @@ function BotClusterMain({
           />
         </svg>
       </button>
-      <DsBotApp />
+      <DsBotApp labels={createBotClusterLabels(locale)} />
     </div>
   );
 }

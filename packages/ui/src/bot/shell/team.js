@@ -258,6 +258,10 @@ export function createTeam() {
       cards,
       turnClock,
     }),
+    // [Reactor 本地定制] 侧栏的刷新按钮：丢掉 roster 缓存，下一轮 state 轮询重读。
+    refreshRoster: async () => {
+      await call("refresh");
+    },
     // [Reactor 本地定制] 上游 About 页的「应用更新 / DSH 更新 / 检查更新」一组动作。
     // Reactor 是 Web 宿主：没有 Electron 自动更新，也没有「DSH」这个宿主概念
     // （Reactor 自己就是宿主）。所以这里全部给诚实空实现——页面能打开、状态显示

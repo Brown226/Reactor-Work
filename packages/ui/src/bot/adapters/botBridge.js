@@ -302,6 +302,7 @@ const NORMALIZE = {
 
 const ENDPOINTS = {
   state: () => botStore.readState(),
+  refresh: () => botStore.refresh(),
   chat: (payload) => botStore.readChat(payload),
   send: (payload) => botStore.send(payload),
   "create-bot": (payload) => botStore.createBot(payload),
@@ -368,12 +369,6 @@ const ENDPOINTS = {
   "computer-system-status": (payload) => botStore.computerSystemStatus(payload),
   "computer-permission": (payload) => botStore.computerPermission(payload),
   "computer-shot": (payload) => botStore.computerShot(payload),
-  // IM 机器人：桌面端走 botsService（无底层者仍可读降级）。
-  "im-add": (payload) => botStore.imAdd(payload),
-  "im-update": (payload) => botStore.imUpdate(payload),
-  "im-remove": (payload) => botStore.imRemove(payload),
-  "im-login-start": (payload) => botStore.imLoginStart(payload),
-  "im-login-wait": (payload) => botStore.imLoginWait(payload),
   // 群 Goal：本地群设置持久化（见 botFeatureGroups.ts），不再是 web 拒绝。
   "goal-draft": (payload) => botStore.goalDraft(payload),
   "goal-control": (payload) => botStore.goalControl(payload),

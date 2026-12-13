@@ -21,7 +21,6 @@ import { isOffPeakTerminalStatus } from "@zcode/shared";
 import { createHostNetworkCapture } from "./hostNetworkCapture.js";
 import { randomUUID } from "node:crypto";
 import { createPluginSandboxRegistrationBridge } from "./pluginSandbox/index.js";
-import { createWindowTopicResourceRelay } from "./windowTopicResourceRelay.js";
 import {
   MessagePortProtocol,
   ChannelServer,
@@ -44,7 +43,6 @@ import { materializeBrowserRecordingArtifact } from "./browserRecordingArtifactM
 import { mainToExtensionWindowMessageSchema } from "@zcode/shared/extension-host";
 import {
   ServiceCollection,
-  IBotsService,
   ICredentialService,
   IFileService,
   IClientConfigService,
@@ -107,7 +105,6 @@ import {
   getAppConfigDir,
   OffPeakModelUnavailableError,
   OffPeakPermanentDispatchError,
-  type BotProjectConnection,
   type HostApiNetworkTransport,
   type OffPeakRequestAuthBuilder,
 } from "@zcode/services/node";
@@ -164,7 +161,6 @@ import {
   createRemoteMediaPreviewProxy,
   type RemoteMediaPreviewProxy,
 } from "./remoteMediaPreviewProxy.js";
-import { watchCronRunBotDelivery } from "./cronBotDelivery.js";
 import { createHostRemoteWorkspaceProxyState } from "./hostRemoteWorkspaceProxyState.js";
 import {
   createServerRemoteWorkspaceServiceCollection,
@@ -204,7 +200,6 @@ import { pushDynamicWorkflowUserModeToRemoteHosts } from "./remoteDynamicWorkflo
 import { connectDesktopSourceServer } from "./connectDesktopSourceServer.js";
 import { prepareRemoteWorkspaceIdentity } from "./remoteWorkspacePreparation.js";
 import { createWindowHostControllerRuntime } from "./windowHostControllerService.js";
-import { resolveBotRemoteWorkspace } from "./botRemoteWorkspaceResolver.js";
 import { SourceServerDirectory } from "./sourceServerDirectory.js";
 import { connectSourceServerTarget } from "./connectSourceServerTarget.js";
 import {
@@ -1146,27 +1141,6 @@ async function dispatchCronRun(request: CronRunDispatchRequest): Promise<{
         mode: request.mode,
       });
     }
-    const botsService = targetServices.getOptional(IBotsService);
-    if (botsService) {
-      try {
-        await watchCronRunBotDelivery({
-          automationId: request.automationId,
-          runId: promptTraceId,
-          workspaceKey,
-          workspacePath: request.workspacePath,
-          ...(request.workspaceIdentity ? { workspaceIdentity: request.workspaceIdentity } : {}),
-          taskId: task.taskId,
-          repo: cronAutomationRepo,
-          botsService,
-        });
-      } catch (error) {
-        // Bot 回推是 best-effort 辅助通道；配置/凭据/订阅失败不能阻断 automation 派发与结算。
-        logger.warn(
-          `automation Bot delivery subscription failed automation=${request.automationId} provider=unknown`,
-          error,
-        );
-      }
-    }
     trackedKey = cronRunSubscriptionKey(task.taskId, promptTraceId);
     trackCronRunOutcome({
       zcodeTaskService,
@@ -1872,47 +1846,15 @@ function notifyProjectChange(): void {
     .catch((error) => logger.warn("failed to notify project change", error));
 }
 
-/** Bot 只取得当前 Source 代际，不拥有连接，也不创建 logical tab。 */
-function resolveBotProjectConnection(hostId: string): BotProjectConnection | undefined {
+/** 复用窗口已有 Source 连接时，只取它的 owner，不拥有连接、也不创建 logical tab。 */
+function resolveRemoteConnectionOwner(hostId: string): object | undefined {
   const serverId = parseRemoteWorkspaceIdentity(
     buildRemoteHostWorkspaceIdentity(hostId, "/"),
   )?.sourceServerId;
   if (!serverId) return undefined;
   const registered = windowRemoteConnectionRegistry.getOnlineSource(serverId);
-  if (registered) {
-    const services = registered.services;
-    return {
-      owner: registered.capabilities?.physicalOwner?.() ?? services,
-      taskService: createControllerRoutedTaskService(services.get(IZCodeTaskService), {
-        kind: "local",
-      }),
-      modelSelectionService: services.get(IModelSelectionService),
-      agentService: services.get(IZCodeAgentService),
-      bindWorkspace: async (target) => {
-        await registered.capabilities?.bindWorkspaceIdentity?.({
-          workspacePath: target.workspacePath,
-          stableWorkspaceIdentity: target.workspaceIdentity,
-          legacyRouteHint: target.workspaceIdentity,
-        });
-      },
-    };
-  }
-  const connection = sourceServerConnectionManager?.getOnlineConnection(serverId);
-  if (!connection) return undefined;
-  return {
-    owner: connection.services,
-    taskService: createControllerRoutedTaskService(connection.services.zcodeTaskService, {
-      kind: "local",
-    }),
-    modelSelectionService: connection.services.modelSelectionService,
-    agentService: connection.services.zcodeAgentService,
-    bindWorkspace: async (target) => {
-      await connection.services.sourceServerWorkspaceService.resolveWorkspace({
-        workspacePath: target.workspacePath,
-        legacyRouteHint: target.workspaceIdentity,
-      });
-    },
-  };
+  if (registered) return registered.capabilities?.physicalOwner?.() ?? registered.services;
+  return sourceServerConnectionManager?.getOnlineConnection(serverId)?.services;
 }
 
 function requireActiveHostApiNetworkTransport(): HostApiNetworkTransport {
@@ -1943,7 +1885,6 @@ async function ensureSourceServerConnectionManager(): Promise<SourceServerConnec
       connectServer: (options) =>
         connectDesktopSourceServer(options, {
           resolveServices: (scope) => windowRemoteConnectionRegistry.resolveScopedServices(scope),
-          getBots: () => activeServices?.getOptional(IBotsService),
           readDynamicWorkflowMode: async () =>
             (await activeServices?.get(ISettingService).get())?.dynamicWorkflowMode,
           onModeSyncError: (error) =>
@@ -1987,9 +1928,7 @@ async function createWindowRemoteConnectionHandle(params: {
   }
   const closeListeners = new Set<(event: WindowRemoteConnectionCloseEvent) => void>();
   const reconnectListeners = new Set<() => void>();
-  let topicResourceRelay: ReturnType<typeof createWindowTopicResourceRelay> | undefined;
   const notifyClose = (event: WindowRemoteConnectionCloseEvent) => {
-    topicResourceRelay?.dispose();
     for (const listener of closeListeners) {
       listener(event);
     }
@@ -2041,17 +1980,11 @@ async function createWindowRemoteConnectionHandle(params: {
       intent: params.membershipIntent ?? "add",
     });
     params.signal.throwIfAborted();
-    topicResourceRelay = createWindowTopicResourceRelay({
-      getPeerAgentService: () => connection?.services.zcodeAgentService,
-      resolveServices: (scope) => windowRemoteConnectionRegistry.resolveScopedServices(scope),
-      getBots: () => activeServices?.getOptional(IBotsService),
-    });
     try {
       connection = await connectServerRemote(admission.target, {
         signal: params.signal,
         fetchImpl: requireActiveHostApiNetworkTransport().fetch,
         commitMembership: admission.commit,
-        topicResourceChannel: topicResourceRelay.channel,
         onClose: ({ code, reason }) => {
           sourceClosed = true;
           detachOwnSourceSettings();
@@ -2059,7 +1992,6 @@ async function createWindowRemoteConnectionHandle(params: {
         },
       });
     } catch (error) {
-      topicResourceRelay.dispose();
       throw error;
     }
   } else {
@@ -2177,7 +2109,6 @@ async function createWindowRemoteConnectionHandle(params: {
   }
 
   if (params.signal.aborted) {
-    topicResourceRelay?.dispose();
     await disposeHostRemoteConnection(connection);
     throw new Error("远程连接已取消");
   }
@@ -2297,7 +2228,6 @@ async function createWindowRemoteConnectionHandle(params: {
       }
       disposed = true;
       detachOwnSourceSettings();
-      topicResourceRelay?.dispose();
       closeListeners.clear();
       reconnectListeners.clear();
       managerStateSubscription?.dispose();
@@ -3301,7 +3231,7 @@ parentPort.on("message", async (e: Electron.MessageEvent) => {
       const navigation = createProjectWorkspaceNavigation({
         projectService: services.get(IProjectService),
         remoteProjectService: services.get(IRemoteProjectService),
-        readConnectionOwner: (hostId) => resolveBotProjectConnection(hostId)?.owner,
+        readConnectionOwner: (hostId) => resolveRemoteConnectionOwner(hostId),
         openRemoteWorkspace: async ({ host, directories, owner, assertCurrent }) => {
           assertHost();
           const serverId = parseRemoteWorkspaceIdentity(
@@ -4099,14 +4029,6 @@ parentPort.on("message", async (e: Electron.MessageEvent) => {
                   },
                 });
               },
-              resolveBotProjectConnection,
-              resolveBotRemoteWorkspace: (workspace) =>
-                sourceServerDirectory
-                  ? resolveBotRemoteWorkspace(workspace, "lookup", {
-                      directory: sourceServerDirectory,
-                      listSessions: () => windowRemoteConnectionRegistry.listSessions(),
-                    })
-                  : Promise.resolve(null),
               setWorkspaceProjection,
               remoteProjectConnection: {
                 connectHost: async (host) => {

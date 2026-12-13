@@ -897,7 +897,6 @@ export function App({
     () => ({
       ...taskListE2EActions,
       setWorkspaceMainView,
-      sendBotMessage: (message) => services.botsService.handleInboundMessage(message),
       submitBotGroupInput: (params) => {
         const submit = services.zcodeTaskService.submitBotGroupInput;
         if (!submit) throw new Error("Task material admission unavailable");
@@ -922,7 +921,6 @@ export function App({
     }),
     [
       locale,
-      services.botsService,
       services.zcodeTaskService,
       services.zcodeAgentService,
       setLocale,

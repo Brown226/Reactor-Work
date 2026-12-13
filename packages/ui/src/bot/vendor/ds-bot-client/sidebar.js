@@ -1033,7 +1033,7 @@ const bootHint = () => {
 };
 
 export function TeamSidebar(props) {
-  const { wide, useRoster, useUi, useSessions, actions } = props;
+  const { wide, useRoster, useUi, useSessions, actions, listOrder = "recent" } = props;
   const listRef = useRef(null);
   const roster = useRoster((value) => value);
   const markedUnread = useUi((value) => value.unread);
@@ -1089,14 +1089,20 @@ export function TeamSidebar(props) {
         at: Math.max(0, ...agent.sessions.map((id) => stamps[id] ?? 0)) || agent.createdAt,
       })),
     ];
-    return entries.sort(
-      (a, b) =>
-        Number(Boolean(b.item.pinned)) - Number(Boolean(a.item.pinned)) ||
+    return entries.sort((a, b) => {
+      const pinned = Number(Boolean(b.item.pinned)) - Number(Boolean(a.item.pinned));
+      if (pinned !== 0) return pinned;
+      // [Reactor 本地定制] 显示顺序切换（最近对话 / 最近创建 / 最早创建）。
+      if (listOrder === "created")
+        return Number(b.item.createdAt ?? 0) - Number(a.item.createdAt ?? 0);
+      if (listOrder === "earliest")
+        return Number(a.item.createdAt ?? 0) - Number(b.item.createdAt ?? 0);
+      return (
         Number(a.item.order ?? Number.MAX_SAFE_INTEGER) -
-          Number(b.item.order ?? Number.MAX_SAFE_INTEGER) ||
-        b.at - a.at,
-    );
-  }, [roster, updated]);
+          Number(b.item.order ?? Number.MAX_SAFE_INTEGER) || b.at - a.at
+      );
+    });
+  }, [roster, updated, listOrder]);
   const sections = roster.sections ?? [];
   const sectionSet = useMemo(() => new Set(sections.map((sec) => sec.id)), [sections]);
   const ungrouped = useMemo(
@@ -1493,17 +1499,6 @@ export function TeamSidebar(props) {
           "button",
           {
             type: "button",
-            className: "bt-round",
-            "aria-label": t("New…"),
-            title: t("New…"),
-            onClick: () => actions.openNewChat("new"),
-          },
-          h(PlusIcon),
-        ),
-        h(
-          "button",
-          {
-            type: "button",
             className: "bt-round bt-side-collapse",
             "aria-label": t("Collapse sidebar"),
             title: t("Collapse sidebar"),
@@ -1562,6 +1557,10 @@ export function TeamSidebar(props) {
     "div",
     { className: wideContent ? "bt-side" : "bt-side bt-rail", onKeyDown: typeToSearch },
     top,
+    // [Reactor 本地定制] 侧栏一级分类的插槽（专家 / 团队）。上游没有这个位置：
+    // 列表按窗口宽度自行决定 rail，页签必须长在左栏内部，否则会被 `.bt-leftcol`
+    // 的 fixed 定位盖住。只在宽内容时渲染；rail 放不下文字页签。
+    wideContent ? props.listTabs ?? null : null,
     wideContent && roster.readOnly
       ? h("div", { className: "bt-hint bt-read-only", role: "status" }, hostText(roster.readOnly))
       : null,

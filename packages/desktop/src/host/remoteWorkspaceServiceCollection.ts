@@ -16,7 +16,6 @@ import {
   IZCodeSessionService,
   IConversationShareService,
   createUnsupportedConversationShareService,
-  IBotsService,
   IFileWatcherService,
   IOAuthService,
   IModelSelectionService,
@@ -81,7 +80,6 @@ export const REMOTE_WORKSPACE_RPC_REGISTRATIONS = [
   ["zcodeAgentService", IZCodeAgentService],
   ["zcodeSessionService", IZCodeSessionService],
   ["conversationShareService", IConversationShareService],
-  ["botsService", IBotsService],
   ["fileWatcherService", IFileWatcherService],
   ["oauthService", IOAuthService],
   ["providerSettingsService", IProviderSettingsService],
@@ -216,7 +214,6 @@ export function createServerRemoteWorkspaceServiceCollection(params: {
         ? createUnsupportedRemoteConversationShareService()
         : params.connectionServices.conversationShareService,
     )
-    .register(IBotsService, params.connectionServices.botsService)
     .register(IFileWatcherService, params.connectionServices.fileWatcherService)
     .register(IOAuthService, params.connectionServices.oauthService)
     .register(IProviderSettingsService, params.connectionServices.providerSettingsService)

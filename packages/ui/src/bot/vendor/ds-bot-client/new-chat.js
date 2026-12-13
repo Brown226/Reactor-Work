@@ -3,7 +3,7 @@ import { FishLogo } from '../../adapters/primitives.js'
 import { PlusIcon, PeopleIcon, ArrowUpIcon } from './icons.js'
 import { AdminStar, BotMark } from './mark.js'
 import { useEscape } from './overlay-hooks.js'
-import { CreateBot } from './create-bot.js'
+import { CreateExpertDialog } from './create-expert-dialog.js'
 import { QUICK_EDGES, useFlip, useGlide, useMorph } from './motion.js'
 import { t } from './i18n.js'
 import { sendsOnEnter } from './enter-key.js'
@@ -22,7 +22,7 @@ export function NewChat({ mode, sectionId = null, paneLeft, roster, actions }) {
   const [draft, setDraft] = useState(mode === 'create' ? { name: '', fromList: false, sectionId } : null)
   const inputRef = useRef(null)
   const close = () => actions.closeOverlay()
-  useEscape(close)
+  useEscape(close, !draft)
   const wanted = query.trim().toLowerCase()
   const matches = roster.bots.filter(bot => !picked.includes(bot.id) && bot.id !== admin && (wanted === '' || bot.name.toLowerCase().includes(wanted) || (bot.role ?? '').toLowerCase().includes(wanted)))
   const choosingAdmin = group && admin === null
@@ -115,12 +115,11 @@ export function NewChat({ mode, sectionId = null, paneLeft, roster, actions }) {
   const drop = useRef(null)
   useMorph(drop, listed)
   if (draft) {
-    return h('div', { className: 'bt-pane', style: { left: paneLeft } },
-      h(CreateBot, {
-        roster, actions, start: draft, brief: message.trim(), canGoBack: draft.fromList,
-        onBack: draft.fromList ? () => { setDraft(null); setTimeout(() => inputRef.current?.focus()) } : close,
-        onCreated: created,
-      }))
+    return h(CreateExpertDialog, {
+      roster, actions, start: draft, brief: message.trim(),
+      onBack: draft.fromList ? () => { setDraft(null); setTimeout(() => inputRef.current?.focus()) } : close,
+      onCreated: created,
+    })
   }
   const adminBot = admin === null ? undefined : roster.byId[admin]
   const recipients = adminBot ? [adminBot, ...pickedBots] : pickedBots

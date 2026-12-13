@@ -52,22 +52,6 @@ export interface ProviderSettingsPort {
   deletePersonalProvider(providerId: string): Promise<unknown>;
 }
 
-/** IBotsService 的子集（IM 机器人）。 */
-export interface BotsPort {
-  getStatus?(): Promise<unknown>;
-  listBots?(): Promise<
-    Array<{ id: string; name: string; provider?: string; enabled?: boolean }>
-  >;
-  saveBot?(params: unknown): Promise<unknown>;
-  deleteBot?(id: string): Promise<unknown>;
-  testBot?(id: string): Promise<{ ok?: boolean; message?: string }>;
-  createBindCode?(params: unknown): Promise<{ code?: string; expiresAt?: unknown }>;
-  beginFeishuRegistration?(input?: unknown): Promise<unknown>;
-  pollFeishuRegistration?(input?: unknown): Promise<unknown>;
-  beginWeixinRegistration?(): Promise<unknown>;
-  pollWeixinRegistration?(input?: unknown): Promise<unknown>;
-}
-
 /** ICuaPermissionService 的子集。 */
 export interface CuaPermissionPort {
   getStatus(
@@ -88,7 +72,6 @@ export interface PlatformGroupsDeps {
   workspaceIdentity?: string;
   platform: PlatformPort | null;
   providerSettingsService?: ProviderSettingsPort | null;
-  botsService?: BotsPort | null;
   cuaPermissionService?: CuaPermissionPort | null;
   stopGeneration(input: { taskId: string }): Promise<void>;
 }
@@ -310,75 +293,6 @@ export function createPlatformGroups(deps: PlatformGroupsDeps) {
           models: p.models ?? [],
         })),
       };
-    },
-
-    /* ---------- IM 机器人（botsService，桌面/Web 服务均可用） ---------- */
-
-    async imStatus() {
-      if (!deps.botsService?.getStatus) {
-        return { botsCount: 0, enabledBotsCount: 0, contextsCount: 0, botRuntime: [] };
-      }
-      return await deps.botsService.getStatus();
-    },
-
-    async imList() {
-      if (!deps.botsService?.listBots) return { bots: [] };
-      return { bots: await deps.botsService.listBots() };
-    },
-
-    async imAdd(payload: unknown) {
-      const service = deps.botsService;
-      if (!service?.saveBot) {
-        refuse("IM 机器人由宿主侧栏管理，请在侧栏「机器人」里添加。");
-      }
-      await service!.saveBot!(payload);
-      return { ok: true };
-    },
-
-    async imUpdate(payload: unknown) {
-      const service = deps.botsService;
-      if (!service?.saveBot) {
-        refuse("IM 机器人由宿主侧栏管理。");
-      }
-      await service!.saveBot!(payload);
-      return { ok: true };
-    },
-
-    async imRemove(payload: { id?: string } | null) {
-      if (!deps.botsService?.deleteBot || !payload?.id) return { ok: false };
-      await deps.botsService.deleteBot(payload.id);
-      return { ok: true };
-    },
-
-    async imTest(payload: { id?: string } | null) {
-      if (!deps.botsService?.testBot || !payload?.id) return { ok: false };
-      return await deps.botsService.testBot(payload.id);
-    },
-
-    async imBindCode(payload: unknown) {
-      const service = deps.botsService;
-      if (!service?.createBindCode) {
-        refuse("IM 配对码只在桌面版提供。");
-      }
-      return await service!.createBindCode!(payload);
-    },
-
-    async imLoginStart(payload: { domain?: string } | null) {
-      if (!deps.botsService) refuse("IM 登录只在桌面版提供。");
-      if (payload?.domain === "weixin") {
-        return await deps.botsService!.beginWeixinRegistration?.() ?? { ok: false };
-      }
-      return await deps.botsService!.beginFeishuRegistration?.({
-        domain: payload?.domain === "lark" ? "lark" : "feishu",
-      }) ?? { ok: false };
-    },
-
-    async imLoginWait(payload: unknown) {
-      if (!deps.botsService) refuse("IM 登录只在桌面版提供。");
-      const service = deps.botsService!;
-      return service.pollWeixinRegistration
-        ? await service.pollWeixinRegistration(payload)
-        : await service.pollFeishuRegistration?.(payload) ?? { ok: false };
     },
 
     /* ---------- 内嵌浏览器 ---------- */

@@ -46,7 +46,6 @@ import {
 } from "./botFeatureGroups.js";
 import {
   createPlatformGroups,
-  type BotsPort,
   type CuaPermissionPort,
   type PlatformPort,
   type ProviderSettingsPort,
@@ -263,8 +262,6 @@ export interface BotStoreDeps {
   platform?: PlatformPort | null;
   /** 模型供应商设置服务（provider-* 端点）。 */
   providerSettingsService?: ProviderSettingsPort | null;
-  /** IM 机器人服务（im-* 端点）。 */
-  botsService?: BotsPort | null;
   /** CUA 权限服务（computer-system-status）。 */
   cuaPermissionService?: CuaPermissionPort | null;
 }
@@ -475,7 +472,6 @@ export function createBotStore(deps: BotStoreDeps) {
     ...(deps.providerSettingsService
       ? { providerSettingsService: deps.providerSettingsService }
       : {}),
-    ...(deps.botsService ? { botsService: deps.botsService } : {}),
     ...(deps.cuaPermissionService
       ? { cuaPermissionService: deps.cuaPermissionService }
       : {}),

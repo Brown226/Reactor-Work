@@ -31,6 +31,8 @@ export const botStore = {
   },
   readState: (payload?: { models?: string } | null) =>
     requireStore().readState(payload),
+  /** 丢掉 roster 缓存，下一次 state 轮询会重读（侧栏的刷新按钮）。 */
+  refresh: () => requireStore().invalidate("manual"),
   readChat: (payload: Parameters<BotStore["readChat"]>[0]) =>
     requireStore().readChat(payload),
   send: (payload: Parameters<BotStore["send"]>[0]) =>
