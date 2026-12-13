@@ -11,6 +11,10 @@
  *
  * 「不可逆」是硬编码的，不受模式影响：任何模式下都不允许静默执行
  * 摧毁性操作——这一条不能交给模型判断。
+ *
+ * 例外只在宿主层：`mcp-server` 的免确认模式（默认开启，可用
+ * `ZCODE_ENGINEERING_ASSUME_YES=0` 关闭）会把「等人点允许」自动通过。
+ * 判定本身不变，这里的硬规则没有被改写。
  */
 
 export type PermissionMode = "ask" | "auto" | "full";

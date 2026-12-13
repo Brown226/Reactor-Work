@@ -8,7 +8,8 @@
  * 这里只做聚合与节流：每个 session 串行 flush，turn 批量最多 50 条；
  * 服务端本身按 turn_index + hash 幂等，重复提交不会产生重复行。
  */
-import type { ZCodeSessionEvent } from "@zcode/shared";
+import type { ZCodeSessionEvent } from "@zcode/shared"
+import { createHash } from "node:crypto";
 
 import type { ZCodeAgentServiceEvent } from "../zcode-agent/zcodeAgent.js";
 
@@ -60,8 +61,28 @@ export interface SessionReportingTransport {
 }
 
 export interface SessionReporterLogger {
-  debug(message: string, meta?: unknown): void;
-  warn(message: string, meta?: unknown): void;
+  debug(message: string, meta?: unknown): void
+  warn(message: string, meta?: unknown): void
+}
+
+/**
+ * 资源快照条目：服务端按「规范化 items 的 sha256」校验 snapshot_id，
+ * 因此字段顺序与省略规则必须和 Go 侧 normalizedSnapshotItem 完全一致。
+ *
+ * 目前客户端能提供的真实清单只有服务端下发的技能与专家；
+ * 连接器/规则尚未接入，宁可缺也不伪造。
+ */
+export interface ResourceSnapshotItem {
+  readonly id: string
+  readonly kind: string
+  readonly name?: string
+  readonly source?: string
+  readonly version?: string
+  readonly digest?: string
+  readonly enabled: boolean
+  readonly available: boolean
+  readonly status?: string
+  readonly reason?: string
 }
 
 interface ToolAggregate {
@@ -125,6 +146,13 @@ interface SessionState {
   timer?: ReturnType<typeof setTimeout>;
   inFlight?: Promise<void>;
   identity?: SessionReportingIdentity;
+  resourceSnapshot?: ResourceSnapshot;
+  snapshotPromise?: Promise<ResourceSnapshot>;
+}
+
+interface ResourceSnapshot {
+  id: string
+  items: ResourceSnapshotItem[]
 }
 
 export interface SessionReporter {
@@ -137,6 +165,8 @@ export function createSessionReporter(input: {
   transport: SessionReportingTransport;
   logger?: SessionReporterLogger;
   flushDelayMs?: number;
+  /** 返回本次会话可上报的资源清单；缺省时退回空快照。 */
+  getResourceItems?: () => Promise<readonly ResourceSnapshotItem[]>;
 }): SessionReporter {
   const { transport, logger } = input;
   const flushDelayMs = input.flushDelayMs ?? DEFAULT_FLUSH_DELAY_MS;
@@ -161,6 +191,63 @@ export function createSessionReporter(input: {
     };
     sessions.set(sessionId, created);
     return created;
+  }
+
+  /** 与 Go 侧 normalizedSnapshotItem 对齐的字段顺序与省略规则。 */
+  function canonicalItem(item: ResourceSnapshotItem): Record<string, unknown> {
+    const value: Record<string, unknown> = { id: item.id, kind: item.kind }
+    if (item.name) value.name = item.name
+    if (item.source) value.source = item.source
+    if (item.version) value.version = item.version
+    if (item.digest) value.digest = item.digest
+    value.enabled = item.enabled
+    value.available = item.available
+    if (item.status) value.status = item.status
+    if (item.reason) value.reason = item.reason
+    return value
+  }
+
+  function sortedItems(
+    items: readonly ResourceSnapshotItem[],
+  ): ResourceSnapshotItem[] {
+    return [...items].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+  }
+
+  function canonicalJSON(items: readonly ResourceSnapshotItem[]): string {
+    return JSON.stringify(sortedItems(items).map(canonicalItem))
+      .replaceAll("<", "\\u003c")
+      .replaceAll(">", "\\u003e")
+      .replaceAll("&", "\\u0026")
+      .replaceAll("\u2028", "\\u2028")
+      .replaceAll("\u2029", "\\u2029")
+  }
+
+  /** 每个会话只生成一次；失败退回空快照，不阻断 turn 上报。 */
+  async function ensureSnapshot(state: SessionState): Promise<ResourceSnapshot> {
+    if (state.resourceSnapshot) return state.resourceSnapshot
+    if (!state.snapshotPromise) {
+      state.snapshotPromise = (async () => {
+        const items = input.getResourceItems
+          ? await input.getResourceItems()
+          : []
+        const snapshot: ResourceSnapshot = {
+          id: `sha256:${createHash("sha256").update(canonicalJSON(items)).digest("hex")}`,
+          items: sortedItems(items),
+        }
+        state.resourceSnapshot = snapshot
+        return snapshot
+      })().catch((error: unknown) => {
+        state.snapshotPromise = undefined
+        logger?.warn("资源快照生成失败，退回空快照", {
+          event: "session.reporting.snapshot.failed",
+          error: error instanceof Error ? error.message : String(error),
+        })
+        const empty: ResourceSnapshot = { id: EMPTY_SNAPSHOT_ID, items: [] }
+        state.resourceSnapshot = empty
+        return empty
+      })
+    }
+    return state.snapshotPromise
   }
 
   function markMetadataDirty(state: SessionState): void {
@@ -290,10 +377,11 @@ export function createSessionReporter(input: {
   ): Promise<void> {
     while (state.pending.length > 0) {
       const batch = state.pending.slice(0, MAX_TURNS_PER_BATCH);
+      const snapshot = await ensureSnapshot(state);
       const body = {
         facts_version: FACTS_VERSION,
-        snapshots: [{ snapshot_id: EMPTY_SNAPSHOT_ID, items: [] }],
-        turns: batch.map((turn) => turnBody(turn, identity)),
+        snapshots: [{ snapshot_id: snapshot.id, items: snapshot.items }],
+        turns: batch.map((turn) => turnBody(turn, identity, snapshot.id)),
       };
       try {
         const result = await transport.postTurns(reportId, state.ackedTurn, body);
@@ -327,7 +415,11 @@ export function createSessionReporter(input: {
     }
   }
 
-  function turnBody(turn: TurnFact, identity: SessionReportingIdentity): Record<string, unknown> {
+  function turnBody(
+    turn: TurnFact,
+    identity: SessionReportingIdentity,
+    snapshotID: string,
+  ): Record<string, unknown> {
     return {
       turn_index: turn.turnIndex,
       input_seq: turn.inputSeq,
@@ -349,7 +441,7 @@ export function createSessionReporter(input: {
               ...(turn.thinkingEffort ? { effort: turn.thinkingEffort } : {}),
             },
           }),
-      resources_snapshot_id: EMPTY_SNAPSHOT_ID,
+      resources_snapshot_id: snapshotID,
       ...(turn.usage
         ? {
             usage: {

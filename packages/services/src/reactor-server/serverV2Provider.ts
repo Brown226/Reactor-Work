@@ -276,7 +276,18 @@ export async function readManagedModelIds(
   for (const provider of view.providers) {
     if (provider.personalConfig === undefined) continue;
     if (!isReactorServerManagedApiKey(personalConfig(provider)?.access?.apiKey)) continue;
-    ids.push(...providerModelIds(provider));
+    // 只收会话模型：provider 里现在也躺着 image/video/embedding/rerank（给设置页
+    // 分区管理用），它们进对话模型下拉只会让用户选到"一发 400"的条目。
+    // kind 缺省按 text 处理，兼容这次改动之前写入的配置。
+    for (const model of provider.models) {
+      // 候选视图把模型配置放在 effectiveConfig 上（没有 config 字段）。
+      const kind = String(
+        (model.effectiveConfig as { kind?: unknown } | undefined)?.kind ?? "text",
+      )
+        .trim()
+        .toLowerCase();
+      if (kind === "text" || kind === "chat") ids.push(String(model.modelId));
+    }
   }
   return ids;
 }

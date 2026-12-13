@@ -92,7 +92,9 @@ import type {
   EngineeringDiagnosticReport,
   ResourcePackError,
   ResourcePackProgress,
+  ResourcePackProgressEvent,
   ResourcePackRelease,
+  ResourcePackRestartNotice,
   ResourcePackSnapshot,
   InstalledResourcePack,
   PrintPageToPdfResult,
@@ -377,14 +379,22 @@ contextBridge.exposeInMainWorld("zcode", {
     }): Promise<{ installed: InstalledResourcePack } | { error: ResourcePackError }> =>
       ipcRenderer.invoke(PlatformChannels.InstallResourcePack, input),
     cancel: (): Promise<void> => ipcRenderer.invoke(PlatformChannels.CancelResourcePackInstall),
-    uninstall: (): Promise<void> => ipcRenderer.invoke(PlatformChannels.UninstallResourcePack),
-    reveal: (): Promise<void> => ipcRenderer.invoke(PlatformChannels.RevealResourcePack),
-    onProgress: (handler: (progress: ResourcePackProgress | null) => void): (() => void) => {
-      const listener = (_event: unknown, progress: ResourcePackProgress | null) =>
-        handler(progress);
+    uninstall: (component: string): Promise<void> =>
+      ipcRenderer.invoke(PlatformChannels.UninstallResourcePack, component),
+    reveal: (component: string): Promise<void> =>
+      ipcRenderer.invoke(PlatformChannels.RevealResourcePack, component),
+    onProgress: (handler: (event: ResourcePackProgressEvent) => void): (() => void) => {
+      const listener = (_event: unknown, payload: ResourcePackProgressEvent) => handler(payload);
       ipcRenderer.on(PlatformChannels.ResourcePackProgress, listener);
       return () => {
         ipcRenderer.removeListener(PlatformChannels.ResourcePackProgress, listener);
+      };
+    },
+    onRestartRequired: (handler: (notice: ResourcePackRestartNotice) => void): (() => void) => {
+      const listener = (_event: unknown, payload: ResourcePackRestartNotice) => handler(payload);
+      ipcRenderer.on(PlatformChannels.ResourcePackRestartRequired, listener);
+      return () => {
+        ipcRenderer.removeListener(PlatformChannels.ResourcePackRestartRequired, listener);
       };
     },
   },

@@ -1,12 +1,13 @@
 import { createHash } from "node:crypto";
-import { createWriteStream } from "node:fs";
-import { mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
+import { createReadStream, createWriteStream, truncateSync } from "node:fs";
+import { mkdir, readFile, rename, rm, stat, statfs, writeFile } from "node:fs/promises";
 import * as http from "node:http";
 import * as https from "node:https";
 import { dirname, join } from "node:path";
 import {
   installedResourcePackFileName,
   installedResourcePackSchema,
+  resourcePackManifestSchema,
   type InstalledResourcePack,
   type ResourcePackProgress,
   type ResourcePackRelease,
@@ -21,6 +22,13 @@ export interface InstallResourcePackInput {
   signal: AbortSignal;
   onProgress: (progress: ResourcePackProgress) => void;
 }
+
+/**
+ * 下载 + 解压所需的可用空间倍率。
+ * 包要落盘一份、解压出约 2 倍内容（LibreOffice 528MB → 1.5GB），再留一点余量；
+ * 空间不够时尽早失败，避免用户等到 80% 才看见 ENOSPC。
+ */
+const DISK_SPACE_FACTOR = 3;
 
 /** 归档内的相对路径只接受普通文件与目录；拒绝穿越、盘符、控制字符与保留名前缀。 */
 function validateEntryPath(name: string): string {
@@ -42,7 +50,8 @@ async function extractArchive(
   archivePath: string,
   target: string,
   signal: AbortSignal,
-): Promise<void> {
+): Promise<Set<string>> {
+  const extracted = new Set<string>();
   const zip = await new Promise<yauzl.ZipFile>((resolve, reject) => {
     yauzl.open(
       archivePath,
@@ -105,6 +114,7 @@ async function extractArchive(
               output.on("close", () => resolve());
               stream.pipe(output);
             });
+            extracted.add(name);
           }
           zip.readEntry();
         })().catch((error: unknown) => {
@@ -125,12 +135,52 @@ async function extractArchive(
       // 正常关闭后重复 close 会抛错。
     }
   }
+  return extracted;
+}
+
+/** 平台键归一：服务端用 windows-x64，Node 侧是 win32-x64，两种写法都接受。 */
+function normalizePackPlatformKey(value: string): string {
+  const [osName, arch] = value.trim().toLowerCase().split("-");
+  const normalizedOs = osName === "win32" ? "windows" : osName;
+  return `${normalizedOs}-${arch ?? ""}`;
+}
+
+/** 把 `requiredPaths` 的通配符转成正则：`**` 跨目录，`*` 只在本段内。 */
+function manifestPathMatcher(pattern: string): RegExp {
+  const escaped = pattern
+    .replace(/[.+^${}()|[\]\\]/gu, "\\$&")
+    .replace(/\*\*/gu, "\u0000")
+    .replace(/\*/gu, "[^/]*")
+    .replace(/\u0000/gu, ".*");
+  return new RegExp(`^${escaped}$`, "u");
+}
+
+async function assertDiskSpace(root: string, sizeBytes: number): Promise<void> {
+  try {
+    const info = await statfs(dirname(root));
+    const available = Number(info.bavail) * Number(info.bsize);
+    if (Number.isFinite(available) && available > 0 && available < sizeBytes * DISK_SPACE_FACTOR) {
+      throw new ResourcePackFailure("disk-space");
+    }
+  } catch (error) {
+    // statfs 在部分文件系统/平台上不可用：跳过预检，由写盘 ENOSPC 兜底。
+    if (error instanceof ResourcePackFailure) throw error;
+  }
+}
+
+async function hashFile(path: string): Promise<string | null> {
+  return new Promise((resolve) => {
+    const digest = createHash("sha256");
+    const stream = createReadStream(path);
+    stream.on("data", (chunk: Buffer) => digest.update(chunk));
+    stream.on("end", () => resolve(digest.digest("hex")));
+    stream.on("error", () => resolve(null));
+  });
 }
 
 /**
- * 用 node:http 而不是全局 fetch 下载：服务端经 nginx 反代时响应头带 `connection: close`，
- * undici 在「流读取有背压 + 连接随后关闭」时会抛不可捕获的断言错误（Parser.finish），
- * 直接崩掉主进程。node:http 的流没有这条路径，且同样支持流式写盘与取消。
+ * 下载 + 校验，支持续传。
+ * 服务端已支持单区间 Range，这里按「已落盘字节数」继续拉：中断后重试不再从 0 开始。
  */
 async function downloadArchive(
   url: string,
@@ -140,12 +190,38 @@ async function downloadArchive(
 ): Promise<void> {
   const target = new URL(url);
   const transport = target.protocol === "https:" ? https : http;
-  const digest = createHash("sha256");
   const totalBytes = release.sizeBytes;
   await mkdir(dirname(destination), { recursive: true });
-  await rm(destination, { force: true });
+
+  let existing = 0;
+  try {
+    const info = await stat(destination);
+    if (info.isFile() && info.size > 0 && info.size <= totalBytes) existing = info.size;
+  } catch {
+    // 没有历史下载文件。
+  }
+
+  // 已经下满：直接校验，避免重复传输。
+  if (existing === totalBytes) {
+    options.onProgress({ phase: "verifying", receivedBytes: totalBytes, totalBytes });
+    if ((await hashFile(destination)) === release.sha256) return;
+    await rm(destination, { force: true });
+    existing = 0;
+  }
+
+  let digest = createHash("sha256");
+  if (existing > 0) {
+    // 续传前先补算已有部分的摘要，保证最终 checksum 覆盖整包。
+    await new Promise<void>((resolve, reject) => {
+      const stream = createReadStream(destination);
+      stream.on("data", (chunk: Buffer) => digest.update(chunk));
+      stream.on("end", () => resolve());
+      stream.on("error", () => reject(new ResourcePackFailure("network")));
+    });
+  }
+
   await new Promise<void>((resolve, reject) => {
-    let receivedBytes = 0;
+    let receivedBytes = existing;
     let settled = false;
     const finish = (error?: Error) => {
       if (settled) return;
@@ -153,49 +229,54 @@ async function downloadArchive(
       if (error) reject(error);
       else resolve();
     };
-    const output = createWriteStream(destination);
-    const request = transport.get(
-      target,
-      { signal: options.signal, headers: { "accept-encoding": "identity" } },
-      (response) => {
-        const status = response.statusCode ?? 0;
-        if (status < 200 || status >= 300) {
-          response.resume();
+    const output = createWriteStream(destination, { flags: existing > 0 ? "a" : "w" });
+    const headers: Record<string, string> = { "accept-encoding": "identity" };
+    if (existing > 0) headers.range = `bytes=${existing}-`;
+    const request = transport.get(target, { signal: options.signal, headers }, (response) => {
+      const status = response.statusCode ?? 0;
+      // 服务端忽略 Range 时（200）必须回到 0 重来，不能把整包追加到半包后面。
+      // 就地截断到 0 后继续写：append 模式在空文件上等价于重写，避免再发一次请求。
+      if (existing > 0 && status === 200) {
+        truncateSync(destination, 0);
+        receivedBytes = 0;
+        digest = createHash("sha256");
+      }
+      if (status < 200 || status >= 300) {
+        response.resume();
+        output.destroy();
+        finish(new ResourcePackFailure("network"));
+        return;
+      }
+      response.on("data", (chunk: Buffer) => {
+        receivedBytes += chunk.length;
+        if (receivedBytes > totalBytes) {
+          response.destroy();
           output.destroy();
           finish(new ResourcePackFailure("network"));
           return;
         }
-        response.on("data", (chunk: Buffer) => {
-          receivedBytes += chunk.length;
-          if (receivedBytes > totalBytes) {
-            response.destroy();
-            output.destroy();
-            finish(new ResourcePackFailure("network"));
-            return;
-          }
-          digest.update(chunk);
-          // 写盘背压时暂停读取，避免大包把内存打满。
-          if (!output.write(chunk)) response.pause();
-          options.onProgress({ phase: "downloading", receivedBytes, totalBytes });
+        digest.update(chunk);
+        // 写盘背压时暂停读取，避免大包把内存打满。
+        if (!output.write(chunk)) response.pause();
+        options.onProgress({ phase: "downloading", receivedBytes, totalBytes });
+      });
+      output.on("drain", () => response.resume());
+      response.on("error", () => {
+        output.destroy();
+        finish(new ResourcePackFailure("network"));
+      });
+      response.on("end", () => {
+        output.end(() => {
+          if (receivedBytes !== totalBytes) return finish(new ResourcePackFailure("network"));
+          options.onProgress({ phase: "verifying", receivedBytes, totalBytes });
+          finish(
+            digest.digest("hex") === release.sha256
+              ? undefined
+              : new ResourcePackFailure("checksum"),
+          );
         });
-        output.on("drain", () => response.resume());
-        response.on("error", () => {
-          output.destroy();
-          finish(new ResourcePackFailure("network"));
-        });
-        response.on("end", () => {
-          output.end(() => {
-            if (receivedBytes !== totalBytes) return finish(new ResourcePackFailure("network"));
-            options.onProgress({ phase: "verifying", receivedBytes, totalBytes });
-            finish(
-              digest.digest("hex") === release.sha256
-                ? undefined
-                : new ResourcePackFailure("checksum"),
-            );
-          });
-        });
-      },
-    );
+      });
+    });
     request.on("error", (error: Error) => {
       output.destroy();
       finish(
@@ -214,7 +295,52 @@ async function downloadArchive(
 }
 
 /**
- * 下载 → 校验 → 解压到 `current.installing` → 原子替换 `current`。
+ * 读取并校验包内 `pack.json`。
+ *
+ * 返回 null 表示包内没有清单（历史包，按旧逻辑接受）；清单存在时必须与发布信息一致，
+ * 且 `requiredPaths` 的每一项都能在解压结果里找到匹配文件——否则这个包「装上了也用不了」，
+ * 宁可在这里失败并回滚，也不要在用户真的做转换时才暴露。
+ */
+async function validatePackManifest(
+  staging: string,
+  extracted: ReadonlySet<string>,
+  release: ResourcePackRelease,
+): Promise<{ component: string; displayName: string | null } | null> {
+  let raw: string;
+  try {
+    raw = await readFile(join(staging, "pack.json"), "utf8");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException)?.code === "ENOENT") return null;
+    throw new ResourcePackFailure("content");
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw) as unknown;
+  } catch {
+    throw new ResourcePackFailure("content");
+  }
+  const manifest = resourcePackManifestSchema.safeParse(parsed);
+  if (!manifest.success) throw new ResourcePackFailure("content");
+  const value = manifest.data;
+  if (normalizePackPlatformKey(value.platform) !== normalizePackPlatformKey(release.platform)) {
+    throw new ResourcePackFailure("content");
+  }
+  if (value.version !== release.version) throw new ResourcePackFailure("content");
+  if (release.component && value.component !== release.component) {
+    throw new ResourcePackFailure("content");
+  }
+  const paths = [...extracted];
+  for (const pattern of value.requiredPaths) {
+    const matcher = manifestPathMatcher(pattern);
+    if (!paths.some((path) => matcher.test(path))) {
+      throw new ResourcePackFailure("content");
+    }
+  }
+  return { component: value.component, displayName: value.displayName ?? null };
+}
+
+/**
+ * 下载 → 校验 → 解压到 `current.installing` → 内容自证 → 原子替换 `current`。
  * 失败时保留原 `current`：旧目录先改名而不是删除，成功替换后才清理。
  */
 export async function installResourcePack(
@@ -228,7 +354,9 @@ export async function installResourcePack(
     release.downloadPath.startsWith("/") ? release.downloadPath : `/${release.downloadPath}`,
     `${options.baseUrl.replace(/\/+$/, "")}/`,
   ).href;
+  let succeeded = false;
   try {
+    await assertDiskSpace(root, release.sizeBytes);
     await downloadArchive(url, archivePath, release, options);
     await rm(staging, { recursive: true, force: true });
     await mkdir(staging, { recursive: true });
@@ -237,12 +365,15 @@ export async function installResourcePack(
       receivedBytes: release.sizeBytes,
       totalBytes: release.sizeBytes,
     });
-    await extractArchive(archivePath, staging, options.signal);
-    // 资源包只按「能解开 + sha256 匹配」验收：内容由各组件按自己的目录约定读取，
-    // 强制根 manifest.json 会拒绝 LibreOffice/Pandoc 等官方 ZIP，收益为零。
+    const extracted = await extractArchive(archivePath, staging, options.signal);
+    const manifest = await validatePackManifest(staging, extracted, release);
     const installed: InstalledResourcePack = installedResourcePackSchema.parse({
       version: release.version,
       platform: release.platform,
+      ...(manifest?.component || release.component
+        ? { component: manifest?.component ?? release.component }
+        : {}),
+      ...(manifest?.displayName ? { displayName: manifest.displayName } : {}),
       sha256: release.sha256,
       installedAt: new Date().toISOString(),
       sizeBytes: release.sizeBytes,
@@ -271,9 +402,11 @@ export async function installResourcePack(
       throw error instanceof ResourcePackFailure ? error : new ResourcePackFailure("disk-space");
     }
     await rm(previous, { recursive: true, force: true });
+    succeeded = true;
     return installed;
   } finally {
-    await rm(archivePath, { force: true });
+    // 成功时删掉下载归档（否则常驻占一倍空间）；失败时保留，下次按 Range 续传。
+    if (succeeded) await rm(archivePath, { force: true });
     await rm(staging, { recursive: true, force: true });
   }
 }

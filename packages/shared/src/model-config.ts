@@ -82,8 +82,40 @@ export const modelPropertiesDataSchema = z
     ...sparseShape(completeModelPropertiesDataSchema.shape),
     inputFormat: modelInputFormatDataSchema.nullable().optional(),
     outputFormat: modelOutputFormatDataSchema.nullable().optional(),
+    /*
+     * 非对话模型专用字段。对话模型永远不写这几个键，所以放在 sparse 层就够，
+     * 不进 completeModelPropertiesDataSchema —— 那个 schema 是"全必填"语义，
+     * 塞可选字段进去会让所有 text 模型的完整性校验失去意义。
+     *
+     * dimension：embedding 输出维度，必须与模型实际返回一致（bge-m3 = 1024）。
+     * batchSize：一次请求送多少条文本，embedding / rerank 都适用。
+     * topN：rerank 最多返回多少条命中。
+     */
+    dimension: z.number().int().positive().optional(),
+    batchSize: z.number().int().positive().optional(),
+    topN: z.number().int().positive().optional(),
   })
   .strict();
+
+/** 非对话模型（embedding / rerank / image / video）的完整性 schema。 */
+export const completeNonChatModelPropertiesDataSchema = z
+  .object({
+    dimension: z.number().int().positive().optional(),
+    batchSize: z.number().int().positive().optional(),
+    topN: z.number().int().positive().optional(),
+  })
+  // 用 passthrough 而不是 strict：网关下发的 image/video 模型仍然带着
+  // contextWindow / inputFormat 那一整套（buildGatewayModelConfig 照旧写全），
+  // 严格模式会把这些键判成"未知字段"，让企业模型一进设置页就被标红。
+  .passthrough();
+
+export const completeNonChatModelConfigDataSchema = z
+  .object({
+    enabled: z.boolean(),
+    properties: completeNonChatModelPropertiesDataSchema,
+    optionSpecs: z.object({}).passthrough().optional(),
+  })
+  .passthrough();
 
 export const completeModelOptionSpecsDataSchema = z
   .object({
@@ -109,6 +141,15 @@ export const completeModelConfigDataSchema = z
 export const modelConfigDataSchema = z
   .object({
     ...sparseShape(completeModelConfigDataSchema.shape),
+    /**
+     * 模型能力类型，与服务端目录的 `kind` 一致（2026-12-13）。
+     *
+     * 为什么加在配置里：模型设置要按「对话 / 图像 / 视频 / 向量 / 重排序」
+     * 分区管理，而 provider 的模型条目原先只有 enabled/properties/optionSpecs，
+     * 没有地方表达"这是个向量模型"。放进 properties 会被 `.strict()` 拒绝，
+     * 所以只能作为 ModelConfig 的顶层可选字段。
+     */
+    kind: z.enum(["text", "image", "video", "embedding", "rerank"]).optional(),
     properties: modelPropertiesDataSchema.nullable().optional(),
     optionSpecs: modelOptionSpecsDataSchema.nullable().optional(),
   })

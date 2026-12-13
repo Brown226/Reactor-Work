@@ -88,6 +88,14 @@ export const providerConfigDataSchema = z
     logo: providerLogoDataSchema.nullable().optional(),
     access: providerAccessDataSchema.nullable().optional(),
     api: providerApiDataSchema.nullable().optional(),
+    /**
+     * 这个供应商服务于哪一类模型，与服务端 `kind` 对齐（2026-12-13）。
+     *
+     * 缺省 `text`：兼容所有既有配置 —— 它们本来就只有对话模型。
+     * 有了它，模型设置才能让「向量模型」有独立的一套供应商和密钥，
+     * 而不是和对话模型挤在同一份配置里。
+     */
+    kind: z.enum(["text", "image", "video", "embedding", "rerank"]).optional(),
     builtinModelIds: modelIdsDataSchema,
     personalModelIds: modelIdsDataSchema,
     modelOrder: modelIdsDataSchema,

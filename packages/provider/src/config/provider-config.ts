@@ -173,6 +173,8 @@ export type ProviderConfigObject = Readonly<z.infer<typeof providerConfigDataSch
 export class ProviderConfig extends ConfigOverlay<ProviderConfig> {
   readonly group?: ProviderConfigObject["group"];
   readonly logo?: ProviderConfigObject["logo"];
+  /** 供应商服务的模型类型；缺省 text（既有配置全是对话模型）。 */
+  readonly kind?: ProviderConfigObject["kind"];
   readonly access?: ProviderAccessConfig | null;
   readonly api?: ProviderApiConfig | null;
   readonly builtinModelIds?: ProviderConfigObject["builtinModelIds"];
@@ -184,6 +186,7 @@ export class ProviderConfig extends ConfigOverlay<ProviderConfig> {
     super();
     this.group = input.group;
     this.logo = freezeProviderLogo(input.logo);
+    this.kind = input.kind;
     this.access = input.access;
     this.api = input.api;
     this.builtinModelIds = freezeModelIds(input.builtinModelIds);
@@ -197,6 +200,7 @@ export class ProviderConfig extends ConfigOverlay<ProviderConfig> {
     return new ProviderConfig({
       group: this.overlayValue(this.group, next.group),
       logo: this.overlayValue(this.logo, next.logo),
+      kind: this.overlayValue(this.kind, next.kind),
       access: overlayProviderAccess(this.access, next.access),
       api: this.overlayConfig(this.api, next.api),
       builtinModelIds: this.overlayValue(this.builtinModelIds, next.builtinModelIds),
@@ -221,6 +225,7 @@ export class ProviderConfig extends ConfigOverlay<ProviderConfig> {
   withoutGroup(): ProviderConfig {
     return new ProviderConfig({
       logo: this.logo,
+      kind: this.kind,
       access: this.access,
       api: this.api,
       builtinModelIds: this.builtinModelIds,
@@ -235,6 +240,7 @@ export class ProviderConfig extends ConfigOverlay<ProviderConfig> {
     return new ProviderConfig({
       group: this.group,
       logo: this.logo,
+      kind: this.kind,
       access: this.access,
       api: this.api,
       builtinModelIds: source?.builtinModelIds,
@@ -253,6 +259,7 @@ export class ProviderConfig extends ConfigOverlay<ProviderConfig> {
     return objectWithoutUndefined({
       group: this.group,
       logo: this.logo,
+      kind: this.kind,
       access: this.access?.toJSON() ?? this.access,
       api: this.api?.toJSON() ?? this.api,
       builtinModelIds: this.builtinModelIds,

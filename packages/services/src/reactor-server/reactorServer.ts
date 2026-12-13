@@ -241,9 +241,14 @@ export interface IReactorServerService {
    * 旧服务端不实现；设置页在发现本地缓存缺邮箱时补拉一次。
    */
   refreshProfile?(): Promise<ReactorServerUserInfo>;
-  login(input: ReactorServerLoginInput): Promise<ReactorServerStatus>;
-  /** Web 专用：账号密码换 Server-V2 token；其余登录后处理与桌面端一致。 */
-  loginWithPassword?(input: {
+  /**
+   * 账号密码登录（唯一登录方式，2026-12-13 起）。
+   *
+   * 原先还有一条浏览器授权（OAuth 回环）的 `login()`，产品上已经废弃：
+   * 服务端统一走 `/auth/login`，桌面端不需要开浏览器。应急口令
+   * （`REACTOR_SERVER_LOCAL_MODE_PASSWORD`）也在这个入口里判定。
+   */
+  loginWithPassword(input: {
     serverUrl: string;
     username: string;
     password: string;

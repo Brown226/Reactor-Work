@@ -9,6 +9,7 @@ import {
   completeModelPropertiesDataSchema,
   completeModelOptionSpecsDataSchema,
   completeModelConfigDataSchema,
+  completeNonChatModelConfigDataSchema,
   type enumOptionSpecDataSchema,
   type limitOptionSpecDataSchema,
   type modelInputFormatDataSchema,
@@ -284,12 +285,15 @@ export type ModelConfigObject = Readonly<z.infer<typeof modelConfigDataSchema>>;
 
 export class ModelConfig extends ConfigOverlay<ModelConfig> {
   readonly enabled?: ModelConfigObject["enabled"];
+  /** 模型能力类型（text / image / video / embedding / rerank）；缺省按对话处理。 */
+  readonly kind?: ModelConfigObject["kind"];
   readonly properties?: ModelPropertiesConfig | null;
   readonly optionSpecs?: ModelOptionSpecsConfig | null;
 
   constructor(input: ModelConfigInput = {}) {
     super();
     this.enabled = input.enabled;
+    this.kind = input.kind;
     this.properties = input.properties;
     this.optionSpecs = input.optionSpecs;
     Object.freeze(this);
@@ -302,6 +306,7 @@ export class ModelConfig extends ConfigOverlay<ModelConfig> {
   static fromData(config: ModelConfigObject): ModelConfig {
     return new ModelConfig({
       enabled: config.enabled,
+      kind: config.kind,
       properties:
         config.properties == null
           ? config.properties
@@ -316,18 +321,29 @@ export class ModelConfig extends ConfigOverlay<ModelConfig> {
   overlay(next: ModelConfig): ModelConfig {
     return new ModelConfig({
       enabled: this.overlayValue(this.enabled, next.enabled),
+      kind: this.overlayValue(this.kind, next.kind),
       properties: this.overlayConfig(this.properties, next.properties),
       optionSpecs: this.overlayConfig(this.optionSpecs, next.optionSpecs),
     });
   }
 
   validateComplete(path: readonly string[] = []): readonly ConfigValidationIssue[] {
-    return validateConfigSchema(completeModelConfigDataSchema, this.toJSON(), path);
+    // 完整性 schema 不认识 kind（它是 sparse 层新增的可选字段），
+    // 直接喂进去会被 .strict() 判成未知键，所以校验前先摘掉。
+    const { kind, ...rest } = this.toJSON();
+    // 非对话模型没有上下文窗口、输入模态、推理档位这些概念，套对话模型的完整
+    // schema 只会报一串"缺字段"。它们走只认 dimension / batchSize / topN 的轻量
+    // schema（passthrough，兼容网关下发时带全量 properties 的旧形态）。
+    if (kind === "image" || kind === "video" || kind === "embedding" || kind === "rerank") {
+      return validateConfigSchema(completeNonChatModelConfigDataSchema, rest, path);
+    }
+    return validateConfigSchema(completeModelConfigDataSchema, rest, path);
   }
 
   toJSON(): ModelConfigObject {
     return objectWithoutUndefined({
       enabled: this.enabled,
+      kind: this.kind,
       properties: this.properties?.toJSON() ?? this.properties,
       optionSpecs: this.optionSpecs?.toJSON() ?? this.optionSpecs,
     });

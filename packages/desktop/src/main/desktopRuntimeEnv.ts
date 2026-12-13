@@ -28,7 +28,7 @@ import {
   type SourceServerArtifactPolicy,
   type ZCodeRuntimeEnv,
 } from "@zcode/shared";
-import { externalResourceDir } from "@zcode/shared/node";
+import { externalResourceDir, listExternalResourcePackRoots } from "@zcode/shared/node";
 import { resolvePlatformKeyForPackagedApp } from "../../scripts/target-platform.mjs";
 import {
   getAppConfigDir,
@@ -666,7 +666,9 @@ export function resolvePreinstalledArchiveRoots(): string[] {
     isElectronAppPackaged()
       ? join(process.resourcesPath, BUNDLED_PREINSTALLED_TOOLS_DIR)
       : null,
-    // 资源包：office 四件套归档。
+    // 组件维度资源包：resources/packs/<component>/current/bundled-preinstalled-tools
+    ...listExternalResourcePackRoots().map(({ root }) => join(root, BUNDLED_PREINSTALLED_TOOLS_DIR)),
+    // 旧单包目录：resources/current/bundled-preinstalled-tools（升级前安装的机器）。
     externalResourceDir(BUNDLED_PREINSTALLED_TOOLS_DIR),
     join(import.meta.dirname, "../../bundled-tools", platformKey, BUNDLED_PREINSTALLED_TOOLS_DIR),
     join(process.cwd(), "bundled-tools", platformKey, BUNDLED_PREINSTALLED_TOOLS_DIR),

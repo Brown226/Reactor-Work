@@ -20,7 +20,6 @@ import {
   type ReactorServerBillingSnapshot,
   type ReactorServerCreditRequest,
   type ReactorServerKnowledgeModel,
-  type ReactorServerLoginInput,
   type ReactorServerPolicyView,
   type ReactorServerRequestAuth,
   type ReactorServerStatus,
@@ -31,7 +30,6 @@ import type { ReactorMyQuota } from "./reactorServerP4Endpoints.js";
 import { resetLocalModeAfterVersionChange } from "./localModeReset.js";
 import type { ReactorServerModelInfo } from "./reactorServerClient.js";
 import {
-  loginServerV2WithLoopback,
   logoutServerV2LegacySession,
   refreshServerV2LegacyTokens,
   refreshServerV2Tokens,
@@ -125,7 +123,6 @@ export function createServerV2Service(
   const { credentials, providerSettings } = options;
   const now = options.now ?? (() => Date.now());
   const fetchImpl = options.fetchImpl ?? fetch;
-  const loginWithLoopback = options.loginWithLoopback ?? loginServerV2WithLoopback;
   const apiKeyName = options.modelApiKeyName?.trim() || DEFAULT_API_KEY_NAME;
   const sessionClientType = options.sessionClientType?.trim() || "desktop";
   const sessionClientVersion = options.sessionClientVersion?.trim() || "0.0.0";
@@ -139,14 +136,6 @@ export function createServerV2Service(
   let cachedProviderId: string | null | undefined;
   let cachedProviderByModelId: ReadonlyMap<string, string> = new Map();
   let cachedGatewayBaseUrl: string | null | undefined;
-  /**
-   * 进行中的浏览器授权登录的取消通道。
-   *
-   * 浏览器授权没有天然终点（用户不开页面、开错页面、走开），必须能主动放弃，
-   * 否则表单会一直停在「登录中…」且输入框禁用。同一时刻只允许一个登录流程，
-   * 发起新登录会中止旧的。
-   */
-  let loginAbort: AbortController | null = null;
   let cachedModels: readonly string[] = [];
   let clientCache: { serverUrl: string; client: ServerV2Client } | null = null;
   let refreshInFlight: Promise<StoredTokens> | null = null;
@@ -961,125 +950,25 @@ export function createServerV2Service(
     };
   }
 
-  async function login(input: ReactorServerLoginInput): Promise<ReactorServerStatus> {
-    // 本地应急模式：在「服务端地址」框里填固定口令即可跳过浏览器授权，直接进本地工作区。
-    // ⚠ 必须在 normalizeServerUrl 之前判定：口令不是合法地址，先 normalize 会直接抛错。
-    // 也必须在任何网络请求之前：断网时连授权页都打不开，只有这条路能进去。
-    // 口令填在地址框而非单独密码框，是为了不让旁人一眼看出存在后门。
-    if (
-      REACTOR_SERVER_LOCAL_MODE_PASSWORD &&
-      input.serverUrl.trim() === REACTOR_SERVER_LOCAL_MODE_PASSWORD
-    ) {
-      await credentials.save(REACTOR_SERVER_CREDENTIAL_KEYS.localMode, new Date().toISOString());
-      lastError = null;
-      logger.warn(undefined, "已进入本地应急模式（未连接企业服务端）");
-      return getStatus();
-    }
-    let serverUrl = normalizeServerUrl(input.serverUrl);
-    // 新登录可能换服务端/用户：先作废旧知识库投影，避免旧目录配新 Key 被并发使用。
-    sessionGeneration += 1;
-    await knowledgeCatalogWrite.catch(() => undefined);
-    await credentials.delete(SERVER_V2_KNOWLEDGE_MODELS_CREDENTIAL_KEY).catch(() => undefined);
-    await credentials.delete(SERVER_V2_CREDENTIAL_KEYS.gatewayBaseUrl).catch(() => undefined);
-    cachedGatewayBaseUrl = null;
-    // V2 凭据由浏览器授权页收集；保留旧字段只为不破坏 IReactorServerLoginInput。
-    const previousKey = await loadModelApiKey();
-    // 每次登录一个独立的取消通道：用户点「取消」或再次发起登录时，
-    // 上一次的回调等待必须立刻结束，否则表单会一直被禁用。
-    loginAbort?.abort();
-    const abort = new AbortController();
-    loginAbort = abort;
-    let tokens: ServerV2Tokens;
-    try {
-      tokens = await loginWithLoopback({
-        serverUrl,
-        openExternal: options.openExternal,
-        ...(options.clientId ? { clientId: options.clientId } : {}),
-        ...(options.scopes ? { scopes: options.scopes } : {}),
-        ...(options.loginTimeoutMs !== undefined ? { timeoutMs: options.loginTimeoutMs } : {}),
-        // 管理台前端地址与 API 端口不同时，以 OAuth issuer 为准持久化，
-        // 否则后续模型目录/知识库同步仍会打到代理入口。
-        onResolvedServerUrl: (resolved) => {
-          serverUrl = normalizeServerUrl(resolved);
-        },
-        signal: abort.signal,
-        fetchImpl,
-      });
-    } finally {
-      // 只清理自己这一份，避免把并发登录的新通道也清掉。
-      if (loginAbort === abort) loginAbort = null;
-    }
-    await saveTokens(serverUrl, tokens);
-    await saveLoginMethod("oauth");
-
-    try {
-      const profile = await getClientFor(serverUrl).profile(tokens.accessToken);
-      const user = toUserInfo(profile);
-      await saveUser(user);
-      lastError = null;
-      if (user.mustChangePassword) {
-        if (previousKey) {
-          await credentials.delete(SERVER_V2_CREDENTIAL_KEYS.modelApiKey).catch(() => undefined);
-          cachedModelApiKey = null;
-        }
-        await clearEnterpriseProviderModels(providerSettings, providerLogger).catch(
-          () => undefined,
-        );
-        // 默认密码账号不再被踢回浏览器改密页，也不再抛错打断登录：保留会话并返回
-        // 「已登录 + mustChangePassword」状态，由 Root 的强制改密弹窗拦住工作区。
-        // 抛错会让登录页把它当失败处理，用户永远进不到弹窗。
-        lastError = "账号需要先修改初始密码";
-        return getStatus();
-      }
-
-      const modelKey = await createNewModelApiKey();
-      if (previousKey && previousKey.id !== modelKey.id) {
-        await getClientFor(serverUrl)
-          .revokeApiKey(tokens.accessToken, previousKey.id)
-          .catch(() => undefined);
-      }
-      try {
-        await syncModels();
-      } catch (error) {
-        lastError = errorMessage(error);
-        logger.warn(undefined, "登录成功但模型目录同步失败（不影响登录，可稍后重试）", {
-          serverUrl,
-          error: lastError,
-        });
-      }
-      usageReporting.start();
-      void usageReporting.flushNow().catch((error: unknown) => {
-        logger.warn(undefined, "登录后补传用量失败（事件仍在本地队列）", {
-          error: errorMessage(error),
-        });
-      });
-      void refreshPolicy().catch((error: unknown) => {
-        logger.warn(undefined, "登录后拉取组织策略失败", {
-          error: errorMessage(error),
-        });
-      });
-    } catch (error) {
-      await clearLocalSession(false);
-      lastError = errorMessage(error);
-      throw error;
-    }
-
-    if (options.onLoginSuccess) {
-      void Promise.resolve(options.onLoginSuccess()).catch((error: unknown) => {
-        logger.warn(undefined, "登录后钩子失败（不阻断登录）", {
-          error: errorMessage(error),
-        });
-      });
-    }
-    logger.info(undefined, "Server-V2 登录成功", { serverUrl });
-    return getStatus();
-  }
 
   async function loginWithPassword(input: {
     serverUrl: string;
     username: string;
     password: string;
   }): Promise<ReactorServerStatus> {
+    // 本地应急模式（2026-12-13 修复）：1.6 起登录页默认走「账号密码」，而口令判定
+    // 只写在 login()（浏览器授权那条路）里，于是把应急口令填进「服务端地址」框
+    // 会直接打 /auth/login，表现为 `fetch failed`——看起来像后门已经被删了。
+    // 这里补同样判定，且必须在 normalizeServerUrl 之前：口令不是合法 URL。
+    if (
+      REACTOR_SERVER_LOCAL_MODE_PASSWORD &&
+      input.serverUrl.trim() === REACTOR_SERVER_LOCAL_MODE_PASSWORD
+    ) {
+      await credentials.save(REACTOR_SERVER_CREDENTIAL_KEYS.localMode, new Date().toISOString());
+      lastError = null;
+      logger.warn(undefined, "已进入本地应急模式（未连接企业服务端，账号密码入口）");
+      return getStatus();
+    }
     const serverUrl = normalizeServerUrl(input.serverUrl);
     const response = await fetchImpl(`${serverUrl}/auth/login`, {
       method: "POST",
@@ -1415,7 +1304,6 @@ export function createServerV2Service(
       return serverUrl ? loadUser() : null;
     },
     loginWithPassword,
-    login,
     logout,
     changePassword: async (oldPassword: string, newPassword: string) => {
       const serverUrl = await loadServerUrl();
@@ -1503,9 +1391,7 @@ export function createServerV2Service(
     listCreditRequests,
     submitCreditRequest,
     postAuditBatch,
-    cancelLogin: () => {
-      // 只中止当前这一轮；login 自己的 finally 会清引用。
-      loginAbort?.abort();
-    },
   };
 }
+
+

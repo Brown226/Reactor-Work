@@ -37,6 +37,7 @@ export interface ServerV2DesktopContract {
   createModelKey(accessToken: string, name?: string): Promise<ServerV2ModelKey>;
   profile(accessToken: string): Promise<ServerV2User>;
   models(accessToken: string): Promise<ServerV2ModelCatalog>;
+  rules(accessToken: string): Promise<{ version?: string; rules: readonly Record<string, unknown>[] }>;
   resolveResources(accessToken: string, input?: Record<string, unknown>): Promise<ServerV2ResolvedResources>;
   desktopPolicy(accessToken: string): Promise<{ policy: ServerV2DesktopPolicy }>;
   client(serverUrl: string): ServerV2Client;

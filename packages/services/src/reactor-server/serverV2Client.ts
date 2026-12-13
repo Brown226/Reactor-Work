@@ -295,6 +295,12 @@ export function createServerV2Client(options: ServerV2ClientOptions) {
       return request<ServerV2ModelCatalog>(`/api/v1/models${suffix}`, { accessToken });
     },
 
+    rules: (accessToken: string) =>
+      request<{ version?: string; rules: readonly Record<string, unknown>[] }>(
+        "/api/v1/rules",
+        { accessToken },
+      ),
+
     resolveResources: (accessToken: string, input: Record<string, unknown> = {}) =>
       request<ServerV2ResolvedResources>("/api/v1/resources/resolve", {
         method: "POST",

@@ -130,6 +130,22 @@ function manifestSkillNames(value: unknown): string[] {
   return names;
 }
 
+/** manifest.rules → 追加到专家提示的规则段落；缺字段的条目直接跳过。 */
+function manifestRuleSection(value: unknown): string {
+  if (!Array.isArray(value)) return "";
+  const sections: string[] = [];
+  for (const entry of value) {
+    const record = asRecord(entry);
+    if (!record) continue;
+    const name = asTrimmedString(record.name) ?? asTrimmedString(record.id);
+    const content = asTrimmedString(record.content);
+    if (!name || !content) continue;
+    const required = record.required === true ? "（强制）" : "";
+    sections.push(`### ${name}${required}\n${content}`);
+  }
+  return sections.length > 0 ? `## 规则\n\n${sections.join("\n\n")}` : "";
+}
+
 /** V2 `ExpertItem` + manifest → 旧 `ServerAgentDefinition`；非法 id/name 返回 null。 */
 export function mapServerV2ExpertItem(
   raw: unknown,
@@ -147,6 +163,7 @@ export function mapServerV2ExpertItem(
   const description =
     asTrimmedString(item.description) ?? asTrimmedString(manifestRecord?.description);
   const prompt = asTrimmedString(manifestRecord?.prompt);
+  const ruleSection = manifestRuleSection(manifestRecord?.rules);
   return {
     id: ids.get(uuid),
     name,
@@ -154,7 +171,7 @@ export function mapServerV2ExpertItem(
     description,
     emoji: null,
     avatarUrl: asTrimmedString(item.avatar),
-    persona: prompt,
+    persona: [prompt, ruleSection].filter(Boolean).join("\n\n") || null,
     provider: null,
     modelId: asTrimmedString(preset.model_id) ?? asTrimmedString(manifestRecord?.model_id),
     skills: manifestSkillNames(manifestRecord?.skills),

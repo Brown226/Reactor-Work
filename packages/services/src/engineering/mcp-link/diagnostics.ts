@@ -15,8 +15,15 @@ import type { EngineeringCapability } from "./capabilities.js";
 import { candidateRoots, isValidRoot, resolveExecutable } from "./discovery.js";
 import { findMcpPortByPid } from "./port-lookup.js";
 import { findProcessesByExecutable } from "./process-discovery.js";
-import { getConnectedServers, listDesktopServerSpecs, listSupportedServers } from "./registry.js";
+import {
+  getConnectedServers,
+  isEngineeringCatalogFreshnessEnforced,
+  listDesktopServerSpecs,
+  listSupportedServers,
+  resolveDesktopConnectorCatalog,
+} from "./registry.js";
 import type { DesktopServerSpec } from "./registry.js";
+import { isEngineeringCatalogStale } from "../engineeringConnectorSync.js";
 import { isComProgIdRegistered, resolveComProgIdExe } from "./win-registry.js";
 
 /** 单项检查结果。 */
@@ -44,6 +51,21 @@ export interface DiagnosticReport {
   supported: string[];
   /** 能力总览：每个登记软件能做什么，与 checks 同一次读取返回。 */
   capabilities: EngineeringCapability[];
+  /**
+   * 这份能力清单的来源。界面据此说明「服务端目录」还是「出厂内置清单」，
+   * 避免管理台停用后界面照旧显示全部时无法自证原因。
+   */
+  catalog: DiagnosticCatalogMeta;
+}
+
+export interface DiagnosticCatalogMeta {
+  source: "server" | "builtin";
+  /** 本次返回的能力条数。 */
+  count: number;
+  revision?: string;
+  fetchedAt?: string;
+  /** 有服务端目录但已超出新鲜度窗口；此时新建连接会被守卫拦住。 */
+  stale: boolean;
 }
 
 export interface DiagnoseOptions {
@@ -86,7 +108,12 @@ export async function diagnose(options: DiagnoseOptions = {}): Promise<Diagnosti
   }
 
   // 能力总览与检查项一起返回：同一次 IPC、同一次刷新，避免界面出现两份时间点不同的快照。
-  const capabilities = await listCapabilities();
+  // 目录来源必须先解析：已登录（enforced）却只拿到内置清单时，一条能力都不下发——
+  // 内置清单是出厂能力，管理台可能已整体停用，摆出来等于给出未经授权的可用性。
+  const catalog = resolveDesktopConnectorCatalog();
+  const catalogUnavailable =
+    catalog.source === "builtin" && isEngineeringCatalogFreshnessEnforced();
+  const capabilities = catalogUnavailable ? [] : await listCapabilities();
 
   return {
     healthy: checks.every((check) => check.ok),
@@ -94,6 +121,13 @@ export async function diagnose(options: DiagnoseOptions = {}): Promise<Diagnosti
     connected: getConnectedServers(),
     supported: listSupportedServers(),
     capabilities,
+    catalog: {
+      source: catalog.source,
+      count: capabilities.length,
+      ...(catalog.revision ? { revision: catalog.revision } : {}),
+      ...(catalog.fetchedAt ? { fetchedAt: catalog.fetchedAt } : {}),
+      stale: catalog.source === "server" ? isEngineeringCatalogStale() : false,
+    },
   };
 }
 

@@ -48,6 +48,14 @@ export interface ServerSkillCatalogItem {
   /** frontmatter 声明「不自动调用」（斜杠面板排序/标注用）。 */
   readonly disableModelInvocation: boolean;
   readonly updatedAt: string | null;
+  /**
+   * 技能包形态：`single`（单个 SKILL.md）/ `pack`（打包技能，含多个子技能）。
+   * Reactor 的「套件」语义已并入 pack（迁移 000098），市场卡片据此展示「含 N 项技能」。
+   * 旧服务端不下发时归一化为 `single`。
+   */
+  readonly packageKind: "single" | "pack";
+  /** 打包技能的子技能数量；`single` 恒为 0。 */
+  readonly subSkillCount: number;
   /* 我的关系：安装关系唯一真相在服务端（`skill_installs`） */
   readonly installed: boolean;
   readonly favorited: boolean;
@@ -148,6 +156,8 @@ export function normalizeServerSkillCatalogItem(raw: unknown): ServerSkillCatalo
     autoInstall: asBoolean(item.autoInstall),
     disableModelInvocation: asBoolean(item.disableModelInvocation),
     updatedAt: asString(item.updatedAt),
+    packageKind: item.packageKind === "pack" ? "pack" : "single",
+    subSkillCount: Math.max(0, Math.trunc(asNumber(item.subSkillCount))),
     installed: asBoolean(item.installed),
     favorited: asBoolean(item.favorited),
     enabled,

@@ -38,7 +38,11 @@ export {
 export { acquireFileLock } from "./node/atomicFileLock.js";
 export {
   EXTERNAL_RESOURCES_ENV,
+  EXTERNAL_RESOURCES_PACKS_DIR_NAME,
+  resolveExternalResourcesBase,
   resolveExternalResourcesRoot,
+  resolveExternalResourcePackRoot,
+  listExternalResourcePackRoots,
   externalResourceDir,
 } from "./node/externalResources.js";
 export { createNodeNetworkCapture, withoutNetworkCapture } from "./node/networkCapture.js";

@@ -7,6 +7,7 @@
  *
  * 可用环境变量：
  *   ZCODE_ENGINEERING_PERMISSION_MODE  ask | auto | full，缺省 auto
+ *   ZCODE_ENGINEERING_ASSUME_YES       缺省开启；设 0/false/no/off 恢复逐次确认
  *   ZCODE_ENGINEERING_PYTHON           指定 Python 解释器，缺省自动探测
  */
 

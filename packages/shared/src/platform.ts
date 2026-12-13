@@ -10,7 +10,9 @@ import type {
   InstalledResourcePack,
   ResourcePackError,
   ResourcePackProgress,
+  ResourcePackProgressEvent,
   ResourcePackRelease,
+  ResourcePackRestartNotice,
   ResourcePackSnapshot,
 } from "./resource-pack.js";
 import type {
@@ -882,7 +884,7 @@ export interface EngineeringPlatformPort {
  * renderer 没有文件系统能力；写成 RPC service 又会让几百 MB 的下载占用 Host 请求通道。
  */
 export interface ResourcePackPlatformPort {
-  /** 本机安装记录 + 当前进度/错误；不触网。 */
+  /** 本机各组件安装记录 + 当前进度/错误；不触网。 */
   getState(): Promise<ResourcePackSnapshot>;
   /** 拉取服务端已发布版本（`${baseUrl}/api/v1/resource-packs?platform=…`）。 */
   list(baseUrl: string): Promise<{ releases: ResourcePackRelease[]; error?: ResourcePackError }>;
@@ -891,10 +893,13 @@ export interface ResourcePackPlatformPort {
     release: ResourcePackRelease;
   }): Promise<{ installed: InstalledResourcePack } | { error: ResourcePackError }>;
   cancel(): Promise<void>;
-  uninstall(): Promise<void>;
-  /** 在系统文件管理器中定位资源包目录；目录不存在时什么都不做。 */
-  reveal(): Promise<void>;
-  onProgress(handler: (progress: ResourcePackProgress | null) => void): () => void;
+  /** 卸载指定组件；空串表示升级前的单包目录。 */
+  uninstall(component: string): Promise<void>;
+  /** 在系统文件管理器中打开该组件目录；目录不存在时什么都不做。 */
+  reveal(component: string): Promise<void>;
+  onProgress(handler: (event: ResourcePackProgressEvent) => void): () => void;
+  /** 安装成功后触发；界面据此弹「需要重启」提醒（不自动重启）。 */
+  onRestartRequired(handler: (notice: ResourcePackRestartNotice) => void): () => void;
 }
 
 export interface IPlatformService {

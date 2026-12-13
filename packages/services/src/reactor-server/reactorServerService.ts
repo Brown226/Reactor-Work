@@ -998,10 +998,10 @@ export function createReactorServerService(
     const gatewayToken = await ensureGatewayToken(serverUrl);
     const gatewayBaseUrl = deriveGatewayBaseUrl(serverUrl);
     const models = await client.models(gatewayBaseUrl, gatewayToken);
-    // 只把 chat 板块写进可选清单：embedding/rerank 不是会话模型，混进下拉会让用户选到"一发就 400"的条目。
-    const chatModels = models.filter(
-      (model) => model.modelType === null || model.modelType === "chat",
-    );
+    // 2026-12-13：目录里的五类模型（text/image/video/embedding/rerank）全部写进
+    // provider —— 模型设置页要能按类型管理它们。会话可选的清单由
+    // `readManagedModelIds` 只挑 text，所以混进下拉的风险在这一层兜住。
+    const chatModels = models;
     /*
      * 2026-10-22：按 `direct_base_url` 分组。
      *
@@ -1193,7 +1193,11 @@ export function createReactorServerService(
     return currentScope !== sanitizeZCodeDataScope(nextUid);
   }
 
-  async function login(input: ReactorServerLoginInput): Promise<ReactorServerStatus> {
+  async function loginWithPassword(input: {
+    serverUrl: string;
+    username: string;
+    password: string;
+  }): Promise<ReactorServerStatus> {
     // 本地应急模式：在「服务端地址」框填固定口令即可跳过真实登录（口令放在地址框里，
     // 旁人看不出是后门）。判定必须在 normalize 之前，否则口令会被当成非法 URL 处理。
     if (
@@ -1441,7 +1445,7 @@ export function createReactorServerService(
   return {
     getStatus,
     getSessionIdentity,
-    login,
+    loginWithPassword,
     logout,
     changePassword,
     syncModels,
@@ -1477,3 +1481,5 @@ export function createReactorServerService(
     },
   };
 }
+
+

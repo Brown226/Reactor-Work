@@ -162,6 +162,10 @@ export function mapServerV2SkillItem(
     author: asTrimmedString(curation.author),
     version: asTrimmedString(curation.version) ?? "",
     featured: curation.featured === true,
+    // 套件维度：V2 skills 接口目前不带这两个字段，缺省按「单项技能」处理。
+    // 服务端一旦下发就以实际值为准，前端无需再改。
+    packageKind: item.packageKind === "pack" ? "pack" : "single",
+    subSkillCount: asCount(asRecord(item.packageContents)?.count),
     hot: asCount(item.hot),
     uses: asCount(item.uses),
     autoInstall: curation.autoInstall === true,

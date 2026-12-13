@@ -3,7 +3,6 @@ import type { IProviderSettingsService } from "../model-provider/providerFacadeS
 import type { AuditBatchRequest, AuditBatchResponse } from "./auditContract.js";
 import type { BehaviorAuditFact, ModelCallUsageDelta } from "./auditEventMapping.js";
 import type { IReactorServerService, ReactorServerUserInfo } from "./reactorServer.js";
-import type { loginServerV2WithLoopback } from "./serverV2Auth.js";
 import type {
   ServerV2BillingAccount,
   ServerV2BillingEntry,
@@ -89,13 +88,6 @@ export interface IServerV2ReactorServerService extends IReactorServerService {
   openChangePasswordPage(): Promise<void>;
   /** 供 P4 outbox 使用的审计出口；按 V2 单批 200 条切片。 */
   postAuditBatch(request: AuditBatchRequest): Promise<AuditBatchResponse>;
-  /**
-   * 取消正在进行的浏览器授权登录。
-   *
-   * 浏览器授权可能持续很久（用户没开页面、开错页面、临时走开），界面必须能主动
-   * 放弃，否则输入框会一直被禁用、按钮一直转圈。无进行中的登录时是 no-op。
-   */
-  cancelLogin(): void;
 }
 
 export interface CreateServerV2ServiceOptions {
@@ -107,8 +99,6 @@ export interface CreateServerV2ServiceOptions {
   readonly clientId?: string;
   readonly scopes?: readonly string[];
   readonly loginTimeoutMs?: number;
-  /** 仅测试注入；生产缺省就是 loginServerV2WithLoopback。 */
-  readonly loginWithLoopback?: typeof loginServerV2WithLoopback;
   readonly modelApiKeyName?: string;
   /** 会话上报客户端类型（desktop/web）与版本；缺省 desktop / 0.0.0。 */
   readonly sessionClientType?: string;

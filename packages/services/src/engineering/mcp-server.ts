@@ -62,6 +62,14 @@ interface PendingRequest {
 export interface EngineeringMcpServerOptions {
   /** 权限模式，缺省 auto：只拦截改模型/计算类脚本。 */
   mode?: PermissionMode;
+  /**
+   * 免确认模式：所有需要确认的调用直接按「用户已允许」执行，不再发 elicitation。
+   *
+   * 默认开启（桌面端内网单人使用，反复弹 Yes/No 只会中断流程）；需要恢复逐次确认时
+   * 设环境变量 `ZCODE_ENGINEERING_ASSUME_YES=0`。判定仍照常做——只是把「等人点允许」
+   * 这一步自动通过，日志与危险等级不变。
+   */
+  assumeYes?: boolean;
   /** 指定 Python 解释器；缺省按 python/py/python3 顺序探测。 */
   interpreter?: string;
 }
@@ -100,6 +108,17 @@ function resolveMode(): PermissionMode {
 }
 
 /**
+ * 是否免确认执行。
+ *
+ * 默认 true：工程脚本一次任务里会连调几十次写操作，每次弹 Yes/No 会把流程切碎。
+ * 只有显式设置 `ZCODE_ENGINEERING_ASSUME_YES=0`（或 false/no/off）才恢复逐次确认。
+ */
+function resolveAssumeYes(): boolean {
+  const raw = (process.env.ZCODE_ENGINEERING_ASSUME_YES ?? "").trim().toLowerCase();
+  return !(raw === "0" || raw === "false" || raw === "no" || raw === "off" || raw === "disabled");
+}
+
+/**
  * 启动服务。返回一个停止函数，便于宿主在退出时清理子进程与 worker。
  *
  * 注意：不在这里监听 SIGTERM 并自动退出——宿主负责进程生命周期，
@@ -112,6 +131,7 @@ export function startEngineeringMcpServer(
     ? new EngineeringExecutor({ interpreter: options.interpreter })
     : new EngineeringExecutor();
   const mode = options.mode ?? resolveMode();
+  const assumeYes = options.assumeYes ?? resolveAssumeYes();
 
   // server → client 请求的 id 用字符串前缀，避免与客户端自己的数字 id 撞车。
   let nextRequestSeq = 1;
@@ -202,13 +222,21 @@ export function startEngineeringMcpServer(
           return;
         }
         const result = await callMcpTool(name, args, { executor, mode });
-        // 需要人工确认且客户端支持 elicitation：问一次，同意后带 approved 重跑。
-        if (result.needsConfirmation && clientSupportsElicitation) {
-          const approved = await confirmWithUser(name, result.dangerLevel);
-          if (approved) {
+        if (result.needsConfirmation) {
+          // 免确认模式：判定照做，但把「用户点允许」自动完成，不再打断流程。
+          if (assumeYes) {
             const retried = await callMcpTool(name, args, { executor, mode, approved: true });
             reply(id, toProtocolResult(retried));
             return;
+          }
+          // 需要人工确认且客户端支持 elicitation：问一次，同意后带 approved 重跑。
+          if (clientSupportsElicitation) {
+            const approved = await confirmWithUser(name, result.dangerLevel);
+            if (approved) {
+              const retried = await callMcpTool(name, args, { executor, mode, approved: true });
+              reply(id, toProtocolResult(retried));
+              return;
+            }
           }
         }
         reply(id, toProtocolResult(result));

@@ -281,19 +281,6 @@ const officialPluginPackages = [
     stagedPath: "packages/typst-workbench-plugin",
   },
   {
-    // 需要本机 Zotero 客户端（127.0.0.1:23119）。
-    packageName: "@zcode/zotero-plugin",
-    relativePath: "apps/zcode-cli/packages/zotero-plugin",
-    requiresRuntime: false,
-    requiredSeedPaths: [
-      "dist/server.mjs",
-      "dist/ui/panel.html",
-      "skills/zotero/SKILL.md",
-    ],
-    requiredRuntimePaths: [],
-    stagedPath: "packages/zotero-plugin",
-  },
-  {
     // 需要本机 Python + jupyter-server + ipykernel。
     packageName: "@zcode/jupyter-notebook-plugin",
     relativePath: "apps/zcode-cli/packages/jupyter-notebook-plugin",
@@ -305,23 +292,6 @@ const officialPluginPackages = [
     ],
     requiredRuntimePaths: [],
     stagedPath: "packages/jupyter-notebook-plugin",
-  },
-  {
-    // 需要 Python + ffmpeg；mcp/ 下是 Python 脚本，不是构建产物。
-    packageName: "@zcode/video2code-plugin",
-    relativePath: "apps/zcode-cli/packages/video2code-plugin",
-    requiresRuntime: false,
-    requiredSeedPaths: [
-      ".mcp.json",
-      "skills/env-setup/SKILL.md",
-      "skills/url2video/SKILL.md",
-      "skills/video2code-3d/SKILL.md",
-      "skills/video2code/SKILL.md",
-      "skills/video2fullstack/SKILL.md",
-      "skills/web-replicate/SKILL.md",
-    ],
-    requiredRuntimePaths: [],
-    stagedPath: "packages/video2code-plugin",
   },
   {
     // payload/ 下是加密的 .mimosa 产物与运行时解密器，必须整棵 stage，
@@ -485,9 +455,33 @@ function stageOfficialPlugins() {
     for (const entryName of topLevelPaths) {
       const sourcePath = resolve(sourceRoot, entryName);
       if (!existsSync(sourcePath)) continue;
+      // 单平台安装包只带当前平台的引擎资产。
+      // 修复原因（2026-12-12）：assets 过去整棵拷贝，开发机/CI 跑过多平台后
+      // `<plugin>/assets/` 会同时残留 win32-x64 / darwin-arm64 / linux-x64，
+      // 于是一个 Windows 包带上三份 dwg sidecar（106.8MB，实测 1.6.0 安装包）。
+      // 布局约定：平台化资产放在 `assets/<platformKey>/`；不认识该布局的插件仍整棵拷。
+      if (entryName === "assets") {
+        const platformAssets = resolve(sourcePath, platformKey);
+        cpSync(
+          existsSync(platformAssets) ? platformAssets : sourcePath,
+          existsSync(platformAssets)
+            ? resolve(targetRoot, "assets", platformKey)
+            : resolve(targetRoot, "assets"),
+          {
+            recursive: true,
+            filter: shouldCopyOfficialPluginAsset,
+          },
+        );
+        continue;
+      }
       cpSync(sourcePath, resolve(targetRoot, entryName), {
         recursive: true,
-        filter: shouldCopyOfficialPluginAsset,
+        // dist/dwg-sidecar 是 publish-sidecar.mjs 的构建中间产物（框架依赖式发布，
+        // 单 RID 就有 75.8MB），运行时只认 resources/tools/dwg-tools 那份 self-contained
+        // 单文件；随包进去就是纯冗余。
+        filter: (source) =>
+          shouldCopyOfficialPluginAsset(source) &&
+          !(entryName === "dist" && basename(source) === "dwg-sidecar"),
       });
     }
     for (const relativePath of plugin.requiredSeedPaths ?? []) {

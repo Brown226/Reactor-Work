@@ -1093,6 +1093,19 @@ function shouldIgnoreCancelledDownloadError(error: unknown): boolean {
   return true;
 }
 
+/**
+ * 服务端已下架、灰度未命中时，manifest 接口返回 404。
+ * 这属于「没有可用更新」，不能按网络故障处理——否则上一轮的 update-available 会被保留。
+ */
+function isMissingReleaseError(error: unknown): boolean {
+  if (typeof error === "object" && error !== null) {
+    const status = (error as { statusCode?: unknown }).statusCode;
+    if (status === 404) return true;
+  }
+  const message = error instanceof Error ? error.message : String(error);
+  return /\b404\b/.test(message) && /HttpError|Not Found|manifest/i.test(message);
+}
+
 function handleAutoUpdateFailure(error: unknown, source: string) {
   if (quitAndInstallState === "recovering") return;
   if (isUpdateTargetLocked() && source.endsWith("check failed")) {
@@ -1131,6 +1144,26 @@ function handleAutoUpdateFailure(error: unknown, source: string) {
   }
 
   logger.error(`[auto-update] ${source}:`, error);
+  if (source.endsWith("check failed") && isMissingReleaseError(error)) {
+    // 远端已经没有该平台/通道的已发布版本：必须清掉旧提示，
+    // 包括已下载待安装的包，避免“服务端下架了客户端还一直让更新”。
+    logger.info(
+      "[auto-update] manifest has no published release for this platform/channel; clearing update state",
+    );
+    clearAvailableUpdateState();
+    clearDownloadingUpdateState();
+    clearReadyUpdateState();
+    setAutoUpdaterMenuState({ kind: "idle", enabled: true });
+    notifyForceAutoUpdate({
+      kind: "error",
+      message: getForceAutoUpdateNoUpdateMessage(),
+    });
+    sendManualCheckResult({
+      kind: "up-to-date",
+      currentVersion: getCurrentAppVersionForUpdate(),
+    });
+    return;
+  }
   if (
     source.endsWith("check failed") &&
     hasVisibleUpdateTarget(menuState) &&

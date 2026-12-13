@@ -78,4 +78,21 @@ export interface EngineeringDiagnosticReport {
   supported: string[];
   /** 能力总览：每个登记软件能做什么。 */
   capabilities: EngineeringCapability[];
+  /**
+   * 这份清单独从哪来：server=服务端下发目录，builtin=从未同步成功、按出厂清单。
+   * 旧宿主不返回该字段，界面按缺省处理（不显示来源行）。
+   */
+  catalog?: EngineeringCatalogMeta;
+}
+
+/** 连接器目录来源元信息；与 services 侧 DiagnosticCatalogMeta 一一对应。 */
+export interface EngineeringCatalogMeta {
+  source: "server" | "builtin";
+  /** 本次返回的能力条数。 */
+  count: number;
+  revision?: string;
+  /** 最近一次成功同步时间（ISO）。 */
+  fetchedAt?: string;
+  /** 有服务端目录但已超出新鲜度窗口；此时新建连接会被守卫拦住。 */
+  stale: boolean;
 }

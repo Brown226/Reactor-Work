@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { createHash } from "node:crypto";
 
 import { createSessionReporter } from "../src/session-reporting/sessionReporter.js";
 
@@ -181,6 +182,68 @@ describe("createSessionReporter", () => {
         }),
       ],
     });
+  });
+
+  it("资源清单生成规范化快照并绑定到轮次", async () => {
+    const turns: TurnsCall[] = [];
+    const reporter = createSessionReporter({
+      transport: {
+        getIdentity: async () => ({
+          machineId: MACHINE_ID,
+          clientType: "desktop",
+          clientVersion: "1.5.0",
+        }),
+        upsert: async (_sessionId, body) => ({
+          state_seq: Number(body.state_seq ?? 1),
+          acked_turn: 0,
+          server_time: "",
+        }),
+        postTurns: async (sessionId, afterTurn, body) => {
+          turns.push({ sessionId, afterTurn, body: body as TurnsCall["body"] });
+          const last = (body.turns as Array<{ turn_index: number }>).at(-1);
+          return {
+            acked_turn: last?.turn_index ?? afterTurn,
+            accepted: (body.turns as unknown[]).length,
+            duplicates: 0,
+            snapshots_acked: [],
+          };
+        },
+      },
+      flushDelayMs: 0,
+      getResourceItems: async () => [
+        {
+          id: "skill:b",
+          kind: "skill",
+          name: "b",
+          version: "1.0.0",
+          enabled: true,
+          available: true,
+        },
+        { id: "expert:a", kind: "expert", name: "a", enabled: false, available: false },
+      ],
+    });
+
+    emit(reporter, "turn.started", { turnNumber: 1, input: "hi" }, 1_000);
+    emit(reporter, "turn.completed", { duration: 10, resultType: "success" }, 1_100);
+    await reporter.flushNow();
+    await reporter.dispose();
+
+    expect(turns).toHaveLength(1);
+    const body = turns[0]!.body as unknown as {
+      snapshots: Array<{ snapshot_id: string; items: Array<Record<string, unknown>> }>;
+      turns: Array<{ resources_snapshot_id: string }>;
+    };
+    const snapshot = body.snapshots[0]!;
+    expect(snapshot.items.map((item) => item.id)).toEqual(["expert:a", "skill:b"]);
+    // 与服务端 normalizedSnapshotItem 的字段顺序一致：version 在 enabled 之前。
+    const canonical = JSON.stringify([
+      { id: "expert:a", kind: "expert", name: "a", enabled: false, available: false },
+      { id: "skill:b", kind: "skill", name: "b", version: "1.0.0", enabled: true, available: true },
+    ]);
+    expect(snapshot.snapshot_id).toBe(
+      `sha256:${createHash("sha256").update(canonical).digest("hex")}`,
+    );
+    expect(body.turns[0]!.resources_snapshot_id).toBe(snapshot.snapshot_id);
   });
 
   it("长输入截断到 2000 码点并标记 truncated", async () => {

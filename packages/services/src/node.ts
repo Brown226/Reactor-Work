@@ -586,7 +586,7 @@ import {
 // 企业服务端接入（Reactor Server）：工厂从实现文件直接导入（根 index 只导出 descriptor/类型，
 // 原因是根 index 会被 renderer 拉进浏览器包，见 services/index.ts 的注释）。
 import { createReactorServerService } from "./reactor-server/reactorServerService.js";
-import { createSessionReporter } from "./session-reporting/sessionReporter.js";
+import { createSessionReporter, type ResourceSnapshotItem } from "./session-reporting/sessionReporter.js";
 import {
   createServerV2Service,
   type IServerV2ReactorServerService,
@@ -634,11 +634,16 @@ import { createServerAgentSyncService } from "./server-agents/serverAgentSyncSer
 import { createServerV2AgentSyncService } from "./server-agents/serverV2AgentSyncService.js";
 import { IServerAgentSyncService } from "./server-agents/serverAgentSync.js";
 import { createServerV2SkillSyncService } from "./server-skills/serverV2SkillSyncService.js";
+import {
+  createServerRulesSyncService,
+  type ServerRulesSyncService,
+} from "./server-rules/serverRulesSyncService.js";
 // 知识缓存同步：工厂同上（根 index 只导出 descriptor/类型，避免 renderer 包拉进 node:fs）。
 import { createKnowledgeSyncService } from "./knowledge/knowledgeSyncService.js";
 import type { IKnowledgeSyncService } from "./knowledge/knowledgeSyncService.js";
 import {
   createServerV2EngineeringConnectorSync,
+  setEngineeringCatalogRequired,
   type IEngineeringConnectorSyncService,
 } from "./engineering/engineeringConnectorSync.js";
 import {
@@ -2448,6 +2453,8 @@ export function createLocalServices(options: {
   // 登录/登出钩子晚绑定：同步器依赖 reactorServer 实例，钩子又引用同步器，用 holder 闭包回填，
   // 避免构造顺序死锁（登录后台同步 / 登出清空 server-agents，见 P3 计划 §4.3）。
   let serverAgentSyncHolder: IServerAgentSyncService | null = null;
+  // 服务端规则落地方（同步到 ~/.reactor/AGENTS.md）：与 server-agents 同一 late-bind 理由。
+  let serverRulesSyncHolder: ServerRulesSyncService | null = null;
   // 知识缓存同步器的 late-bind holder：登录钩子在 reactorServer 构造时就绑定了，
   // 而同步器依赖 reactorServer 实例，只能用闭包回填（与 serverAgentSyncHolder 同一个理由）。
   let knowledgeSyncHolder: IKnowledgeSyncService | null = null;
@@ -2487,18 +2494,25 @@ export function createLocalServices(options: {
   const reactorServerHooks = {
     onLoginSuccess: () => {
       void serverAgentSyncHolder?.sync();
+      // 服务端规则：登录后立刻拉一次并写入用户指令文件；失败保留上一份。
+      void serverRulesSyncHolder?.start();
       // 登录后台补齐审查知识缓存：审查端（CLI 工具）只读本地缓存，这里不补就等于自检没有依据。
       // fire-and-forget：钩子失败只记日志，绝不阻断登录。
       void knowledgeSyncHolder?.sync();
       // 企业身份已建立：连接前必须确认目录是新鲜的，否则管理台的停用在这台机器上无效。
       setEngineeringCatalogFreshnessEnforced(true);
+      // 跨进程标记：CLI 子进程看不到登录态，靠这个文件判断「必须按服务端目录走」。
+      setEngineeringCatalogRequired(true);
       // 工程软件连接器目录：失败保留上一份（同步器内部处理），不阻断登录。
       void engineeringConnectorSyncHolder?.refresh();
     },
     onLogout: () => {
       serverAgentSyncHolder?.clearLocal();
+      // 退出企业登录后未授权规则不得继续生效：移除托管区块与本地缓存。
+      void serverRulesSyncHolder?.clear();
       // 退出企业登录 = 回到本地独立使用，没有服务端可对齐，不能再按「目录过期」拒绝连接。
       setEngineeringCatalogFreshnessEnforced(false);
+      setEngineeringCatalogRequired(false);
     },
     // 用量事实源：CLI 的 `usage.delta`（含 providerId/modelId/token 分项）。只做字段搬运，
     // 是否入库（登录态 / 企业 provider / 有有效 token）由 Reporter 与 service 判定。
@@ -2567,6 +2581,58 @@ export function createLocalServices(options: {
           postTurns: (sessionId, afterTurn, body) =>
             serverV2Service.reportSessionTurns(sessionId, afterTurn, body),
         },
+        // 资源分析页依赖这份清单：只上报「已安装」的服务端技能与专家，
+        // 连接器/规则尚未接入同步服务，宁缺不伪造。
+        getResourceItems: async () => {
+          const items: ResourceSnapshotItem[] = []
+          try {
+            for (const skill of await serverSkillSyncService.getCatalog()) {
+              if (!skill.installed) continue
+              items.push({
+                id: `skill:${skill.name}`,
+                kind: "skill",
+                name: skill.name,
+                source: "server",
+                version: skill.version,
+                enabled: skill.enabled,
+                available: skill.enabled,
+              })
+            }
+          } catch {
+            // 目录尚未同步时不阻断轮次上报
+          }
+          try {
+            for (const expert of await serverAgentSyncService.getCatalog()) {
+              if (!expert.installed) continue
+              items.push({
+                id: `expert:${expert.name}`,
+                kind: "expert",
+                name: expert.name,
+                source: "server",
+                enabled: expert.enabled,
+                available: expert.enabled,
+              })
+            }
+          } catch {
+            // 同上
+          }
+          try {
+            for (const rule of serverRulesSyncService?.getRules() ?? []) {
+              items.push({
+                id: `rule:${rule.id}`,
+                kind: "rule",
+                name: rule.name,
+                source: "server",
+                enabled: true,
+                available: true,
+                status: rule.required ? "required" : "optional",
+              })
+            }
+          } catch {
+            // 规则尚未同步时跳过
+          }
+          return items
+        },
         logger: {
           debug: (message, meta) => sessionReportingLogger.debug(undefined, message, meta),
           warn: (message, meta) => sessionReportingLogger.warn(undefined, message, meta),
@@ -2607,6 +2673,19 @@ export function createLocalServices(options: {
       });
   serverAgentSyncHolder = serverAgentSyncService;
 
+  // 服务端规则：CLI 只读 ~/.reactor/AGENTS.md，这里把规则同步成其中的托管区块。
+  // 未登录时清空（fail-closed），登录成功后由 onLoginSuccess 再启动。
+  const serverRulesSyncService = serverV2Service
+    ? createServerRulesSyncService({ reactorServer: serverV2Service })
+    : null;
+  serverRulesSyncHolder = serverRulesSyncService;
+  void reactorServerService
+    .getStatus()
+    .then((status) =>
+      status.loggedIn ? serverRulesSyncService?.start() : serverRulesSyncService?.clear(),
+    )
+    .catch(() => undefined);
+
   // 工程软件连接器目录同步：服务端下发「有哪些软件、怎么发现安装、走什么接口」，
   // 落 ~/.reactor/engineering/connectors.json。三个消费方（设置页诊断、市场页、
   // MCP 子进程的注册表）都读同一份文件——MCP 子进程不感知企业服务端，无法自己发请求。
@@ -2631,6 +2710,8 @@ export function createLocalServices(options: {
   // 宿主侧（desktop main）经 IPC 触发刷新时用的钩子；CLI 独立进程里没有 IPC，钩子空转无副作用。
   setEngineeringCatalogRefresher(async () => {
     await engineeringConnectorSync?.refresh();
+    // 同一入口顺带刷新服务端规则：窗口重新聚焦后新会话就能拿到最新规则。
+    await serverRulesSyncService?.refresh();
   });
 
   // 知识缓存同步（文件审查）：标准清单 / 术语白名单 / 规范库 → 用户数据目录 knowledge/。
@@ -2667,6 +2748,7 @@ export function createLocalServices(options: {
       // 会话恢复启动：只有真的登录着才收紧「目录必须新鲜」的判据，
       // 未登录/本地独立使用仍然按内置清单放行。
       setEngineeringCatalogFreshnessEnforced(status.loggedIn);
+      setEngineeringCatalogRequired(status.loggedIn);
       return status.loggedIn ? engineeringConnectorSync?.refresh() : undefined;
     })
     .catch(() => undefined);

@@ -1,3 +1,7 @@
+import { readFile } from "node:fs/promises";
+import { homedir } from "node:os";
+import { join } from "node:path";
+
 import type {
   KnowledgeCatalogModel,
   KnowledgeModelCatalog,
@@ -267,13 +271,17 @@ function stringArrayOrNull(value: unknown): readonly string[] | null {
 }
 
 export function mapCatalogModel(model: ServerV2Model): ReactorServerModelInfo | null {
-  if (!isChatKind(model.kind)) return null;
+  // 2026-12-13：不再只收会话模型。服务端 `kind` 有 text/image/video/embedding/
+  // rerank 五类，模型设置页要能按类型分区管理，所以全部映射出来，类型带在
+  // `modelType` 上；agent 侧的会话模型清单由 readManagedModelIds 过滤。
   const id = model.model?.trim() || model.id?.trim() || "";
   if (!id) return null;
+  const rawKind = typeof model.kind === "string" ? model.kind.trim().toLowerCase() : "";
+  const modelType = rawKind || "text";
   const raw = model as unknown as Record<string, unknown>;
   return {
     id,
-    modelType: "chat",
+    modelType,
     protocol: typeof model.protocol === "string" ? model.protocol : null,
     displayName: typeof model.display_name === "string" ? model.display_name : null,
     contextWindow: positiveIntOrNull(model.context_window_tokens),
@@ -384,6 +392,34 @@ export function parseKnowledgeModelCatalog(raw: string | null): KnowledgeModelCa
 }
 
 /**
+ * 判断网关地址是不是「拼错了」。
+ *
+ * 背景（2026-12-13）：`resolveGatewayBaseUrl` 会把 `model_gateway.base_url`
+ * 当相对路径 relative 到 serverUrl 上。本地开发时 serverUrl 就是 renderer 的
+ * dev server（如 `http://127.0.0.1:5173`），于是知识库拿到一个**前端端口**当
+ * 模型网关，所有生成能力（图谱抽取、摘要、Wiki）都在 `ECONNREFUSED` 上静默
+ * 回落成启发式，界面上只表现为「实体类型永远是 concept」。
+ *
+ * 判据很保守，只否掉「回环地址 + 与后端同址 + 没有 /v1」这一种：
+ * 正规网关经 `deriveGatewayBaseUrl` 一定会带 `/v1`；把 5173/5174 这类前端端口
+ * 当网关的一定缺 `/v1`。真实本地部署（`127.0.0.1:8790/v1`）不受影响。
+ */
+export function looksLikeRendererDevUrl(baseUrl: string, serverUrl: string): boolean {
+  try {
+    const gateway = new URL(baseUrl);
+    const loopback = ["127.0.0.1", "localhost", "::1", "[::1]"].includes(gateway.hostname);
+    if (!loopback) return false;
+    const path = gateway.pathname.replace(/\/+$/, "");
+    if (path.endsWith("/v1")) return false;
+    if (!serverUrl.trim()) return true;
+    const server = new URL(serverUrl);
+    return gateway.host === server.host;
+  } catch {
+    return false;
+  }
+}
+
+/**
  * 组装下发给 sidecar 的知识库模型配置。
  *
  * 优先级（2026-12-04）：**本地手工配置在前，服务端下发在后**。
@@ -392,28 +428,133 @@ export function parseKnowledgeModelCatalog(raw: string | null): KnowledgeModelCa
  *
  * 同名模型以本地为准：本地是用户显式选择，且带自己的端点与密钥。
  */
+/**
+ * 从本地 provider 配置里挑出 embedding / rerank 模型，投影成知识库条目。
+ *
+ * 2026-12-13：模型设置页现在按「对话 / 图像 / 视频 / 向量 / 重排序」分区，
+ * 用户在「向量模型」「重排序模型」里配的东西必须能到知识库，否则那两块只是摆设。
+ *
+ * 为什么读配置文件而不是走 provider 服务：`loadServerV2KnowledgeModelConfig`
+ * 手里只有 credential service，主进程没有注入 provider facade；而知识库只需要
+ * 「模型名 + 端点 + 密钥」，配置文件是这两个字段的唯一真源。
+ * 读不到、解析失败一律静默返回空数组 —— 知识库不能因为这一步挂掉。
+ */
+async function readProviderKnowledgeModels(): Promise<KnowledgeCatalogModel[]> {
+  interface ProviderRule {
+    readonly providerId?: string;
+    readonly config?: {
+      readonly access?: { readonly apiKey?: unknown };
+      readonly api?: { readonly baseUrl?: unknown };
+      readonly personalModelIds?: readonly unknown[];
+    };
+  }
+  interface ModelRule {
+    readonly providerId?: string;
+    readonly modelId?: string;
+    readonly config?: { readonly kind?: unknown };
+  }
+  try {
+    // 品牌重命名后配置根从 `~/.zcode` 迁到了 `~/.reactor`（`settingService` 写的是
+    // `~/.reactor/v2/setting.json`）。两个都试：新版在前，老路径留作退路。
+    const home = homedir();
+    let raw: string | null = null;
+    for (const dir of [".reactor", ".zcode"]) {
+      try {
+        raw = await readFile(join(home, dir, "v2", "provider_config.json"), "utf8");
+        break;
+      } catch {
+        // 换下一个候选目录
+      }
+    }
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as {
+      config?: {
+        providerConfigRules?: { providerRules?: readonly ProviderRule[] };
+        modelConfigRules?: {
+          providerModelRules?: readonly ModelRule[];
+          manualProviderModelRules?: readonly ModelRule[];
+        };
+      };
+    };
+    const providerRules = parsed.config?.providerConfigRules?.providerRules ?? [];
+    const modelRules = [
+      ...(parsed.config?.modelConfigRules?.providerModelRules ?? []),
+      ...(parsed.config?.modelConfigRules?.manualProviderModelRules ?? []),
+    ];
+    const endpoints = new Map<string, { baseUrl: string; apiKey: string }>();
+    for (const rule of providerRules) {
+      const providerId = rule.providerId?.trim();
+      if (!providerId) continue;
+      const rawBaseUrl = rule.config?.api?.baseUrl;
+      const rawApiKey = rule.config?.access?.apiKey;
+      endpoints.set(providerId, {
+        baseUrl: typeof rawBaseUrl === "string" ? rawBaseUrl.trim() : "",
+        apiKey: typeof rawApiKey === "string" ? rawApiKey : "",
+      });
+    }
+    const models: KnowledgeCatalogModel[] = [];
+    const seen = new Set<string>();
+    for (const rule of modelRules) {
+      const kind = String(rule.config?.kind ?? "").trim().toLowerCase();
+      if (kind !== "embedding" && kind !== "rerank") continue;
+      const modelId = rule.modelId?.trim();
+      const providerId = rule.providerId?.trim();
+      if (!modelId || !providerId) continue;
+      const dedupeKey = `${kind}:${modelId}`;
+      if (seen.has(dedupeKey)) continue;
+      seen.add(dedupeKey);
+      const endpoint = endpoints.get(providerId);
+      models.push({
+        id: `provider:${providerId}:${modelId}`,
+        model: modelId,
+        displayName: modelId,
+        kind,
+        ...(endpoint?.baseUrl ? { baseUrl: endpoint.baseUrl } : {}),
+        ...(endpoint?.apiKey ? { apiKey: endpoint.apiKey } : {}),
+        source: "local",
+      });
+    }
+    return models;
+  } catch {
+    return [];
+  }
+}
+
 export async function loadServerV2KnowledgeModelConfig(
   credentials: ICredentialService,
 ): Promise<KnowledgeRuntimeModelConfig | null> {
-  const [gatewayRaw, keyRaw, catalogRaw, localRaw] = await Promise.all([
-    credentials.load(SERVER_V2_CREDENTIAL_KEYS.gatewayBaseUrl).catch(() => null),
-    credentials.load(SERVER_V2_CREDENTIAL_KEYS.modelApiKey).catch(() => null),
-    credentials.load(SERVER_V2_KNOWLEDGE_MODELS_CREDENTIAL_KEY).catch(() => null),
-    credentials.load(LOCAL_KNOWLEDGE_MODELS_CREDENTIAL_KEY).catch(() => null),
-  ]);
+  const [gatewayRaw, keyRaw, catalogRaw, localRaw, serverUrlRaw, providerModels] =
+    await Promise.all([
+      credentials.load(SERVER_V2_CREDENTIAL_KEYS.gatewayBaseUrl).catch(() => null),
+      credentials.load(SERVER_V2_CREDENTIAL_KEYS.modelApiKey).catch(() => null),
+      credentials.load(SERVER_V2_KNOWLEDGE_MODELS_CREDENTIAL_KEY).catch(() => null),
+      credentials.load(LOCAL_KNOWLEDGE_MODELS_CREDENTIAL_KEY).catch(() => null),
+      credentials.load(SERVER_V2_CREDENTIAL_KEYS.serverUrl).catch(() => null),
+      readProviderKnowledgeModels(),
+    ]);
   const catalog = parseKnowledgeModelCatalog(catalogRaw);
   const key = parseStoredModelApiKey(keyRaw);
-  const localModels = localEntriesToCatalogModels(parseLocalKnowledgeModels(localRaw));
+  const localModels = [
+    ...localEntriesToCatalogModels(parseLocalKnowledgeModels(localRaw)),
+    ...providerModels,
+  ];
 
   const serverModels = catalog?.models ?? [];
   // 本地条目自带端点与密钥，不依赖服务端的网关地址；因此即使 catalog/key
   // 都没有（未登录），只要本地配了模型也要下发。
   if (localModels.length === 0 && (!catalog || !key?.apiKey)) return null;
 
+  const rawBaseUrl = catalog?.gatewayBaseUrl || gatewayRaw?.trim() || "";
+  // 拼错的网关地址不能下发：它会让 sidecar 里每一张「没有自带端点」的服务端
+  // 条目都指向一个死端口。此时只保留自带端点的本地条目。
+  const gatewayUsable =
+    Boolean(rawBaseUrl) && !looksLikeRendererDevUrl(rawBaseUrl, serverUrlRaw ?? "");
+
   // 同名去重：本地在前，setdefault 语义——服务端同名条目不再重复下发。
   const seen = new Set<string>();
   const merged: KnowledgeCatalogModel[] = [];
   for (const model of [...localModels, ...serverModels]) {
+    if (!gatewayUsable && !model.baseUrl) continue;
     const dedupeKey = `${model.kind}:${model.model}`;
     if (seen.has(dedupeKey)) continue;
     seen.add(dedupeKey);
@@ -421,7 +562,7 @@ export async function loadServerV2KnowledgeModelConfig(
   }
 
   return {
-    baseUrl: catalog?.gatewayBaseUrl || gatewayRaw?.trim() || "",
+    baseUrl: gatewayUsable ? rawBaseUrl : "",
     apiKey: key?.apiKey ?? "",
     embeddingModels: merged.filter((model) => model.kind === "embedding"),
     rerankModels: merged.filter((model) => model.kind === "rerank"),

@@ -11,6 +11,7 @@ import type { BaseMCPLink } from "./base.js";
 import type { ConnectResult, DiscoveryOverrides } from "./types.js";
 import { resolveApiCatalogPath } from "./api-catalog.js";
 import {
+  isEngineeringCatalogRequired,
   isEngineeringCatalogStale,
   readEngineeringConnectorCatalogSync,
   type EngineeringConnectorSpec,
@@ -267,7 +268,12 @@ function resolveSpecs(
   builtin: Array<{ serverName: string } & DesktopServerSpec>,
   downloaded: readonly EngineeringConnectorSpec[] | null,
 ): Array<{ serverName: string } & DesktopServerSpec> {
-  if (!downloaded) return builtin;
+  if (!downloaded) {
+    // 已登录企业服务端却没有目录文件：没有任何服务端授权可遵循，一条都不登记。
+    // 这是「管理台整体停用 + 本机从未同步成功」时必须走的路径，不能再拿内置清单兜底。
+    if (isEngineeringCatalogRequired()) return [];
+    return builtin;
+  }
   return downloaded.map((entry) => ({
     serverName: entry.server,
     productName: entry.productName || entry.server,
@@ -296,10 +302,38 @@ function resolveSpecs(
  * 下架的连接器在 MCP 侧也会直接变成「不支持的服务」，无法绕过 UI 连接。
  */
 export function listDesktopServerSpecs(): Array<{ serverName: string } & DesktopServerSpec> {
-  return resolveSpecs(
-    listBuiltinDesktopSpecs(),
-    readEngineeringConnectorCatalogSync()?.connectors ?? null,
-  );
+  return resolveDesktopConnectorCatalog().specs;
+}
+
+/** 目录解析结果：除清单本身，还带上「这份清单是谁给的」，供诊断与界面显示来源。 */
+export interface DesktopConnectorCatalog {
+  specs: Array<{ serverName: string } & DesktopServerSpec>;
+  /**
+   * server：目录来自服务端落盘文件，服务端是唯一真相（可能为空数组）；
+   * builtin：本地从未同步成功，按出厂清单放行（未登录 / 本地独立模式）。
+   */
+  source: "server" | "builtin";
+  /** 服务端目录 revision；builtin 时缺省。 */
+  revision?: string;
+  /** 最近一次成功同步时间（ISO）；builtin 时缺省。 */
+  fetchedAt?: string;
+}
+
+/**
+ * 解析目录并标注来源。
+ *
+ * 存在的意义：管理台停用连接器后界面却照旧显示全部，仅凭界面无法区分
+ * 「服务端确实这么下发」和「本地根本没读到服务端目录，回退到出厂清单」。
+ * 把 source/fetchedAt 一并交给诊断报告，界面就能把这件事说清楚。
+ */
+export function resolveDesktopConnectorCatalog(): DesktopConnectorCatalog {
+  const downloaded = readEngineeringConnectorCatalogSync();
+  return {
+    specs: resolveSpecs(listBuiltinDesktopSpecs(), downloaded?.connectors ?? null),
+    source: downloaded ? "server" : "builtin",
+    ...(downloaded?.revision ? { revision: downloaded.revision } : {}),
+    ...(downloaded?.fetchedAt ? { fetchedAt: downloaded.fetchedAt } : {}),
+  };
 }
 
 /** 桥接方式的中文名，用于连接提示与错误文案。 */
@@ -417,6 +451,11 @@ export function setEngineeringCatalogFreshnessEnforced(enforced: boolean): void 
   freshnessEnforced = enforced;
 }
 
+/** 当前宿主是否在按「服务端权威」收紧目录（桌面端登录后为 true）。 */
+export function isEngineeringCatalogFreshnessEnforced(): boolean {
+  return freshnessEnforced;
+}
+
 /** 连接指定 server；已连接时幂等返回成功。 */
 export async function connectToServer(
   serverName: string,
@@ -431,12 +470,15 @@ export async function connectToServer(
   // 「不支持的服务」比「目录过期」更准确。
   // 目录过期意味着「服务端可能已经停用或收回授权」，这时候按本地旧清单放行
   // 就等于绕过管理台的管控。已连着的实例不在这里拦（由目录更新时的回收负责）。
-  if (
-    freshnessEnforced &&
-    !activeLinks.get(serverName)?.isConnected() &&
-    isEngineeringCatalogStale()
-  ) {
-    return "连接器目录已超过 5 分钟未与服务端同步，暂时无法确认授权。请确认客户端已登录且网络可用，稍后重试。"
+  if (freshnessEnforced && !activeLinks.get(serverName)?.isConnected()) {
+    // 已登录却连目录文件都没有：从未同步成功过，出厂清单没有服务端授权，
+    // 不能按「本地独立模式」放行——这正是管理台停用后仍能连上的漏洞。
+    if (readEngineeringConnectorCatalogSync() === null) {
+      return "尚未获取到服务端连接器目录，无法确认授权。请确认客户端已登录且能访问服务端，稍后重试。"
+    }
+    if (isEngineeringCatalogStale()) {
+      return "连接器目录已超过 5 分钟未与服务端同步，暂时无法确认授权。请确认客户端已登录且网络可用，稍后重试。"
+    }
   }
 
   const existing = activeLinks.get(serverName);

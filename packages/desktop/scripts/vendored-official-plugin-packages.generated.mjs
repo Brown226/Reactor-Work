@@ -26,17 +26,6 @@ export const vendoredOfficialPluginPackages = [
     stagedPath: "packages/typst-workbench-plugin",
   },
   {
-    packageName: "@zcode/zotero-plugin",
-    relativePath: "apps/zcode-cli/packages/zotero-plugin",
-    requiresRuntime: false,
-    requiredSeedPaths: [
-      "dist/server.mjs",
-      "dist/ui/panel.html",
-      "skills/zotero/SKILL.md"
-    ],
-    stagedPath: "packages/zotero-plugin",
-  },
-  {
     packageName: "@zcode/jupyter-notebook-plugin",
     relativePath: "apps/zcode-cli/packages/jupyter-notebook-plugin",
     requiresRuntime: false,
@@ -46,21 +35,5 @@ export const vendoredOfficialPluginPackages = [
       "skills/jupyter-notebook/SKILL.md"
     ],
     stagedPath: "packages/jupyter-notebook-plugin",
-  },
-  {
-    packageName: "@zcode/video2code-plugin",
-    relativePath: "apps/zcode-cli/packages/video2code-plugin",
-    requiresRuntime: false,
-    requiredSeedPaths: [
-      ".mcp.json",
-      "skills/env-setup/SKILL.md",
-      "skills/url2video/SKILL.md",
-      "skills/video2code-3d/SKILL.md",
-      "skills/video2code/SKILL.md",
-      "skills/video2fullstack/SKILL.md",
-      "skills/web-replicate/SKILL.md"
-    ],
-    runtimeTopLevelPaths: ["mcp"],
-    stagedPath: "packages/video2code-plugin",
   },
 ];

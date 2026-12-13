@@ -20,7 +20,7 @@
  *   - 单飞：登录 / 启动 / 设置页三个触发点并发到达时只发一次请求。
  */
 
-import { readFileSync } from "node:fs"
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { mkdir, rename, writeFile } from "node:fs/promises"
 import { homedir } from "node:os"
 import { dirname, join } from "node:path"
@@ -148,6 +148,45 @@ export function readEngineeringConnectorCatalogSync(): EngineeringConnectorCatal
     return normalizeCatalog(parsed)
   } catch {
     return null
+  }
+}
+
+/**
+ * 「本机已登录企业服务端」的跨进程标记文件。
+ *
+ * 为什么需要落盘：登录态只在主进程内存里，而真正发起连接的是 CLI 子进程
+ * （`mcp-server-main.js`），它看不到主进程的布尔值。没有这个标记，登录后
+ * 一次同步都没成功时，子进程会按出厂清单放行——管理台停用等于没停用。
+ *
+ * 语义：标记存在 = 这台机器必须按服务端目录走；目录缺失即「无授权」，
+ * 不再回退内置清单。登出时删标记，恢复本地独立用法。
+ */
+const CATALOG_REQUIRED_MARKER = "catalog-required"
+
+export function resolveEngineeringCatalogRequiredPath(): string {
+  return join(dirname(resolveEngineeringConnectorCatalogPath()), CATALOG_REQUIRED_MARKER)
+}
+
+/** 登录成功写标记、登出删除；写失败只影响跨进程收紧，不影响登录本身。 */
+export function setEngineeringCatalogRequired(required: boolean): void {
+  const path = resolveEngineeringCatalogRequiredPath()
+  try {
+    if (required) {
+      mkdirSync(dirname(path), { recursive: true })
+      writeFileSync(path, `${new Date().toISOString()}\n`, "utf8")
+    } else {
+      rmSync(path, { force: true })
+    }
+  } catch (error) {
+    logEngineering("warn", "工程连接器目录标记写入失败", { error: describeError(error) })
+  }
+}
+
+export function isEngineeringCatalogRequired(): boolean {
+  try {
+    return existsSync(resolveEngineeringCatalogRequiredPath())
+  } catch {
+    return false
   }
 }
 

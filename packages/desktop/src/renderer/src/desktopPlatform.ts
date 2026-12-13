@@ -63,6 +63,8 @@ export function createDesktopPlatform(options: {
           uninstall: () => window.zcode.resourcePack!.uninstall(),
           reveal: () => window.zcode.resourcePack!.reveal(),
           onProgress: (handler) => window.zcode.resourcePack!.onProgress(handler),
+          onRestartRequired: (handler) =>
+            window.zcode.resourcePack!.onRestartRequired?.(handler) ?? (() => {}),
         }
       : undefined,
     createTempTextAttachment: (payload) => window.zcode.createTempTextAttachment(payload),

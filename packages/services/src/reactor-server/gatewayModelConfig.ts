@@ -69,9 +69,23 @@ export function buildGatewayModelConfig(model: ReactorServerModelInfo): ModelCon
 
   return {
     enabled: true,
+    // 模型类型随目录一起落进 provider 配置：设置页按它分「对话 / 图像 / 视频 /
+    // 向量 / 重排序」展示，agent 侧也只挑 text 当会话模型（见 readManagedModelIds）。
+    // 服务端 kind 是自由文本，这里收窄到 schema 的五个枚举值，未知一律落到 text。
+    ...(modelKindOf(model.modelType) ? { kind: modelKindOf(model.modelType)! } : {}),
     properties,
     ...(Object.keys(optionSpecs).length > 0 ? { optionSpecs } : {}),
   };
+}
+
+/** 把服务端的 kind 字符串收窄到 provider schema 允许的五个值。 */
+function modelKindOf(
+  value: string | null | undefined,
+): "text" | "image" | "video" | "embedding" | "rerank" | null {
+  const raw = String(value ?? "").trim().toLowerCase();
+  if (raw === "image" || raw === "video" || raw === "embedding" || raw === "rerank") return raw;
+  if (raw === "text" || raw === "chat") return "text";
+  return null;
 }
 
 /**

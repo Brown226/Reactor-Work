@@ -404,6 +404,8 @@ export const PlatformChannels = {
   RevealResourcePack: "zcode:resource-pack:reveal",
   /** Main → Renderer：资源包下载进度与结束状态。 */
   ResourcePackProgress: "zcode:resource-pack:progress",
+  /** Main → Renderer：安装成功但需要重启才生效，界面据此弹提醒。 */
+  ResourcePackRestartRequired: "zcode:resource-pack:restart-required",
   /**
    * Renderer → Main：取本地知识库网关的地址与本次启动的 token。
    *

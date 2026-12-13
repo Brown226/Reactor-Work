@@ -161,10 +161,13 @@ declare global {
           | { error: import("@zcode/shared").ResourcePackError }
         >;
         cancel(): Promise<void>;
-        uninstall(): Promise<void>;
-        reveal(): Promise<void>;
+        uninstall(component: string): Promise<void>;
+        reveal(component: string): Promise<void>;
         onProgress(
-          handler: (progress: import("@zcode/shared").ResourcePackProgress | null) => void,
+          handler: (event: import("@zcode/shared").ResourcePackProgressEvent) => void,
+        ): () => void;
+        onRestartRequired(
+          handler: (notice: import("@zcode/shared").ResourcePackRestartNotice) => void,
         ): () => void;
       };
       /** 通过系统原生另存为对话框保存文件 */
