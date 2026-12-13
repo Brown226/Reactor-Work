@@ -13,6 +13,7 @@ import {
   restoreModelDraft,
 } from "@/settings/model-provider-section/ProviderModelDraftState.js";
 import { useModelConfigResolution } from "@/settings/model-provider-section/useModelConfigResolution.js";
+import { useProviderModelKind } from "@/settings/model-provider-section/modelKind.js";
 
 /** 添加和编辑共享推荐生命周期；业务入口仅保留初始化、权限与各自的保存事务。 */
 export function useProviderModelDraft({
@@ -27,6 +28,8 @@ export function useProviderModelDraft({
   resolve?: (modelId: string, personalConfig: ModelConfigObject) => Promise<ModelConfigResolution>;
 }) {
   const [rawDraft, setRawDraft] = useState(() => createProviderModelDraftValues(model));
+  // 提交路径要按类型分流：embedding / rerank 不能被"上下文窗口必填"卡住。
+  const modelKind = useProviderModelKind();
   const [draftScope, setDraftScope] = useState(scopeKey);
   const editGeneration = useRef(0);
   if (draftScope !== scopeKey) {
@@ -104,6 +107,9 @@ export function useProviderModelDraft({
     return resolveProviderModelDraftCommit({
       currentModel: resolvedModel,
       draft: projectModelDraft(rawDraft, resolvedModel),
+      // 弹窗是按类型分发的（对话 / 向量 / 重排序），提交也要认这个类型，
+      // 否则 embedding 模型会被对话模型的"上下文窗口必填"卡死。
+      modelKind,
     });
   };
   return {

@@ -12,6 +12,13 @@ export type ProviderModelInputFormatDraft = ModelInputFormatData;
 
 export interface ProviderModelDraftValues {
   idValue: string;
+  /*
+   * 非对话模型（embedding / rerank）专属草稿。对话模型的弹窗不渲染这三个输入，
+   * 它们也不会进 text 模型的提交路径（见 resolveProviderModelDraftCommit 的分支）。
+   */
+  dimensionValue: string;
+  batchSizeValue: string;
+  topNValue: string;
   contextWindowValue: string;
   maxOutputTokensValue: string;
   inputFormatValue: ProviderModelInputFormatDraft;
@@ -38,7 +45,10 @@ export type ProviderModelDraftCommitResult =
         | "maxOutputTokens"
         | "inputFormat"
         | "reasoningLevelValues"
-        | "reasoningLevelMap";
+        | "reasoningLevelMap"
+        | "dimension"
+        | "batchSize"
+        | "topN";
     };
 
 export function createProviderModelDraftValues(
@@ -49,6 +59,18 @@ export function createProviderModelDraftValues(
   const inputFormat = properties?.inputFormat;
   return {
     idValue: model.modelId,
+    dimensionValue:
+      model.personalConfig.properties?.dimension == null
+        ? ""
+        : String(model.personalConfig.properties.dimension),
+    batchSizeValue:
+      model.personalConfig.properties?.batchSize == null
+        ? ""
+        : String(model.personalConfig.properties.batchSize),
+    topNValue:
+      model.personalConfig.properties?.topN == null
+        ? ""
+        : String(model.personalConfig.properties.topN),
     // 编辑器只把 Personal Overlay 当作真实输入；继承值由 UI 作为 placeholder 展示。
     contextWindowValue:
       model.personalConfig.properties?.contextWindow == null
@@ -108,10 +130,64 @@ function parsePositiveIntegerDraft(value: string): number | null {
 export function resolveProviderModelDraftCommit({
   currentModel,
   draft,
+  modelKind = "text",
 }: {
   currentModel: ProviderSettingsFormModel;
   draft: ProviderModelDraftValues;
+  modelKind?: "text" | "image" | "video" | "embedding" | "rerank";
 }): ProviderModelDraftCommitResult {
+  /*
+   * 非对话模型走独立提交路径。
+   *
+   * 对话模型那套草稿要求上下文窗口必填、输入模态至少支持文本、推理档位成对配置 ——
+   * 这些对 embedding / rerank 全都不成立。硬套的结果是"保存"永远报 invalid，
+   * 用户只能放弃配置。这里只收模型 ID、启停，以及各类型自己的少量参数。
+   */
+  if (modelKind !== "text") {
+    const modelId = draft.idValue.trim();
+    if (!modelId) return { status: "invalid", field: "id" };
+    const dimension = draft.dimensionValue.trim()
+      ? parsePositiveIntegerDraft(draft.dimensionValue)
+      : null;
+    if (dimension === null && draft.dimensionValue.trim()) {
+      return { status: "invalid", field: "dimension" };
+    }
+    const batchSize = draft.batchSizeValue.trim()
+      ? parsePositiveIntegerDraft(draft.batchSizeValue)
+      : null;
+    if (batchSize === null && draft.batchSizeValue.trim()) {
+      return { status: "invalid", field: "batchSize" };
+    }
+    const topN = draft.topNValue.trim() ? parsePositiveIntegerDraft(draft.topNValue) : null;
+    if (topN === null && draft.topNValue.trim()) {
+      return { status: "invalid", field: "topN" };
+    }
+    const enabled = draft.enabledValue ?? currentModel.config.enabled ?? true;
+    const properties = {
+      ...(dimension === null ? {} : { dimension }),
+      ...(batchSize === null ? {} : { batchSize }),
+      ...(topN === null ? {} : { topN }),
+    };
+    return {
+      status: "commit",
+      model: {
+        ...currentModel,
+        modelId,
+        // 只把本类型的参数写进 sparse Personal Overlay，不去物化上下文窗口之类的对话字段。
+        personalConfig: {
+          enabled,
+          kind: modelKind,
+          ...(Object.keys(properties).length > 0 ? { properties } : {}),
+        },
+        config: {
+          ...currentModel.config,
+          enabled,
+          kind: modelKind,
+        },
+        hasPersonalConfig: true,
+      },
+    };
+  }
   if (draft.clearPersonalConfigValue && currentModel.inheritedConfig) {
     // 切回推荐只重置比较基线，不能在最终提交时无条件清空，否则会吞掉重置后的新编辑。
     currentModel = {

@@ -11,6 +11,9 @@ import { Switch } from "@/components/ui/switch.js";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 import { useProviderModelDraft } from "@/settings/model-provider-section/useProviderModelDraft.js";
 import { ProviderModelMetadataDialog } from "@/settings/model-provider-section/ProviderModelMetadataDialog.js";
+import { ProviderEmbeddingModelDialog } from "@/settings/model-provider-section/ProviderEmbeddingModelDialog.js";
+import { ProviderRerankModelDialog } from "@/settings/model-provider-section/ProviderRerankModelDialog.js";
+import { useProviderModelKind } from "@/settings/model-provider-section/modelKind.js";
 import { formatModelContextWindowLabel } from "@/lib/tokenNumberFormat.js";
 import type { ModelConfigResolution, ProviderConfigObject } from "@zcode/provider";
 import { shouldShowModelVisionBadge } from "@/lib/modelVisionBadge.js";
@@ -291,6 +294,30 @@ export function ModelRowInput({
             {testIcon}
           </Button>
         ) : null}
+        {/* 与新增弹窗同一套分发规则：embedding / rerank 用各自的字段面板。 */}
+        {useProviderModelKind() === "embedding" ? (
+          <ProviderEmbeddingModelDialog
+            mode="edit"
+            open={metadataDialogOpen}
+            draft={draft}
+            draftErrorMessage={draftErrorMessage}
+            onOpenChange={handleMetadataDialogOpenChange}
+            onDraftChange={updateDraft}
+            onCommit={handleMetadataDialogCommit}
+            saving={metadataSaving}
+          />
+        ) : useProviderModelKind() === "rerank" ? (
+          <ProviderRerankModelDialog
+            mode="edit"
+            open={metadataDialogOpen}
+            draft={draft}
+            draftErrorMessage={draftErrorMessage}
+            onOpenChange={handleMetadataDialogOpenChange}
+            onDraftChange={updateDraft}
+            onCommit={handleMetadataDialogCommit}
+            saving={metadataSaving}
+          />
+        ) : (
         <ProviderModelMetadataDialog
           onRestore={() => {
             setDraftErrorField(null);
@@ -319,6 +346,7 @@ export function ModelRowInput({
           }}
           modelIdReadOnly={model.builtin}
         />
+        )}
         {onDelete ? (
           <Button
             type="button"

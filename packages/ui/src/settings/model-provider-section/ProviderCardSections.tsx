@@ -55,6 +55,8 @@ import { ModelRowInput } from "./ProviderFormControls.js";
 import { PresetProviderApiKeyBanner } from "./PresetProviderApiKeyBanner.js";
 import { type ProviderModelDraftValues } from "@/settings/model-provider-section/ProviderModelMetadata.js";
 import { ProviderModelMetadataDialog } from "@/settings/model-provider-section/ProviderModelMetadataDialog.js";
+import { ProviderEmbeddingModelDialog } from "@/settings/model-provider-section/ProviderEmbeddingModelDialog.js";
+import { ProviderRerankModelDialog } from "@/settings/model-provider-section/ProviderRerankModelDialog.js";
 import { ProviderModelCatalogDialog } from "@/settings/model-provider-section/ProviderModelCatalogDialog.js";
 import {
   PROVIDER_CONNECTION_API_FORMATS,
@@ -690,33 +692,61 @@ export function ProviderModelsSection({
         </div>
       )}
       <>
-        <ProviderModelMetadataDialog
-          onRestore={() => {
-            setAddDraftErrorField(null);
-            setAddCommitError(null);
-            void editor
-              .restore()
-              .catch((error) =>
-                setAddCommitError(error instanceof Error ? error.message : String(error)),
-              );
-          }}
-          mode="add"
-          open={addDialogOpen}
-          draft={addDraft}
-          draftErrorMessage={addCommitError ?? addDraftErrorMessage}
-          draftErrorField={addDraftErrorField}
-          inheritedConfig={editor.inheritedConfig}
-          overrideFields={editor.overrides}
-          onOpenChange={handleAddDialogOpenChange}
-          onDraftChange={updateAddDraft}
-          onCommit={commitAddDraft}
-          saving={addSaving}
-          modelConfigResolutionPending={editor.pending}
-          modelDefaultsLoaded={editor.defaultsLoaded}
-          onModelIdBlur={() => {
-            void editor.flush().catch(() => undefined);
-          }}
-        />
+        {/*
+         * 按模型类型分发到各自的编辑面板。embedding / rerank 有专属字段
+         * （维度、批次、返回条数），不能套对话模型的上下文窗口那一套。
+         */}
+        {modelKind === "embedding" ? (
+          <ProviderEmbeddingModelDialog
+            mode="add"
+            open={addDialogOpen}
+            draft={addDraft}
+            draftErrorMessage={addCommitError ?? addDraftErrorMessage}
+            onOpenChange={handleAddDialogOpenChange}
+            onDraftChange={updateAddDraft}
+            onCommit={commitAddDraft}
+            saving={addSaving}
+          />
+        ) : modelKind === "rerank" ? (
+          <ProviderRerankModelDialog
+            mode="add"
+            open={addDialogOpen}
+            draft={addDraft}
+            draftErrorMessage={addCommitError ?? addDraftErrorMessage}
+            onOpenChange={handleAddDialogOpenChange}
+            onDraftChange={updateAddDraft}
+            onCommit={commitAddDraft}
+            saving={addSaving}
+          />
+        ) : (
+          <ProviderModelMetadataDialog
+            onRestore={() => {
+              setAddDraftErrorField(null);
+              setAddCommitError(null);
+              void editor
+                .restore()
+                .catch((error) =>
+                  setAddCommitError(error instanceof Error ? error.message : String(error)),
+                );
+            }}
+            mode="add"
+            open={addDialogOpen}
+            draft={addDraft}
+            draftErrorMessage={addCommitError ?? addDraftErrorMessage}
+            draftErrorField={addDraftErrorField}
+            inheritedConfig={editor.inheritedConfig}
+            overrideFields={editor.overrides}
+            onOpenChange={handleAddDialogOpenChange}
+            onDraftChange={updateAddDraft}
+            onCommit={commitAddDraft}
+            saving={addSaving}
+            modelConfigResolutionPending={editor.pending}
+            modelDefaultsLoaded={editor.defaultsLoaded}
+            onModelIdBlur={() => {
+              void editor.flush().catch(() => undefined);
+            }}
+          />
+        )}
       </>
     </div>
   );

@@ -3,7 +3,6 @@ import { posix } from "node:path";
 export const REMOTE_AGENT_OFFICIAL_PLUGIN_DIR_NAME = "packages";
 
 export const REMOTE_AGENT_OFFICIAL_PLUGIN_PACKAGE_NAMES = [
-  "android-emulator-plugin",
   "browser-use-plugin",
   "zcode-cua-plugin",
   // ── Reactor 自建插件（上游 v3.18.0 没有这些包）──────────────────────────
@@ -19,8 +18,7 @@ export const REMOTE_AGENT_OFFICIAL_PLUGIN_PACKAGE_NAMES = [
   // 2026-12-09：file-tools / ocr-tools / dwg-tools / accounting-and-reporting /
   // analytics / research / obsidian / visualize 已从内置移出，改由企业服务端
   // reactor-plugins 市场分发，因此不再随安装包进远端合同。
-  "image-search-plugin",
-  "ios-simulator-plugin",
+  // 2026-12-12：android-emulator / ios-simulator / image-search 不再随包，退出远端合同。
   "restore-legacy-sessions-plugin",
   "skill-creator-plugin",
   "plugin-creator-plugin",
@@ -89,7 +87,6 @@ export const REMOTE_AGENT_OFFICIAL_PLUGIN_REQUIRED_RELATIVE_PATHS = [
   "review-skills-plugin/skills/review-standard-check/SKILL.md",
   // 修复原因：仅校验 manifest 无法发现文档插件缺少技能正文或视觉评审 Agent。
   // 文档插件 0.2.0 起带查看面板，远端还必须有 office-runtime 构建出的 server 与面板资源。
-  "image-search-plugin/.mcp.json",
   "documents-plugin/agents/visual-judge.md",
   "documents-plugin/skills/docx/SKILL.md",
   "documents-plugin/skills/docx-viewer/SKILL.md",
