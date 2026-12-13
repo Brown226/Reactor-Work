@@ -207,8 +207,8 @@ const recorderInstalled = new WeakSet<object>();
 /**
  * 在服务端登录成功路径上挂 uid 记录（观察者包装，不改变原方法行为）。
  *
- * 挂载点选择：packages/services 中 `client.login` 的唯一调用点是 `reactorServerService.login`
- * （packages/services/src/reactor-server/reactorServerService.ts:959），浏览器经 /ws 调的
+ * 挂载点选择：packages/services 中 `client.login` 的唯一调用点是 `reactorServerService.loginWithPassword`
+ * （packages/services/src/reactor-server/reactorServerService.ts），浏览器经 /ws 调的
  * 登录 RPC 最终都汇聚到这里，desktop 与 web/server 形态共用同一实现。受「只改
  * packages/server/src」约束，不在 services 包内加钩子，而是在本包对该 ServiceCollection
  * 里的实例做外层包装；Desktop 走 stdio 不经过 createHttpServer，不受影响。
@@ -219,8 +219,8 @@ export function installLoginUidRecorder(services: ServiceCollection): void {
     return;
   }
   recorderInstalled.add(reactorServer);
-  const originalLogin = reactorServer.login.bind(reactorServer);
-  reactorServer.login = async (input) => {
+  const originalLogin = reactorServer.loginWithPassword.bind(reactorServer);
+  reactorServer.loginWithPassword = async (input) => {
     const status = await originalLogin(input);
     // 登录成功（含 mustChangePassword 的首次登录）：user.uid 是身份服务下发的稳定标识。
     if (status.user?.uid) {

@@ -53,7 +53,10 @@ import { TECHNICAL_INPUT_ATTRIBUTES } from "@/lib/technicalInputAttributes.js";
 import { ApiKeyInput } from "./ApiKeyInput.js";
 import { ModelRowInput } from "./ProviderFormControls.js";
 import { PresetProviderApiKeyBanner } from "./PresetProviderApiKeyBanner.js";
-import { type ProviderModelDraftValues } from "@/settings/model-provider-section/ProviderModelMetadata.js";
+import {
+  type ProviderModelDraftCommitResult,
+  type ProviderModelDraftValues,
+} from "@/settings/model-provider-section/ProviderModelMetadata.js";
 import { ProviderModelMetadataDialog } from "@/settings/model-provider-section/ProviderModelMetadataDialog.js";
 import { ProviderEmbeddingModelDialog } from "@/settings/model-provider-section/ProviderEmbeddingModelDialog.js";
 import { ProviderRerankModelDialog } from "@/settings/model-provider-section/ProviderRerankModelDialog.js";
@@ -421,14 +424,9 @@ export function ProviderModelsSection({
   const addSavingRef = useRef(false);
   const [addCommitError, setAddCommitError] = useState<string | null>(null);
   const [addModel] = useState(createEmptyModel);
+  // 提交结果里已经带 dimension/batchSize/topN，状态类型直接跟着它走。
   const [addDraftErrorField, setAddDraftErrorField] = useState<
-    | "id"
-    | "contextWindow"
-    | "maxOutputTokens"
-    | "inputFormat"
-    | "reasoningLevelValues"
-    | "reasoningLevelMap"
-    | null
+    Extract<ProviderModelDraftCommitResult, { status: "invalid" }>["field"] | null
   >(null);
   const resolveAddModelConfig = useCallback(
     (modelId: string) => providerSettingsService.resolveModelConfig({ providerId, modelId }),

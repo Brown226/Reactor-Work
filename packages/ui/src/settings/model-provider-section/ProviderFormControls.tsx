@@ -11,6 +11,7 @@ import { Switch } from "@/components/ui/switch.js";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 import { useProviderModelDraft } from "@/settings/model-provider-section/useProviderModelDraft.js";
 import { ProviderModelMetadataDialog } from "@/settings/model-provider-section/ProviderModelMetadataDialog.js";
+import type { ProviderModelDraftCommitResult } from "@/settings/model-provider-section/ProviderModelMetadata.js";
 import { ProviderEmbeddingModelDialog } from "@/settings/model-provider-section/ProviderEmbeddingModelDialog.js";
 import { ProviderRerankModelDialog } from "@/settings/model-provider-section/ProviderRerankModelDialog.js";
 import { useProviderModelKind } from "@/settings/model-provider-section/modelKind.js";
@@ -68,14 +69,9 @@ export function ModelRowInput({
     resolve: onResolveDraft,
   });
   const { draft } = editor;
+  // 提交结果里已经带 dimension/batchSize/topN，状态类型直接跟着它走。
   const [draftErrorField, setDraftErrorField] = useState<
-    | "id"
-    | "contextWindow"
-    | "maxOutputTokens"
-    | "inputFormat"
-    | "reasoningLevelValues"
-    | "reasoningLevelMap"
-    | null
+    Extract<ProviderModelDraftCommitResult, { status: "invalid" }>["field"] | null
   >(null);
 
   const updateDraft = (patch: Parameters<typeof editor.change>[0]) => {
