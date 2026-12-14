@@ -122,7 +122,8 @@ export const allThemes = () => ({ ...THEMES, ...customThemes })
 // flat one.
 export const MESSAGE_WIDTH = { min: 50, max: 100, step: 5 }
 const percent = (value, initial) => (Number.isInteger(value) && value >= MESSAGE_WIDTH.min && value <= MESSAGE_WIDTH.max ? value : initial)
-export const layoutOf = prefs => (prefs?.layout === 'flat' ? 'flat' : 'bubble')
+// [Reactor 本地定制] 消息布局默认平铺（bubble 只在用户显式选择时使用）。
+export const layoutOf = prefs => (prefs?.layout === 'bubble' ? 'bubble' : 'flat')
 export const thinkingShown = prefs => prefs?.thinking === true
 export const widthOf = prefs => percent(prefs?.width, 80)
 export const flatWidthOf = prefs => percent(prefs?.flatWidth, 100)

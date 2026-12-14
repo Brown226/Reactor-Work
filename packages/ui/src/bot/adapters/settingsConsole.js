@@ -41,15 +41,6 @@ export function navGroups(hidden = new Set()) {
     [
       { id: "general", label: "General", icon: "general", pages: [["general", "General"]].filter(([id]) => keep(id)) },
       {
-        id: "models",
-        label: "Models",
-        icon: "models",
-        pages: [
-          ["models", "Providers"],
-          ["bot-models", "Bot models"],
-        ].filter(([id]) => keep(id)),
-      },
-      {
         id: "team",
         label: "Team",
         icon: "bots",
