@@ -607,13 +607,15 @@ function BotClusterMain({
           ...target,
         });
       },
-      sendMessage: async ({ taskId, text }) => {
+      sendMessage: async ({ taskId, text, toolDenylist }) => {
         // sendPrompt 按 task 注册表使用创建时的工作区；readChat/readState 已按
         // task 归属完成冷恢复，这里不能再套当前视图的 workspace。
         await services.zcodeTaskService.sendPrompt({
           taskId,
           content: text,
           traceId: generateTraceId(taskId),
+          // 群主只协调时禁掉执行类工具（见 botGroupBriefing 的 HOST_DENIED_TOOLS）。
+          ...(toolDenylist && toolDenylist.length > 0 ? { toolDenylist } : {}),
         });
       },
       readChat: async ({ taskId, cursor }) => {
@@ -903,10 +905,27 @@ function BotClusterMain({
       // [本地定制] 单聊的实时流：直接把 task 的 agent_message_chunk 分片交给 store，
       // 聊天区不必等轮询把整条消息读回来。
       subscribeTaskStream: ({ taskId, onEvent }) => {
-        const disposable = services.zcodeTaskService.onDynamicStreamEvent(taskId)(
-          onEvent as never,
-        );
-        return () => disposable.dispose();
+        // [本地定制] 必须走 workspace + task 的 onDynamicTaskEvent：
+        // `onDynamicStreamEvent` 只订阅旧的 global emitter，而 V4 的
+        // model.streaming / state.updated 事件只发到 workspace-scoped
+        // task emitter，订阅错总线就会「等整段回复落库才看到」。
+        let disposed = false;
+        let subscription: { dispose(): void } | undefined;
+        void workspaceForTask(taskId)
+          .then((target) => {
+            if (disposed) return;
+            subscription = services.zcodeTaskService.onDynamicTaskEvent({
+              ...target,
+              taskId,
+            })(onEvent as never);
+          })
+          .catch(() => {
+            // 工作区解析失败时放弃实时流，轮询仍会补上整段回复。
+          });
+        return () => {
+          disposed = true;
+          subscription?.dispose();
+        };
       },
       ...(services.cuaPermissionService
         ? { cuaPermissionService: services.cuaPermissionService as never }

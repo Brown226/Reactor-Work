@@ -57,6 +57,12 @@ import {
   readPending,
   type PendingInteraction,
 } from "./botPending.js";
+// [本地定制] 群派工上下文：角色说明 / 群公告 / 成员名单 / 其他成员结论
+import {
+  buildDispatchText,
+  buildGroupBriefing,
+  hostDenylistFor,
+} from "./botGroupBriefing.js";
 
 export type { DsBotAutomation, DsBotUsageSnapshot } from "./botStatusGroups.js";
 
@@ -67,11 +73,32 @@ type FeedListener = (event: string, data: unknown) => void;
  * 这里只声明 Reactor 侧会读写字段；上游还带 tool / question 等 kind，按需扩展。
  */
 export interface DsBotChatItem {
-  kind?: "user" | "bot" | string;
+  kind?: "user" | "bot" | "process" | "error" | string;
   text?: string;
   time?: number;
-  /** [本地定制] `kind === "process"` 的过程摘要条目（工具调用 / 中间叙述）。 */
-  steps?: Array<{ kind: "text" | "tool"; label: string; text?: string }>;
+  /** [本地定制] 错误行的机器码（`kind === "error"` 时显示在标题旁）。 */
+  code?: string;
+  /** [本地定制] `kind === "process"` 的过程摘要条目（思考 / 工具调用，对齐 Octop）。 */
+  steps?: Array<{
+    kind: "thinking" | "tool";
+    label: string;
+    text?: string;
+    tool?: {
+      name: string;
+      title: string;
+      status: "running" | "completed" | "failed";
+      input?: string;
+      output?: string;
+      error?: string;
+      /** 富工具：不折叠，直接显示在过程摘要下方。 */
+      pinned?: boolean;
+    };
+  }>;
+  /** 过程摘要的统计（标题行文案与「N 次工具 / M 次思考」一致）。 */
+  toolCount?: number;
+  thinkingCount?: number;
+  /** 这一轮还在生成：过程摘要自动展开、标题显示实时状态。 */
+  live?: boolean;
   id?: string;
   /** 群聊消息的发言人（chatRow 的 `post` 分支按 botId + name 渲染）。 */
   botId?: string;
@@ -109,9 +136,22 @@ export interface BotStoreDeps {
   /** 读该工作区下的全部会话（含组织字段）。 */
   listTasks(): Promise<RosterTask[]>;
   /** 向某个会话发送一条用户消息。 */
-  sendMessage(input: { taskId: string; text: string }): Promise<void>;
+  sendMessage(input: {
+    taskId: string;
+    text: string;
+    /** 这一轮额外隐藏的工具（群主只协调时用于禁掉执行类工具）。 */
+    toolDenylist?: string[];
+  }): Promise<void>;
   /** 读取某个会话的消息流（已转成 DS-Bot 的 item 形状）。 */
   readChat(input: { taskId: string; cursor?: string }): Promise<DsBotChatPage>;
+  /**
+   * [本地定制] 订阅某个 task 的 Agent 流式事件（`agent_message_chunk` 等）。
+   * 用于把正文按分片推给聊天区，而不是等轮询拿到整条消息。
+   */
+  subscribeTaskStream?(input: {
+    taskId: string;
+    onEvent: (event: unknown) => void;
+  }): () => void;
   /**
    * [本地定制] 按 taskId + turnIndex 读该轮文件快照（改动审查端点用）。
    * 由 BotClusterView 从 `getTaskSnapshot().fileChanges` 提供。
@@ -272,6 +312,26 @@ export interface BotStoreDeps {
 const chatCursors = new Map<string, string>();
 
 /**
+ * 每个会话最后一条 Bot 发言（派工的 `<recent_speaks>` 数据源）。
+ *
+ * 为什么在 readChat 里顺手记：群时间线本来就会按成员的每个会话读一遍聊天，
+ * 派工时再单独读一轮会让「发一条群消息」变成 2N 次 IPC。这里只在 UI 已经
+ * 读过的内容上做缓存，读不到就跳过这一段上下文，不额外发请求。
+ */
+const lastBotTextByTask = new Map<string, string>();
+
+/** 从一页聊天里取最后一条 Bot 正文（跳过程序/错误行）。 */
+function rememberLastBotText(taskId: string, items: DsBotChatItem[]): void {
+  for (let index = items.length - 1; index >= 0; index -= 1) {
+    const item = items[index];
+    if (item?.kind === "bot" && typeof item.text === "string" && item.text.trim()) {
+      lastBotTextByTask.set(taskId, item.text);
+      return;
+    }
+  }
+}
+
+/**
  * 跨挂载复用的花名册快照（按工作区键）。
  *
  * 为什么需要：Work Bot 视图是条件渲染，切到别的页面就整棵卸载，再切回来
@@ -353,6 +413,50 @@ export function createBotStore(deps: BotStoreDeps) {
 
   const emit = (event: string, data: unknown) => {
     for (const listener of listeners) listener(event, data);
+  };
+
+  /**
+   * [Reactor 本地定制] 当前正在看的会话的实时流订阅。
+   *
+   * 早前只有轮询：整条消息写进会话快照后才广播，聊天区是「整段蹦出来」。
+   * 这里直接订阅 task 的 `agent_message_chunk`，把正文分片推成 `stream` 事件，
+   * chat.js 已有的 start / chunk / end 分支就能逐字长出来。
+   */
+  let chatStream: {
+    taskId: string;
+    attemptId: string | null;
+    dispose: () => void;
+  } | null = null;
+
+  const ensureChatStream = (taskId: string) => {
+    if (chatStream?.taskId === taskId) return;
+    chatStream?.dispose();
+    chatStream = null;
+    if (!deps.subscribeTaskStream) return;
+    const entry = { taskId, attemptId: null as string | null, dispose: () => {} };
+    entry.dispose = deps.subscribeTaskStream({
+      taskId,
+      onEvent: (event) => {
+        const payload = event as {
+          type?: string;
+          parentToolUseId?: string | null;
+          messageId?: string;
+          content?: string;
+        } | null;
+        // 只认主 Agent 正文；子 Agent 的 chunk 不进当前气泡。
+        if (payload?.type !== "agent_message_chunk") return;
+        if ((payload.parentToolUseId ?? null) !== null) return;
+        const text = typeof payload.content === "string" ? payload.content : "";
+        if (!text) return;
+        const attemptId = payload.messageId ?? taskId;
+        if (entry.attemptId !== attemptId) {
+          entry.attemptId = attemptId;
+          emit("stream", { sessionId: taskId, phase: "start", attemptId });
+        }
+        emit("stream", { sessionId: taskId, phase: "chunk", attemptId, text });
+      },
+    });
+    chatStream = entry;
   };
 
   async function loadRoster(): Promise<DsBotRoster> {
@@ -600,10 +704,18 @@ export function createBotStore(deps: BotStoreDeps) {
     // [本地定制] 后台任务（上游 0.3.9 #783）：三个端点都转发到 Reactor 既有的
     // 任务能力，不新建任务存储（见 botTasks.ts）。
     ...createBotTaskGroups({
-      readEarlier: (input: { taskId: string; cursor?: string }) =>
-        deps.readEarlier(input),
-      sendMessage: (input: { taskId: string; text: string }) =>
-        deps.sendMessage(input),
+      // [本地定制] 单聊历史读取走的是这条端口（不是上面的 readChat），
+      // 之前只有 readChat 订阅流，导致历史会话里的回答永远“整段蹦出来”。
+      // 在这里也接入订阅，chat.js 才能把 agent_message_chunk 画成实时气泡。
+      readEarlier: (input: { taskId: string; cursor?: string }) => {
+        ensureChatStream(input.taskId);
+        return deps.readEarlier(input);
+      },
+      sendMessage: (input: {
+        taskId: string;
+        text: string;
+        toolDenylist?: string[];
+      }) => deps.sendMessage(input),
       stopGeneration: (input: { taskId: string }) => deps.stopGeneration(input),
     }),
     subscribe(listener: FeedListener) {
@@ -772,6 +884,10 @@ export function createBotStore(deps: BotStoreDeps) {
             return { botId: byPart[part] ?? "", items: page.items ?? [] };
           }),
         );
+        // 顺手记下每个成员最后一句发言，派工时当 `<recent_speaks>` 用。
+        for (const [index, part] of (room.parts ?? []).entries()) {
+          rememberLastBotText(part, pages[index]?.items ?? []);
+        }
         const botNames: Record<string, string | undefined> = {};
         for (const [botId, bot] of Object.entries(cached?.byId ?? {}))
           botNames[botId] = bot.name;
@@ -811,11 +927,13 @@ export function createBotStore(deps: BotStoreDeps) {
       if (!taskId.startsWith("sess_"))
         return { sessionId: requested, items: [], cursor: null };
 
+      ensureChatStream(taskId);
       const page = await deps.readChat({
         taskId,
         ...(payload?.cursor ? { cursor: payload.cursor } : {}),
       });
       const items = page.items ?? [];
+      rememberLastBotText(taskId, items);
       const seen = chatCursors.get(taskId);
       const firstScreen =
         payload?.cursor === undefined ||
@@ -829,15 +947,25 @@ export function createBotStore(deps: BotStoreDeps) {
       if (seen !== undefined) {
         const fresh = afterSeen(items, seen);
         for (const item of fresh) {
+          // 新一轮用户输入到达：上一轮的实时流已经结束，丢掉残留 attempt。
+          if (item.kind === "user" && chatStream?.taskId === taskId) chatStream.attemptId = null;
           emit("message", { sessionId: taskId, item });
-          // 助手回复进行中：给活动行一个「正在回复」的信号。Reactor 的消息是完成态
-          // 快照，没有 phase，所以这里只在新增助手消息时发一次。
-          if (item.kind === "bot")
+          if (item.kind === "bot") {
+            // 消息已落库：先按 attemptId 收口实时气泡，再发 done 给活动行。
+            const attemptId =
+              chatStream?.taskId === taskId ? chatStream.attemptId : null;
+            emit("stream", {
+              sessionId: taskId,
+              phase: "end",
+              ...(attemptId ? { attemptId } : {}),
+            });
+            if (chatStream?.taskId === taskId) chatStream.attemptId = null;
             emit("stream", {
               sessionId: taskId,
               phase: "done",
               text: item.text,
             });
+          }
         }
         if (fresh.length > 0) chatCursors.set(taskId, lastKeyOf(items));
         if (!firstScreen)
@@ -907,24 +1035,34 @@ export function createBotStore(deps: BotStoreDeps) {
             : members;
         }
 
-        // Goal 协作：活动目标的当前阶段任务作为 <group_goal> 上下文下发，
+        // Goal 协作：活动目标的当前阶段任务作为 `<group_goal>` 上下文下发，
         // 让成员知道自己在这一轮里要做什么（Reactor 无独立调度运行时，用上下文近似）。
         const goal = room.goal;
         const stageIndex =
           typeof goal?.current === "number" ? goal.current : 0;
         const activeStage = goal?.stages?.[stageIndex];
-        const goalContext =
-          goal && goal.status !== "stopped" && activeStage
-            ? [
-                "<group_goal>",
-                `目标：${goal.objective ?? goal.title ?? goal.brief ?? ""}`,
-                `当前阶段：${activeStage.title ?? ""}`,
-                ...(activeStage.tasks ?? []).map(
-                  (task) => `- ${task.task ?? ""}`,
-                ),
-                "</group_goal>",
-              ].join("\n")
-            : "";
+        const goalBrief = goal && goal.status !== "stopped" && activeStage
+          ? {
+              objective: goal.objective ?? goal.title ?? goal.brief ?? "",
+              stageTitle: activeStage.title ?? "",
+              tasks: (activeStage.tasks ?? []).map((task) => task.task ?? ""),
+            }
+          : null;
+
+        // [本地定制] 派工上下文（对应 Octop 团队准则的 AGENTS.md）：
+        // 群公告、成员名单、自己的职责说明、其他成员上一轮的结论。
+        // 之前只发 `用户原话`，成员既不知道彼此的存在，也不知道团队约定。
+        const rosterMembers = members.map((member) => ({
+          id: member.id,
+          name: member.name,
+          ...(member.role ? { role: member.role } : {}),
+          ...(member.instructions ? { instructions: member.instructions } : {}),
+        }));
+        const recentSpeaks = members.flatMap((member) => {
+          const part = memberTasks.get(member.id);
+          const said = part ? lastBotTextByTask.get(part) : undefined;
+          return said ? [{ name: member.name, text: said }] : [];
+        });
 
         for (const member of speakers) {
           let memberTaskId = memberTasks.get(member.id);
@@ -941,8 +1079,33 @@ export function createBotStore(deps: BotStoreDeps) {
             startedParts.set(member.id, created);
             startedMember = true;
           }
-          const dispatchText = goalContext ? `${goalContext}\n\n${text}` : text;
-          await deps.sendMessage({ taskId: memberTaskId, text: dispatchText });
+          const briefing = buildGroupBriefing({
+            self: {
+              id: member.id,
+              name: member.name,
+              ...(member.role ? { role: member.role } : {}),
+              ...(member.instructions ? { instructions: member.instructions } : {}),
+            },
+            members: rosterMembers,
+            ...(adminId ? { adminId } : {}),
+            speakerCount: speakers.length,
+            ...(room.notice ? { notice: room.notice } : {}),
+            ...(goalBrief ? { goal: goalBrief } : {}),
+            ...(recentSpeaks.length > 0 ? { recentSpeaks } : {}),
+          });
+          await deps.sendMessage({
+            taskId: memberTaskId,
+            text: buildDispatchText(briefing, text),
+            // 群主在多人协作里只协调：per-turn 禁掉执行类工具。
+            ...(() => {
+              const deny = hostDenylistFor({
+                memberId: member.id,
+                ...(adminId ? { adminId } : {}),
+                speakerCount: speakers.length,
+              });
+              return deny ? { toolDenylist: deny } : {};
+            })(),
+          });
           dispatched += 1;
           // 回报写回：把该成员在当前阶段的任务标记为已派发（working）。
           if (activeStage?.tasks?.some((task) => task.botId === member.id)) {
