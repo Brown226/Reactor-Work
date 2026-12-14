@@ -1,7 +1,6 @@
 import { Component, createElement as h, useCallback, useEffect, useRef, useState } from 'react'
-import { ACCENT_INKS, INKS } from './inks.js'
 import { isMainOf } from './sources.js'
-import { MESSAGE_WIDTH, allThemes, flatWidthOf, layoutOf, thinkingShown, widthOf } from './themes.js'
+import { MESSAGE_WIDTH, flatWidthOf, layoutOf, thinkingShown, widthOf } from './themes.js'
 import { CloseIcon, ChevronLeftIcon, ChevronRightIcon, ChatsIcon, ClockIcon, ConnectorIcon, GlobeIcon, InfoIcon, MonitorIcon, PlugIcon, PlusIcon, SearchIcon, SlidersIcon, TerminalIcon, SETTINGS_ICONS } from './icons.js'
 import { IconAgentPresetOutlineMedium, IconArchiveOutlineMedium, IconPersonalizationOutlineMedium, IconSettingsOutlineMedium, IconUserOutlineMedium } from '../../adapters/primitives.js'
 import { AdminStar, BotAvatar, RoomAvatar } from './mark.js'
@@ -34,8 +33,6 @@ import { SettingsOverview, SettingsPalette, installPaletteShortcut, isMac, navGr
 // [Reactor 本地定制] 批量改模型（上游 0.3.9 #1029）
 import { BOT_MODELS_CSS, BotModelsPage } from './bot-models-page.js'
 
-const capitalize = word => word[0].toUpperCase() + word.slice(1)
-
 // Settings dialog: a 198px page list beside the page. Bots and group chats each list
 // their members, and one opens on its own settings form. Usage widens the dialog.
 // DS Bot's pages come first; below a rule, the pages DSH and other plugins register
@@ -47,6 +44,13 @@ const REACTOR_HIDDEN_PAGES = new Set([
   // 'groups' 已开放：群聊由 Reactor 的 TaskGroupService 承载（见 adapters/botStore.ts
   // 的 createRoom），成员/改名/解散都是真实可用的。
   'connectors', 'im', 'capabilities', 'browser', 'computer', 'local-agents', 'secrets',
+  // [Reactor 本地定制] 模型供应商目录就是主程序「设置 → 模型」的镜像（key 也在
+  // Reactor Work Bot 之外设置），这里再放一份只会造成两处配置；每个 Bot 选哪个
+  // 模型仍在 Bot 设置卡片与会话头里完成。
+  'models',
+  // [Reactor 本地定制] 用量统计和主程序的用量页同源；按 Bot 拆分的视角在主程序里
+  // 没有对应入口，但那是分析功能，不该由 Bot 设置面板再维护一套。
+  'usage',
 ])
 // DSH sections DS Bot's own pages already hold.
 const MERGED_SECTIONS = new Set(['general', 'models'])
@@ -129,30 +133,8 @@ function GeneralPage({ roster, actions, run, dsh }) {
   const look = LOOK_ITEMS.filter(id => items.includes(id))
   const more = items.filter(id => !LOOK_ITEMS.includes(id))
   const prefs = roster.prefs ?? {}
-  const themes = allThemes()
-  const current = themes[prefs.theme] ? prefs.theme : 'deepseek'
-  const [custom, setCustom] = useState(prefs.accent ?? '#4d6bfe')
-  const timer = useRef(0)
-  useEffect(() => () => clearTimeout(timer.current), [])
-  const pickCustom = (value) => {
-    setCustom(value)
-    clearTimeout(timer.current)
-    timer.current = setTimeout(() => run(actions.setPrefs({ accent: value })), 350)
-  }
   return [
     h(SetSection, { key: 'look', title: t('Appearance') },
-      h(SetRow, { label: t('Theme'), hint: t('Colors for the whole team, on every device.') },
-        h('select', { className: 'bt-select', 'aria-label': t('Theme'), value: current, onChange: event => run(actions.setPrefs({ theme: event.target.value })) },
-          Object.entries(themes).map(([id, theme]) => h('option', { key: id, value: id }, t(theme.label))))),
-      h(SetRow, { label: t('Accent'), hint: t('Unread marks, badges, and the brand mark.') },
-        h('div', { className: 'bt-swatches' },
-          h('button', { type: 'button', className: 'bt-swatch bt-swatch-default', title: t('Theme accent'), 'aria-label': t('Theme accent'), 'aria-pressed': !prefs.accent, onClick: () => run(actions.setPrefs({ accent: null })) }),
-          ACCENT_INKS.map(ink => h('button', {
-            key: ink, type: 'button', className: 'bt-swatch', title: t(capitalize(ink)), 'aria-label': t(capitalize(ink)), 'aria-pressed': prefs.accent === INKS[ink][0],
-            style: { background: INKS[ink][0] }, onClick: () => run(actions.setPrefs({ accent: INKS[ink][0] })),
-          })),
-          h('label', { className: 'bt-swatch bt-swatch-custom', title: t('Custom accent'), 'data-on': Boolean(prefs.accent) && !ACCENT_INKS.some(ink => INKS[ink][0] === prefs.accent) },
-            h('input', { type: 'color', value: custom, 'aria-label': t('Custom accent'), onChange: event => pickCustom(event.target.value) })))),
       h(SetRow, { label: t('Message layout') }, h(Choice, { label: t('Message layout'), value: layoutOf(prefs), options: LAYOUTS, pick: id => run(actions.setPrefs({ layout: id })) })),
       // The flat layout's text has a width of its own; the bubble width stays for the user's messages.
       layoutOf(prefs) === 'flat' ? h(SetRow, { label: t('Text width') }, h(WidthSlider, { label: t('Text width'), value: flatWidthOf(prefs), save: flatWidth => run(actions.setPrefs({ flatWidth })) })) : null,
