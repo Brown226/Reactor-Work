@@ -23,6 +23,8 @@ import {
   readPersona,
   readRooms,
   savePersona,
+  type DsBotGoalStage,
+  type DsBotRoom,
   type DsBotRoster,
   type RosterTask,
 } from "./rosterSource.js";
@@ -611,6 +613,71 @@ export function createBotStore(deps: BotStoreDeps) {
     return { ...roster, rooms, roomsById, questions, work };
   }
 
+  /**
+   * [本地定制] 阶段任务状态 → 按成员会话的执行事实回写。
+   *
+   * 之前只在派发那一刻把 status 写成 working，成员干完也不会变，
+   * 目标板上「谁交了」永远是谜。这里用「该成员会话最后一条是否已是 Bot 回复」
+   * 作为交付事实：有回复 = done，没回复 = working（派发时已写）。
+   */
+  function syncGoalTaskStatus(
+    room: DsBotRoom,
+    pages: Array<{ botId: string; items: DsBotChatItem[] }>,
+    byPart: Record<string, string>,
+  ): void {
+    const goal = room.goal;
+    if (!goal || (goal.status !== "active" && goal.status !== "paused")) return;
+    const stageIndex = typeof goal.current === "number" ? goal.current : 0;
+    const stage = goal.stages?.[stageIndex];
+    const stageTasks: NonNullable<DsBotGoalStage["tasks"]> = stage?.tasks ?? [];
+    if (stageTasks.length === 0) return;
+
+    const replied = new Set<string>();
+    for (const part of room.parts ?? []) {
+      const botId = byPart[part];
+      if (!botId) continue;
+      const items = pages.find((entry) => entry.botId === botId)?.items ?? [];
+      const last = [...items].reverse().find(
+        (item) => item.kind === "bot" || item.kind === "error",
+      );
+      // 只有「最后一条是 Bot 正文」才算交付；最后一条是错误行说明还没成。
+      if (last?.kind === "bot") replied.add(botId);
+    }
+    if (replied.size === 0) return;
+
+    let changed = false;
+    const tasks = stageTasks.map((task) => {
+      if (!task.botId || !replied.has(task.botId)) return task;
+      if (task.status === "done" || task.status === "reported") return task;
+      changed = true;
+      return { ...task, status: "done" };
+    });
+    if (!changed) return;
+
+    const nextGoal = {
+      ...goal,
+      stages: (goal.stages ?? []).map((entry, index) =>
+        index === stageIndex ? { ...entry, tasks } : entry,
+      ),
+    };
+    patchRoom(room.id, { goal: nextGoal });
+    // 本地群设置只落磁盘；内存里的 roster 也要跟着换，否则目标板要等下一次
+    // 全量重建才更新（读一次群时间线就该看到状态）。
+    if (cached) {
+      cached = {
+        ...cached,
+        revision: Date.now(),
+        rooms: (cached.rooms ?? []).map((entry) =>
+          entry.id === room.id ? { ...entry, goal: nextGoal } : entry,
+        ),
+        roomsById: {
+          ...cached.roomsById,
+          [room.id]: { ...room, goal: nextGoal },
+        },
+      };
+    }
+  }
+
   // 群协作 / 记忆 / 改动 / 群搜索端点（spec 第 7 节全量补齐）。
   // 放在 return 之前构造，绑定「当前 roster」读取器：feature 端点需要按群 id
   // 找成员会话（群搜索）与按 Bot 找记忆 owner。
@@ -888,6 +955,10 @@ export function createBotStore(deps: BotStoreDeps) {
         for (const [index, part] of (room.parts ?? []).entries()) {
           rememberLastBotText(part, pages[index]?.items ?? []);
         }
+        // [本地定制] 目标板状态按执行事实回写：派发时只写 working（见 send），
+        // 成员会话里真正出现回复才标 done。之前阶段任务永远停在 working，
+        // 「谁交了」只能靠人去数时间线。
+        syncGoalTaskStatus(room, pages, byPart);
         const botNames: Record<string, string | undefined> = {};
         for (const [botId, bot] of Object.entries(cached?.byId ?? {}))
           botNames[botId] = bot.name;
