@@ -409,19 +409,6 @@ modules:
       domain: selection-id.ts
       app: .
     owner: conversation
-  # bot-project-runtime：由 architecture:adopt 登记
-  - id: bot-project-runtime
-    roots:
-      - packages/services/src/bot-project-runtime
-    managed: true
-    requires: [ services, shared, remote-projects ]
-    publicEntrypoints:
-      - packages/services/src/bot-project-runtime/index.ts
-      - packages/services/src/bot-project-runtime/contract.ts
-    layers:
-      contract: contract.ts
-      app: .
-    owner: conversation
   # project-workspace-navigation：由 architecture:adopt 登记
   - id: project-workspace-navigation
     roots:
@@ -994,18 +981,6 @@ modules:
       - apps/zcode-cli/tools/prompt-trajectory/src/tool-search-comparison.ts
     layers: { domain: . }
     owner: agent
-  - id: window-topic-resource-relay
-    roots:
-      - packages/desktop/src/host/topic-resource-relay
-      - packages/desktop/src/host/windowTopicResourceRelay.ts
-      - packages/desktop/test/topic-resource-relay
-    managed: true
-    requires: [ services, shared ]
-    publicEntrypoints:
-      - packages/desktop/src/host/topic-resource-relay/contract.ts
-      - packages/desktop/src/host/windowTopicResourceRelay.ts
-    layers: { adapters: . }
-    owner: desktop
   - id: channel-reply-tool
     roots:
       - apps/zcode-cli/packages/core/src/tool/channel-reply
@@ -1030,19 +1005,6 @@ modules:
       - apps/zcode-cli/packages/core/src/tool/topic-resource/contract.ts
     layers: { app: . }
     owner: agent
-  # bot-topic-history-attachment：登记既有话题历史附件构造，提示改指向 ReadTopicResource 时纳管。
-  - id: bot-topic-history-attachment
-    roots:
-      - packages/services/src/bots/topic-history-attachment
-      - packages/services/src/bots/topicHistoryAttachment.ts
-    managed: true
-    requires: [ shared ]
-    publicEntrypoints:
-      - packages/services/src/bots/topicHistoryAttachment.ts
-      - packages/services/src/bots/topic-history-attachment/contract.ts
-    layers: { app: . }
-    owner: conversation
-
   # composer-toolbar-layout：登记既有 DOM 布局入口，不改调用路径。
   - id: composer-toolbar-layout
     roots:
