@@ -47,6 +47,8 @@ export interface BriefingInput {
   goal?: BriefingGoal | null;
   /** 其他成员上一轮的结论（已经截断）。 */
   recentSpeaks?: Array<{ name: string; text: string }>;
+  /** 自己的工作目录（Bot 设置里的「工作文件夹」）。 */
+  workspace?: string;
 }
 
 /** 单条发言摘要的上限：太长会把上下文挤满，只留结论。 */
@@ -70,7 +72,7 @@ const describeMember = (member: BriefingMember): string => {
  * 没有任何可用信息时返回空串，调用方直接发用户原话即可（保持旧行为）。
  */
 export function buildGroupBriefing(input: BriefingInput): string {
-  const { self, members, adminId, speakerCount, notice, goal, recentSpeaks } = input;
+  const { self, members, adminId, speakerCount, notice, goal, recentSpeaks, workspace } = input;
   const blocks: string[] = [];
 
   const agreement = notice?.trim();
@@ -100,6 +102,11 @@ export function buildGroupBriefing(input: BriefingInput): string {
   if (self.role?.trim()) roleLines.push(`职责标签：${self.role.trim()}`);
   if (self.instructions?.trim()) {
     roleLines.push("你的工作说明：", self.instructions.trim());
+  }
+  if (workspace?.trim()) {
+    // [本地定制] 每人一个自己的工作目录：中间产物、草稿、交付物都放这里，
+    // 不要往别人的目录或仓库根乱写。没有配置时（跟随工作区根）不输出这一块。
+    roleLines.push(`你的工作目录：${workspace.trim()}`, "自己的中间产物与交付物放在这个目录里，不要写进其他成员的目录。");
   }
   blocks.push(["<your_role>", ...roleLines, "</your_role>"].join("\n"));
 

@@ -66,6 +66,8 @@ export interface DsBotAvatar {
 export interface DsBot {
   id: string;
   name: string;
+  /** 侧栏副标题用的固定描述；和 instructions（给模型的指令）分开。 */
+  description?: string;
   role?: string;
   sessionId: string;
   parts: string[];
@@ -83,6 +85,8 @@ export interface DsBot {
   avatar?: DsBotAvatar;
   color?: string;
   instructions?: string;
+  /** [本地定制] 自己的工作目录（Bot 设置里的「工作文件夹」）；缺省跟随工作区根。 */
+  workDir?: string;
   /**
    * 后台任务（上游 0.3.9 #783 的 `bot.tasks[]`）。
    * Reactor 里一条任务本来就是独立会话，这里由 adapters/botTasks.ts 在读取时投影，
@@ -205,6 +209,8 @@ export interface DsBotModel {
   provider?: string;
   providerName?: string;
   needsKey?: boolean;
+  /** 模型类型：text=对话模型；embedding/rerank 等非对话模型不能给专家用。 */
+  kind?: string;
 }
 
 /** 本地的人格缓存：projectId → 头像/底色/角色名。 */
@@ -214,6 +220,7 @@ interface Persona {
   avatar?: DsBotAvatar | null;
   color?: string;
   role?: string;
+  description?: string;
   instructions?: string;
 }
 
@@ -259,6 +266,8 @@ export interface BotFlags {
   order?: number;
   model?: string;
   effort?: string | null;
+  /** [本地定制] Bot 自己的工作文件夹；缺省跟随工作区根。 */
+  workDir?: string | null;
 }
 
 /**
@@ -424,6 +433,7 @@ export function buildRoster(params: {
       return {
         id: project.id,
         name: project.name,
+        description: persona.description ?? "",
         role: persona.role ?? "",
         sessionId: parts.at(-1) ?? project.id,
         parts,
@@ -440,6 +450,10 @@ export function buildRoster(params: {
         avatar: persona.avatar ?? {},
         color: persona.color ?? DEFAULT_COLORS[bucket % DEFAULT_COLORS.length],
         instructions: persona.instructions ?? "",
+        // [本地定制] 每个 Agent 自己的工作目录（Bot 设置里的「工作文件夹」）。
+        // 早先这个字段只写不读，选完文件夹等于没生效；现在跟着 roster 出去，
+        // 派工时作为 <your_workspace> 下发。
+        ...(flags.workDir ? { workDir: flags.workDir } : {}),
         // [本地定制] 后台任务投影（上游 0.3.9 #783）：除当前会话外的其它会话。
         // 状态由 roster 的会话状态补齐（见 botStore 的 readState 刷新），
         // 这里只给「有哪些」，不猜「在不在跑」。

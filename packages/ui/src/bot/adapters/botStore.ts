@@ -1163,6 +1163,8 @@ export function createBotStore(deps: BotStoreDeps) {
             ...(room.notice ? { notice: room.notice } : {}),
             ...(goalBrief ? { goal: goalBrief } : {}),
             ...(recentSpeaks.length > 0 ? { recentSpeaks } : {}),
+            // [本地定制] 每人一个自己的工作目录（Bot 设置的「工作文件夹」）。
+            ...(member.workDir ? { workspace: member.workDir } : {}),
           });
           await deps.sendMessage({
             taskId: memberTaskId,
@@ -1282,19 +1284,24 @@ export function createBotStore(deps: BotStoreDeps) {
       });
       // 模型与分组是项目表里没有的展示字段，落在本地 flags。
       // 早前这两项被直接丢弃，导致新建 Agent 永远没有模型（选择器只剩空圆圈）。
-      if (
-        payload?.model !== undefined ||
-        payload?.effort !== undefined ||
-        payload?.sectionId !== undefined
-      ) {
-        patchFlags(project.id, {
-          ...(payload?.model ? { model: payload.model } : {}),
-          ...(payload?.effort !== undefined ? { effort: payload.effort } : {}),
-          ...(payload?.sectionId !== undefined
-            ? { sectionId: payload.sectionId }
-            : {}),
-        });
-      }
+      //
+      // [本地定制] 同时给新 Agent 一个自己的工作目录：中间产物、草稿、交付物
+      // 都落在 `.reactor/agents/<slug>` 下，不同 Agent 不再混写同一个根目录。
+      // 老 Agent 保持原状（继续跟随工作区根），设置里可以显式改。
+      const slug =
+        name
+          .toLowerCase()
+          .replace(/[^\p{L}\p{N}]+/gu, "-")
+          .replace(/^-+|-+$/g, "")
+          .slice(0, 40) || project.id;
+      patchFlags(project.id, {
+        ...(payload?.model ? { model: payload.model } : {}),
+        ...(payload?.effort !== undefined ? { effort: payload.effort } : {}),
+        ...(payload?.sectionId !== undefined
+          ? { sectionId: payload.sectionId }
+          : {}),
+        workDir: `${deps.workspacePath.replace(/[\\/]+$/, "")}/.reactor/agents/${slug}`,
+      });
       this.invalidate();
       return project;
     },
@@ -1315,6 +1322,8 @@ export function createBotStore(deps: BotStoreDeps) {
           sectionId?: string | null;
           model?: string;
           effort?: string | null;
+          /** [本地定制] 该 Agent 自己的工作目录（Bot 设置的「工作文件夹」）。 */
+          workDir?: string | null;
         };
       } | null,
     ) {
@@ -1347,7 +1356,8 @@ export function createBotStore(deps: BotStoreDeps) {
         patch.hidden !== undefined ||
         patch.sectionId !== undefined ||
         patch.model !== undefined ||
-        patch.effort !== undefined
+        patch.effort !== undefined ||
+        patch.workDir !== undefined
       ) {
         patchFlags(botId, {
           ...(patch.hidden !== undefined ? { hidden: patch.hidden } : {}),
@@ -1356,6 +1366,13 @@ export function createBotStore(deps: BotStoreDeps) {
             : {}),
           ...(patch.model !== undefined ? { model: patch.model } : {}),
           ...(patch.effort !== undefined ? { effort: patch.effort } : {}),
+          // [本地定制] 工作文件夹：之前只被表单写、没人读，选完等于没生效。
+          // 传 null 表示「恢复跟随工作区根」，落盘时直接清掉这一项。
+          ...(patch.workDir === null
+            ? { workDir: undefined }
+            : patch.workDir !== undefined
+              ? { workDir: patch.workDir }
+              : {}),
         });
       }
       // 模型菜单改的是「这个 Agent 的默认模型/思考强度」，同时也要作用到它当前的会话，
