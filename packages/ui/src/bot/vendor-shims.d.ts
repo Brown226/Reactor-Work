@@ -106,11 +106,6 @@ declare module "@/bot/vendor/ds-bot-client/model-menu.js" {
   export const MODEL_CSS: any;
 }
 
-declare module "@/bot/vendor/ds-bot-client/providers-page.js" {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  export const PROVIDERS_CSS: any;
-}
-
 declare module "@/bot/vendor/ds-bot-client/schedules.js" {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   export const SCHEDULE_CSS: any;
@@ -124,17 +119,6 @@ declare module "@/bot/vendor/ds-bot-client/secret-card.js" {
 declare module "@/bot/vendor/ds-bot-client/sidebar.js" {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   export const SIDEBAR_CSS: any;
-}
-
-declare module "@/bot/vendor/ds-bot-client/usage-page.js" {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  export const USAGE_CSS: any;
-}
-
-// [本地定制] 批量改模型页（上游 0.3.9 #1029）
-declare module "@/bot/vendor/ds-bot-client/bot-models-page.js" {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  export const BOT_MODELS_CSS: any;
 }
 
 // [本地定制] 后台任务岛（上游 0.3.9 #783）

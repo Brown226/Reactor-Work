@@ -88,13 +88,10 @@ import {
 } from "@/bot/vendor/ds-bot-client/connectors-page.js";
 import { AGENT_CARDS_CSS } from "@/bot/vendor/ds-bot-client/agent-cards.js";
 import { AVATAR_LIBRARY_CSS } from "@/bot/vendor/ds-bot-client/avatar-library.js";
-// [Reactor 本地定制] 批量改模型页样式（上游 0.3.9 #1029）
-import { BOT_MODELS_CSS } from "@/bot/vendor/ds-bot-client/bot-models-page.js";
 // [Reactor 本地定制] 后台任务岛样式（上游 0.3.9 #783）
 import { TASKS_CSS } from "@/bot/vendor/ds-bot-client/bot-tasks.js";
 import { MEMBER_CSS } from "@/bot/vendor/ds-bot-client/member-status.js";
 import { MODEL_CSS } from "@/bot/vendor/ds-bot-client/model-menu.js";
-import { PROVIDERS_CSS } from "@/bot/vendor/ds-bot-client/providers-page.js";
 import { SCHEDULE_CSS } from "@/bot/vendor/ds-bot-client/schedules.js";
 import { SECRET_CSS } from "@/bot/vendor/ds-bot-client/secret-card.js";
 import { SIDEBAR_CSS } from "@/bot/vendor/ds-bot-client/sidebar.js";
@@ -102,7 +99,6 @@ import {
   CONVERSATION_CSS,
   SHELL_CSS,
 } from "@/bot/vendor/ds-bot-client/styles.js";
-import { USAGE_CSS } from "@/bot/vendor/ds-bot-client/usage-page.js";
 import "@/bot/vendor/ds-bot-app.css";
 
 /** 上游 main.js 的样式清单，顺序保持一致（后装的覆盖先装的）。 */
@@ -119,8 +115,7 @@ const SHEETS = [
   ["sidebar", SIDEBAR_CSS],
   ["secrets", SECRET_CSS + CONNECTOR_CSS + CONNECTORS_PAGE_CSS],
   ["learning", LEARNING_CSS],
-  ["providers", PROVIDERS_CSS],
-  // [Reactor 本地定制] 批量改模型页的样式（上游 0.3.9 #1029）
+  // [Reactor 本地定制] 批量改模型页已移除，只保留模型菜单/文件夹等通用样式。
   [
     "models",
     MODEL_CSS +
@@ -128,10 +123,8 @@ const SHEETS = [
       BOT_SETTINGS_CSS +
       AGENT_CARDS_CSS +
       GROUP_SETTINGS_CSS +
-      AVATAR_LIBRARY_CSS +
-      BOT_MODELS_CSS,
+      AVATAR_LIBRARY_CSS,
   ],
-  ["usage", USAGE_CSS],
   ["schedules", SCHEDULE_CSS],
   ["feedback", FEEDBACK_CSS],
   ["about", ABOUT_CSS],
@@ -340,6 +333,15 @@ function BotClusterMain({
     // 挂载期间写入，卸载时摘掉（否则会误伤 Reactor 其它视图）。
     const html = document.documentElement;
     html.setAttribute("data-reactor-bot-view", "");
+    // 右上角的自绘窗口按钮会浮在集群上方；右侧详情面板 portal 到 body，必须
+    // 单独向下让出这条 caption 高度，否则面板顶排按钮会和窗控叠在一起。
+    // 只在 Windows/Linux 生效：macOS 的窗控在左上角，不需要这条让位。
+    if (
+      html.classList.contains("platform-windows-desktop") ||
+      html.classList.contains("platform-linux-desktop")
+    ) {
+      html.setAttribute("data-reactor-window-chrome", "");
+    }
     const sync = () => {
       // 侧栏 portal 到 body，所以从 document 里找，不在 root 子树内。
       const side = document.querySelector<HTMLElement>(".bt-leftcol");
@@ -401,6 +403,7 @@ function BotClusterMain({
       // 变量与标记都写在 html 上，离开集群必须摘掉，否则 Reactor 其它视图会继承到
       // 一组过期的盒子坐标，样式层也会继续按 Bot 视图的口径改 `.bt-title-toggle`。
       html.removeAttribute("data-reactor-bot-view");
+      html.removeAttribute("data-reactor-window-chrome");
       html.style.removeProperty("--reactor-bot-box-left");
       html.style.removeProperty("--reactor-bot-box-top");
       html.style.removeProperty("--reactor-bot-box-height");
@@ -716,6 +719,7 @@ function BotClusterMain({
                   | undefined
               )?.displayName ??
               model.modelId,
+            ...(kindOf(model) ? { kind: kindOf(model) } : {}),
             ...reasoningOf(model),
           })),
         }));
@@ -755,6 +759,7 @@ function BotClusterMain({
               label,
               provider: provider.providerId,
               providerName: provider.providerName ?? provider.providerId,
+              ...(kindOf(model) ? { kind: kindOf(model) } : {}),
               // 模型菜单的 Thinking 区读 reasoning；缺它时用户无法选思考档位。
               ...reasoningOf(model),
             };
@@ -895,6 +900,14 @@ function BotClusterMain({
       // 端口只声明本适配器调用的子集，按 never 断言即可（与上方 deps 一致）。
       platform: platform as never,
       providerSettingsService: services.providerSettingsService as never,
+      // [本地定制] 单聊的实时流：直接把 task 的 agent_message_chunk 分片交给 store，
+      // 聊天区不必等轮询把整条消息读回来。
+      subscribeTaskStream: ({ taskId, onEvent }) => {
+        const disposable = services.zcodeTaskService.onDynamicStreamEvent(taskId)(
+          onEvent as never,
+        );
+        return () => disposable.dispose();
+      },
       ...(services.cuaPermissionService
         ? { cuaPermissionService: services.cuaPermissionService as never }
         : {}),
@@ -967,7 +980,7 @@ function BotClusterMain({
         title="查看对话详情"
         aria-label="查看对话详情"
         data-testid="agents-cluster-details"
-        className="absolute right-3 top-2 z-50 flex size-8 items-center justify-center rounded-full bg-black/25 text-white backdrop-blur-sm transition hover:bg-black/40 [app-region:no-drag]"
+        className="absolute right-3 top-2 z-50 flex size-8 items-center justify-center rounded-full bg-black/25 text-white backdrop-blur-sm transition hover:bg-black/40 [app-region:no-drag] platform-windows-desktop:top-12 platform-linux-desktop:top-12"
       >
         <svg
           width="16"
@@ -1037,4 +1050,16 @@ function reasoningOf(model: {
     efforts: values.map((value) => ({ id: value, name: value })),
     defaultEffort: values[values.length - 1],
   };
+}
+
+/** 模型类型：Registry 的 effectiveConfig.kind；对话模型是 text。 */
+function kindOf(model: {
+  config?: unknown;
+  effectiveConfig?: unknown;
+}): string | undefined {
+  const config = (model.effectiveConfig ?? model.config) as
+    | { kind?: unknown }
+    | undefined;
+  const raw = typeof config?.kind === "string" ? config.kind.trim().toLowerCase() : "";
+  return raw || undefined;
 }

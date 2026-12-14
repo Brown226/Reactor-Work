@@ -39,14 +39,7 @@ export function navGroups(hidden = new Set()) {
   const keep = (id) => !hidden.has(id);
   return (
     [
-      { id: "overview", label: "Overview", icon: "overview", pages: [["overview", "Overview"]].filter(([id]) => keep(id)) },
       { id: "general", label: "General", icon: "general", pages: [["general", "General"]].filter(([id]) => keep(id)) },
-      {
-        id: "appearance",
-        label: "Appearance",
-        icon: "appearance",
-        pages: [["appearance", "Appearance"]].filter(([id]) => keep(id)),
-      },
       {
         id: "models",
         label: "Models",
@@ -86,7 +79,6 @@ export function navGroups(hidden = new Set()) {
           ["secrets", "Secrets"],
         ].filter(([id]) => keep(id)),
       },
-      { id: "usage", label: "Usage", icon: "usage", pages: [["usage", "Usage"]].filter(([id]) => keep(id)) },
       // [本地定制] 不设「关于 Reactor Bot」分组。
       //
       // 上游这个分组装的是 DS-Bot 自身的版本更新、GitHub Star、报 Bug 链接——
@@ -104,7 +96,6 @@ export const GROUP_ALIASES = {
   team: "bots",
   connect: "im",
   tools: "computer",
-  guide: "overview",
 };
 
 /** 某页属于哪个分组。 */
@@ -130,7 +121,7 @@ export function paletteEntries({ groups, roster, query, actions }) {
   const out = [];
   if (q === "") {
     // 空查询给出最常去的几页，而不是一片空白。
-    for (const page of ["general", "bots", "groups", "schedules", "usage"]) {
+    for (const page of ["general", "bots", "groups", "schedules"]) {
       const group = groups.find((entry) => entry.pages.some(([id]) => id === page));
       const label = group?.pages.find(([id]) => id === page)?.[1];
       if (label) {
@@ -304,111 +295,8 @@ export function SettingsPalette({ groups, roster, actions, onClose }) {
 }
 
 /* ------------------------------------------------------------------ *
- * 3. Overview 首页
+ * 3. Overview 首页已移除：Reactor 的团队概览在主程序里，设置面板不再重复。
  * ------------------------------------------------------------------ */
-
-/** 一张概览卡片：标题、一个数字或一行说明、点进去。 */
-function OverviewCard({ icon, title, value, hint, onClick }) {
-  return h(
-    "button",
-    { type: "button", className: "bt-ov-card", onClick },
-    h("span", { className: "bt-ov-icon", "aria-hidden": true }, icon),
-    h("span", { className: "bt-ov-title" }, title),
-    h("span", { className: "bt-ov-value" }, value),
-    hint ? h("span", { className: "bt-ov-hint" }, hint) : null,
-  );
-}
-
-/**
- * Overview：团队现状 + 六个分区入口。
- * 数字只取 roster 里真实存在的字段，缺什么就显示「—」而不是编一个。
- */
-export function SettingsOverview({ roster, actions }) {
-  const bots = roster.bots ?? [];
-  const rooms = roster.rooms ?? [];
-  const models = roster.models ?? [];
-  const scheduled = bots.reduce((sum, bot) => sum + (bot.schedules?.length ?? 0), 0);
-  const main = bots.find((bot) => bot.id === roster.mainBotId);
-  return h(
-    "div",
-    { className: "bt-settings-page", "data-page": "overview" },
-    h(
-      "section",
-      { className: "bt-set-section" },
-      h("h3", null, t("Team")),
-      h(
-        "div",
-        { className: "bt-ov-grid" },
-        h(OverviewCard, {
-          icon: h(BotAvatar, { bot: main, size: 22 }),
-          title: t("Bots"),
-          value: String(bots.length),
-          hint: main ? t("Main: {name}", { name: main.name }) : null,
-          onClick: () => actions.openSettings("bots"),
-        }),
-        h(OverviewCard, {
-          icon: h(RoomAvatar, { size: 22 }),
-          title: t("Group chats"),
-          value: String(rooms.length),
-          onClick: () => actions.openSettings("groups"),
-        }),
-        h(OverviewCard, {
-          icon: h(ClockIcon),
-          title: t("Scheduled tasks"),
-          value: String(scheduled),
-          onClick: () => actions.openSettings("schedules"),
-        }),
-        h(OverviewCard, {
-          icon: h(SlidersIcon),
-          title: t("Models"),
-          value: String(models.length),
-          hint: roster.defaultModel ?? null,
-          onClick: () => actions.openSettings("models"),
-        }),
-        h(OverviewCard, {
-          icon: h(SlidersIcon),
-          title: t("Appearance"),
-          value: t(roster.prefs?.theme ?? "deepseek"),
-          onClick: () => actions.openSettings("general"),
-        }),
-        h(OverviewCard, {
-          icon: h(SearchIcon),
-          title: t("Usage"),
-          value: t("Open"),
-          onClick: () => actions.openSettings("usage"),
-        }),
-      ),
-    ),
-    h(
-      "section",
-      { className: "bt-set-section" },
-      h("h3", null, t("Shortcuts")),
-      h(
-        "div",
-        { className: "bt-set-card" },
-        h(
-          "div",
-          { className: "bt-set-row" },
-          h(
-            "div",
-            { className: "bt-set-copy" },
-            h("span", null, t("Search settings")),
-            h("span", { className: "bt-set-hint" }, t("Find a page, Bot, group or model")),
-          ),
-          h(
-            "button",
-            {
-              type: "button",
-              className: "bt-soft",
-              onClick: () => actions.openSettings("search"),
-            },
-            h("kbd", null, isMac() ? "⌘K" : "Ctrl+K"),
-          ),
-        ),
-      ),
-    ),
-  );
-}
 
 /** 当前平台是否为 macOS（用于显示 ⌘ 还是 Ctrl）。 */
 export function isMac() {

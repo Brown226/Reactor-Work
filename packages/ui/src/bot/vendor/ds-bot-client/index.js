@@ -42,7 +42,6 @@ import { AGENT_CARDS_CSS } from './agent-cards.js'
 import { AVATAR_LIBRARY_CSS } from './avatar-library.js'
 import { GROUP_SETTINGS_CSS } from './group-settings.js'
 import { FOLDER_CSS } from './folder-menu.js'
-import { USAGE_CSS } from './usage-page.js'
 import { SCHEDULE_CSS } from './schedules.js'
 import { STORAGE, migrateStorage } from './storage.js'
 import { noteLeft, setUnread, sharedMap, toggleReaction } from './shared-map.js'
@@ -384,7 +383,8 @@ export function apply(ctx) {
   // copy only avoids a flash of the default theme before the first state pull.
   const installTheme = () => {
     const style = installStyles('', 'theme')
-    let key = ''
+    let themeKey = ''
+    let tokenKey = ''
     let releaseTokens = null
     const render = () => {
       const snapshot = roster.getSnapshot()
@@ -400,13 +400,22 @@ export function apply(ctx) {
       document.body.dataset.btLayout = layout
       document.body.style.setProperty('--bt-msg-w', String(width / 100))
       document.body.style.setProperty('--bt-flat-w', String(flatWidth / 100))
-      const next = `${id}|${accent ?? ''}|${motion}|${layout}|${width}|${flatWidth}|${registry.getSnapshot()}`
-      if (next === key) return
-      key = next
-      style.textContent = themeCss(themes[id], accent)
-      const release = releaseTokens
-      releaseTokens = ctx.theme.overrideTokens('ds-bot', shellTokens(themes[id]))
-      if (typeof release === 'function') release()
+      // [本地定制] 性能：布局/宽度/动效只改 body 的 dataset 和变量，
+      // 不要重写 themeCss，也不要重新 override 宿主 tokens。
+      // 旧实现把 layout/width 一起算进 key，每次切「气泡/平铺」或拖宽度
+      // 都会替换整段主题样式并重新注入 token，导致整页样式重算、明显卡顿。
+      const registryKey = registry.getSnapshot()
+      const themeKeyNext = `${id}|${accent ?? ''}|${registryKey}`
+      if (themeKeyNext !== themeKey) {
+        themeKey = themeKeyNext
+        style.textContent = themeCss(themes[id], accent)
+      }
+      if (themeKeyNext !== tokenKey) {
+        tokenKey = themeKeyNext
+        const release = releaseTokens
+        releaseTokens = ctx.theme.overrideTokens('ds-bot', shellTokens(themes[id]))
+        if (typeof release === 'function') release()
+      }
       if (snapshot.ready) {
         try { localStorage.setItem(PREFS_KEY, JSON.stringify({ theme: prefs.theme, accent: prefs.accent, motion: prefs.motion, layout: prefs.layout, width: prefs.width, flatWidth: prefs.flatWidth, thinking: prefs.thinking, defaultBotModel: prefs.defaultBotModel, enterToSend: prefs.enterToSend })) } catch { /* storage unavailable */ }
       }
@@ -448,7 +457,11 @@ export function apply(ctx) {
   const partFor = (id) => {
     const snapshot = roster.getSnapshot()
     const bot = snapshot.byId[id]
-    if (bot !== undefined) return currentPart(bot)
+    if (bot !== undefined) {
+      // 点历史会话时 id 是 bot.parts 里的旧 part，不能折回当前 part。
+      if (id !== bot.id && (bot.parts ?? []).includes(id)) return id
+      return currentPart(bot)
+    }
     const room = snapshot.roomsById[id]
     return room === undefined ? id : (room.sessionId ?? room.id)
   }
@@ -1051,7 +1064,6 @@ export function apply(ctx) {
     [SECRET_CSS + CONNECTOR_CSS + CONNECTORS_PAGE_CSS, 'secrets'],
     [LEARNING_CSS, 'learning'],
     [MODEL_CSS + FOLDER_CSS + BOT_SETTINGS_CSS + AGENT_CARDS_CSS + GROUP_SETTINGS_CSS + AVATAR_LIBRARY_CSS, 'models'],
-    [USAGE_CSS, 'usage'],
     [SCHEDULE_CSS, 'schedules'],
     [FEEDBACK_CSS, 'feedback'],
     [ABOUT_CSS, 'about'],

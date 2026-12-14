@@ -11,7 +11,6 @@ import { GroupSettingsForm, NewGroupForm } from './group-settings.js'
 import { CreateBot } from './create-bot.js'
 import { KeptPrivateSection } from './kept-private.js'
 import { KeyIcon, SecretsPage } from './secret-card.js'
-import { UsagePage } from './usage-page.js'
 import { ConnectorsPage } from './connectors-page.js'
 import { ImPage } from './im-page.js'
 import { CapabilitiesPage } from './capability-settings.js'
@@ -20,7 +19,6 @@ import { ComputerPage } from './computer.js'
 import { SchedulesPage } from './schedules.js'
 import { FeedbackIcon, FeedbackPage } from './feedback.js'
 import { AboutPage } from './about.js'
-import { ProvidersPage } from './providers-page.js'
 import { LocalAgentsPage } from './local-agents-page.js'
 import { FolderMenu } from './folder-menu.js'
 import { ModelMenu } from './model-menu.js'
@@ -29,16 +27,14 @@ import { t } from './i18n.js'
 
 // [Reactor 本地定制] 设置台改造（上游 0.3.10 #2006/#2028）：分组导航 + Overview 首页 +
 // ⌘K 搜索。本宿主的可用页集合由 REACTOR_HIDDEN_PAGES 决定，分组据此裁剪。
-import { SettingsOverview, SettingsPalette, installPaletteShortcut, isMac, navGroups } from '../../adapters/settingsConsole.js'
-// [Reactor 本地定制] 批量改模型（上游 0.3.9 #1029）
-import { BOT_MODELS_CSS, BotModelsPage } from './bot-models-page.js'
+import { SettingsPalette, installPaletteShortcut, isMac, navGroups } from '../../adapters/settingsConsole.js'
 
 // Settings dialog: a 198px page list beside the page. Bots and group chats each list
 // their members, and one opens on its own settings form. Usage widens the dialog.
 // DS Bot's pages come first; below a rule, the pages DSH and other plugins register
 // (`settings.section`), then Feedback and About. DSH's General rows join General, and
 // its Models page opens from DS Bot's Models page as the advanced settings.
-const SETTINGS_PAGES = [['general', 'General'], ['models', 'Models'], ['local-agents', 'Local agents'], ['bots', 'Bots'], ['groups', 'Group chats'], ['connectors', 'Connectors'], ['im', 'IM'], ['capabilities', 'Capabilities'], ['browser', 'Browser'], ['computer', 'Computer use'], ['schedules', 'Scheduled tasks'], ['usage', 'Usage'], ['secrets', 'Secrets'], ['feedback', 'Feedback'], ['about', 'About DS Bot']]
+const SETTINGS_PAGES = [['general', 'General'], ['local-agents', 'Local agents'], ['bots', 'Bots'], ['groups', 'Group chats'], ['connectors', 'Connectors'], ['im', 'IM'], ['capabilities', 'Capabilities'], ['browser', 'Browser'], ['computer', 'Computer use'], ['schedules', 'Scheduled tasks'], ['secrets', 'Secrets'], ['feedback', 'Feedback'], ['about', 'About DS Bot']]
 // [Reactor 本地定制] Web 宿主不提供的设置页（见上方 pages 过滤处的说明）。
 const REACTOR_HIDDEN_PAGES = new Set([
   // 'groups' 已开放：群聊由 Reactor 的 TaskGroupService 承载（见 adapters/botStore.ts
@@ -58,7 +54,9 @@ const REACTOR_HIDDEN_PAGES = new Set([
 // DSH sections DS Bot's own pages already hold.
 const MERGED_SECTIONS = new Set(['general', 'models'])
 // DSH General rows that sit under Appearance; the rest go under More.
-const LOOK_ITEMS = ['appearance', 'font-size']
+// [Reactor 本地定制] 字体与字号跟随主程序，不再在 Bot 设置里单独暴露。
+const LOOK_ITEMS = ['appearance']
+const HIDDEN_ITEMS = ['font-size']
 const DSH_ICONS = { account: IconUserOutlineMedium, 'agent-presets': IconAgentPresetOutlineMedium, plugins: IconPersonalizationOutlineMedium, 'archived-sessions': IconArchiveOutlineMedium }
 export const dshPages = dsh => (dsh?.sections ?? []).filter(row => row.id !== '' && !MERGED_SECTIONS.has(row.id))
 const hasSection = (dsh, id) => (dsh?.sections ?? []).some(row => row.id === id)
@@ -134,7 +132,7 @@ function WidthSlider({ label, value, save }) {
 function GeneralPage({ roster, actions, run, dsh }) {
   const items = (dsh?.items ?? []).map(row => row.id).filter(id => id !== '')
   const look = LOOK_ITEMS.filter(id => items.includes(id))
-  const more = items.filter(id => !LOOK_ITEMS.includes(id))
+  const more = items.filter(id => !LOOK_ITEMS.includes(id) && !HIDDEN_ITEMS.includes(id))
   const prefs = roster.prefs ?? {}
   return [
     h(SetSection, { key: 'look', title: t('Appearance') },
@@ -315,55 +313,31 @@ export function SettingsDialog({ page, id, roster, actions, useUpdate, leaving =
   // A Bot or group deleted while its form is open leaves its page on the list.
   const bot = page === 'bots' && id ? roster.byId[id] : undefined
   const room = page === 'groups' && id ? roster.roomsById[id] : undefined
-  // [Reactor 本地定制] 上游这行只按「有没有 providers 动作」过滤 Models 页。
-  // Reactor 是 Web 宿主，没有桌面版的 IM 渠道、连接器（500+ apps）、Computer use、
-  // Local agents（本机 CLI）与 Secrets（宿主密钥库）——这些页面在 Reactor 里点进去
-  // 只会报 bot/unsupported，所以直接不进导航。general / models / bots / groups /
-  // browser / schedules / usage / feedback / about 保留。
-  const pages = SETTINGS_PAGES.filter(
-    ([key]) => !REACTOR_HIDDEN_PAGES.has(key) && (key !== 'models' || actions.providers !== undefined),
-  )
-  // [Reactor 本地定制] 分组导航：按本宿主可用页裁剪（见 adapters/settingsConsole.js）。
-  // 'appearance' 与 'bot-models' 是 0.3.10 新增的页 id；Reactor 里它们分别落在
-  // General（外观行）与 Models（Bot 模型批量设置）里，不单独成页。
-  const groups = navGroups(new Set([...REACTOR_HIDDEN_PAGES, 'appearance', 'bot-models']))
-  // [Reactor 本地定制] Overview 已隐藏：任何入口指向它都落回 General。
-  const overviewPage =
-    (page === 'overview' || page === 'guide') && !REACTOR_HIDDEN_PAGES.has('overview')
+  // [Reactor 本地定制] Reactor 是 Web 宿主，没有桌面版的 IM 渠道、连接器（500+ apps）、
+  // Computer use、Local agents（本机 CLI）与 Secrets（宿主密钥库）——这些页面在 Reactor
+  // 里点进去只会报 bot/unsupported，所以直接不进导航。模型供应商页与用量页也已移除：
+  // 它们和主程序设置重复（见 REACTOR_HIDDEN_PAGES）。
+  const pages = SETTINGS_PAGES.filter(([key]) => !REACTOR_HIDDEN_PAGES.has(key))
+  const groups = navGroups(REACTOR_HIDDEN_PAGES)
   const extra = dshPages(dsh)
   // A DSH page is `dsh` with its section id; one no longer registered falls back to General.
   const section = page === 'dsh' ? extra.find(row => row.id === id) : undefined
   // DSH's Models page, one level into Models.
   const advanced = page === 'models' && id === 'advanced' && hasSection(dsh, 'models')
-  // [Reactor 本地定制] Overview 是独立页（不在 SETTINGS_PAGES 里）。
-  // [Reactor 本地定制] `bot-models` 是分组导航里的独立页（不在 SETTINGS_PAGES 里）。
-  const shown = overviewPage
-    ? 'overview'
-    : page === 'bot-models'
-      ? 'bot-models'
-      : section
-        ? 'dsh'
-        : pages.some(([key]) => key === page)
-          ? page
-          : 'general'
-  const usageFocus = shown === 'usage' && id ? id : null
-  const label = overviewPage ? t('Overview') : shown === 'bot-models' ? t('Bot models') : section ? section.label : advanced ? t('Advanced settings') : t(pages.find(([key]) => key === shown)[1])
-  const back = bot ? t('Back to Bots') : room ? t('Back to group chats') : usageFocus ? t('All usage') : advanced ? t('Back to models') : null
+  const shown = section
+    ? 'dsh'
+    : pages.some(([key]) => key === page)
+      ? page
+      : 'general'
+  const label = section ? section.label : advanced ? t('Advanced settings') : t(pages.find(([key]) => key === shown)[1])
+  const back = bot ? t('Back to Bots') : room ? t('Back to group chats') : advanced ? t('Back to models') : null
   const nav = useGlide(section ? `dsh:${section.id}` : shown, { axis: 'y' })
-  // A page enters from the right when it is one level in, from the left when it comes
-  // back out, and from below beside it. Usage keeps its own entrance and its data
-  // across its own levels, so they share one page.
   const pageKey = `${shown}:${bot?.id ?? room?.id ?? section?.id ?? (advanced ? 'advanced' : '')}`
   const depth = bot || room || advanced ? 1 : 0
   const last = useRef({ key: pageKey, depth, move: 'up' })
   if (last.current.key !== pageKey) {
     last.current = { key: pageKey, depth, move: depth > last.current.depth ? 'in' : depth < last.current.depth ? 'out' : 'up' }
   }
-  // Usage stays mounted from its first visit until Settings closes: coming back to it
-  // shows the same page at once instead of loading it again. Meanwhile it keeps its
-  // rendered state off screen (content-visibility).
-  const [usageOpened, setUsageOpened] = useState(shown === 'usage')
-  if (shown === 'usage' && !usageOpened) setUsageOpened(true)
   const errorLine = error ? h('div', { className: 'bt-error', role: 'alert', style: { padding: 0 } }, error) : null
   // [Reactor 本地定制] 分组导航（上游 0.3.10 #2006）：每组一个标题，其下是该组的页。
   // 只有一页的组把那一页的图标当组图标；多页的组用组自己的图标。
@@ -408,16 +382,11 @@ export function SettingsDialog({ page, id, roster, actions, useUpdate, leaving =
           back ? h('button', { type: 'button', className: 'bt-icon-btn', 'aria-label': back, title: back, onClick: () => actions.openSettings(shown) }, h(ChevronLeftIcon)) : null,
           h('h2', { key: bot?.id ?? room?.id ?? section?.id ?? (advanced ? 'advanced' : shown) }, bot?.name ?? room?.name ?? label),
           dsh ? h('div', { className: 'bt-settings-actions' }, dsh.renderSlot('settings.action', {})) : null),
-        shown === 'usage' ? null : h('div', { key: pageKey, className: 'bt-settings-scroll bt-settings-page', 'data-move': last.current.move },
+        h('div', { key: pageKey, className: 'bt-settings-scroll bt-settings-page', 'data-move': last.current.move },
           errorLine,
           h(PageBoundary, null,
           shown === 'computer' ? h(ComputerPage, { roster, actions, run, Section: SetSection, Row: SetRow, Switch }) : null,
-          // [Reactor 本地定制] Overview 首页（上游 0.3.10 #2006）
-          shown === 'overview' ? h(SettingsOverview, { roster, actions }) : null,
-          // [Reactor 本地定制] 批量改模型（上游 0.3.9 #1029）
-          shown === 'bot-models' ? h(BotModelsPage, { roster, actions, run, Section: SetSection }) : null,
           shown === 'general' ? h(GeneralPage, { roster, actions, run, dsh }) : null,
-          shown === 'models' && !advanced ? h(ProvidersPage, { actions, run, Section: SetSection, advanced: hasSection(dsh, 'models') ? () => actions.openSettings('models', 'advanced') : null }) : null,
           advanced ? h('div', { className: 'bt-dsh-section' }, dsh.renderSlot('settings.section', { close }, { only: 'models' })) : null,
           section ? h('div', { className: 'bt-dsh-section' }, dsh.renderSlot('settings.section', { close }, { only: section.id })) : null,
           shown === 'local-agents' ? h(LocalAgentsPage, { run, Section: SetSection, Row: SetRow }) : null,
@@ -433,8 +402,5 @@ export function SettingsDialog({ page, id, roster, actions, useUpdate, leaving =
           shown === 'secrets' ? h(SecretsPage, { roster, actions, run, Section: SetSection }) : null,
           shown === 'feedback' ? h(FeedbackPage, { actions, run, Section: SetSection, Row: SetRow }) : null,
           shown === 'about' ? h(AboutPage, { useUpdate, actions, run, Section: SetSection, Row: SetRow }) : null)),
-        usageOpened ? h('div', { key: 'usage', className: 'bt-settings-scroll bt-settings-usage', 'data-off': shown === 'usage' ? undefined : '', 'aria-hidden': shown === 'usage' ? undefined : true },
-          shown === 'usage' ? errorLine : null,
-          h(PageBoundary, { reset: shown }, h(UsagePage, { roster, actions, focusId: usageFocus }))) : null),
-      h('button', { type: 'button', className: 'bt-settings-close', 'aria-label': t('Close settings'), onClick: close }, h(CloseIcon))))
+      h('button', { type: 'button', className: 'bt-settings-close', 'aria-label': t('Close settings'), onClick: close }, h(CloseIcon)))))
 }
