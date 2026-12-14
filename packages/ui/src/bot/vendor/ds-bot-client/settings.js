@@ -51,6 +51,9 @@ const REACTOR_HIDDEN_PAGES = new Set([
   // [Reactor 本地定制] 用量统计和主程序的用量页同源；按 Bot 拆分的视角在主程序里
   // 没有对应入口，但那是分析功能，不该由 Bot 设置面板再维护一套。
   'usage',
+  // [Reactor 本地定制] Overview 是上游的「首页仪表盘」（统计卡 + 快捷键 + 用量入口），
+  // 外观页则和主程序的 Appearance 重复；设置面板只保留真正属于 Bot 的几页。
+  'overview', 'appearance',
 ])
 // DSH sections DS Bot's own pages already hold.
 const MERGED_SECTIONS = new Set(['general', 'models'])
@@ -324,7 +327,9 @@ export function SettingsDialog({ page, id, roster, actions, useUpdate, leaving =
   // 'appearance' 与 'bot-models' 是 0.3.10 新增的页 id；Reactor 里它们分别落在
   // General（外观行）与 Models（Bot 模型批量设置）里，不单独成页。
   const groups = navGroups(new Set([...REACTOR_HIDDEN_PAGES, 'appearance', 'bot-models']))
-  const overviewPage = page === 'overview' || page === 'guide'
+  // [Reactor 本地定制] Overview 已隐藏：任何入口指向它都落回 General。
+  const overviewPage =
+    (page === 'overview' || page === 'guide') && !REACTOR_HIDDEN_PAGES.has('overview')
   const extra = dshPages(dsh)
   // A DSH page is `dsh` with its section id; one no longer registered falls back to General.
   const section = page === 'dsh' ? extra.find(row => row.id === id) : undefined

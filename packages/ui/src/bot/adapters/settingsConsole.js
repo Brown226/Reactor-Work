@@ -39,13 +39,13 @@ export function navGroups(hidden = new Set()) {
   const keep = (id) => !hidden.has(id);
   return (
     [
-      { id: "overview", label: "Overview", icon: "overview", pages: [["overview", "Overview"]] },
-      { id: "general", label: "General", icon: "general", pages: [["general", "General"]] },
+      { id: "overview", label: "Overview", icon: "overview", pages: [["overview", "Overview"]].filter(([id]) => keep(id)) },
+      { id: "general", label: "General", icon: "general", pages: [["general", "General"]].filter(([id]) => keep(id)) },
       {
         id: "appearance",
         label: "Appearance",
         icon: "appearance",
-        pages: [["appearance", "Appearance"]],
+        pages: [["appearance", "Appearance"]].filter(([id]) => keep(id)),
       },
       {
         id: "models",
@@ -86,7 +86,7 @@ export function navGroups(hidden = new Set()) {
           ["secrets", "Secrets"],
         ].filter(([id]) => keep(id)),
       },
-      { id: "usage", label: "Usage", icon: "usage", pages: [["usage", "Usage"]] },
+      { id: "usage", label: "Usage", icon: "usage", pages: [["usage", "Usage"]].filter(([id]) => keep(id)) },
       // [本地定制] 不设「关于 Reactor Bot」分组。
       //
       // 上游这个分组装的是 DS-Bot 自身的版本更新、GitHub Star、报 Bug 链接——
