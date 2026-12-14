@@ -127,6 +127,7 @@ function BotRow({
   onDragStart,
   onDragOverRow,
   onDropRow,
+  compact = false,
 }) {
   const id = bot.id;
   const part = currentPart(bot);
@@ -141,7 +142,7 @@ function BotRow({
     (marked && !active);
   useMarkedUnread(id, active, marked, actions);
   const main = isMainOf(roster, id);
-  const tile = roster.mainBotId === id;
+  const tile = roster.mainBotId === id && !compact;
   const approval = useApproval(useWork, (entry) => entry.botId === id);
   const alert = roster.questions?.[part] !== undefined || approval;
   const doing = useActivity((map) => map[id]);
@@ -252,15 +253,7 @@ function BotRow({
             pinned ? h(PinMark) : null,
             taskPill,
           ),
-          runningLine
-            ? h("span", { className: "bt-row-preview" }, runningLine)
-            : awayLine
-              ? h("span", { className: "bt-row-preview" }, awayLine)
-              : waitsFor
-                ? h("span", { className: "bt-row-preview" }, waitsFor)
-                : preview
-                  ? h("span", { className: "bt-row-preview" }, preview)
-                  : null,
+          h("span", { className: "bt-row-preview" }, bot.description?.trim() || t("No description"))
         )
       : null,
     wide && unread && !active
@@ -268,6 +261,148 @@ function BotRow({
       : !wide && !active && (alert || unread)
         ? h("span", { className: `bt-dot${alert ? " bt-dot-wait" : ""}`, "aria-hidden": true })
         : null,
+  );
+}
+
+/**
+ * [Reactor 本地定制] 当前专家的卡片形态（对齐 Octop 专家侧栏）。
+ *
+ * 当前专家不再是一行：头像/名称/描述下面挂它自己的会话链，当前会话高亮；
+ * 悬停出现「新对话 / 更多」。其他专家仍走单行 BotRow。
+ */
+function ActiveExpertCard({ bot, rowProps, marked, query = "" }) {
+  const { actions, useSessions, useSessionStatus } = rowProps;
+  const ids = useMemo(() => {
+    const parts = (bot.parts ?? []).filter(Boolean);
+    const current = bot.sessionId ?? parts.at(-1) ?? bot.id;
+    return [current, ...parts.filter((id) => id !== current).reverse()];
+  }, [bot.sessionId, bot.parts]);
+  const rowsRaw = useSessions((list) =>
+    JSON.stringify(
+      ids.map((id, index) => {
+        const row = list.byId?.[id];
+        return {
+          id,
+          title:
+            row?.displayTitle ??
+            row?.title ??
+            t("Session {number}", { number: ids.length - index }),
+          updatedAt: row?.updatedAt ?? 0,
+          active: (row?.retainedBy?.mainView ?? 0) > 0,
+        };
+      }),
+    ),
+  );
+  const rows = useMemo(() => JSON.parse(rowsRaw || "[]"), [rowsRaw]);
+  const statusRaw = useSessionStatus((map) =>
+    JSON.stringify(
+      ids.map((id) => ({
+        id,
+        running: map.get(id)?.running === true,
+        unread: map.get(id)?.completionUnread === true,
+      })),
+    ),
+  );
+  const status = useMemo(() => JSON.parse(statusRaw || "[]"), [statusRaw]);
+  const q = query.trim().toLowerCase();
+  const matched = q ? rows.filter((row) => (row.title ?? "").toLowerCase().includes(q)) : rows;
+  const shown = q && matched.length === 0 && rows.length > 0 ? rows : matched;
+  const pinned = bot.pinned === true;
+  const newChat = async (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    const created = await actions.newPart?.(bot.id);
+    if (created?.sessionId) actions.openSession(created.sessionId);
+  };
+  const more = (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    const rect = event.currentTarget.getBoundingClientRect();
+    actions.openMenu({ kind: "bot", id: bot.id, x: rect.right, y: rect.bottom + 4 });
+  };
+  return h(
+    "div",
+    { className: "bt-expert-card", "data-bot-id": bot.id },
+    h(
+      "div",
+      { className: "bt-expert-card-head" },
+      h(
+        "button",
+        {
+          type: "button",
+          className: "bt-expert-card-open",
+          onClick: () => actions.openSession(bot.id),
+          onContextMenu: (event) => {
+            event.preventDefault();
+            actions.openMenu({ kind: "bot", id: bot.id, x: event.clientX, y: event.clientY });
+          },
+        },
+        h(BotAvatar, { bot, size: 36, state: "idle" }),
+        h(
+          "span",
+          { className: "bt-expert-card-info" },
+          h(
+            "span",
+            { className: "bt-expert-card-name-row" },
+            h("span", { className: "bt-expert-card-name" }, bot.name),
+            pinned ? h(PinMark) : null,
+            marked ? h("span", { className: "bt-unread" }, null) : null,
+          ),
+          h(
+            "span",
+            { className: "bt-expert-card-desc" },
+            bot.description?.trim() || t("No description"),
+          ),
+        ),
+      ),
+      h(
+        "span",
+        { className: "bt-expert-card-actions" },
+        h(
+          "button",
+          { type: "button", className: "bt-icon-btn", "aria-label": t("New session"), title: t("New session"), onClick: newChat },
+          h(PlusIcon),
+        ),
+        h(
+          "button",
+          { type: "button", className: "bt-icon-btn", "aria-label": t("{name} actions", { name: bot.name }), title: t("{name} actions", { name: bot.name }), onClick: more },
+          h(DotsIcon),
+        ),
+      ),
+    ),
+    h(
+      "div",
+      { className: "bt-expert-sessions" },
+      shown.length === 0
+        ? h(
+            "div",
+            { className: "bt-expert-sessions-empty" },
+            q ? t("No matching sessions") : t("No sessions yet"),
+          )
+        : shown.map((row) => {
+            const meta = status.find((item) => item.id === row.id);
+            const label =
+              row.title?.trim() ||
+              t("Session {number}", { number: Math.max(1, rows.length - rows.indexOf(row)) });
+            return h(
+              "button",
+              {
+                key: row.id,
+                type: "button",
+                className: `bt-expert-session${row.active ? " is-active" : ""}`,
+                onClick: () => actions.openSession(row.id),
+              },
+              h(
+                "span",
+                { className: "bt-expert-session-icon" },
+                meta?.running ? h("span", { className: "bt-dot", "data-running": "true" }) : h(ClockIcon),
+              ),
+              h("span", { className: "bt-expert-session-title" }, label),
+              meta?.unread ? h("span", { className: "bt-expert-session-unread" }, null) : null,
+              row.active ? h("span", { className: "bt-expert-session-current" }, t("Current")) : null,
+            );
+          }),
+    ),
   );
 }
 
@@ -575,7 +710,25 @@ function AgentRow({
   );
 }
 
+function shouldExpandBot(bot, rowProps) {
+  if (bot.id === rowProps.activeBotId) return true;
+  const q = (rowProps.query ?? "").trim().toLowerCase();
+  if (!q) return false;
+  return (rowProps.sessionTitles?.[bot.id] ?? []).some((title) =>
+    title.toLowerCase().includes(q),
+  );
+}
+
 function renderSidebarEntry(entry, rowProps, markedUnread, onDragStart) {
+  if (entry.kind === "bot" && shouldExpandBot(entry.item, rowProps)) {
+    return h(ActiveExpertCard, {
+      key: entry.item.id,
+      bot: entry.item,
+      rowProps,
+      marked: markedUnread[entry.item.id] === true,
+      query: rowProps.query ?? "",
+    });
+  }
   return entry.kind === "bot"
     ? h(BotRow, {
         key: entry.item.id,
@@ -1071,6 +1224,38 @@ export function TeamSidebar(props) {
     for (const id of list.ids) stamps[id] = list.byId[id]?.updatedAt ?? 0;
     return JSON.stringify(stamps);
   });
+  // [Reactor 本地定制] 内嵌搜索：专家名/描述/会话名一起筛（对齐 Octop 侧栏）。
+  const [query, setQuery] = useState("");
+  const searching = query.trim() !== "";
+  // 当前打开的专家：它的某个 part 被主视图保留。
+  const activeBotId = useSessions((list) => {
+    for (const bot of roster.bots) {
+      for (const id of [bot.sessionId, ...(bot.parts ?? [])].filter(Boolean)) {
+        if ((list.byId?.[id]?.retainedBy?.mainView ?? 0) > 0) return bot.id;
+      }
+    }
+    return null;
+  });
+  const sessionTitlesRaw = useSessions((list) =>
+    JSON.stringify(
+      Object.fromEntries(
+        roster.bots.map((bot) => {
+          const ids = [...new Set([bot.sessionId, ...(bot.parts ?? [])].filter(Boolean))];
+          return [
+            bot.id,
+            ids
+              .map((id, index) =>
+                list.byId?.[id]?.displayTitle ??
+                list.byId?.[id]?.title ??
+                t("Session {number}", { number: ids.length - index }),
+              )
+              .filter(Boolean),
+          ];
+        }),
+      ),
+    ),
+  );
+  const sessionTitles = useMemo(() => JSON.parse(sessionTitlesRaw || "{}"), [sessionTitlesRaw]);
   const order = useMemo(() => {
     const stamps = JSON.parse(updated);
     const entries = [
@@ -1110,6 +1295,28 @@ export function TeamSidebar(props) {
     [order, sectionSet],
   );
   const main = roster.byId[roster.mainBotId];
+  const searchEntries = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return [];
+    const pool = main ? [{ kind: "bot", item: main }, ...order] : order;
+    return pool.filter((entry) => {
+      const item = entry.item;
+      if (entry.kind === "bot") {
+        return (
+          item.name.toLowerCase().includes(q) ||
+          (item.description ?? "").toLowerCase().includes(q) ||
+          (sessionTitles[item.id] ?? []).some((title) => title.toLowerCase().includes(q))
+        );
+      }
+      if (entry.kind === "room") {
+        return (
+          item.name.toLowerCase().includes(q) ||
+          (item.preview ?? "").toLowerCase().includes(q)
+        );
+      }
+      return (item.name ?? "").toLowerCase().includes(q);
+    });
+  }, [order, query, sessionTitles, main]);
   const glideKey = useMemo(
     () =>
       `${sections.map((s) => `${s.id}:${s.collapsed ? 1 : 0}`).join(",")}|${order.map((entry) => `${entry.item.id}:${entry.item.sectionId ?? ""}`).join(",")}`,
@@ -1424,6 +1631,9 @@ export function TeamSidebar(props) {
     wide: wideContent,
     onDragOverRow,
     onDropRow,
+    activeBotId,
+    query,
+    sessionTitles,
   };
   // Typing while the sidebar has focus starts a search.
   const typeToSearch = (event) => {
@@ -1467,61 +1677,38 @@ export function TeamSidebar(props) {
     document.addEventListener("keydown", onKey, true);
     return () => document.removeEventListener("keydown", onKey, true);
   }, []);
+  const updateButton = h(UpdateButton, { useUpdate: props.useUpdate, actions });
+  const newSectionButton = h(
+    "button",
+    {
+      type: "button",
+      className: "bt-round",
+      "aria-label": t("New section"),
+      title: t("New section"),
+      onClick: createNewSection,
+    },
+    h(FolderIcon),
+  );
+  const collapseButton = h(
+    "button",
+    {
+      type: "button",
+      className: "bt-round bt-side-collapse",
+      "aria-label": t("Collapse sidebar"),
+      title: t("Collapse sidebar"),
+      onClick: onToggle,
+    },
+    h(SidebarIcon),
+  );
+  // [Reactor 本地定制] 宽侧栏不再单独占一行放「新建分组 / 收起侧栏」：
+  // 这两个按钮并到搜索框右侧，搜索框相应缩短，顶部少一条空横带。
   const top = wideContent
-    ? h(
-        "div",
-        { className: "bt-side-top" },
-        h("span", { className: "bt-brand" }, h(BrandName)),
-        h(UpdateButton, { useUpdate: props.useUpdate, actions }),
-        h(
-          "button",
-          {
-            type: "button",
-            className: "bt-round",
-            "aria-label": t("New section"),
-            title: t("New section"),
-            onClick: createNewSection,
-          },
-          h(FolderIcon),
-        ),
-        h(
-          "button",
-          {
-            type: "button",
-            className: "bt-round",
-            "aria-label": t("Search"),
-            title: t("Search"),
-            onClick: () => actions.openPalette(),
-          },
-          h(SearchIcon),
-        ),
-        h(
-          "button",
-          {
-            type: "button",
-            className: "bt-round bt-side-collapse",
-            "aria-label": t("Collapse sidebar"),
-            title: t("Collapse sidebar"),
-            onClick: onToggle,
-          },
-          h(SidebarIcon),
-        ),
-      )
+    ? null
     : h(
         "div",
         { className: "bt-rail-top" },
-        h(UpdateButton, { useUpdate: props.useUpdate, actions }),
-        h(
-          "button",
-          {
-            type: "button",
-            className: "bt-round bt-side-collapse",
-            "aria-label": t("Collapse sidebar"),
-            title: t("Collapse sidebar"),
-            onClick: onToggle,
-          },
-          h(SidebarIcon),
-        ),
+        updateButton,
+        collapseButton,
         main
           ? h(BotRow, { ...rowProps, bot: main, marked: markedUnread[main.id] === true })
           : roster.ready
@@ -1560,6 +1747,31 @@ export function TeamSidebar(props) {
     // [Reactor 本地定制] 侧栏一级分类的插槽（专家 / 团队）。上游没有这个位置：
     // 列表按窗口宽度自行决定 rail，页签必须长在左栏内部，否则会被 `.bt-leftcol`
     // 的 fixed 定位盖住。只在宽内容时渲染；rail 放不下文字页签。
+    wideContent
+      ? h(
+          "div",
+          { className: "bt-side-search-row" },
+          h(
+            "label",
+            { className: "bt-side-search" },
+            h(SearchIcon),
+            h("input", {
+              type: "search",
+              value: query,
+              placeholder: t("Search experts or sessions"),
+              "aria-label": t("Search experts or sessions"),
+              onChange: (event) => setQuery(event.target.value),
+            }),
+          ),
+          h(
+            "div",
+            { className: "bt-side-search-actions" },
+            updateButton,
+            newSectionButton,
+            collapseButton,
+          ),
+        )
+      : null,
     wideContent ? props.listTabs ?? null : null,
     wideContent && roster.readOnly
       ? h("div", { className: "bt-hint bt-read-only", role: "status" }, hostText(roster.readOnly))
@@ -1579,46 +1791,69 @@ export function TeamSidebar(props) {
           if (!event.currentTarget.contains(event.relatedTarget)) setDropTarget(null);
         },
       },
-      wideContent
-        ? main
-          ? h(BotRow, { ...rowProps, bot: main, marked: markedUnread[main.id] === true })
-          : roster.ready
-            ? null
-            : h(
-                "div",
-                { className: "bt-hint" },
-                bootFailed ? bootHint() : t("Setting up your Main Bot…"),
-              )
-        : null,
-      sections.length > 0 && wideContent
-        ? h(
-            "div",
-            {
-              className: "bt-sec-ungrouped",
-              "data-dragging": dragId ? "true" : undefined,
-              "data-drop": dropTarget === "__none__" ? "true" : undefined,
-              onDragOver: (event) => onDragOverSec(event, "__none__"),
-              onDrop: (event) => onDropSec(event, null),
-            },
-            ungrouped.map((entry) =>
-              renderSidebarEntry(entry, rowProps, markedUnread, onDragStart),
-            ),
+      wideContent ? (
+        searching ? (
+          searchEntries.length === 0 ? (
+            h("div", { className: "bt-expert-search-empty" }, t("No matching experts or sessions"))
+          ) : (
+            searchEntries.map((entry) => renderSidebarEntry(entry, rowProps, markedUnread, onDragStart))
           )
-        : ungrouped.map((entry) => renderSidebarEntry(entry, rowProps, markedUnread, onDragStart)),
-      sections.map((section) =>
-        h(SectionBlock, {
-          key: section.id,
-          section,
-          entries: order.filter((entry) => entry.item.sectionId === section.id),
-          rowProps,
-          markedUnread,
-          renaming: renameSection === section.id,
-          dropTarget,
-          onDragStart,
-          onDragOverSec,
-          onDropSec,
-        }),
-      ),
+        ) : h(
+          Fragment,
+          null,
+          main
+            ? shouldExpandBot(main, rowProps)
+              ? h(ActiveExpertCard, {
+                  key: main.id,
+                  bot: main,
+                  rowProps,
+                  marked: markedUnread[main.id] === true,
+                  query: rowProps.query ?? "",
+                })
+              : h(BotRow, {
+                  ...rowProps,
+                  bot: main,
+                  compact: true,
+                  marked: markedUnread[main.id] === true,
+                })
+            : roster.ready
+              ? null
+              : h(
+                  "div",
+                  { className: "bt-hint" },
+                  bootFailed ? bootHint() : t("Setting up your Main Bot…"),
+                ),
+          sections.length > 0
+            ? h(
+                "div",
+                {
+                  className: "bt-sec-ungrouped",
+                  "data-dragging": dragId ? "true" : undefined,
+                  "data-drop": dropTarget === "__none__" ? "true" : undefined,
+                  onDragOver: (event) => onDragOverSec(event, "__none__"),
+                  onDrop: (event) => onDropSec(event, null),
+                },
+                ungrouped.map((entry) =>
+                  renderSidebarEntry(entry, rowProps, markedUnread, onDragStart),
+                ),
+              )
+            : ungrouped.map((entry) => renderSidebarEntry(entry, rowProps, markedUnread, onDragStart)),
+          sections.map((section) =>
+            h(SectionBlock, {
+              key: section.id,
+              section,
+              entries: order.filter((entry) => entry.item.sectionId === section.id),
+              rowProps,
+              markedUnread,
+              renaming: renameSection === section.id,
+              dropTarget,
+              onDragStart,
+              onDragOverSec,
+              onDropSec,
+            }),
+          ),
+        )
+      ) : null,
     ),
     foot,
   );
@@ -2037,9 +2272,11 @@ export function AccountLauncher({ seat = true, settingsOpen, actions }) {
   useLayoutEffect(() => {
     if (open) anchor();
   }, [open, tick]);
-  const toggle = () => {
-    if (!open) anchor();
-    setOpen((value) => !value);
+  // [Reactor 本地定制] 齿轮就是设置入口：点击直接打开设置面板，
+  // 不再弹「用量 / 模型和 API Key / 连接器 / 自动化任务 / 设置」的快捷菜单。
+  const openSettings = () => {
+    setOpen(false);
+    actions.openSettings("general");
   };
   // Closing the menu drops a half-finished sign-out confirm with it.
   useEffect(() => {
@@ -2069,10 +2306,8 @@ export function AccountLauncher({ seat = true, settingsOpen, actions }) {
         ref: button,
         type: "button",
         className: "bt-account",
-        "aria-label": t("Account"),
-        "aria-haspopup": "menu",
-        "aria-expanded": open,
-        onClick: toggle,
+        "aria-label": t("Settings"),
+        onClick: openSettings,
       },
       h("span", { className: "bt-you", "aria-hidden": true }, h(GearIcon)),
     ),
