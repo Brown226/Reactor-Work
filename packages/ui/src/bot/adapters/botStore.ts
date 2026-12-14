@@ -1821,6 +1821,19 @@ export function createBotStore(deps: BotStoreDeps) {
         });
         if (patch.isolated) patchFlags(botId, { workDir: ownDir });
       }
+      // 已隔离的 Agent 换了文件夹：root 要跟着走，否则设置里显示新目录、
+      // 实际它还挂在上一个目录上。
+      if (
+        typeof patch.workDir === "string" &&
+        patch.isolated === undefined &&
+        cached?.byId?.[botId]?.isolated
+      ) {
+        await deps.projectService.saveProject({
+          id: botId,
+          roots: [patch.workDir],
+          primaryRoot: patch.workDir,
+        });
+      }
       // 模型菜单改的是「这个 Agent 的默认模型/思考强度」，同时也要作用到它当前的会话，
       // 否则用户点完模型、下一次发消息还在用旧模型。
       const target = cached?.byId?.[botId];

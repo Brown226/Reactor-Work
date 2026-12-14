@@ -9,7 +9,10 @@
  */
 
 /** 少于这个字数不值得拆（「继续」「好」这类短句只会让主持人浪费一轮）。 */
-const PLAN_MIN_LENGTH = 24;
+const PLAN_MIN_LENGTH = 14;
+
+/** 分句后至少两段、总长过线也算「有活可拆」（「前端要页面，后端要接口」这种短句）。 */
+const PLAN_MIN_CLAUSE_LENGTH = 10;
 
 /** 等主持人出计划的上限：超过就按原话发。 */
 export const PLAN_TIMEOUT_MS = 8000;
@@ -47,7 +50,11 @@ export function shouldPlanGroupTurn(input: {
   ) {
     return false;
   }
-  return input.text.replace(/\s+/g, "").length >= PLAN_MIN_LENGTH;
+  return input.text.replace(/\s+/g, "").length >= PLAN_MIN_LENGTH ||
+    (input.text
+      .split(/[，,；;。\n]+/)
+      .filter((clause) => clause.trim().length > 0).length >= 2 &&
+      input.text.replace(/\s+/g, "").length >= PLAN_MIN_CLAUSE_LENGTH);
 }
 
 /** 给群主的规划指令：只要 JSON，不要散文。 */
