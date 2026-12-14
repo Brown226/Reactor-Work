@@ -446,7 +446,7 @@ export function createBotStore(deps: BotStoreDeps) {
     chatStream?.dispose();
     chatStream = null;
     if (!deps.subscribeTaskStream) return;
-    const entry = { taskId, attemptId: null as string | null, dispose: () => {} };
+    const entry = { taskId, attemptId: null as string | null, sawRun: false, dispose: () => {} };
     entry.dispose = deps.subscribeTaskStream({
       taskId,
       onEvent: (event) => {
@@ -456,6 +456,27 @@ export function createBotStore(deps: BotStoreDeps) {
           messageId?: string;
           content?: string;
         } | null;
+        // [本地定制] 会话级运行标记。工具长跑时没有正文分片，但这一轮仍在进行，
+        // 输入框要靠它把发送按钮停在「停止」态；终态事件再放回发送态。
+        //
+        // `sawRun` 门控：replayable 订阅会重放上一轮的 task_complete，若不过滤，
+        // 新消息刚发出就会被这条历史终态打回「发送」态（实测 4.6s 时闪一下）。
+        if (payload?.type === "task_complete" || payload?.type === "task_error") {
+          if (entry.sawRun) {
+            entry.sawRun = false;
+            emit("stream", { sessionId: taskId, phase: "idle" });
+          }
+        } else if (
+          payload?.type === "agent_message_chunk" ||
+          payload?.type === "agent_thought_chunk" ||
+          payload?.type === "tool_call" ||
+          payload?.type === "tool_call_update" ||
+          payload?.type === "turn_started" ||
+          payload?.type === "task_snapshot_updated"
+        ) {
+          entry.sawRun = true;
+          emit("stream", { sessionId: taskId, phase: "run" });
+        }
         // 只认主 Agent 正文；子 Agent 的 chunk 不进当前气泡。
         if (payload?.type !== "agent_message_chunk") return;
         if ((payload.parentToolUseId ?? null) !== null) return;
@@ -1408,6 +1429,8 @@ export function createBotStore(deps: BotStoreDeps) {
           effort?: string | null;
           /** [本地定制] 该 Agent 自己的工作目录（Bot 设置的「工作文件夹」）。 */
           workDir?: string | null;
+          /** [本地定制] 只在自己的目录工作：改项目 root，仓库不可见。 */
+          isolated?: boolean;
         };
       } | null,
     ) {
@@ -1441,7 +1464,8 @@ export function createBotStore(deps: BotStoreDeps) {
         patch.sectionId !== undefined ||
         patch.model !== undefined ||
         patch.effort !== undefined ||
-        patch.workDir !== undefined
+        patch.workDir !== undefined ||
+        patch.isolated !== undefined
       ) {
         patchFlags(botId, {
           ...(patch.hidden !== undefined ? { hidden: patch.hidden } : {}),
@@ -1457,7 +1481,24 @@ export function createBotStore(deps: BotStoreDeps) {
             : patch.workDir !== undefined
               ? { workDir: patch.workDir }
               : {}),
+          ...(patch.isolated !== undefined ? { isolated: patch.isolated } : {}),
         });
+      }
+      // [本地定制] 「只在自己的目录工作」不是一个提示词开关，而是真的换项目 root：
+      // 开了就只挂 workDir（仓库不在 roots 里，读不到也改不到），关了恢复工作区根。
+      if (patch.isolated !== undefined) {
+        const current = cached?.byId?.[botId];
+        const ownDir =
+          patch.workDir ||
+          current?.workDir ||
+          `${deps.workspacePath.replace(/[\\/]+$/, "")}/.reactor/agents/${botId}`;
+        const roots = patch.isolated ? [ownDir] : [deps.workspacePath];
+        await deps.projectService.saveProject({
+          id: botId,
+          roots,
+          primaryRoot: roots[0],
+        });
+        if (patch.isolated) patchFlags(botId, { workDir: ownDir });
       }
       // 模型菜单改的是「这个 Agent 的默认模型/思考强度」，同时也要作用到它当前的会话，
       // 否则用户点完模型、下一次发消息还在用旧模型。

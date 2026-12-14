@@ -218,7 +218,17 @@ export function BotSettingsForm({ bot, roster, actions, run }) {
     h(Card, { title: t('Working folder') },
       h('div', { className: 'bt-set-row bt-bs-row' },
         h('span', { className: 'bt-set-copy' }, h('span', { className: 'bt-bs-label' }, t('Folder'))),
-        h(FolderMenu, { value: bot.workDir, actions, run, onPick: workDir => save({ workDir }) }))),
+        h(FolderMenu, { value: bot.workDir, actions, run, onPick: workDir => save({ workDir }) })),
+      // [Reactor 本地定制] 调研/写作型专家：只看自己的目录，不看也改不到仓库。
+      // coder 型保持关闭（默认共享工作区根，才能改用户的仓库）。
+      h(SwitchRow, {
+        label: t('Work only in its own folder'),
+        hint: bot.isolated
+          ? t('It sees only this folder; the repo is out of reach.')
+          : t('Off: it shares the workspace root and can edit the repo.'),
+        on: bot.isolated === true,
+        onChange: on => save({ isolated: on }),
+      })),
     h(Card, { title: t('Privacy') },
       h(SwitchRow, {
         label: t('Private'),

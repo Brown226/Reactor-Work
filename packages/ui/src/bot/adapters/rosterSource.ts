@@ -87,6 +87,8 @@ export interface DsBot {
   instructions?: string;
   /** [本地定制] 自己的工作目录（Bot 设置里的「工作文件夹」）；缺省跟随工作区根。 */
   workDir?: string;
+  /** [本地定制] 只在自己的目录工作（仓库不可见）。 */
+  isolated?: boolean;
   /**
    * 后台任务（上游 0.3.9 #783 的 `bot.tasks[]`）。
    * Reactor 里一条任务本来就是独立会话，这里由 adapters/botTasks.ts 在读取时投影，
@@ -268,6 +270,8 @@ export interface BotFlags {
   effort?: string | null;
   /** [本地定制] Bot 自己的工作文件夹；缺省跟随工作区根。 */
   workDir?: string | null;
+  /** [本地定制] 只在自己的目录工作：开启后项目 root 收到 workDir，仓库对它不可见。 */
+  isolated?: boolean;
 }
 
 /**
@@ -454,6 +458,7 @@ export function buildRoster(params: {
         // 早先这个字段只写不读，选完文件夹等于没生效；现在跟着 roster 出去，
         // 派工时作为 <your_workspace> 下发。
         ...(flags.workDir ? { workDir: flags.workDir } : {}),
+        ...(flags.isolated === true ? { isolated: true } : {}),
         // [本地定制] 后台任务投影（上游 0.3.9 #783）：除当前会话外的其它会话。
         // 状态由 roster 的会话状态补齐（见 botStore 的 readState 刷新），
         // 这里只给「有哪些」，不猜「在不在跑」。
