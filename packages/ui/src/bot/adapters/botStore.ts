@@ -322,6 +322,17 @@ const chatCursors = new Map<string, string>();
  */
 const lastBotTextByTask = new Map<string, string>();
 
+/**
+ * 已经转发过的成员发言（`<relay>` 去重）。
+ *
+ * key = `taskId:消息标识`。成员在回复里 @ 别人时，宿主把那段话转给对方一次；
+ * 同一个消息不会因为轮询重复转发。
+ */
+const relayedMentions = new Set<string>();
+
+/** 一条成员回复里最多转给几个人：防止一条消息把全群炸一遍。 */
+const RELAY_LIMIT = 3;
+
 /** 从一页聊天里取最后一条 Bot 正文（跳过程序/错误行）。 */
 function rememberLastBotText(taskId: string, items: DsBotChatItem[]): void {
   for (let index = items.length - 1; index >= 0; index -= 1) {
@@ -678,6 +689,77 @@ export function createBotStore(deps: BotStoreDeps) {
     }
   }
 
+  /**
+   * [本地定制] 成员互问：成员在回复里 @ 同群成员时，把他那一段话转给对方。
+   *
+   * 为什么在宿主做：Agent 运行时没有 `message_bot` 这类工具（vendor 里只是声明），
+   * 装一个工具要动 CLI 的工具面。这里用「回复里点名 + 宿主转发」达到同样的效果：
+   * A 在结论里写「@B 这块要你确认」，B 会收到一条带出处的 `<relay>` 消息并继续。
+   *
+   * 只转发一次（relayedMentions 去重），每条最多 RELAY_LIMIT 人。
+   */
+  async function relayMemberMentions(
+    room: DsBotRoom,
+    pages: Array<{ botId: string; items: DsBotChatItem[] }>,
+  ): Promise<void> {
+    const members = room.members ?? [];
+    if (members.length < 2) return;
+    const byName = new Map<string, string>();
+    for (const id of members) {
+      const name = cached?.byId?.[id]?.name?.trim();
+      if (name) byName.set(name, id);
+    }
+    if (byName.size === 0) return;
+
+    const partOf = new Map<string, string>();
+    for (const [taskId, botId] of Object.entries(room.memberSessions ?? {})) {
+      partOf.set(botId, taskId);
+    }
+
+    for (const [part, page] of pages.entries()) {
+      void part;
+      const botId = page.botId;
+      if (!botId) continue;
+      const last = [...page.items].reverse().find((item) => item.kind === "bot");
+      const text = last?.text?.trim();
+      if (!last || !text) continue;
+      const key = `${botId}:${last.id ?? last.time ?? text.slice(0, 48)}`;
+      if (relayedMentions.has(key)) continue;
+      relayedMentions.add(key);
+
+      const speaker = cached?.byId?.[botId]?.name?.trim() || botId;
+      const targets = [...byName.entries()].filter(
+        ([name, id]) => id !== botId && text.includes(`@${name}`),
+      );
+      if (targets.length === 0) continue;
+
+      for (const [name, targetId] of targets.slice(0, RELAY_LIMIT)) {
+        const targetPart = partOf.get(targetId);
+        if (!targetPart) continue;
+        // 只摘带点名的那几句，不把整篇结论塞给下一个人。
+        const lines = text
+          .split(/\n+/)
+          .map((line) => line.trim())
+          .filter((line) => line.includes(`@${name}`))
+          .join("\n");
+        const excerpt = (lines || text).slice(0, 800);
+        await deps
+          .sendMessage({
+            taskId: targetPart,
+            text: [
+              `<relay from="${speaker}" room="${room.name}">`,
+              excerpt,
+              "</relay>",
+              "",
+              `${speaker} 在同群发言里点了你的名字。只回你被问到的部分，一两句说清结论；` +
+                "如果需要对方补材料，同样在自己的回复里点它的名字。",
+            ].join("\n"),
+          })
+          .catch(() => undefined);
+      }
+    }
+  }
+
   // 群协作 / 记忆 / 改动 / 群搜索端点（spec 第 7 节全量补齐）。
   // 放在 return 之前构造，绑定「当前 roster」读取器：feature 端点需要按群 id
   // 找成员会话（群搜索）与按 Bot 找记忆 owner。
@@ -959,6 +1041,8 @@ export function createBotStore(deps: BotStoreDeps) {
         // 成员会话里真正出现回复才标 done。之前阶段任务永远停在 working，
         // 「谁交了」只能靠人去数时间线。
         syncGoalTaskStatus(room, pages, byPart);
+        // [本地定制] 成员互问：回复里 @ 同群成员时转给对方（一次，不重复）。
+        void relayMemberMentions(room, pages).catch(() => undefined);
         const botNames: Record<string, string | undefined> = {};
         for (const [botId, bot] of Object.entries(cached?.byId ?? {}))
           botNames[botId] = bot.name;
