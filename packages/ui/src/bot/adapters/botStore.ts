@@ -365,6 +365,8 @@ function rememberLastBotText(taskId: string, items: DsBotChatItem[]): void {
   for (let index = items.length - 1; index >= 0; index -= 1) {
     const item = items[index];
     if (item?.kind === "bot" && typeof item.text === "string" && item.text.trim()) {
+      // 主持人拆工的 JSON / 摘要不是「发言」：记成最近结论会污染别人的 <recent_speaks>。
+      if (item.text.trimStart().startsWith("已拆分任务：")) return;
       lastBotTextByTask.set(taskId, item.text);
       return;
     }
@@ -478,6 +480,9 @@ export function createBotStore(deps: BotStoreDeps) {
       taskId,
       attemptId: null as string | null,
       sawRun: false,
+      // 本轮是否见过真实内容事件（思考/工具/正文）。replay 或 admission 阶段可能
+      // 送来「没有内容的终态」，若照单全收会把刚发出的消息打回发送态（实测 3.4s 闪一下）。
+      contentSeen: false,
       // [本地定制] 实时过程：思考/工具随事件增量累积，推给 chat.js 的 live 过程折叠行。
       // 之前过程只来自 7.5s 轮询快照，表现为「回答完了才看到思考折叠」。
       steps: [] as LiveStep[],
@@ -616,8 +621,9 @@ export function createBotStore(deps: BotStoreDeps) {
         // `sawRun` 门控：replayable 订阅会重放上一轮的 task_complete，若不过滤，
         // 新消息刚发出就会被这条历史终态打回「发送」态（实测 4.6s 时闪一下）。
         if (payload?.type === "task_complete" || payload?.type === "task_error") {
-          if (entry.sawRun) {
+          if (entry.sawRun && entry.contentSeen) {
             entry.sawRun = false;
+            entry.contentSeen = false;
             resetProcess();
             emit("stream", { sessionId: taskId, phase: "idle" });
           }
@@ -636,11 +642,13 @@ export function createBotStore(deps: BotStoreDeps) {
         // 子 Agent 的思考/工具不进主聊天区的过程行（与快照投影口径一致）。
         if ((payload?.parentToolUseId ?? null) !== null) return;
         if (payload?.type === "agent_thought_chunk") {
+          entry.contentSeen = true;
           entry.thought += typeof payload.content === "string" ? payload.content : "";
           scheduleProcess();
           return;
         }
         if (payload?.type === "tool_call" || payload?.type === "tool_call_update") {
+          entry.contentSeen = true;
           flushThought();
           touchTool(payload);
           scheduleProcess();
@@ -650,6 +658,7 @@ export function createBotStore(deps: BotStoreDeps) {
         if (payload?.type !== "agent_message_chunk") return;
         const text = typeof payload.content === "string" ? payload.content : "";
         if (!text) return;
+        entry.contentSeen = true;
         // 正文开始 = 思考段结束：把缓冲的思考落成一个步骤。
         flushThought();
         scheduleProcess();
@@ -1317,6 +1326,8 @@ export function createBotStore(deps: BotStoreDeps) {
         );
         // [本地定制] 主持人回的计划 JSON 是给宿主看的，不进用户时间线；
 // 解析成功的换成「已拆分任务」摘要，让用户知道这轮在等谁。
+        // 必须放在 rememberLastBotText 之前：否则这坨 JSON 会被当成群主「上轮结论」，
+        // 下一轮再通过 <recent_speaks> 发给别的成员。
         for (const [index, part] of (room.parts ?? []).entries()) {
           const page = pages[index];
           if (!page) continue;
