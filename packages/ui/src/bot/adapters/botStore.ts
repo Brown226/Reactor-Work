@@ -23,12 +23,21 @@ import {
   readPersona,
   readRooms,
   savePersona,
+  type DsBot,
   type DsBotGoalStage,
   type DsBotRoom,
   type DsBotRoster,
   type RosterTask,
 } from "./rosterSource.js";
-import { afterSeen, lastKeyOf } from "./chatItems.js";
+import { afterSeen, itemKeyOf, lastKeyOf } from "./chatItems.js";
+import { PINNED_TOOLS } from "./botChatItems.js";
+import {
+  PLAN_TIMEOUT_MS,
+  buildPlanPrompt,
+  parseHostPlan,
+  shouldPlanGroupTurn,
+  type PlannedTask,
+} from "./botHostPlan.js";
 import { mergeRoomItems } from "./botChatGroups.js";
 import { createAvatarGroups } from "./avatarLibrary.js";
 import { createCatalogGroups } from "./botCatalogGroups.js";
@@ -61,8 +70,10 @@ import {
 } from "./botPending.js";
 // [本地定制] 群派工上下文：角色说明 / 群公告 / 成员名单 / 其他成员结论
 import {
+  HOST_DENIED_TOOLS,
   buildDispatchText,
   buildGroupBriefing,
+  buildPlannedDispatchText,
   hostDenylistFor,
 } from "./botGroupBriefing.js";
 
@@ -323,6 +334,22 @@ const chatCursors = new Map<string, string>();
 const lastBotTextByTask = new Map<string, string>();
 
 /**
+ * 主持人那一轮的计划消息：`taskId:条目key`。
+ *
+ * 群主回的是给宿主看的 JSON，不该出现在用户的时间线里；解析完就把那条记进这里，
+ * 聚合群消息时跳过（解析失败也跳过——原文对用户同样没有价值）。
+ */
+const hiddenPlanMessages = new Set<string>();
+
+/**
+ * 计划消息的人话版本：`taskId:条目key` → 「已拆分任务：- 张三：…」。
+ *
+ * 群主回的是 JSON，用户看到一坨花括号没有意义；但「谁被派了什么」必须可见，
+ * 否则消息发出去半天没人说话，看起来像卡死了。所以解析成功后把那条改写成摘要。
+ */
+const planSummaries = new Map<string, string>();
+
+/**
  * 已经转发过的成员发言（`<relay>` 去重）。
  *
  * key = `taskId:消息标识`。成员在回复里 @ 别人时，宿主把那段话转给对方一次；
@@ -446,7 +473,127 @@ export function createBotStore(deps: BotStoreDeps) {
     chatStream?.dispose();
     chatStream = null;
     if (!deps.subscribeTaskStream) return;
-    const entry = { taskId, attemptId: null as string | null, sawRun: false, dispose: () => {} };
+    type LiveStep = NonNullable<DsBotChatItem["steps"]>[number];
+    const entry = {
+      taskId,
+      attemptId: null as string | null,
+      sawRun: false,
+      // [本地定制] 实时过程：思考/工具随事件增量累积，推给 chat.js 的 live 过程折叠行。
+      // 之前过程只来自 7.5s 轮询快照，表现为「回答完了才看到思考折叠」。
+      steps: [] as LiveStep[],
+      toolAt: new Map<string, number>(),
+      thought: "",
+      startedAt: 0,
+      emitTimer: null as ReturnType<typeof setTimeout> | null,
+      dispose: () => {},
+    };
+    const pretty = (value: unknown, limit = 1600): string => {
+      let text: string;
+      if (typeof value === "string") text = value;
+      else {
+        try {
+          text = JSON.stringify(value, null, 2);
+        } catch {
+          text = String(value);
+        }
+      }
+      const flat = text.replace(/\r\n/g, "\n").trim();
+      return flat.length > limit ? `${flat.slice(0, limit)}…` : flat;
+    };
+    const flushThought = () => {
+      const text = entry.thought.trim();
+      entry.thought = "";
+      if (!text) return;
+      const flat = text.replace(/\s+/gu, " ");
+      entry.steps.push({
+        kind: "thinking",
+        label: flat.length > 40 ? `${flat.slice(0, 40)}…` : flat,
+        text,
+      });
+    };
+    const emitProcess = () => {
+      entry.emitTimer = null;
+      const toolCount = entry.steps.filter((s) => s.kind === "tool").length;
+      emit("stream", {
+        sessionId: taskId,
+        phase: "process",
+        time: entry.startedAt || Date.now(),
+        steps: entry.steps.map((step) => ({
+          ...step,
+          ...(step.tool ? { tool: { ...step.tool } } : {}),
+        })),
+        toolCount,
+        thinkingCount: entry.steps.length - toolCount,
+      });
+    };
+    // 思考分片很密，100ms 合并一次；工具创建/完成等低频事件也走同一节流，
+    // 100ms 的延迟肉眼无感，却避免每个 delta 都触发整列重渲染。
+    const scheduleProcess = () => {
+      if (entry.emitTimer === null)
+        entry.emitTimer = setTimeout(emitProcess, 100);
+    };
+    const resetProcess = () => {
+      entry.steps = [];
+      entry.toolAt.clear();
+      entry.thought = "";
+      entry.startedAt = 0;
+      if (entry.emitTimer !== null) {
+        clearTimeout(entry.emitTimer);
+        entry.emitTimer = null;
+      }
+    };
+    const touchTool = (payload: {
+      toolId?: string;
+      toolName?: string;
+      title?: string;
+      kind?: string;
+      status?: string;
+      input?: unknown;
+      content?: unknown;
+      error?: unknown;
+    }) => {
+      const toolId = typeof payload.toolId === "string" ? payload.toolId : "";
+      if (!toolId) return;
+      const name = payload.toolName || payload.kind || "tool";
+      const title = payload.title || name;
+      const status =
+        payload.status === "completed"
+          ? "completed"
+          : payload.status === "failed" ||
+              payload.status === "denied" ||
+              payload.status === "stopped"
+            ? "failed"
+            : "running";
+      const at = entry.toolAt.get(toolId);
+      if (at === undefined) {
+        entry.toolAt.set(toolId, entry.steps.length);
+        entry.steps.push({
+          kind: "tool",
+          label: title,
+          tool: {
+            name,
+            title,
+            status,
+            ...(PINNED_TOOLS.has(name) ? { pinned: true } : {}),
+            ...(payload.input !== undefined ? { input: pretty(payload.input) } : {}),
+            ...(payload.content !== undefined ? { output: pretty(payload.content) } : {}),
+            ...(payload.error !== undefined ? { error: pretty(payload.error) } : {}),
+          },
+        });
+        return;
+      }
+      const step = entry.steps[at];
+      if (!step?.tool) return;
+      step.label = title;
+      step.tool = {
+        ...step.tool,
+        title,
+        status,
+        ...(payload.input !== undefined ? { input: pretty(payload.input) } : {}),
+        ...(payload.content !== undefined ? { output: pretty(payload.content) } : {}),
+        ...(payload.error !== undefined ? { error: pretty(payload.error) } : {}),
+      };
+    };
     entry.dispose = deps.subscribeTaskStream({
       taskId,
       onEvent: (event) => {
@@ -455,6 +602,13 @@ export function createBotStore(deps: BotStoreDeps) {
           parentToolUseId?: string | null;
           messageId?: string;
           content?: string;
+          toolId?: string;
+          toolName?: string;
+          title?: string;
+          kind?: string;
+          status?: string;
+          input?: unknown;
+          error?: unknown;
         } | null;
         // [本地定制] 会话级运行标记。工具长跑时没有正文分片，但这一轮仍在进行，
         // 输入框要靠它把发送按钮停在「停止」态；终态事件再放回发送态。
@@ -464,6 +618,7 @@ export function createBotStore(deps: BotStoreDeps) {
         if (payload?.type === "task_complete" || payload?.type === "task_error") {
           if (entry.sawRun) {
             entry.sawRun = false;
+            resetProcess();
             emit("stream", { sessionId: taskId, phase: "idle" });
           }
         } else if (
@@ -475,13 +630,29 @@ export function createBotStore(deps: BotStoreDeps) {
           payload?.type === "task_snapshot_updated"
         ) {
           entry.sawRun = true;
+          if (!entry.startedAt) entry.startedAt = Date.now();
           emit("stream", { sessionId: taskId, phase: "run" });
+        }
+        // 子 Agent 的思考/工具不进主聊天区的过程行（与快照投影口径一致）。
+        if ((payload?.parentToolUseId ?? null) !== null) return;
+        if (payload?.type === "agent_thought_chunk") {
+          entry.thought += typeof payload.content === "string" ? payload.content : "";
+          scheduleProcess();
+          return;
+        }
+        if (payload?.type === "tool_call" || payload?.type === "tool_call_update") {
+          flushThought();
+          touchTool(payload);
+          scheduleProcess();
+          return;
         }
         // 只认主 Agent 正文；子 Agent 的 chunk 不进当前气泡。
         if (payload?.type !== "agent_message_chunk") return;
-        if ((payload.parentToolUseId ?? null) !== null) return;
         const text = typeof payload.content === "string" ? payload.content : "";
         if (!text) return;
+        // 正文开始 = 思考段结束：把缓冲的思考落成一个步骤。
+        flushThought();
+        scheduleProcess();
         const attemptId = payload.messageId ?? taskId;
         if (entry.attemptId !== attemptId) {
           entry.attemptId = attemptId;
@@ -490,6 +661,11 @@ export function createBotStore(deps: BotStoreDeps) {
         emit("stream", { sessionId: taskId, phase: "chunk", attemptId, text });
       },
     });
+    const innerDispose = entry.dispose;
+    entry.dispose = () => {
+      resetProcess();
+      innerDispose();
+    };
     chatStream = entry;
   };
 
@@ -781,6 +957,91 @@ export function createBotStore(deps: BotStoreDeps) {
     }
   }
 
+  /**
+   * [本地定制] 主持人改写：先让群主出一份 JSON 计划，8 秒拿不到就返回 null。
+   *
+   * 超时不是异常，是常规路径：调用方拿到 null 就按原话直接派工，
+   * 用户不会因为「主持人慢了一拍」而看到消息卡住。
+   */
+  async function planGroupTurn(input: {
+    room: DsBotRoom;
+    members: Array<DsBot & { model?: string; effort?: string | null }>;
+    text: string;
+    adminId: string;
+    memberTasks: Map<string, string>;
+    memberSessions: Record<string, string>;
+    onStarted: () => void;
+  }): Promise<Map<string, string> | null> {
+    const admin = input.members.find((member) => member.id === input.adminId);
+    if (!admin) return null;
+
+    let taskId = input.memberTasks.get(admin.id);
+    if (!taskId) {
+      const created = await deps
+        .startNewPart({ botId: admin.id, model: admin.model, effort: admin.effort })
+        .catch(() => null);
+      if (!created) return null;
+      taskId = created;
+      input.memberTasks.set(admin.id, created);
+      input.memberSessions[created] = admin.id;
+      input.onStarted();
+    }
+
+    // 基线必须在发问之前取：之后新出现的 Bot 正文就是这次计划的结果。
+    const before = await deps.readChat({ taskId }).catch(() => null);
+    const baseline = before ? lastKeyOf(before.items ?? []) : "";
+
+    const prompt = buildPlanPrompt({
+      text: input.text,
+      members: input.members,
+      roomName: input.room.name,
+    });
+    await deps
+      .sendMessage({
+        taskId,
+        text: prompt,
+        // 规划这一轮同样不许动手：协调人只看、只想、只分配。
+        toolDenylist: HOST_DENIED_TOOLS,
+      })
+      .catch(() => undefined);
+
+    const deadline = Date.now() + PLAN_TIMEOUT_MS;
+    while (Date.now() < deadline) {
+      await new Promise<void>((resolve) => setTimeout(resolve, 600));
+      const page = await deps.readChat({ taskId }).catch(() => null);
+      if (!page) continue;
+      const fresh = afterSeen(page.items ?? [], baseline).filter(
+        (item) => item.kind === "bot" && item.text?.trim(),
+      );
+      const reply = fresh[0];
+      if (!reply) continue;
+      const key = `${taskId}:${itemKeyOf(reply)}`;
+      const planned: PlannedTask[] | null = parseHostPlan(
+        reply.text ?? "",
+        input.members,
+      );
+      if (!planned) {
+        // 格式坏了：这一条对用户没价值，直接藏掉，按原话派。
+        hiddenPlanMessages.add(key);
+        return null;
+      }
+      const nameOf = new Map(
+        input.members.map((member) => [member.id, member.name ?? member.id]),
+      );
+      planSummaries.set(
+        key,
+        [
+          "已拆分任务：",
+          ...planned.map(
+            (task) => `- ${nameOf.get(task.botId) ?? task.botId}：${task.brief}`,
+          ),
+        ].join("\n"),
+      );
+      return new Map(planned.map((task) => [task.botId, task.brief]));
+    }
+    return null;
+  }
+
   // 群协作 / 记忆 / 改动 / 群搜索端点（spec 第 7 节全量补齐）。
   // 放在 return 之前构造，绑定「当前 roster」读取器：feature 端点需要按群 id
   // 找成员会话（群搜索）与按 Bot 找记忆 owner。
@@ -1054,6 +1315,20 @@ export function createBotStore(deps: BotStoreDeps) {
             return { botId: byPart[part] ?? "", items: page.items ?? [] };
           }),
         );
+        // [本地定制] 主持人回的计划 JSON 是给宿主看的，不进用户时间线；
+// 解析成功的换成「已拆分任务」摘要，让用户知道这轮在等谁。
+        for (const [index, part] of (room.parts ?? []).entries()) {
+          const page = pages[index];
+          if (!page) continue;
+          const kept = page.items.filter(
+            (item) => !hiddenPlanMessages.has(`${part}:${itemKeyOf(item)}`),
+          );
+          for (const item of kept) {
+            const summary = planSummaries.get(`${part}:${itemKeyOf(item)}`);
+            if (summary) item.text = summary;
+          }
+          if (kept.length !== page.items.length) page.items = kept;
+        }
         // 顺手记下每个成员最后一句发言，派工时当 `<recent_speaks>` 用。
         for (const [index, part] of (room.parts ?? []).entries()) {
           rememberLastBotText(part, pages[index]?.items ?? []);
@@ -1240,7 +1515,39 @@ export function createBotStore(deps: BotStoreDeps) {
           return said ? [{ name: member.name, text: said }] : [];
         });
 
-        for (const member of speakers) {
+        // [本地定制] 主持人改写：多人、没点名、说得够长 → 先让群主拆一次工。
+        // 拿不到计划（超时 / 格式不对 / 没群主）就什么都不变，下面照旧按原话派。
+        let plannedBriefs: Map<string, string> | null = null;
+        if (
+          adminId &&
+          mentioned.length === 0 &&
+          shouldPlanGroupTurn({ members, text })
+        ) {
+          plannedBriefs = await planGroupTurn({
+            room,
+            members,
+            text,
+            adminId,
+            memberTasks,
+            memberSessions,
+            onStarted: () => {
+              startedMember = true;
+            },
+          });
+        }
+        // 计划说了算：谁被派活谁开工（可能就是原先不在 speakers 里的专家；
+        // 群主模式也一样——它已经把活分出去了）。没计划就按原调度。
+        let dispatchList = speakers;
+        if (plannedBriefs) {
+          const byId = new Map(members.map((member) => [member.id, member]));
+          dispatchList = [...plannedBriefs.keys()]
+            .map((id) => byId.get(id))
+            .filter((member): member is (typeof members)[number] =>
+              Boolean(member),
+            );
+        }
+
+        for (const member of dispatchList) {
           let memberTaskId = memberTasks.get(member.id);
           if (!memberTaskId) {
             const created = await deps.startNewPart({
@@ -1264,22 +1571,25 @@ export function createBotStore(deps: BotStoreDeps) {
             },
             members: rosterMembers,
             ...(adminId ? { adminId } : {}),
-            speakerCount: speakers.length,
+            speakerCount: dispatchList.length,
             ...(room.notice ? { notice: room.notice } : {}),
             ...(goalBrief ? { goal: goalBrief } : {}),
             ...(recentSpeaks.length > 0 ? { recentSpeaks } : {}),
             // [本地定制] 每人一个自己的工作目录（Bot 设置的「工作文件夹」）。
             ...(member.workDir ? { workspace: member.workDir } : {}),
           });
+          const plannedBrief = plannedBriefs?.get(member.id);
           await deps.sendMessage({
             taskId: memberTaskId,
-            text: buildDispatchText(briefing, text),
+            text: plannedBrief
+              ? buildPlannedDispatchText(briefing, plannedBrief, text)
+              : buildDispatchText(briefing, text),
             // 群主在多人协作里只协调：per-turn 禁掉执行类工具。
             ...(() => {
               const deny = hostDenylistFor({
                 memberId: member.id,
                 ...(adminId ? { adminId } : {}),
-                speakerCount: speakers.length,
+                speakerCount: dispatchList.length,
               });
               return deny ? { toolDenylist: deny } : {};
             })(),

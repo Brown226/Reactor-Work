@@ -165,6 +165,22 @@ export function buildDispatchText(briefing: string, text: string): string {
 }
 
 /**
+ * 主持人改写过的一轮：成员拿到的是任务书，不是用户原话。
+ *
+ * 与 `buildDispatchText` 的区别就在这里——Octop 团队准则明确「不要广播用户原话」，
+ * 改写后每个人只看到自己的边界与交付点；原话只留在 `<group_context>` 里供查证。
+ */
+export function buildPlannedDispatchText(
+  briefing: string,
+  brief: string,
+  original: string,
+): string {
+  const body = `<task_brief>\n${brief.trim()}\n</task_brief>`;
+  const context = `<group_context>\n${original.trim()}\n</group_context>`;
+  return briefing ? `${briefing}\n\n${body}\n\n${context}` : `${body}\n\n${context}`;
+}
+
+/**
  * 群主在一轮多人协作里只协调、不执行：禁掉所有会产生副作用的工具。
  *
  * 依据：Octop 团队准则的红线是「主持人自己尽量不要干活」，host 只保留派工/记忆/
