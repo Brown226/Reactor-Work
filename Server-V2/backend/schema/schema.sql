@@ -3126,3 +3126,196 @@ ALTER TABLE model_calls ADD CONSTRAINT model_calls_source_check
 ALTER TABLE sessions ADD COLUMN IF NOT EXISTS model_name text;
 
 ALTER TABLE session_turns ADD COLUMN IF NOT EXISTS model_name text;
+
+ALTER TABLE reactor_resource_pack
+    ADD COLUMN component text NOT NULL DEFAULT '',
+    ADD COLUMN display_name text,
+    ADD COLUMN description text;
+
+ALTER TABLE reactor_resource_pack
+    DROP CONSTRAINT uq_reactor_resource_pack_platform_version;
+
+CREATE TABLE analytics_data_source (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    name text NOT NULL,
+    kind text NOT NULL DEFAULT 'postgres',
+    host text NOT NULL,
+    port integer NOT NULL DEFAULT 5432,
+    database_name text NOT NULL,
+    username text NOT NULL,
+    password_secret text NOT NULL DEFAULT '',
+    ssl_mode text NOT NULL DEFAULT 'disable',
+    status text NOT NULL DEFAULT 'active',
+    last_checked_at timestamptz,
+    last_error text NOT NULL DEFAULT '',
+    created_by uuid,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT analytics_data_source_kind_check CHECK (kind IN ('postgres')),
+    CONSTRAINT analytics_data_source_status_check CHECK (status IN ('active', 'disabled')),
+    CONSTRAINT analytics_data_source_port_check CHECK (port > 0 AND port < 65536)
+);
+
+CREATE TABLE analytics_query (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    data_source_id uuid NOT NULL REFERENCES analytics_data_source(id) ON DELETE CASCADE,
+    user_id uuid,
+    question text NOT NULL DEFAULT '',
+    plan jsonb,
+    sql text NOT NULL,
+    status text NOT NULL DEFAULT 'ok',
+    error text NOT NULL DEFAULT '',
+    row_count integer NOT NULL DEFAULT 0,
+    elapsed_ms integer NOT NULL DEFAULT 0,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT analytics_query_status_check CHECK (status IN ('ok', 'failed'))
+);
+
+CREATE TABLE analytics_query_result (
+    query_id uuid PRIMARY KEY REFERENCES analytics_query(id) ON DELETE CASCADE,
+    columns jsonb NOT NULL,
+    rows jsonb NOT NULL,
+    truncated boolean NOT NULL DEFAULT false
+);
+
+CREATE TABLE analytics_dataset (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    data_source_id uuid NOT NULL REFERENCES analytics_data_source(id) ON DELETE CASCADE,
+    schema_name text NOT NULL DEFAULT 'public',
+    table_name text NOT NULL,
+    label text NOT NULL DEFAULT '',
+    description text NOT NULL DEFAULT '',
+    time_field text NOT NULL DEFAULT '',
+    grain text NOT NULL DEFAULT '',
+    status text NOT NULL DEFAULT 'draft',
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT analytics_dataset_status_check CHECK (status IN ('draft', 'published')),
+    UNIQUE (data_source_id, schema_name, table_name)
+);
+
+CREATE TABLE analytics_field (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    dataset_id uuid NOT NULL REFERENCES analytics_dataset(id) ON DELETE CASCADE,
+    column_name text NOT NULL,
+    label text NOT NULL DEFAULT '',
+    role text NOT NULL DEFAULT 'dimension',
+    data_type text NOT NULL DEFAULT '',
+    unit text NOT NULL DEFAULT '',
+    description text NOT NULL DEFAULT '',
+    ordinal integer NOT NULL DEFAULT 0,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT analytics_field_role_check CHECK (role IN ('dimension', 'identifier', 'fact', 'time', 'filter')),
+    UNIQUE (dataset_id, column_name)
+);
+
+CREATE TABLE analytics_metric (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    dataset_id uuid NOT NULL REFERENCES analytics_dataset(id) ON DELETE CASCADE,
+    name text NOT NULL,
+    label text NOT NULL DEFAULT '',
+    expression text NOT NULL,
+    aggregation text NOT NULL DEFAULT 'sum',
+    filters jsonb NOT NULL DEFAULT '[]'::jsonb,
+    unit text NOT NULL DEFAULT '',
+    description text NOT NULL DEFAULT '',
+    status text NOT NULL DEFAULT 'active',
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT analytics_metric_aggregation_check CHECK (aggregation IN ('sum', 'avg', 'min', 'max', 'count', 'count_distinct')),
+    CONSTRAINT analytics_metric_status_check CHECK (status IN ('active', 'disabled')),
+    UNIQUE (dataset_id, name)
+);
+
+CREATE TABLE analytics_row_rule (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    dataset_id uuid NOT NULL REFERENCES analytics_dataset(id) ON DELETE CASCADE,
+    field_id uuid NOT NULL REFERENCES analytics_field(id) ON DELETE CASCADE,
+    subject_type text NOT NULL,
+    subject_id text NOT NULL,
+    operator text NOT NULL DEFAULT '=',
+    values jsonb NOT NULL DEFAULT '[]'::jsonb,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT analytics_row_rule_subject_check CHECK (subject_type IN ('user', 'role')),
+    CONSTRAINT analytics_row_rule_operator_check CHECK (operator IN ('=', '!=', 'in', 'not in', 'like', 'is null', 'is not null')),
+    UNIQUE (dataset_id, subject_type, subject_id, field_id)
+);
+
+CREATE TABLE analytics_column_rule (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    field_id uuid NOT NULL REFERENCES analytics_field(id) ON DELETE CASCADE,
+    subject_type text NOT NULL,
+    subject_id text NOT NULL,
+    mask text NOT NULL DEFAULT 'hidden',
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT analytics_column_rule_subject_check CHECK (subject_type IN ('user', 'role')),
+    CONSTRAINT analytics_column_rule_mask_check CHECK (mask IN ('hidden', 'null')),
+    UNIQUE (field_id, subject_type, subject_id)
+);
+
+CREATE TABLE analytics_trusted_query (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    dataset_id uuid NOT NULL REFERENCES analytics_dataset(id) ON DELETE CASCADE,
+    question text NOT NULL DEFAULT '',
+    plan jsonb NOT NULL,
+    expected_columns jsonb NOT NULL DEFAULT '[]'::jsonb,
+    expected_rows jsonb NOT NULL DEFAULT '[]'::jsonb,
+    status text NOT NULL DEFAULT 'active',
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT analytics_trusted_query_status_check CHECK (status IN ('active', 'disabled'))
+);
+
+ALTER TABLE analytics_query
+    ADD COLUMN IF NOT EXISTS dataset_id uuid REFERENCES analytics_dataset(id) ON DELETE SET NULL;
+
+CREATE TABLE analytics_feedback (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    query_id uuid NOT NULL REFERENCES analytics_query(id) ON DELETE CASCADE,
+    dataset_id uuid REFERENCES analytics_dataset(id) ON DELETE CASCADE,
+    question text NOT NULL DEFAULT '',
+    expected text NOT NULL DEFAULT '',
+    note text NOT NULL DEFAULT '',
+    status text NOT NULL DEFAULT 'open',
+    created_by uuid,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT analytics_feedback_status_check CHECK (status IN ('open', 'fixed', 'dismissed'))
+);
+
+ALTER TABLE analytics_dataset
+    ADD COLUMN submitted_at timestamptz,
+    ADD COLUMN submitted_by uuid,
+    ADD COLUMN published_at timestamptz,
+    ADD COLUMN published_by uuid,
+    ADD COLUMN review_note text NOT NULL DEFAULT '';
+
+ALTER TABLE analytics_dataset DROP CONSTRAINT analytics_dataset_status_check;
+
+ALTER TABLE analytics_dataset ADD CONSTRAINT analytics_dataset_status_check
+    CHECK (status IN ('draft', 'pending', 'published'));
+
+CREATE TABLE analytics_dataset_version (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    dataset_id uuid NOT NULL REFERENCES analytics_dataset (id) ON DELETE CASCADE,
+    version integer NOT NULL CHECK (version > 0),
+    snapshot jsonb NOT NULL,
+    published_by uuid,
+    published_at timestamptz NOT NULL DEFAULT now(),
+    UNIQUE (dataset_id, version)
+);
+
+ALTER TABLE analytics_data_source
+    DROP CONSTRAINT analytics_data_source_kind_check,
+    ADD CONSTRAINT analytics_data_source_kind_check CHECK (kind IN ('postgres', 'mysql'));
+
+CREATE TABLE IF NOT EXISTS analytics_session_binding (
+    user_id uuid NOT NULL,
+    session_id text NOT NULL,
+    data_source_id uuid NOT NULL REFERENCES analytics_data_source(id) ON DELETE CASCADE,
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (user_id, session_id)
+);

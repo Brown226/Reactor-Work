@@ -85,7 +85,7 @@ func (w *Writers) EnsureInitialAdmin(ctx context.Context, in member.InitialAdmin
 	_, err = w.pool.Exec(ctx, `
 		INSERT INTO users (name, email, login_name, password_hash, role)
 		VALUES ($1, $2, NULLIF($3, ''), $4, 'admin')
-		ON CONFLICT (lower(email)) WHERE deleted_at IS NULL DO NOTHING`,
+		ON CONFLICT (lower(email)) WHERE deleted_at IS NULL AND btrim(email) <> '' DO NOTHING`,
 		name, email, loginName, hash)
 	if err != nil {
 		return fmt.Errorf("创建初始管理员: %w", err)
@@ -182,7 +182,7 @@ func (w *Writers) RegisterEmailUser(ctx context.Context, tx pgx.Tx, email string
 	if _, err := tx.Exec(ctx, `
 		INSERT INTO users (name, email, role)
 		VALUES ($1, $2, 'user')
-		ON CONFLICT (lower(email)) WHERE deleted_at IS NULL DO NOTHING`,
+		ON CONFLICT (lower(email)) WHERE deleted_at IS NULL AND btrim(email) <> '' DO NOTHING`,
 		email, email); err != nil {
 		return member.User{}, err
 	}

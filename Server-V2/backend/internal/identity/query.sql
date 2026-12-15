@@ -475,9 +475,11 @@ WHERE
     AND deleted_at IS NULL;
 
 -- name: CreateEmailUser :exec
+-- 冲突目标必须与 users_email_active_key 的部分索引谓词逐字一致（000122 起含 btrim(email) <> ''），
+-- 否则 Postgres 无法推断该索引并报 42P10。
 INSERT INTO users (name, email, ROLE)
     VALUES ($1, $2, 'user')
-ON CONFLICT (lower(email)) WHERE deleted_at IS NULL DO NOTHING;
+ON CONFLICT (lower(email)) WHERE deleted_at IS NULL AND btrim(email) <> '' DO NOTHING;
 
 -- name: CreateIdentityUser :one
 INSERT INTO users (name, email, avatar_url, ROLE, last_login_at)
@@ -485,7 +487,7 @@ INSERT INTO users (name, email, avatar_url, ROLE, last_login_at)
 	'user', now())
 ON CONFLICT (lower(email))
 WHERE
-    deleted_at IS NULL
+    deleted_at IS NULL AND btrim(email) <> ''
         DO UPDATE SET
             name = EXCLUDED.name,
             avatar_url = EXCLUDED.avatar_url,

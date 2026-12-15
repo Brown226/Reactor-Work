@@ -222,7 +222,7 @@ func (q *Queries) CreateBrowserSession(ctx context.Context, arg CreateBrowserSes
 const createEmailUser = `-- name: CreateEmailUser :exec
 INSERT INTO users (name, email, ROLE)
     VALUES ($1, $2, 'user')
-ON CONFLICT (lower(email)) WHERE deleted_at IS NULL DO NOTHING
+ON CONFLICT (lower(email)) WHERE deleted_at IS NULL AND btrim(email) <> '' DO NOTHING
 `
 
 type CreateEmailUserParams struct {
@@ -230,6 +230,8 @@ type CreateEmailUserParams struct {
 	Email string
 }
 
+// 冲突目标必须与 users_email_active_key 的部分索引谓词逐字一致（000122 起含 btrim(email) <> ”），
+// 否则 Postgres 无法推断该索引并报 42P10。
 func (q *Queries) CreateEmailUser(ctx context.Context, arg CreateEmailUserParams) error {
 	_, err := q.db.Exec(ctx, createEmailUser, arg.Name, arg.Email)
 	return err
@@ -284,7 +286,7 @@ INSERT INTO users (name, email, avatar_url, ROLE, last_login_at)
 	'user', now())
 ON CONFLICT (lower(email))
 WHERE
-    deleted_at IS NULL
+    deleted_at IS NULL AND btrim(email) <> ''
         DO UPDATE SET
             name = EXCLUDED.name,
             avatar_url = EXCLUDED.avatar_url,
