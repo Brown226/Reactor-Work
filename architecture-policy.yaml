@@ -2678,3 +2678,9 @@ exceptions:
       - apps/zcode-cli/packages/bootstrap/src/zcode-protocol/bot-admin-interaction.ts
       - packages/shared/src/zcode-protocol-v4/botAdmin.ts
     reason: 主 Bot 在对话里建 Agent / 给 Agent 递消息的两个工具（CreateBot / MessageBot）：契约层只放 zod schema 与窄端口，core 只放校验与端口调用，shared 只放交互载荷；Bot 事实仍在渲染进程，运行时经交互管线把请求递过去（specs/bot-admin-tools.md）。四处分别落在未受管的 zcode-cli / shared 包，接管整目录需要单独的模块边界整理，不在本次范围内。
+
+  - id: model-catalog-chat-filter
+    rule: unmanaged-new-file
+    paths:
+      - apps/zcode-cli/packages/bootstrap/src/app/model-catalog-port.ts
+    reason: 该文件是上游准入遗留的未受管存量文件，本次仅把模型目录投影改为只保留 text 对话模型（排除向量/重排序模型进入对话选型）；不新增模块边界，后续整理 zcode-cli 模块边界时随目录一起治理。
