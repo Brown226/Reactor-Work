@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- Bot 集群需要集中编排侧栏/会话/宿主端口与协议事件，后续拆分时再收敛。 */
 /**
  * [本地定制] Agents 集群主视图 —— DS-Bot 完整前端的 Reactor 挂载点。
  *
