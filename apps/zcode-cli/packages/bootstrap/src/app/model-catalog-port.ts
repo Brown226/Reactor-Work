@@ -42,7 +42,10 @@ export function createModelCatalogPort(deps: ModelCatalogPortDeps): ModelCatalog
       const view = deps.registry.getView();
       const current = deps.currentSelection();
       return view.providers.flatMap((provider) =>
-        provider.models.map((model): ModelCatalogEntry => {
+        provider.models
+          // 模型目录只给对话/子代理选型用；向量、重排序等非 text 模型不进入候选。
+          .filter((model) => model.config.kind === undefined || model.config.kind === "text")
+          .map((model): ModelCatalogEntry => {
           const reasoning = model.config.optionSpecs.reasoningLevel;
           // 档位表**复制**而不是原样递出：注册表的 values 是 readonly 视图的一部分，
           // 端口契约给的是一个普通可读数组，让调用方拿到一份不会随注册表变动的副本。

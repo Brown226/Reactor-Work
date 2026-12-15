@@ -170,6 +170,9 @@ export function KnowledgeSettingsSection({ isDesktop = false }: KnowledgeSetting
             map[id] = name;
             // 只有启用且可执行的条目才是真能调的模型。
             if (!provider.enabled || !provider.executable || !model.enabled) continue;
+            // 这里拼的是「对话模型」池：向量/重排序模型只给检索用，不能放进问答/摘要下拉。
+            const modelKind = String(model.kind ?? "").trim().toLowerCase();
+            if (modelKind && modelKind !== "text") continue;
             chatPool.push({
               name: id,
               displayName: id,

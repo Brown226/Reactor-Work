@@ -23,7 +23,10 @@ export function listRegistryBackedModels(
 ): ZCodeModelOption[] {
   const view = registry.getView();
   return view.providers.flatMap((provider) =>
-    provider.models.map((model) => toModelOption(provider, model)),
+    provider.models
+      // 对话模型选择器只列 text 模型；向量/重排序等其他类型属于各自工具的配置面。
+      .filter((model) => model.config.kind === undefined || model.config.kind === "text")
+      .map((model) => toModelOption(provider, model)),
   );
 }
 

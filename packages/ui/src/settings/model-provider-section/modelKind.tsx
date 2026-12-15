@@ -88,17 +88,15 @@ export function resolveProviderModelKind(model: {
  */
 export function ProviderModelKindTabs({
   value,
-  counts,
   onChange,
 }: {
   value: ProviderModelKindTab;
-  counts: Record<ProviderModelKindTab, number>;
   onChange: (next: ProviderModelKindTab) => void;
 }): React.JSX.Element {
   const { intl } = useZCodeIntl();
   const items = PROVIDER_MODEL_KIND_TABS.map((tab) => ({
     value: tab.kind,
-    label: `${intl.formatMessage({ id: tab.labelId })} ${counts[tab.kind]}`,
+    label: intl.formatMessage({ id: tab.labelId }),
   }));
   return (
     <SegmentedTabs

@@ -46,6 +46,7 @@ import { ModelProviderSectionLayout } from "./model-provider-section/SectionLayo
 import {
   ProviderModelKindProvider,
   ProviderModelKindTabs,
+  providerKind,
   resolveProviderModelKind,
   type ProviderModelKindTab,
 } from "./model-provider-section/modelKind.js";
@@ -1124,24 +1125,6 @@ export function ModelProviderSection({
   const presetLoading = loading || modelProvidersRefreshing;
   const customLoading = loading || modelProvidersRefreshing;
 
-  // 模型类型分段（2026-12-13）：与服务端目录的 kind 对齐。整页共用一份选择，
-  // 由 ProviderModelKindProvider 往下传，右侧模型列表按它过滤。
-  const modelKindCounts = useMemo(() => {
-    const counts: Record<ProviderModelKindTab, number> = {
-      text: 0,
-      image: 0,
-      video: 0,
-      embedding: 0,
-      rerank: 0,
-    };
-    for (const provider of modelProviders ?? []) {
-      for (const model of provider.models ?? []) {
-        counts[resolveProviderModelKind(model)] += 1;
-      }
-    }
-    return counts;
-  }, [modelProviders]);
-
   // 左栏只列「这个类型确实有模型」的供应商。服务端下发的企业 provider 一个地址
   // 里就装着 text/image/video 三类，按供应商的 kind 过滤会让图像/视频永远看不到，
   // 所以这里按**模型**判断：切到哪类，就只显示有该类模型的供应商。
@@ -1153,9 +1136,10 @@ export function ModelProviderSection({
           items: group.items.filter((item) => {
             const provider = "provider" in item ? item.provider : null;
             if (!provider) return false;
-            return (provider.models ?? []).some(
-              (model) => resolveProviderModelKind(model) === modelKind,
-            );
+            const models = provider.models ?? [];
+            // 新建供应商还没有模型：按它声明的类型保留在左栏，否则刚创建就被过滤掉。
+            if (models.length === 0) return providerKind(provider) === modelKind;
+            return models.some((model) => resolveProviderModelKind(model) === modelKind);
           }),
         }))
         .filter((group) => group.items.length > 0),
@@ -1228,11 +1212,7 @@ export function ModelProviderSection({
       <ModelProviderSectionLayout
         description={intl.formatMessage({ id: "settings.modelProviderDescription" })}
         modelKindTabs={
-          <ProviderModelKindTabs
-            counts={modelKindCounts}
-            onChange={handleModelKindChange}
-            value={modelKind}
-          />
+          <ProviderModelKindTabs onChange={handleModelKindChange} value={modelKind} />
         }
         refreshLabel={intl.formatMessage({ id: "settings.modelProvider.refresh" })}
       loadingLabel={intl.formatMessage({ id: "common.loading" })}

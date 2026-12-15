@@ -555,7 +555,8 @@ export class ModelSelectionFacade {
       providers: Object.freeze(
         registry.providers
           .filter((provider) => provider.config.visibility !== "hidden")
-          .map(projectModelSelectionProviderView),
+          .map(projectModelSelectionProviderView)
+          .filter((provider) => provider.models.length > 0),
       ),
       ...(initial.source === "none" ? {} : { preferredSelection: initial.selection }),
       ...(input
@@ -575,17 +576,26 @@ export class ModelSelectionFacade {
   }
 }
 
-/** 把一个已进入 Registry 的 Provider 投影为标准模型选择候选。调用方负责产品作用域。 */
+/**
+ * 把一个已进入 Registry 的 Provider 投影为标准模型选择候选。调用方负责产品作用域。
+ *
+ * 模型选择视图只服务对话模型：向量/重排序/图像/视频模型属于知识库或媒体工具配置，
+ * 分布在设置页的 ProviderSettingsView 里，不能出现在对话模型选择器中。
+ */
 export function projectModelSelectionProviderView(
   provider: ProviderRegistryView["providers"][number],
 ): ModelSelectionProviderView {
+  const chatModels = provider.models.filter((model) => {
+    const kind = model.config.kind;
+    return kind === undefined || kind === "text";
+  });
   return Object.freeze({
     providerId: provider.providerId,
     providerName: provider.providerName,
     templateId: provider.templateId,
     config: serializeRegistryProviderConfig(provider.config),
     models: Object.freeze(
-      provider.models.map((model) =>
+      chatModels.map((model) =>
         Object.freeze({
           modelId: model.modelId,
           config: serializeRegistryModelConfig(model.config),

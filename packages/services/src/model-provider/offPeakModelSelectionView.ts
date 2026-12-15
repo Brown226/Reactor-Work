@@ -14,6 +14,10 @@ export function buildOffPeakModelSelectionView(registry: ProviderRegistryView): 
   );
   return Object.freeze({
     revision: registry.revision,
-    providers: Object.freeze(providers.map(projectModelSelectionProviderView)),
+    providers: Object.freeze(
+      providers
+        .map(projectModelSelectionProviderView)
+        .filter((provider) => provider.models.length > 0),
+    ),
   });
 }

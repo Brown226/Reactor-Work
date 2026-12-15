@@ -156,13 +156,24 @@ export function ProviderModelCatalogDialog({
         </div>
 
         <DialogFooter className="gap-2 sm:justify-between">
-          <span className="text-ui-sm text-foreground-subtle" aria-live="polite">
-            {adding
-              ? intl.formatMessage({ id: "settings.modelProvider.pullModels.adding" })
-              : intl.formatMessage(
-                  { id: "settings.modelProvider.pullModels.selected" },
-                  { count: selectedCount },
-                )}
+          <span className="flex items-center gap-2">
+            <span className="text-ui-sm text-foreground-subtle" aria-live="polite">
+              {adding
+                ? intl.formatMessage({ id: "settings.modelProvider.pullModels.adding" })
+                : intl.formatMessage(
+                    { id: "settings.modelProvider.pullModels.selected" },
+                    { count: selectedCount },
+                  )}
+            </span>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              disabled={busy || selectedCount === 0}
+              onClick={() => setOverride(new Set())}
+            >
+              {intl.formatMessage({ id: "settings.modelProvider.pullModels.clearSelection" })}
+            </Button>
           </span>
           <span className="flex gap-2">
             <Button

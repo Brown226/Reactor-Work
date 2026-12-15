@@ -9880,6 +9880,7 @@ const enUS: Record<string, string> = {
   "settings.modelProvider.pullModels.exists": "Already added",
   "settings.modelProvider.pullModels.allAdded": "Every model in the catalog is already added.",
   "settings.modelProvider.pullModels.selected": "{count} selected",
+  "settings.modelProvider.pullModels.clearSelection": "Clear selection",
   "settings.modelProvider.pullModels.addSelected": "Add selected ({count})",
   "settings.modelProvider.pullModels.adding": "Adding…",
   "settings.modelProvider.pullModels.addFailed": "Failed to add: {message}",

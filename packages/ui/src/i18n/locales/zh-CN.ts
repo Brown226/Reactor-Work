@@ -9339,6 +9339,7 @@ const zhCN: Record<string, string> = {
   "settings.modelProvider.pullModels.exists": "已存在",
   "settings.modelProvider.pullModels.allAdded": "目录里的模型都已添加，无需重复添加。",
   "settings.modelProvider.pullModels.selected": "已选 {count} 个",
+  "settings.modelProvider.pullModels.clearSelection": "取消全选",
   "settings.modelProvider.pullModels.addSelected": "添加所选（{count}）",
   "settings.modelProvider.pullModels.adding": "正在添加…",
   "settings.modelProvider.pullModels.addFailed": "添加失败：{message}",
