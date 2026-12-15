@@ -1081,7 +1081,7 @@ export function BillingSettingsPage() {
             onSubmit={(event) => {
               event.preventDefault()
               if (!cycleNames[cycleValue] || busy === "cycle") return
-              void save("cycle", undefined, undefined, cycleValue).then(
+              void save("cycle", undefined, cycleValue).then(
                 (saved) => {
                   if (!saved) return
                   setCycle(cycleValue)
@@ -1260,7 +1260,7 @@ export function BillingSettingsPage() {
                 ...pricing,
                 [pricingTarget]: pricingValue,
               }
-              void save("pricing", undefined, nextPricing).then((saved) => {
+              void save("pricing", nextPricing).then((saved) => {
                 if (!saved) return
                 setPricing(nextPricing)
                 setPricingTarget(null)

@@ -93,6 +93,26 @@ func (s *memoryStore) AttachArtifact(_ context.Context, id int64, artifact packA
 	return clonePack(item), nil
 }
 
+func (s *memoryStore) SetManifestMeta(_ context.Context, id int64, component string, displayName *string, description *string) (*resourcePack, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	item := s.items[id]
+	if item == nil {
+		return nil, nil
+	}
+	if component != "" {
+		item.Component = component
+	}
+	if displayName != nil {
+		item.DisplayName = cloneString(displayName)
+	}
+	if description != nil {
+		item.Description = cloneString(description)
+	}
+	item.UpdatedAt = time.Now().UTC()
+	return clonePack(item), nil
+}
+
 func (s *memoryStore) Update(_ context.Context, id int64, patch packPatch) (*resourcePack, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -184,6 +204,8 @@ func clonePack(value *resourcePack) *resourcePack {
 	cloned.StoredName = cloneString(value.StoredName)
 	cloned.SHA256Hex = cloneString(value.SHA256Hex)
 	cloned.CreatedBy = cloneString(value.CreatedBy)
+	cloned.DisplayName = cloneString(value.DisplayName)
+	cloned.Description = cloneString(value.Description)
 	if value.PublishedAt != nil {
 		timestamp := *value.PublishedAt
 		cloned.PublishedAt = &timestamp

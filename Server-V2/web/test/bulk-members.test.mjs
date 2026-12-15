@@ -4,34 +4,28 @@ import test from "node:test"
 import {
   MAX_BULK_MEMBERS,
   createBulkMembers,
-  parseBulkEmails,
+  parseBulkMembers,
   validateBulkMembers,
 } from "../src/lib/bulk-members.ts"
 
 test("bulk validation reports invalid, duplicate, existing and missing names", () => {
-  const rows = parseBulkEmails(
-    "not-an-email\nA@example.com\na@example.com\nexisting@example.com\nempty@example.com"
-  )
+  const rows = parseBulkMembers("x\nalice\nALICE\nexisting\nblank")
   rows[4].name = " "
-  const issues = validateBulkMembers(
-    rows,
-    new Set(["EXISTING@example.com"]),
-    "user"
-  )
+  const issues = validateBulkMembers(rows, new Set(["EXISTING"]), "user")
   assert.deepEqual(
     [...issues.values()],
     [
-      "invalidEmail",
-      "duplicateEmail",
-      "duplicateEmail",
-      "existingEmail",
+      "invalidLoginName",
+      "duplicateLoginName",
+      "duplicateLoginName",
+      "existingLoginName",
       "missingName",
     ]
   )
 })
 
 test("bulk administrators need individual passwords; regular members do not", () => {
-  const rows = parseBulkEmails("a@example.com\nb@example.com")
+  const rows = parseBulkMembers("alice\nbob")
   rows[0].password = "long-password-1"
   assert.deepEqual(
     [...validateBulkMembers(rows, new Set(), "admin").values()],
@@ -48,7 +42,7 @@ test("bulk administrators need individual passwords; regular members do not", ()
 })
 
 test("bulk submission continues after a failure and reports progress without reusing passwords", async () => {
-  const rows = parseBulkEmails("a@example.com\nb@example.com\nc@example.com")
+  const rows = parseBulkMembers("alice\nbob\ncarol")
   rows.forEach((row, index) => {
     row.password = `unique-password-${index}`
   })
@@ -59,12 +53,12 @@ test("bulk submission continues after a failure and reports progress without reu
     "admin",
     async (input) => {
       submitted.push(input)
-      if (input.email === "b@example.com") throw new Error("Already exists")
-      return input.email
+      if (input.login_name === "bob") throw new Error("Already exists")
+      return input.login_name
     },
     (completed, total) => progress.push([completed, total])
   )
-  assert.deepEqual(created, ["a@example.com", "c@example.com"])
+  assert.deepEqual(created, ["alice", "carol"])
   assert.deepEqual([...failures.entries()], [[1, "Already exists"]])
   assert.deepEqual(progress, [
     [1, 3],
@@ -85,7 +79,7 @@ test("bulk submission continues after a failure and reports progress without reu
 })
 
 test("bulk creation sends selected groups for every member and retries only failed rows", async () => {
-  const rows = parseBulkEmails("a@example.com\nb@example.com")
+  const rows = parseBulkMembers("alice\nbob")
   const groups = ["group-a", "group-b"]
   const submitted = []
   const result = await createBulkMembers(
@@ -93,7 +87,7 @@ test("bulk creation sends selected groups for every member and retries only fail
     "user",
     async (input) => {
       submitted.push(input)
-      if (input.email === "b@example.com")
+      if (input.login_name === "bob")
         throw new Error("Group assignment failed")
       return input
     },
@@ -114,8 +108,8 @@ test("bulk creation sends selected groups for every member and retries only fail
     groups
   )
   assert.deepEqual(
-    retries.created.map((input) => [input.email, input.group_ids]),
-    [["b@example.com", groups]]
+    retries.created.map((input) => [input.login_name, input.group_ids]),
+    [["bob", groups]]
   )
   const ungrouped = await createBulkMembers(
     rows.slice(0, 1),
@@ -129,7 +123,7 @@ test("bulk creation sends selected groups for every member and retries only fail
 test("bulk creation snapshots groups before asynchronous requests", async () => {
   const groups = ["group-a"]
   const result = await createBulkMembers(
-    parseBulkEmails("a@example.com\nb@example.com"),
+    parseBulkMembers("alice\nbob"),
     "user",
     async (input) => {
       groups.push("changed-during-request")

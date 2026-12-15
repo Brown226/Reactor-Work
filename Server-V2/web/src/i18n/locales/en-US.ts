@@ -2517,9 +2517,8 @@ export const enUS = {
         addMany: "Add multiple",
         title: "Add multiple members",
         singlePassword: "Initial password",
-      account: "Account",
-      defaultPasswordHint:
-        "Use a lowercase account such as tiankd. The default password is \"account@123\" and must be changed after the first sign-in.",
+        defaultPasswordHint:
+          "Use a lowercase account such as tiankd. The default password is \"account@123\" and must be changed after the first sign-in.",
         cancel: "Cancel",
         createOne: "Create",
         creating: "Creating…",

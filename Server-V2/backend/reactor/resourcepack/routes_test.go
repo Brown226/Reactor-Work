@@ -1,6 +1,8 @@
 package reactorresourcepack
 
 import (
+	"archive/zip"
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -31,6 +33,37 @@ func request(t *testing.T, handler http.Handler, method, path, body string, head
 	recorder := httptest.NewRecorder()
 	handler.ServeHTTP(recorder, req)
 	return recorder
+}
+
+// testPackArchive 生成合法资源包 ZIP；manifest 非空时在根目录写入 pack.json。
+func testPackArchive(t *testing.T, manifest *packManifest) []byte {
+	t.Helper()
+	var buffer bytes.Buffer
+	writer := zip.NewWriter(&buffer)
+	entry, err := writer.Create("engines/README.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := entry.Write([]byte("pack")); err != nil {
+		t.Fatal(err)
+	}
+	if manifest != nil {
+		raw, err := json.Marshal(manifest)
+		if err != nil {
+			t.Fatal(err)
+		}
+		file, err := writer.Create("pack.json")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := file.Write(raw); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := writer.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return buffer.Bytes()
 }
 
 func decodeResponse[T any](t *testing.T, recorder *httptest.ResponseRecorder) T {
@@ -140,7 +173,7 @@ func TestResourcePackAdminAndPublicFlow(t *testing.T) {
 		t.Fatalf("无产物发布应返回 409: %d %s", publishWithoutArtifact.Code, publishWithoutArtifact.Body.String())
 	}
 
-	artifact := []byte("resource-pack-zip-bytes")
+	artifact := testPackArchive(t, nil)
 	uploaded := request(t, router, http.MethodPut, "/resource-packs/1/file", string(artifact),
 		map[string]string{"X-File-Name": "LibreOffice-24.8.zip"})
 	if uploaded.Code != http.StatusOK {
@@ -188,7 +221,7 @@ func TestResourcePackAdminAndPublicFlow(t *testing.T) {
 		Pack adminPack `json:"pack"`
 	}](t, second).Pack.ID
 	secondPath := "/resource-packs/" + strconv.FormatInt(secondID, 10)
-	if recorder := request(t, router, http.MethodPut, secondPath+"/file", "newer-pack-bytes",
+	if recorder := request(t, router, http.MethodPut, secondPath+"/file", string(testPackArchive(t, nil)),
 		map[string]string{"X-File-Name": "LibreOffice-24.8.1.zip"}); recorder.Code != http.StatusOK {
 		t.Fatalf("第二版本上传失败: %d %s", recorder.Code, recorder.Body.String())
 	}
@@ -228,7 +261,7 @@ func TestResourcePackAdminAndPublicFlow(t *testing.T) {
 	}
 
 	ranged := request(t, router, http.MethodGet, fileURL, "", map[string]string{"Range": "bytes=0-7"})
-	if ranged.Code != http.StatusPartialContent || ranged.Body.String() != "resource" {
+	if ranged.Code != http.StatusPartialContent || ranged.Body.String() != string(artifact[:8]) {
 		t.Fatalf("Range 下载错误: %d %q", ranged.Code, ranged.Body.String())
 	}
 	if ranged.Header().Get("Content-Range") != "bytes 0-7/"+strconv.Itoa(len(artifact)) {

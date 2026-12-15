@@ -145,7 +145,7 @@ P1 简化：`analytics_model_version` 与字段 `synonyms` 暂未落表，plan �
 | P0 | 数据源 CRUD、连接测试、schema 反射、受控试跑、查询留痕 | 写语句/多语句/超时全部被拒；每次试跑有 query_id |
 | P1 | 语义模型 CRUD、QueryPlan 编译、对话接入、结果卡片 | 单库单域 20 个指标，准确率 ≥70%；结果卡片已落地（表格 + 口径 + SQL） |
 | P2 | 行列权限、可信问题集、回归评测、导出 | 已实现：不同角色看到不同数据；改模型可回归；CSV 走结果快照 |
-| P3 | 反馈、诊断、diff、审批发布 | 已实现：反馈、诊断、对比、审批发布；结果卡片走 GenUI（见 §9），对话侧工具待接 |
+| P3 | 反馈、诊断、diff、审批发布 | 已实现：反馈、诊断、对比、审批发布；结果卡片走 GenUI（见 §9），对话侧 `AnalyticsAsk` 已接入 |
 | P4 | 自然语言 → QueryPlan、提问接口、管理页提问入口 | 已实现：问题只落到已发布数据集与已配置指标；模型计划非法时自动修正一次 |
 | P5 | 权限目录、草稿拦截、规则主体、审批发布、版本快照、字段漂移 | 已实现：draft → pending → published 全流程；发布固化快照；漂移可一键检查 |
 
@@ -192,7 +192,7 @@ P1 简化：`analytics_model_version` 与字段 `synonyms` 暂未落表，plan �
 - 诊断是规则引擎，不判断口径对不对；先把“为什么空、为什么慢、为什么整列空值”排除掉。
 - diff 按行号逐格对比，不按业务主键对齐；换排序会产生假差异，比较前要固定 `orderBy`。
 - 审批发布已落地（见第 17 节）：支持提交、通过、驳回、下线，并在发布时固化版本快照。
-- 对话侧 `query_data` / `show_result` 仍未接：服务端只暴露 Agent HTTP 接口，卡片协议由宿主运行时实现。
+- 对话侧不暴露 `query_data` / `show_result`：模型只看到 `AnalyticsAsk` 一个工具，经 contracts → core handler → bootstrap 协议端口反向请求 Host，Host 再调用 Server-V2 的 `/api/v1/analytics/ask`，返回的 GenUI `card` 在聊天消息中渲染。
 
 ## 14. 真实库联调
 
@@ -236,7 +236,7 @@ HTTP 链路由 `http_integration_test.go` 覆盖（`httptest` + `RegisterAdmin`/
 - 模型只负责选数据集与拼 QueryPlan，不生成 SQL；越权与方言差异仍由编译器兜底。
 - 规划质量取决于语义模型的业务名与描述；同义词、字段漂移尚未做。
 - 一次提问最多 2 次模型调用；慢模型受 90s 请求超时约束。
-- 结果卡片已由服务端以 GenUI 树返回并可由共享渲染器展示；对话侧 `AnalyticsAsk` 工具接入仍未完成，当前入口是管理页与 Agent HTTP。
+- 结果卡片已由服务端以 GenUI 树返回并可由共享渲染器展示；对话侧 `AnalyticsAsk` 工具已接入（契约/核心/bootstrap 协议端口 → 宿主 `AnalyticsPort` → Server-V2 `/api/v1/analytics/ask`），与管理页和 Agent HTTP 共用同一套编译执行与卡片生成。
 
 ## 16. P5 落地说明（权限目录、草稿拦截、规则主体）
 

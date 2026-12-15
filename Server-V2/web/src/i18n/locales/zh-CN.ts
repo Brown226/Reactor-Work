@@ -2371,9 +2371,8 @@ export const zhCN = {
         addMany: "添加多个",
         title: "批量添加成员",
         singlePassword: "初始密码",
-      account: "账号",
-      defaultPasswordHint:
-        "账号可填 tiankd 这类小写账号；默认密码为「账号@123」，首次登录后必须改密。",
+        defaultPasswordHint:
+          "账号可填 tiankd 这类小写账号；默认密码为「账号@123」，首次登录后必须改密。",
         cancel: "取消",
         createOne: "创建",
         creating: "正在创建…",

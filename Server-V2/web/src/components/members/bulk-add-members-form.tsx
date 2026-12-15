@@ -340,7 +340,7 @@ export function BulkAddMembersForm({
             className="sm:me-auto"
             disabled={saving}
             onClick={() => {
-              setInput(rows.map((row) => row.email).join("\n"))
+              setInput(rows.map((row) => row.loginName).join("\n"))
               setRows(null)
               setProgress(null)
               setHasSubmitted(false)
