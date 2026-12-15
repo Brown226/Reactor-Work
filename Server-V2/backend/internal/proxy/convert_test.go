@@ -1,6 +1,7 @@
 package proxy
 
 import (
+	"context"
 	"encoding/json"
 	"strings"
 	"testing"
@@ -208,7 +209,7 @@ func TestConvertNonStreamResponses(t *testing.T) {
 }
 
 func TestConvertStreamOpenAIToAnthropic(t *testing.T) {
-	converter, err := newStreamConverter(protocolChat, protocolAnthropic, "fallback")
+	converter, err := newStreamConverter(context.Background(), protocolChat, protocolAnthropic, "fallback")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -242,7 +243,7 @@ func TestConvertStreamOpenAIToAnthropic(t *testing.T) {
 }
 
 func TestConvertStreamOpenAIToolAndError(t *testing.T) {
-	converter, err := newStreamConverter(protocolChat, protocolAnthropic, "")
+	converter, err := newStreamConverter(context.Background(), protocolChat, protocolAnthropic, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -263,7 +264,7 @@ func TestConvertStreamOpenAIToolAndError(t *testing.T) {
 		}
 	}
 
-	converter, _ = newStreamConverter(protocolChat, protocolAnthropic, "")
+	converter, _ = newStreamConverter(context.Background(), protocolChat, protocolAnthropic, "")
 	text = string(converter.Convert(sseEvent{Data: []byte(`{"error":{"type":"rate_limit_error","message":"slow"}}`)}))
 	if !strings.Contains(text, "event: error") || !strings.Contains(text, `"code":"rate_limit_error"`) || strings.Contains(text, "message_stop") {
 		t.Fatalf("上游错误转换错误:\n%s", text)
@@ -271,7 +272,7 @@ func TestConvertStreamOpenAIToolAndError(t *testing.T) {
 }
 
 func TestConvertStreamAnthropicToOpenAI(t *testing.T) {
-	converter, err := newStreamConverter(protocolAnthropic, protocolChat, "fallback")
+	converter, err := newStreamConverter(context.Background(), protocolAnthropic, protocolChat, "fallback")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -294,7 +295,7 @@ func TestConvertStreamAnthropicToOpenAI(t *testing.T) {
 		}
 	}
 
-	converter, _ = newStreamConverter(protocolAnthropic, protocolChat, "")
+	converter, _ = newStreamConverter(context.Background(), protocolAnthropic, protocolChat, "")
 	events = []sseEvent{
 		{Type: "message_start", Data: []byte(`{"message":{"id":"msg_2","usage":{"input_tokens":1}}}`)},
 		{Type: "content_block_start", Data: []byte(`{"index":0,"content_block":{"type":"tool_use","id":"tu_1","name":"f"}}`)},
@@ -315,13 +316,14 @@ func TestConvertStreamAnthropicToOpenAI(t *testing.T) {
 }
 
 func TestConvertStreamAnthropicErrorAndMissingStop(t *testing.T) {
-	converter, _ := newStreamConverter(protocolAnthropic, protocolChat, "")
+	converter, _ := newStreamConverter(context.Background(), protocolAnthropic, protocolChat, "")
 	text := string(converter.Convert(sseEvent{Type: "error", Data: []byte(`{"error":{"type":"overloaded_error","message":"busy"}}`)}))
-	if !strings.Contains(text, `"code":"upstream_error"`) || !strings.Contains(text, `"message":"busy"`) || strings.Contains(text, "[DONE]") {
+	// 错误文案统一走公共翻译：未知的上游原文按 upstream_error 的默认文案返回。
+	if !strings.Contains(text, `"code":"upstream_error"`) || !strings.Contains(text, `"message":"上游服务请求失败，请检查服务配置后重试。"`) || strings.Contains(text, "[DONE]") {
 		t.Fatalf("错误事件转换错误:\n%s", text)
 	}
 
-	converter, _ = newStreamConverter(protocolAnthropic, protocolChat, "")
+	converter, _ = newStreamConverter(context.Background(), protocolAnthropic, protocolChat, "")
 	_ = converter.Convert(sseEvent{Type: "message_start", Data: []byte(`{"message":{"id":"m","usage":{"input_tokens":1}}}`)})
 	text = string(converter.Finish())
 	if !strings.Contains(text, `"error"`) || strings.Contains(text, "[DONE]") {

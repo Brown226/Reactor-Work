@@ -3,6 +3,7 @@ package kb
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"sync"
 	"testing"
 )
@@ -22,9 +23,12 @@ func TestImportKeyIsPersistentAndConcurrent(t *testing.T) {
 			t.Fatalf("key %d differs or failed: %v", i, errs[i])
 		}
 	}
-	info, err := os.Stat(path)
-	if err != nil || info.Mode().Perm() != 0600 {
-		t.Fatalf("permissions %v %v", info, err)
+	// Windows 的 os.Stat 权限位不表达 POSIX 0600（与 relay/identity_test.go 同口径）。
+	if runtime.GOOS != "windows" {
+		info, err := os.Stat(path)
+		if err != nil || info.Mode().Perm() != 0600 {
+			t.Fatalf("permissions %v %v", info, err)
+		}
 	}
 	other, err := LoadImportSigningKey(filepath.Join(t.TempDir(), "key"))
 	if err != nil || other == keys[0] {

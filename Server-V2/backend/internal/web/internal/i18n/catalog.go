@@ -54,6 +54,8 @@ func readCatalog() catalog {
 		panic(err)
 	}
 	for _, line := range strings.Split(strings.TrimSpace(string(data)), "\n") {
+		// Windows 检出可能带 CRLF；行尾 \r 会让译文与源码比对失配。
+		line = strings.TrimSuffix(line, "\r")
 		source, target, ok := strings.Cut(line, "\t")
 		if !ok || source == "" || target == "" || out.details[source] != "" {
 			panic("错误文案重复或缺少翻译: " + source)

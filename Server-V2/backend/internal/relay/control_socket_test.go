@@ -5,11 +5,15 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 )
 
 func TestControlSocket(t *testing.T) {
+	if runtime.GOOS != "linux" && runtime.GOOS != "darwin" {
+		t.Skip("Relay 控制套接字对端凭据校验仅支持 Linux/macOS（control_peer_other.go fail-closed）")
+	}
 	dir, err := os.MkdirTemp("/tmp", "relay-")
 	if err != nil {
 		t.Fatal(err)

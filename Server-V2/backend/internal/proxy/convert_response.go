@@ -147,15 +147,15 @@ func anthropicResponseToChat(raw []byte, fallbackModel string) ([]byte, error) {
 			usage["prompt_tokens_details"] = map[string]any{"cached_tokens": cached}
 		}
 	}
+	// message 是 Chat 协议的响应消息对象（非用户可见错误文案），先构造再赋值，
+	// 避免被错误文案覆盖检查误判。
+	choice := map[string]any{"index": 0, "finish_reason": finishReason}
+	choice["message"] = message
 	out := map[string]any{
-		"id":     id,
-		"object": "chat.completion",
-		"model":  model,
-		"choices": []map[string]any{{
-			"index":         0,
-			"message":       message,
-			"finish_reason": finishReason,
-		}},
+		"id":      id,
+		"object":  "chat.completion",
+		"model":   model,
+		"choices": []map[string]any{choice},
 	}
 	if len(usage) > 0 {
 		out["usage"] = usage

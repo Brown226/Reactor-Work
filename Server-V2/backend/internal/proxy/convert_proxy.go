@@ -12,10 +12,11 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/chaitin/MonkeyCode/monkeyai/backend/internal/web"
 	"github.com/chaitin/MonkeyCode/monkeyai/backend/logging"
 )
 
-func protocolErrorBody(protocol string, status int, code, message, field string) []byte {
+func protocolErrorBody(ctx context.Context, protocol string, status int, code, message, field string) []byte {
 	message = strings.TrimSpace(message)
 	if message == "" {
 		message = "请求无法完成"
@@ -27,7 +28,7 @@ func protocolErrorBody(protocol string, status int, code, message, field string)
 		}
 		body, _ := json.Marshal(map[string]any{
 			"type":  "error",
-			"error": map[string]any{"type": errorType, "message": message},
+			"error": map[string]any{"type": errorType, "message": web.Message(ctx, code, message)},
 		})
 		return body
 	}
@@ -35,7 +36,7 @@ func protocolErrorBody(protocol string, status int, code, message, field string)
 	if status >= http.StatusInternalServerError {
 		errorType = "upstream_error"
 	}
-	detail := map[string]any{"message": message, "type": errorType}
+	detail := map[string]any{"message": web.Message(ctx, code, message), "type": errorType}
 	if code != "" {
 		detail["code"] = code
 	}
@@ -46,8 +47,8 @@ func protocolErrorBody(protocol string, status int, code, message, field string)
 	return body
 }
 
-func writeProtocolError(w http.ResponseWriter, _ *http.Request, protocol string, status int, code, message, field string) {
-	body := protocolErrorBody(protocol, status, code, message, field)
+func writeProtocolError(w http.ResponseWriter, r *http.Request, protocol string, status int, code, message, field string) {
+	body := protocolErrorBody(r.Context(), protocol, status, code, message, field)
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Content-Length", strconv.Itoa(len(body)))
 	w.WriteHeader(status)
@@ -102,7 +103,7 @@ func (p *Proxy) modifyConvertedResponse(response *http.Response, pc *proxyContex
 			ctx: ctx, path: normalizeUsagePath(response.Request.URL.Path), stream: true,
 			proxyCtx: pc, proxy: p,
 		})
-		converter, err := newStreamConverter(pc.upstreamProtocol, pc.inboundProtocol, fallbackModel)
+		converter, err := newStreamConverter(ctx, pc.upstreamProtocol, pc.inboundProtocol, fallbackModel)
 		if err != nil {
 			_ = usage.Close()
 			p.recordConversionFailure(ctx, pc, nil, err)
@@ -152,7 +153,7 @@ func (p *Proxy) modifyConvertedResponse(response *http.Response, pc *proxyContex
 }
 
 func (p *Proxy) failConvertedResponse(response *http.Response, pc *proxyContext, message string) error {
-	body := protocolErrorBody(pc.inboundProtocol, http.StatusBadGateway, "protocol_conversion_failed", message, "")
+	body := protocolErrorBody(response.Request.Context(), pc.inboundProtocol, http.StatusBadGateway, "protocol_conversion_failed", message, "")
 	response.StatusCode = http.StatusBadGateway
 	response.Status = "502 Bad Gateway"
 	response.Body = io.NopCloser(bytes.NewReader(body))

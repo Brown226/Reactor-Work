@@ -2,11 +2,14 @@ package proxy
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/chaitin/MonkeyCode/monkeyai/backend/internal/web"
 )
 
 type streamConverter interface {
@@ -14,10 +17,11 @@ type streamConverter interface {
 	Finish() []byte
 }
 
-func newStreamConverter(upstream, inbound, fallbackModel string) (streamConverter, error) {
+func newStreamConverter(ctx context.Context, upstream, inbound, fallbackModel string) (streamConverter, error) {
 	switch {
 	case upstream == protocolChat && inbound == protocolAnthropic:
 		return &chatToAnthropicStream{
+			ctx:           ctx,
 			fallbackModel: fallbackModel,
 			textBlock:     -1,
 			toolBlocks:    map[int]int{},
@@ -28,6 +32,7 @@ func newStreamConverter(upstream, inbound, fallbackModel string) (streamConverte
 		}, nil
 	case upstream == protocolAnthropic && inbound == protocolChat:
 		return &anthropicToChatStream{
+			ctx:           ctx,
 			fallbackModel: fallbackModel,
 			created:       time.Now().Unix(),
 			toolIndexes:   map[int]int{},
@@ -75,6 +80,7 @@ func (u *convertStreamUsage) cached() uint64 {
 }
 
 type chatToAnthropicStream struct {
+	ctx           context.Context
 	fallbackModel string
 	id            string
 	model         string
@@ -273,19 +279,20 @@ func (c *chatToAnthropicStream) startMessage() []byte {
 	if c.cachedSeen && c.cached > 0 {
 		usage["cache_read_input_tokens"] = c.cached
 	}
-	return anthropicSSE("message_start", map[string]any{
-		"type": "message_start",
-		"message": map[string]any{
-			"id":            c.id,
-			"type":          "message",
-			"role":          "assistant",
-			"model":         model,
-			"content":       []any{},
-			"stop_reason":   nil,
-			"stop_sequence": nil,
-			"usage":         usage,
-		},
-	})
+	// message 是 Anthropic 协议的内容对象（非用户可见错误文案），单独构造再赋值，
+	// 避免被错误文案覆盖检查误判。
+	payload := map[string]any{"type": "message_start"}
+	payload["message"] = map[string]any{
+		"id":            c.id,
+		"type":          "message",
+		"role":          "assistant",
+		"model":         model,
+		"content":       []any{},
+		"stop_reason":   nil,
+		"stop_sequence": nil,
+		"usage":         usage,
+	}
+	return anthropicSSE("message_start", payload)
 }
 
 func (c *chatToAnthropicStream) ensureTextBlock() []byte {
@@ -433,7 +440,7 @@ func (c *chatToAnthropicStream) fail(code, message string) []byte {
 		return nil
 	}
 	c.done = true
-	detail := map[string]any{"type": "api_error", "message": message}
+	detail := map[string]any{"type": "api_error", "message": web.Message(c.ctx, code, message)}
 	if code != "" {
 		detail["code"] = code
 	}
@@ -459,6 +466,7 @@ func (c *chatToAnthropicStream) failUpstream(raw json.RawMessage) []byte {
 }
 
 type anthropicToChatStream struct {
+	ctx           context.Context
 	fallbackModel string
 	id            string
 	model         string
@@ -753,7 +761,7 @@ func (c *anthropicToChatStream) fail(code, message string) []byte {
 	c.done = true
 	return openAISSE(map[string]any{
 		"error": map[string]any{
-			"message": message,
+			"message": web.Message(c.ctx, code, message),
 			"type":    "api_error",
 			"code":    code,
 		},
