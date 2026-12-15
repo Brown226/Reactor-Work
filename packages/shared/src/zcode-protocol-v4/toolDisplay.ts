@@ -2,6 +2,7 @@
 // 从 rows.ts 拆出：两侧增量叠加后 rows.ts 触发 oxlint max-lines(400)。
 // 本文件只含不依赖 rowBaseFields 的纯展示 union，rows.ts 单向依赖它，无循环。
 import { z } from "zod";
+import type { GenUiNode } from "../genUi/types.js";
 import { bashOutputDisplaySchema } from "../bash-output-display.js";
 import { timestampSchema } from "./core.js";
 import { OFFICIAL_MCP_TOOL_ERROR_CODES } from "../official-mcp-tool-error.js";
@@ -63,6 +64,28 @@ export const reviewIssuesDisplaySchema = z
     droppedIssues: z.number().int().nonnegative(),
     whitelisted: z.array(z.string().max(120)).max(200),
     remaining: z.array(z.string().max(120)).max(200),
+  })
+  .strict();
+
+// 问数工具（AnalyticsAsk）的 GenUI 卡片：output.text 是给模型的摘要，完整卡片必须走
+// display 通道，否则 UI 的 extractTree 解析不到 card。与 contracts 侧
+// analyticsCardToolResultDisplayPayloadSchema 同步。
+const genUiNodeDisplaySchema: z.ZodType<GenUiNode> = z.lazy(() =>
+  z.object({
+    nodeId: z.string().min(1),
+    kind: z.string().min(1),
+    props: z.record(z.string(), z.unknown()).optional(),
+    children: z.array(genUiNodeDisplaySchema).optional(),
+  }),
+) as z.ZodType<GenUiNode>;
+
+export const toolCallAnalyticsCardDisplaySchema = z
+  .object({
+    kind: z.literal("analytics_card"),
+    card: z.object({
+      schemaVersion: z.literal("1"),
+      root: genUiNodeDisplaySchema,
+    }),
   })
   .strict();
 
@@ -196,6 +219,7 @@ export const toolResultDisplaySchema = z.discriminatedUnion("kind", [
   toolCallListModelsDisplaySchema,
   toolCallResumeWorkflowRunDisplaySchema,
   reviewIssuesDisplaySchema,
+  toolCallAnalyticsCardDisplaySchema,
 ]);
 export type ToolResultDisplay = z.infer<typeof toolResultDisplaySchema>;
 
@@ -335,5 +359,6 @@ export const toolCallDisplaySchema = z.discriminatedUnion("kind", [
   toolCallListModelsDisplaySchema,
   toolCallResumeWorkflowRunDisplaySchema,
   reviewIssuesDisplaySchema,
+  toolCallAnalyticsCardDisplaySchema,
 ]);
 export type ToolCallDisplay = z.infer<typeof toolCallDisplaySchema>;

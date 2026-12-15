@@ -23,6 +23,7 @@ import {
   resumeWorkflowRunToolResultDisplayPayloadSchema,
   savedWorkflowListToolResultDisplayPayloadSchema,
 } from "./workflow-observation-display.js";
+import { GenUiTreeV1Schema } from "./emit-ui-tree.js";
 
 export const COMPLETED_TOOL_PART_METADATA_SCHEMA_VERSION = 1;
 export const TASK_OUTPUT_DISPLAY_MAX_STATUS_CHARS = 64;
@@ -344,6 +345,19 @@ export const reviewIssuesToolResultDisplayPayloadSchema = z
   })
   .strict();
 
+/**
+ * 问数工具（AnalyticsAsk）的 GenUI 卡片。
+ *
+ * 为什么走 display：工具结果文本（part.state.output）是 formatModelContent 产出的模型摘要，
+ * 不含 card；完整卡片随 display 通道进入 ToolCallRow.output.display，前端才能渲染。
+ */
+export const analyticsCardToolResultDisplayPayloadSchema = z
+  .object({
+    kind: z.literal("analytics_card"),
+    card: GenUiTreeV1Schema,
+  })
+  .strict();
+
 export const toolResultDisplayPayloadSchema = z.discriminatedUnion("kind", [
   bashOutputDisplaySchema,
   fileDiffToolResultDisplayPayloadSchema,
@@ -362,6 +376,7 @@ export const toolResultDisplayPayloadSchema = z.discriminatedUnion("kind", [
   listModelsToolResultDisplayPayloadSchema,
   resumeWorkflowRunToolResultDisplayPayloadSchema,
   reviewIssuesToolResultDisplayPayloadSchema,
+  analyticsCardToolResultDisplayPayloadSchema,
 ]);
 
 export type FileDiffToolResultDisplayPayload = z.infer<
@@ -380,6 +395,9 @@ export type RespondToCoordinatorToolResultDisplayPayload = z.infer<
   typeof respondToCoordinatorToolResultDisplayPayloadSchema
 >;
 export type CuaToolResultDisplayPayload = z.infer<typeof cuaToolResultDisplayPayloadSchema>;
+export type AnalyticsCardToolResultDisplayPayload = z.infer<
+  typeof analyticsCardToolResultDisplayPayloadSchema
+>;
 export type ApplicationIconLocator = z.infer<typeof applicationIconLocatorSchema>;
 export type CuaTargetAppDisplay = z.infer<typeof cuaTargetAppDisplaySchema>;
 export type CuaRequestAccessStatusDisplay = z.infer<typeof cuaRequestAccessStatusDisplaySchema>;

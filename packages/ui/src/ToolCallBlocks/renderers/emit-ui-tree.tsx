@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo } from "react";
 import { LayoutDashboard } from "lucide-react";
 import { genUiTreeKey, isGenUiTreeV1, type GenUiPatchOp, type GenUiTreeV1 } from "@zcode/shared";
 import { GenUiTreeView, type GenUiActionEvent } from "@/genUi/GenUiRegistry.js";
+import { readToolResultDisplay } from "@/ToolCallBlocks/toolResultDisplay.js";
 import {
   appendGenUiActionToComposerDraft,
   formatGenUiActionPrompt,
@@ -90,10 +91,14 @@ export function EmitUiTreeToolCallBlock(context: ToolCallBlockRenderContext) {
   const toolCallId = toolCall.toolId || "unknown";
   const isPatch = isEmitUiPatchToolCall(toolCall) && !isEmitUiTreeToolCall(toolCall);
   const analyticsCard = isAnalyticsCardToolCall(toolCall);
-  const treeFromOutput = useMemo(
-    () => (isPatch ? null : extractTree(toolCall.output)),
-    [isPatch, toolCall.output],
-  );
+  const treeFromOutput = useMemo(() => {
+    if (isPatch) return null;
+    const fromOutput = extractTree(toolCall.output);
+    if (fromOutput) return fromOutput;
+    // 问数工具的 output 文本是给模型的摘要（formatModelContent），完整 GenUI 卡片走 display 通道。
+    const display = readToolResultDisplay(toolCall.raw);
+    return display?.kind === "analytics_card" ? display.card : null;
+  }, [isPatch, toolCall.output, toolCall.raw]);
   const patchInfo = useMemo(
     () => (isPatch ? extractPatch(readToolInput(toolCall)) : null),
     [isPatch, toolCall],

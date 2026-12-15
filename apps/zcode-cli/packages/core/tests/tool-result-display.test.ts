@@ -1,4 +1,5 @@
 import {
+  ANALYTICS_ASK_TOOL_NAME,
   parseToolResultDisplayPayload,
   ZCODE_MCP_NODE_REPL_CUA_APP_META_KEY,
 } from "@zcode/contracts";
@@ -1214,5 +1215,34 @@ describe("workflow observation tool displays", () => {
     // 失败路径走 ToolHandlerFailure，不构造 display——这里钉住「绝不产出半张卡」。
     expect(createToolResultDisplay("ResumeWorkflowRun", { ok: false })).toBeUndefined();
     expect(createToolResultDisplay("ResumeWorkflowRun", { runId: "" })).toBeUndefined();
+  });
+
+  // 问数工具结果文本是给模型的摘要（formatModelContent），完整 GenUI 卡片只能走 display；
+  // 丢了它桌面端就显示「问数结果卡片不可用」。
+  it("carries the AnalyticsAsk GenUI card on the display channel", () => {
+    const card = {
+      schemaVersion: "1" as const,
+      root: {
+        nodeId: "root",
+        kind: "Stack",
+        children: [
+          { nodeId: "table", kind: "Table", props: { header: ["region"], rows: [["华东"]] } },
+        ],
+      },
+    };
+    const display = createToolResultDisplay(ANALYTICS_ASK_TOOL_NAME, {
+      question: "各区域销售额是多少",
+      card,
+      rows: [["华东", "150.00"]],
+    });
+    expect(display).toEqual({ kind: "analytics_card", card });
+    expect(parseToolResultDisplayPayload(display)).toEqual(display);
+  });
+
+  it("omits the analytics display when the card is missing or malformed", () => {
+    expect(createToolResultDisplay(ANALYTICS_ASK_TOOL_NAME, { question: "x" })).toBeUndefined();
+    expect(
+      createToolResultDisplay(ANALYTICS_ASK_TOOL_NAME, { card: { schemaVersion: "2", root: {} } }),
+    ).toBeUndefined();
   });
 });

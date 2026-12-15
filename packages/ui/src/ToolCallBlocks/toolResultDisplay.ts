@@ -1,4 +1,6 @@
+import type { GenUiTreeV1 } from "@zcode/shared";
 import {
+  toolCallAnalyticsCardDisplaySchema,
   toolCallEvalWorkflowSnippetDisplaySchema,
   toolCallGetWorkflowRunDisplaySchema,
   toolCallListModelsDisplaySchema,
@@ -64,7 +66,13 @@ export interface CuaToolResultDisplay {
   };
 }
 
+export interface AnalyticsCardToolResultDisplay {
+  kind: "analytics_card";
+  card: GenUiTreeV1;
+}
+
 export type ToolResultDisplay =
+  | AnalyticsCardToolResultDisplay
   | LocalAgentMessageToolResultDisplay
   | TaskStopToolResultDisplay
   | TaskOutputToolResultDisplay
@@ -98,6 +106,8 @@ const WORKFLOW_DISPLAY_PARSERS_BY_KIND: Record<
   saved_workflow_list: (value) =>
     parseWorkflowDisplay(toolCallSavedWorkflowListDisplaySchema, value),
   list_models: (value) => parseWorkflowDisplay(toolCallListModelsDisplaySchema, value),
+  analytics_card: (value) =>
+    parseWorkflowDisplay<AnalyticsCardToolResultDisplay>(toolCallAnalyticsCardDisplaySchema, value),
   resume_workflow_run: (value) =>
     parseWorkflowDisplay(toolCallResumeWorkflowRunDisplaySchema, value),
 };

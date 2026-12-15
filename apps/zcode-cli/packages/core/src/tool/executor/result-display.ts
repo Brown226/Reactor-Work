@@ -15,6 +15,8 @@ import {
   TaskOutputResultSchema,
   TASK_STOP_TOOL_NAME,
   TaskStopOutputSchema,
+  ANALYTICS_ASK_TOOL_NAME,
+  analyticsCardToolResultDisplayPayloadSchema,
   type DiffHunk,
   type NodeReplCuaAppDisplay,
   type ToolResultDisplayPayload,
@@ -181,6 +183,17 @@ export function createToolResultDisplay(
   },
 ): ToolResultDisplayPayload | undefined {
   if (toolName === "Bash") return createBashResultDisplay(output);
+
+  if (toolName === ANALYTICS_ASK_TOOL_NAME) {
+    // 工具结果文本是给模型的摘要，完整 GenUI 卡片经 display 通道带给 UI；
+    // 缺 card 或形状不合规时返回 undefined，由渲染器走既有失败回退。
+    const card = isRecord(output) ? output.card : undefined;
+    const parsed = analyticsCardToolResultDisplayPayloadSchema.safeParse({
+      kind: "analytics_card",
+      card,
+    });
+    return parsed.success ? parsed.data : undefined;
+  }
 
   const cuaToolName = readCuaToolName(toolName);
   if (cuaToolName) {
