@@ -1,9 +1,9 @@
-import { createElement as h, Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { createElement as h, Fragment, memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { MarkdownText, writeClipboard } from '../../adapters/primitives.js'
+import { MarkdownText, writeClipboard, BotToolCallCard } from '../../adapters/primitives.js'
 import { inkText } from './inks.js'
 import { linkMentions, mentionTarget, dayLabel, contentText, stripHeader, isHiddenTurn, isRelayContext, relaysBefore, relayPart, commRunOf, toolName, toolArgs, reminderPrompts, elapsedLabel, clockLabel, messageClock } from './text.js'
-import { SmileIcon, ReplyIcon, DotsIcon, CheckIcon, DownloadIcon, CopyIcon, GoalIcon, MemoryIcon } from './icons.js'
+import { SmileIcon, ReplyIcon, DotsIcon, CheckIcon, DownloadIcon, CopyIcon, GoalIcon, MemoryIcon, ChevronRightIcon } from './icons.js'
 // [Reactor 本地定制] 改动审查卡片（上游排除项，Reactor 全量补全）
 import { ChangesCard } from './changes-card.js'
 import { goalEventText } from './goal.js'
@@ -352,7 +352,7 @@ function EventLine({ prefix, bots, joiner = t('and'), onOpen, whole = false }) {
 }
 
 // The flat layout's head over a Bot's reply in its own chat: avatar, name, time.
-function SpeakerHead({ bot, time }) {
+export function SpeakerHead({ bot, time }) {
   return h('div', { className: 'bt-group-name' },
     h('span', { className: 'bt-lead' }, h(BotMark, { bot, size: 22 })), bot.name,
     Number.isFinite(time) ? h('span', { className: 'bt-group-time', title: clockLabel(time) }, messageClock(time)) : null)
@@ -593,11 +593,21 @@ function EarlierParts({ sessionId, roster, actions }) {
 // A Bot chat's entries as the host lists them (the `earlier` and `chat` endpoints): the
 // Bot's messages in a row are one block, and a thin line marks where a part begins.
 // `clock` adds the time separators: one above the first entry, and one after each pause.
-export function ChatRows({ items, sessionId, roster, actions, useUi, clock = false, onBtwDelete }) {
+// [Reactor 本地定制] memo：流式分片只更新当前回合，历史消息行不再跟着整表重算。
+export const ChatRows = memo(function ChatRows({ items, sessionId, roster, actions, useUi, clock = false, onBtwDelete }) {
   const selfId = roster.byId[sessionId]?.id
   const rows = []
-  for (const item of items) {
+  for (let i = 0; i < items.length; i++) {
+    const item = items[i]
     const last = rows.at(-1)
+    // 过程摘要与紧随其后的答案属于同一回合：合并成一行，
+    // 头像/时间只出现一次，顺序是「头 → 过程 → 答案」，对齐 Octop。
+    if (item.kind === 'process' && items[i + 1]?.kind === 'bot') {
+      const answer = items[i + 1]
+      rows.push({ kind: 'bot', texts: [answer.text], time: answer.time, end: answer.time, changes: answer.changes, process: item })
+      i++
+      continue
+    }
     if (item.kind === 'bot' && last?.kind === 'bot') {
       last.texts.push(item.text)
       last.end = item.time
@@ -605,7 +615,8 @@ export function ChatRows({ items, sessionId, roster, actions, useUi, clock = fal
       // 早前这里只并 text，`changes` 被静默丢掉 —— 一段回复被拆成多个 item 时
       // 改动卡就不见了。多段各自带改动时取最后一个非空的（与气泡正文「后到为准」一致）。
       if (item.changes !== undefined) last.changes = item.changes
-    } else rows.push(item.kind === 'bot' ? { kind: 'bot', texts: [item.text], time: item.time, end: item.time, changes: item.changes } : item)
+      if (item.process !== undefined) last.process = item.process
+    } else rows.push(item.kind === 'bot' ? { kind: 'bot', texts: [item.text], time: item.time, end: item.time, changes: item.changes, process: item.process } : item)
   }
   let before
   return rows.flatMap((row, index) => {
@@ -621,6 +632,81 @@ export function ChatRows({ items, sessionId, roster, actions, useUi, clock = fal
     if (Number.isFinite(row.end ?? row.time)) before = row.end ?? row.time
     return pause ? [h('div', { key: `${key}:clock`, className: 'bt-time-sep', role: 'separator' }, clockLabel(row.time)), shown] : [shown]
   })
+})
+
+// [Reactor 本地定制] 一回合的过程摘要，对齐 Octop 的 AssistantProcessSummary：
+// 标题行只统计「N 次工具 / M 次深度思考」，正文不塞进过程；展开后逐条看思考与工具明细，
+// 生成中自动展开并显示实时状态，结束后收起。
+//
+// 工具行不再自己画：直接交给原生的 `BotToolCallCard`（= ToolCallBlock），
+// 由它按工具身份分流成命令输出 / 文件读写 / 逐行 diff / 子代理 / 计划等卡片。
+// 自己再实现一遍那套 renderer 只会永远落后，而且读不出结构化入参。
+function ProcessToolRow({ step, sessionId }) {
+  const tool = step.tool
+  if (!tool) {
+    return h('div', { className: 'bt-tool-row', 'data-status': 'completed' },
+      h('div', { className: 'bt-tool-sum' },
+        h('span', { className: 'bt-tool-dot' }),
+        h('span', { className: 'bt-tool-name' }, step.label)))
+  }
+  return h('div', { className: 'bt-tool-card', 'data-status': tool.status },
+    h(BotToolCallCard, { tool, toolId: tool.toolId || step.label, sessionId }))
+}
+
+function ProcessFold({ steps, time, toolCount, thinkingCount, live, sessionId }) {
+  const all = Array.isArray(steps) ? steps : []
+  const pinned = all.filter((step) => step.kind === 'tool' && step.tool?.pinned)
+  const folded = all.filter((step) => !(step.kind === 'tool' && step.tool?.pinned))
+  const tools = Number.isFinite(toolCount) ? toolCount : all.filter((step) => step.kind === 'tool').length
+  const thoughts = Number.isFinite(thinkingCount) ? thinkingCount : all.length - tools
+  // 生成中默认展开，结束后收起；用户手动展开的状态在 live 变化时才重置。
+  const [open, setOpen] = useState(Boolean(live))
+  useEffect(() => { setOpen(Boolean(live)) }, [live])
+  if (all.length === 0) return null
+  const running = folded.some((step) => step.kind === 'tool' && step.tool?.status === 'running')
+  const liveHint = !live
+    ? ''
+    : running
+      ? t('Calling tool')
+      : folded.some((step) => step.kind === 'thinking') && folded.at(-1)?.kind === 'thinking'
+        ? t('Thinking deeply')
+        : t('Organizing results')
+  const summary =
+    tools > 0 && thoughts > 0
+      ? t('Called {tools} tools, {thinking} thoughts', { tools, thinking: thoughts })
+      : tools > 0
+        ? t('Called {tools} tools', { tools })
+        : t('{thinking} thoughts', { thinking: thoughts })
+  const shown = folded.slice(0, 40)
+  return h('div', { className: 'bt-process', 'data-open': open || undefined, 'data-live': live || undefined },
+    folded.length > 0
+      ? h('button', {
+          type: 'button',
+          className: 'bt-process-sum',
+          'aria-expanded': open,
+          'aria-busy': live || undefined,
+          onClick: () => setOpen((value) => !value),
+        },
+        h('span', { className: liveHint ? 'bt-process-count bt-process-live' : 'bt-process-count' },
+          liveHint || summary,
+          liveHint ? h('span', { className: 'bt-process-dots', 'aria-hidden': 'true' }, h('i'), h('i'), h('i')) : null),
+        h(ChevronRightIcon))
+      : null,
+    folded.length > 0 && open
+      ? h('div', { className: 'bt-process-body' },
+          shown.map((step, index) =>
+            step.kind === 'tool'
+              ? h(ProcessToolRow, { key: `t${index}`, step, sessionId })
+              : h('div', { key: `k${index}`, className: 'bt-process-thinking' },
+                  h(MarkdownText, { text: step.text || step.label, labels: mdLabels(), streaming: live }))),
+          folded.length > shown.length
+            ? h('div', { className: 'bt-process-more' }, t('… and {n} more', { n: folded.length - shown.length }))
+            : null)
+      : null,
+    pinned.length > 0
+      ? h('div', { className: 'bt-process-pinned' },
+          pinned.map((step, index) => h(ProcessToolRow, { key: `p${index}`, step, sessionId })))
+      : null)
 }
 
 // `useUi` gives a block its reactions and its Reply tool.
@@ -635,19 +721,35 @@ function chatRow(row, key, { sessionId, selfId, roster, actions, useUi, onBtwDel
       : h(ClosedView, { key, title: row.title, view: row.view, closed: row.closed })
     // A display-only view replays from the blueprint the host kept on the call.
     case 'view': return h(WidgetCell, { key, sessionId, callId: row.callId, args: { text: name => name === 'title' ? row.title : undefined, value: name => name === 'view' ? row.view : undefined }, done: true, isError: false, roster, actions })
+    case 'error': return h('div', { key, className: 'bt-error', role: 'alert' },
+      h('div', { className: 'bt-error-head' },
+        h('span', { className: 'bt-error-dot' }),
+        h('span', null, t('Reply failed')),
+        row.code ? h('code', null, row.code) : null),
+      h('div', { className: 'bt-error-body' }, row.text || ''))
     case 'bot': {
       const bubbles = h(Bubbles, { key, texts: row.texts, roster, selfId, actions, sessionId: useUi ? sessionId : undefined, msgKey: useUi ? `${sessionId}:${row.time}` : undefined, useUi, fold: FOLD_HUGE })
       const speaker = layoutOf(roster.prefs) === 'flat' ? roster.byId[selfId] : undefined
+      const process = row.process === undefined ? null : h(ProcessFold, {
+        key: 'process',
+        steps: row.process.steps,
+        time: row.process.time,
+        toolCount: row.process.toolCount,
+        thinkingCount: row.process.thinkingCount,
+        live: row.process.live,
+        sessionId,
+      })
       // [Reactor 本地定制] 单聊里也要挂改动卡。
       //
       // 早前只有 `GroupMessage`（群聊）读 `changes`，单聊这一支完全不看 ——
       // 而 Bot 的主用法恰恰是单聊，于是改动审查在整个产品里都点不到。
       // 位置与群聊一致：气泡之后、同一列。
       const card = row.changes === undefined ? null : h(ChangesCard, { changes: row.changes, actions })
-      if (!speaker) return card === null ? bubbles : h(Fragment, { key }, bubbles, card)
-      return h(Fragment, { key }, h(SpeakerHead, { bot: speaker, time: row.time }), bubbles, card)
+      if (!speaker) return card === null && process === null ? bubbles : h(Fragment, { key }, process, bubbles, card)
+      return h(Fragment, { key }, h(SpeakerHead, { bot: speaker, time: row.time }), process, bubbles, card)
     }
     case 'btw': return h(BtwCardView, { key, card: row.card, sessionId, actions, onDeleted: onBtwDelete })
+    case 'process': return h(ProcessFold, { key, steps: row.steps, time: row.time, toolCount: row.toolCount, thinkingCount: row.thinkingCount, live: row.live, sessionId })
     case 'post': {
       // A member's message in a group's earlier part, as the live row shows it.
       const poster = roster.byId[row.botId] ?? { id: row.botId, name: row.name ?? t('a Bot'), color: 'gray' }

@@ -82,6 +82,30 @@ export type { DsBotAutomation, DsBotUsageSnapshot } from "./botStatusGroups.js";
 type FeedListener = (event: string, data: unknown) => void;
 
 /**
+ * 已执行过的 Agent 管理请求（interactionId → 回执内容）。
+ *
+ * 为什么需要去重：同一个请求可能被两个界面各接一次（V4 聊天面板的静默 effect、
+ * Agents 集群的流事件），remount 时 replayable 订阅还会把同一请求重投一遍。
+ * 建 Agent 不是幂等操作，重复执行会在侧栏多出一个同名专家，所以按 interactionId 认一次。
+ * 放模块级（不在 store 实例里）：集群整体重挂载后仍要认得出「这个请求我做过了」。
+ */
+const botAdminResults = new Map<string, Record<string, unknown>>();
+const BOT_ADMIN_RESULT_MEMORY = 50;
+
+function rememberBotAdminResult(
+  interactionId: string,
+  result: Record<string, unknown>,
+): void {
+  botAdminResults.set(interactionId, result);
+  // 只留最近若干条：interactionId 不会重复使用，超出的只可能是早已收尾的旧请求。
+  while (botAdminResults.size > BOT_ADMIN_RESULT_MEMORY) {
+    const oldest = botAdminResults.keys().next();
+    if (oldest.done) break;
+    botAdminResults.delete(oldest.value);
+  }
+}
+
+/**
  * DS-Bot 的 chat item 形状（见 vendor/ds-bot-client/cells.js 的 Bubbles）。
  * 这里只声明 Reactor 侧会读写字段；上游还带 tool / question 等 kind，按需扩展。
  */
@@ -100,9 +124,14 @@ export interface DsBotChatItem {
       name: string;
       title: string;
       status: "running" | "completed" | "failed";
+      /** [本地定制] 上游 toolCallId：原生卡片的身份键（同一次调用跨事件保持一致）。 */
+      toolId?: string;
       input?: string;
+      /** [本地定制] 原始入参对象：原生 ToolCallBlock 按结构化入参分流，必须保留。 */
+      inputRaw?: unknown;
       output?: string;
       error?: string;
+      startedAt?: number;
       /** 富工具：不折叠，直接显示在过程摘要下方。 */
       pinned?: boolean;
     };
@@ -483,6 +512,7 @@ export function createBotStore(deps: BotStoreDeps) {
       // 本轮是否见过真实内容事件（思考/工具/正文）。replay 或 admission 阶段可能
       // 送来「没有内容的终态」，若照单全收会把刚发出的消息打回发送态（实测 3.4s 闪一下）。
       contentSeen: false,
+      runActive: false,
       // [本地定制] 实时过程：思考/工具随事件增量累积，推给 chat.js 的 live 过程折叠行。
       // 之前过程只来自 7.5s 轮询快照，表现为「回答完了才看到思考折叠」。
       steps: [] as LiveStep[],
@@ -518,17 +548,30 @@ export function createBotStore(deps: BotStoreDeps) {
     };
     const emitProcess = () => {
       entry.emitTimer = null;
-      const toolCount = entry.steps.filter((s) => s.kind === "tool").length;
+      // [本地定制] 进行中的思考缓冲也要进 live 步骤：否则思考要等到第一个
+      // 工具/正文事件 flush 时才整段出现（用户实测「思考一下子出来」）。
+      const pending = entry.thought.trim();
+      const steps: LiveStep[] = pending
+        ? [
+            ...entry.steps,
+            {
+              kind: "thinking",
+              label: pending.replace(/\s+/gu, " ").slice(0, 40),
+              text: entry.thought,
+            },
+          ]
+        : entry.steps;
+      const toolCount = steps.filter((s) => s.kind === "tool").length;
       emit("stream", {
         sessionId: taskId,
         phase: "process",
         time: entry.startedAt || Date.now(),
-        steps: entry.steps.map((step) => ({
+        steps: steps.map((step) => ({
           ...step,
           ...(step.tool ? { tool: { ...step.tool } } : {}),
         })),
         toolCount,
-        thinkingCount: entry.steps.length - toolCount,
+        thinkingCount: steps.length - toolCount,
       });
     };
     // 思考分片很密，100ms 合并一次；工具创建/完成等低频事件也走同一节流，
@@ -579,8 +622,12 @@ export function createBotStore(deps: BotStoreDeps) {
             name,
             title,
             status,
+            toolId,
+            startedAt: Date.now(),
             ...(PINNED_TOOLS.has(name) ? { pinned: true } : {}),
             ...(payload.input !== undefined ? { input: pretty(payload.input) } : {}),
+            // 原始入参：原生 ToolCallBlock 的 renderer 按结构化入参分流。
+            ...(payload.input !== undefined ? { inputRaw: payload.input } : {}),
             ...(payload.content !== undefined ? { output: pretty(payload.content) } : {}),
             ...(payload.error !== undefined ? { error: pretty(payload.error) } : {}),
           },
@@ -595,6 +642,7 @@ export function createBotStore(deps: BotStoreDeps) {
         title,
         status,
         ...(payload.input !== undefined ? { input: pretty(payload.input) } : {}),
+        ...(payload.input !== undefined ? { inputRaw: payload.input } : {}),
         ...(payload.content !== undefined ? { output: pretty(payload.content) } : {}),
         ...(payload.error !== undefined ? { error: pretty(payload.error) } : {}),
       };
@@ -621,18 +669,32 @@ export function createBotStore(deps: BotStoreDeps) {
         // `sawRun` 门控：replayable 订阅会重放上一轮的 task_complete，若不过滤，
         // 新消息刚发出就会被这条历史终态打回「发送」态（实测 4.6s 时闪一下）。
         if (payload?.type === "task_complete" || payload?.type === "task_error") {
-          if (entry.sawRun && entry.contentSeen) {
+          // 本轮已开始（run_started）就必须响应终态，哪怕一个内容分片都没有
+          // （纯取消/首包失败）：否则运行态卡死、发送按钮永远停在停止态。
+          if (entry.sawRun && (entry.contentSeen || entry.runActive)) {
             entry.sawRun = false;
             entry.contentSeen = false;
+            entry.runActive = false;
+            // 落定前把最后一段过程推出去，避免重读竞态时丢尾步。
+            emitProcess();
             resetProcess();
             emit("stream", { sessionId: taskId, phase: "idle" });
           }
+        } else if (
+          payload?.type === "task_run_started" ||
+          payload?.type === "turn_started"
+        ) {
+          // 回合边界：清掉上一轮的内容标记，重放的历史终态不会误伤新回合。
+          entry.sawRun = true;
+          entry.runActive = true;
+          entry.contentSeen = false;
+          if (!entry.startedAt) entry.startedAt = Date.now();
+          emit("stream", { sessionId: taskId, phase: "run" });
         } else if (
           payload?.type === "agent_message_chunk" ||
           payload?.type === "agent_thought_chunk" ||
           payload?.type === "tool_call" ||
           payload?.type === "tool_call_update" ||
-          payload?.type === "turn_started" ||
           payload?.type === "task_snapshot_updated"
         ) {
           entry.sawRun = true;
@@ -643,6 +705,8 @@ export function createBotStore(deps: BotStoreDeps) {
         if ((payload?.parentToolUseId ?? null) !== null) return;
         if (payload?.type === "agent_thought_chunk") {
           entry.contentSeen = true;
+          // 思考不逐字切分：整段累积 + 100ms 节流推给视图。
+          // 逐字观感由渲染层负责（原生 MessageResponse 的 reveal 插件）。
           entry.thought += typeof payload.content === "string" ? payload.content : "";
           scheduleProcess();
           return;
@@ -659,7 +723,7 @@ export function createBotStore(deps: BotStoreDeps) {
         const text = typeof payload.content === "string" ? payload.content : "";
         if (!text) return;
         entry.contentSeen = true;
-        // 正文开始 = 思考段结束：把缓冲的思考落成一个步骤。
+        // 正文开始 = 思考段结束：把累积的思考落成一个步骤。
         flushThought();
         scheduleProcess();
         const attemptId = payload.messageId ?? taskId;
@@ -667,6 +731,8 @@ export function createBotStore(deps: BotStoreDeps) {
           entry.attemptId = attemptId;
           emit("stream", { sessionId: taskId, phase: "start", attemptId });
         }
+        // 整块转发：上游本来就是句块粒度，不再在数据层切分。
+        // 平滑由渲染层做（streamdown + reveal 逐字淡入），避免 markdown 反复重解析。
         emit("stream", { sessionId: taskId, phase: "chunk", attemptId, text });
       },
     });
@@ -1730,6 +1796,59 @@ export function createBotStore(deps: BotStoreDeps) {
       });
       this.invalidate();
       return project;
+    },
+
+    /**
+     * 主 Bot 的 Agent 管理落点（运行时工具 CreateBot / MessageBot 经交互管线派到这里）。
+     *
+     * 为什么在 store 里：建 Agent 要同时写项目、人格缓存与本地 flags，这三样只有渲染进程
+     * 写得进去；运行时进程只能发起意图。返回结果直接作为工具结果回填给模型。
+     */
+    async adminRequest(
+      payload: {
+        /** 请求 id：同一请求可能被多个界面接一次，靠它做幂等（见 botAdminResults）。 */
+        interactionId?: string;
+        operation?: "create" | "message";
+        input?: Record<string, unknown>;
+      } | null,
+    ) {
+      const interactionId = payload?.interactionId?.trim() ?? "";
+      // 幂等：同一请求第二次进来直接回放上一次的结果，不再建第二个 Agent。
+      const done = interactionId ? botAdminResults.get(interactionId) : undefined;
+      if (done) return done;
+
+      const operation = payload?.operation;
+      const input = payload?.input ?? {};
+      if (operation === "create") {
+        const project = await this.createBot(
+          input as Parameters<BotStore["createBot"]>[0],
+        );
+        const result = { ok: true, botId: project.id, name: project.name };
+        if (interactionId) rememberBotAdminResult(interactionId, result);
+        return result;
+      }
+      if (operation === "message") {
+        const target = String(input["bot"] ?? "").trim();
+        const text = String(input["text"] ?? "").trim();
+        if (!target || !text) {
+          throw Object.assign(new Error("目标 Agent 与消息内容都不能为空"), {
+            code: "bot/invalid",
+          });
+        }
+        const bots = Object.values(cached?.byId ?? {});
+        const bot = bots.find((entry) => entry.id === target || entry.name === target);
+        if (!bot) {
+          throw Object.assign(new Error(`找不到 Agent：${target}`), { code: "bot/not-found" });
+        }
+        const sent = await this.send({ botId: bot.id, text });
+        if (!sent?.ok) {
+          throw Object.assign(new Error(`给 ${bot.name} 发送失败`), { code: "bot/error" });
+        }
+        const result = { ok: true, botId: bot.id, name: bot.name };
+        if (interactionId) rememberBotAdminResult(interactionId, result);
+        return result;
+      }
+      throw Object.assign(new Error("未知的 Agent 管理操作"), { code: "bot/invalid" });
     },
 
     /** 改 Agent：名字/置顶走项目，其余写人格缓存或本地 flags。 */

@@ -203,6 +203,7 @@ export type {
   DynamicWorkflowRunPort,
   DynamicWorkflowSnippetPort,
   ModelCatalogPort,
+  BotAdminPort,
   EmbeddedSearchBackend,
   ExecutionPort,
   BrowserControlPort,

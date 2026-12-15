@@ -7,6 +7,7 @@ import type { SessionControlBinding } from "@zcode/core/session-control";
 import type {
   AgentTelemetryRuntimeOwner,
   AutomationPort,
+  BotAdminPort,
   PluginDiscoveryPort,
   BackgroundTaskCancelResult,
   BrowserControlPort,
@@ -260,6 +261,8 @@ export interface ZCodeAppOptions {
   offPeakPort?: OffPeakPort;
   topicResourcePort?: TopicResourcePort;
   pluginDiscoveryPort?: PluginDiscoveryPort;
+  /** Bot 管理端口；在场才注册 CreateBot / MessageBot（协议 Host 每会话装配）。 */
+  botAdminPort?: BotAdminPort;
   /** 首次真实用户执行或 cold-resume fallback 时解析一次，之后由 app 生命周期缓存。 */
   resolveInitialBashShellSelection?: () => Promise<ExecutionShellSelection | undefined>;
   /** Trusted embedder policy; workspace/project files cannot populate this field. */

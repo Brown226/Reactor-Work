@@ -66,7 +66,7 @@ export type V4InteractionAutoResolution =
 
 export interface V4InteractionRegistrationOptions {
   sessionId: string;
-  kind: "askUserQuestion" | "pluginInstall" | "other";
+  kind: "askUserQuestion" | "pluginInstall" | "botAdmin" | "other";
   fullAccess?: (mode: "guarded" | "yolo") => Promise<void>;
   initialAutoResolution?: V4InteractionAutoResolution;
   onAutoResolutionUpdated?: (state: V4InteractionAutoResolution) => void | Promise<void>;

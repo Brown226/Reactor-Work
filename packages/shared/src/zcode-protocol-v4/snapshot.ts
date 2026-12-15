@@ -2,6 +2,7 @@
 // ConversationSnapshot A 区。
 // A 区更新语义 = 字段级整体替换（state.updated），绝不深合并——深合并是错乱之母。
 import { pluginInstallRequestPayloadSchema } from "./pluginInstall.js";
+import { botAdminRequestPayloadSchema } from "./botAdmin.js";
 import { z } from "zod";
 import { sharedContextImportStateSchema } from "./shared-context-import.js";
 export { sharedContextImportStateSchema } from "./shared-context-import.js";
@@ -344,7 +345,7 @@ export type InteractionAutoResolution = z.infer<typeof interactionAutoResolution
 export const pendingInteractionSchema = z
   .object({
     interactionId: z.string(),
-    kind: z.enum(["permission", "userInput", "workspaceHookReview", "pluginInstall"]),
+    kind: z.enum(["permission", "userInput", "workspaceHookReview", "pluginInstall", "botAdmin"]),
     // null = 会话级（如 provider 交互和 workspace Hook review）。
     anchorRowId: z.number().nullable(),
     createdAt: timestampSchema,
@@ -354,6 +355,7 @@ export const pendingInteractionSchema = z
       userInputRequestPayloadSchema,
       workspaceHookReviewRequestPayloadSchema,
       pluginInstallRequestPayloadSchema,
+      botAdminRequestPayloadSchema,
     ]),
   })
   .superRefine((interaction, context) => {
@@ -365,7 +367,9 @@ export const pendingInteractionSchema = z
       });
     }
     if (
-      (interaction.kind === "workspaceHookReview" || interaction.kind === "pluginInstall") &&
+      (interaction.kind === "workspaceHookReview" ||
+        interaction.kind === "pluginInstall" ||
+        interaction.kind === "botAdmin") &&
       interaction.autoResolution
     ) {
       context.addIssue({

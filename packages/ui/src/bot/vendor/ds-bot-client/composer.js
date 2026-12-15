@@ -14,6 +14,52 @@ import { enterSteers, steerable } from './enter-steer.js'
 // empty (the send button is disabled then).
 
 export const speechApi = () => window.SpeechRecognition ?? window.webkitSpeechRecognition
+
+/**
+ * [Reactor 本地定制] 语音听写 hook。
+ *
+ * 麦克风按钮虽然从输入区移除了，`voice.js` 仍复用它做语音会话的落字；
+ * 早前删除按钮时把导出一起删了，模块图直接 500 白屏。
+ */
+export function useDictation(onText) {
+  const [listening, setListening] = useState(false)
+  const [note, setNote] = useState('')
+  const recognition = useRef(null)
+  const latest = useRef(onText)
+  latest.current = onText
+  useEffect(() => () => recognition.current?.abort(), [])
+  useEffect(() => {
+    if (!note) return undefined
+    const timer = setTimeout(() => setNote(''), 2600)
+    return () => clearTimeout(timer)
+  }, [note])
+  const start = ({ continuous = true, onEnd } = {}) => {
+    const Api = speechApi()
+    if (!Api) { setNote(t('Dictation is not available in this browser')); return false }
+    const engine = new Api()
+    engine.lang = navigator.language || 'zh-CN'
+    engine.interimResults = true
+    engine.continuous = continuous
+    engine.onresult = (event) => {
+      let interim = ''
+      for (let index = event.resultIndex; index < event.results.length; index += 1) {
+        const result = event.results[index]
+        const text = result[0]?.transcript ?? ''
+        if (result.isFinal) { if (text.trim()) latest.current(text, true) } else interim += text
+      }
+      if (interim) latest.current(interim, false)
+    }
+    engine.onerror = (event) => {
+      if (event.error === 'aborted' || event.error === 'no-speech') return
+      setNote(event.error === 'not-allowed' || event.error === 'service-not-allowed' ? t('Microphone access is blocked') : t("Couldn't hear that"))
+    }
+    engine.onend = () => { setListening(false); recognition.current = null; onEnd?.() }
+    recognition.current = engine
+    try { engine.start(); setListening(true); return true } catch { setNote(t("Couldn't start dictation")); return false }
+  }
+  const stop = () => recognition.current?.stop()
+  return { listening, note, start, stop }
+}
 const keepComposerFocus = event => event.preventDefault()
 
 export function ComposerVoice({ sessionId, inputActions, actions, useUi, useRoster }) {

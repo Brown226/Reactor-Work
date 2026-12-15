@@ -26,6 +26,7 @@ export interface CatalogDeps {
       models: Array<{
         modelId: string;
         label?: string;
+        kind?: string;
         reasoning?: CatalogModelReasoning;
       }>;
     }>
@@ -111,6 +112,7 @@ export function createCatalogGroups(deps: CatalogDeps, invalidate: () => void) {
           provider: provider.providerId,
           providerName: provider.providerName ?? provider.providerId,
           needsKey: provider.needsKey === true,
+          ...(model.kind ? { kind: model.kind } : {}),
           // 模型菜单的 Thinking 区读 reasoning；缺它时用户无法选思考档位。
           ...(model.reasoning ? { reasoning: model.reasoning } : {}),
         })),

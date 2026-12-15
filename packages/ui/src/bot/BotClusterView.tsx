@@ -47,6 +47,8 @@ import {
 import { bindNotifyPlatform } from "@/bot/adapters/notifyBridge.js";
 // 草稿按「工作区 + 会话」存 localStorage（见 adapters/draftKeep.js）
 import { registerWorkspaceScope } from "@/bot/adapters/workspaceScope.js";
+// [本地定制] 宿主上下文：给 vendor 子树的消息/工具渲染内核注入 workspace 与主题。
+import { BotHostProvider } from "@/bot/adapters/botHostContext.js";
 import { installLocale } from "@/bot/vendor/ds-bot-client/i18n.js";
 // [Reactor 本地定制] 离屏 / 空闲动画停帧（上游 0.3.8 #1462）。
 // 为什么必须在这里装：上游把它挂在 `vendor/ds-bot-client/index.js` 的 `apply(ctx)` 里，
@@ -155,6 +157,14 @@ const SHEETS = [
  * 无关，按 tag 记一次即可；这里也不做卸载——样式表在整窗口生命周期内都有效。
  */
 const installedSheets = new Set<string>();
+
+/**
+ * 主 Bot 管 Agent 的请求只在这个窗口内还值得执行。
+ *
+ * 与工具侧的超时同源（`BOT_ADMIN_TIMEOUT_MS = 60_000`，见 core/tool/handlers/bot-admin.ts）：
+ * 超过它，请求对应的工具早已按失败收尾，再建一个 Agent 就纯属多余产物。
+ */
+const BOT_ADMIN_FRESH_MS = 60_000;
 
 /**
  * Agents 集群的挂载边界。
@@ -433,6 +443,59 @@ function BotClusterMain({
       workspaceRouting.forTask(taskId, loadTree);
     const workspaceForBot = (botId: string) =>
       workspaceRouting.forBot(botId, loadTree);
+    // [本地定制] 主 Bot 管 Agent（CreateBot / MessageBot）的集群侧执行器。
+    //
+    // 为什么在 view 而不在 store：落库走 store.adminRequest，回执要走
+    // `zcodeTaskService.respondElicitation`——那是 view 手里的服务，store 不持有。
+    // 用 ref 而不是直接引用 instance：两者同在本次 useMemo 里，但 instance 晚一步赋值，
+    // 走 ref 就不必依赖「回调执行时 TDZ 已过」这种隐式前提。
+    const storeRef: { current: ReturnType<typeof createBotStore> | null } = { current: null };
+    const runBotAdminStreamEvent = async (
+      taskId: string,
+      target: Awaited<ReturnType<typeof workspaceForTask>>,
+      event: {
+        interactionId?: string;
+        operation?: "create" | "message";
+        input?: Record<string, unknown>;
+        requestedAt?: number;
+      },
+    ): Promise<void> => {
+      const interactionId = event.interactionId;
+      if (!interactionId) return;
+      // 只认仍然活着的请求：replayable 订阅会把上一轮的请求重投一遍，而它对应的工具
+      // 早已按 60 秒超时收尾。照做会在侧栏凭空多出一个 Agent。
+      const requestedAt = event.requestedAt ?? 0;
+      if (Date.now() - requestedAt > BOT_ADMIN_FRESH_MS) return;
+      const api = storeRef.current;
+      if (!api) return;
+      let content: Record<string, unknown>;
+      try {
+        content = await api.adminRequest({
+          interactionId,
+          operation: event.operation,
+          input: event.input,
+        });
+      } catch (error) {
+        // 失败也要回执：工具侧要的是「为什么没建成」，不是等到超时。
+        content = {
+          ok: false,
+          error: error instanceof Error ? error.message : String(error),
+        };
+      }
+      try {
+        // 回执复用 elicit 通道：底层就是 v4 resolveInteraction 的 action + content，
+        // 运行时那边等的是这份 content（见 bootstrap/zcode-protocol/bot-admin-interaction.ts）。
+        await services.zcodeTaskService.respondElicitation({
+          taskId,
+          ...target,
+          requestId: interactionId,
+          action: "accept",
+          content,
+        });
+      } catch (error) {
+        console.warn("[bot-admin] 回执失败", interactionId, error);
+      }
+    };
     const instance = createBotStore({
       projectService,
       taskGroupService,
@@ -917,7 +980,17 @@ function BotClusterMain({
             subscription = services.zcodeTaskService.onDynamicTaskEvent({
               ...target,
               taskId,
-            })(onEvent as never);
+            })(((event: { type?: string }) => {
+              // [本地定制] 主 Bot 管 Agent（CreateBot / MessageBot）的请求在这里静默执行。
+              // 为什么在集群里做：这条链路原本只挂在 V4 聊天面板上，而主 Bot 活在
+              // Agents 集群（workspaceMainView === "bot"），那里根本没有 V4 面板，
+              // 请求没人接就会白等到 60 秒超时。事件本身不进聊天区，执行完就丢掉。
+              if (event?.type === "bot_admin_request") {
+                void runBotAdminStreamEvent(taskId, target, event as never);
+                return;
+              }
+              onEvent(event as never);
+            }) as never);
           })
           .catch(() => {
             // 工作区解析失败时放弃实时流，轮询仍会补上整段回复。
@@ -931,6 +1004,8 @@ function BotClusterMain({
         ? { cuaPermissionService: services.cuaPermissionService as never }
         : {}),
     });
+    // 让流事件的执行器拿到本实例（见 runBotAdminStreamEvent 的 ref 说明）。
+    storeRef.current = instance;
     // 注册必须发生在渲染期（见下方 effect 的注释）：早于子组件 effect 里的 team.start()。
     botStore.register(instance);
     return instance;
@@ -983,6 +1058,19 @@ function BotClusterMain({
 
   // 4) 渲染 DS-Bot 自己的整个界面（侧栏 + 聊天 + 覆盖层）。
   //    它的 App 组件内部自己管自己的尺寸，这里只给一个撑满的容器。
+  //
+  // [本地定制] 宿主上下文：消息与工具卡片复用原生渲染内核
+  // （MessageResponse / ToolCallBlock），它们要求注入 workspacePath / theme。
+  // 这些值只有这里拿得到，vendor 子树通过 BotHostProvider 读。
+  const botHostValue = useMemo(
+    () => ({
+      workspacePath,
+      workspaceIdentity,
+      theme: isDark ? ("dark" as const) : ("light" as const),
+      sessionId: undefined,
+    }),
+    [workspacePath, workspaceIdentity, isDark],
+  );
   return (
     <div
       ref={clusterRef}
@@ -1025,7 +1113,11 @@ function BotClusterMain({
           />
         </svg>
       </button>
-      <DsBotApp labels={createBotClusterLabels(locale)} />
+      <BotHostProvider
+        value={botHostValue}
+      >
+        <DsBotApp labels={createBotClusterLabels(locale)} />
+      </BotHostProvider>
     </div>
   );
 }

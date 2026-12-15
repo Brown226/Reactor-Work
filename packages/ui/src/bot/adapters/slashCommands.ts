@@ -31,15 +31,15 @@ export interface SlashCommand {
 }
 
 export const BOT_SLASH_COMMANDS: readonly SlashCommand[] = [
-  { name: "help", arg: null, label: "Show available commands" },
-  { name: "status", arg: null, label: "Show this chat's status" },
-  { name: "new", arg: null, label: "Start a new session" },
-  { name: "workspace", arg: "<path>", label: "Set the working folder" },
-  { name: "model", arg: "<model>", label: "Switch the model" },
-  { name: "mode", arg: "<mode>", label: "Set the run mode" },
-  { name: "thoughtLevel", arg: "<level>", label: "Set the reasoning effort" },
-  { name: "reply", arg: "<mode>", label: "Set how replies are delivered" },
-  { name: "stop", arg: null, label: "Stop the running work" },
+  { name: "help", arg: null, label: "查看可用命令" },
+  { name: "status", arg: null, label: "查看当前会话状态" },
+  { name: "new", arg: null, label: "新建会话" },
+  { name: "workspace", arg: "<路径>", label: "设置工作目录" },
+  { name: "model", arg: "<模型>", label: "切换模型" },
+  { name: "mode", arg: "<模式>", label: "设置运行模式" },
+  { name: "thoughtLevel", arg: "<档位>", label: "设置思考强度" },
+  { name: "reply", arg: "<模式>", label: "设置回复方式" },
+  { name: "stop", arg: null, label: "停止当前任务" },
 ];
 
 /**
@@ -74,9 +74,11 @@ export function commandText(entry: SlashCommand): string {
   return entry.arg === null ? `/${entry.name}` : `/${entry.name} `;
 }
 
-/** 一条命令的展示名（`/` + 名称，带参数占位）。 */
+/** 一条命令的展示名（`/` + 名称，带参数占位）。占位符也走本地化。 */
 export function commandLabel(entry: SlashCommand): string {
-  return entry.arg === null ? `/${entry.name}` : `/${entry.name} ${entry.arg}`;
+  return entry.arg === null
+    ? `/${entry.name}`
+    : `/${entry.name} ${t(entry.arg)}`;
 }
 
 /** 命令说明的本地化文本。 */

@@ -5,6 +5,7 @@ import {
   type ZCodeProvider,
 } from "@zcode/shared";
 import { captureRecentOrder } from "@/lib/composerRecent.js";
+import { call as callBotBridge } from "@/bot/adapters/botBridge.js";
 import type { ComposerScope } from "@/v4/composer/composerDraftStore.js";
 import {
   committedPermissionGrantMode,
@@ -258,6 +259,47 @@ export function V4InteractionDialogs({
     ],
   );
 
+  /**
+   * Bot 管理请求（CreateBot / MessageBot）：静默执行，不弹窗。
+   *
+   * 宿主把请求当一次交互投过来，这里直接调渲染侧的 Bot 桥接落库，再把结果写回
+   * `resolveInteraction` 的 `content`——运行时那边 await 的就是这份 content。
+   * 刻意不进上面 `pending` 的白名单：进了就会弹确认框，而这两个工具本该是静默的。
+   */
+  const botAdminRequest =
+    currentSnapshot?.pendingInteractions.find(
+      (interaction) => interaction.payload.kind === "botAdmin",
+    ) ?? null;
+  const botAdminFlightRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!botAdminRequest) return undefined;
+    if (botAdminFlightRef.current === botAdminRequest.interactionId) return undefined;
+    botAdminFlightRef.current = botAdminRequest.interactionId;
+    const { interactionId } = botAdminRequest;
+    const payload = botAdminRequest.payload as Extract<
+      NonNullable<typeof botAdminRequest>["payload"],
+      { kind: "botAdmin" }
+    >;
+    void (async () => {
+      let content: Record<string, unknown>;
+      try {
+        content = (await callBotBridge("bot-admin", {
+          // 带上 interactionId：同一条请求也可能被 Agents 集群接一次，
+          // store 侧按它认一次就够（建 Agent 不是幂等操作）。
+          interactionId,
+          operation: payload.operation,
+          input: payload.input,
+        })) as Record<string, unknown>;
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        logger.warn("[v4-interaction] Bot 管理请求执行失败", { interactionId, message });
+        content = { ok: false, error: message };
+      }
+      await resolveInteraction(interactionId, { action: "accept", content });
+    })();
+    return undefined;
+  }, [botAdminRequest, resolveInteraction]);
+
   const snoozeAutoResolution = useCallback(
     async (interactionId: string) => {
       return sendInteractionAutoResolutionSnooze({
@@ -420,18 +462,21 @@ export function V4InteractionDialogs({
     );
   }
 
+  // 走到这里只剩 userInput / pluginInstall：permission 已在上方分流。find 不做类型收窄，
+  // 新增 botAdmin kind 后这里显式取一次 payload，避免联合类型把后续投影撑开。
+  const pendingPayload = pending.payload as Extract<NonNullable<typeof pending>["payload"], { kind: "userInput" }>;
   const projectedElicitationRequest = pendingUserInputToElicitationRequest(sessionId, {
     ...pending,
-    payload: pending.payload,
+    payload: pendingPayload,
   });
   const elicitationRequest = resolveV4ElicitationRequest(
     projectedElicitationRequest,
     botElicitationProgress,
   );
   if (elicitationRequest) {
-    const isExitPlanMode = pending.payload.toolName?.trim().toLowerCase() === "exitplanmode";
+    const isExitPlanMode = pendingPayload.toolName?.trim().toLowerCase() === "exitplanmode";
     const isAskUserQuestion =
-      pending.payload.toolName?.trim().toLowerCase() === "askuserquestion" ||
+      pendingPayload.toolName?.trim().toLowerCase() === "askuserquestion" ||
       pending.autoResolution !== undefined;
     return (
       <ElicitationDialog
@@ -479,7 +524,7 @@ export function V4InteractionDialogs({
 
   const model = pendingUserInputToViewModel({
     ...pending,
-    payload: pending.payload,
+    payload: pendingPayload,
   });
   return (
     <V4UserInputDialog

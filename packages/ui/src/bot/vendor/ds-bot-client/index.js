@@ -385,6 +385,7 @@ export function apply(ctx) {
     const style = installStyles('', 'theme')
     let themeKey = ''
     let tokenKey = ''
+    let prefsKey = ''
     let releaseTokens = null
     const render = () => {
       const snapshot = roster.getSnapshot()
@@ -396,10 +397,19 @@ export function apply(ctx) {
       const layout = layoutOf(prefs)
       const width = widthOf(prefs)
       const flatWidth = flatWidthOf(prefs)
-      document.body.dataset.btMotion = motion
-      document.body.dataset.btLayout = layout
-      document.body.style.setProperty('--bt-msg-w', String(width / 100))
-      document.body.style.setProperty('--bt-flat-w', String(flatWidth / 100))
+      // [本地定制] 性能：只在值变化时写 body / CSS 变量。streaming 时 roster
+      // 会高频刷新，旧实现每次都重设同值的 dataset 和 style，仍会触发整页
+      // 样式失效；切「气泡/平铺」时的卡顿也因此被放大。
+      if (document.body.dataset.btMotion !== motion) document.body.dataset.btMotion = motion
+      if (document.body.dataset.btLayout !== layout) document.body.dataset.btLayout = layout
+      const msgWidth = String(width / 100)
+      const flatMessageWidth = String(flatWidth / 100)
+      if (document.body.style.getPropertyValue('--bt-msg-w') !== msgWidth) {
+        document.body.style.setProperty('--bt-msg-w', msgWidth)
+      }
+      if (document.body.style.getPropertyValue('--bt-flat-w') !== flatMessageWidth) {
+        document.body.style.setProperty('--bt-flat-w', flatMessageWidth)
+      }
       // [本地定制] 性能：布局/宽度/动效只改 body 的 dataset 和变量，
       // 不要重写 themeCss，也不要重新 override 宿主 tokens。
       // 旧实现把 layout/width 一起算进 key，每次切「气泡/平铺」或拖宽度
@@ -416,8 +426,14 @@ export function apply(ctx) {
         releaseTokens = ctx.theme.overrideTokens('ds-bot', shellTokens(themes[id]))
         if (typeof release === 'function') release()
       }
-      if (snapshot.ready) {
-        try { localStorage.setItem(PREFS_KEY, JSON.stringify({ theme: prefs.theme, accent: prefs.accent, motion: prefs.motion, layout: prefs.layout, width: prefs.width, flatWidth: prefs.flatWidth, thinking: prefs.thinking, defaultBotModel: prefs.defaultBotModel, enterToSend: prefs.enterToSend })) } catch { /* storage unavailable */ }
+      const prefsNext = JSON.stringify({
+        theme: prefs.theme, accent: prefs.accent, motion: prefs.motion, layout: prefs.layout,
+        width: prefs.width, flatWidth: prefs.flatWidth, thinking: prefs.thinking,
+        defaultBotModel: prefs.defaultBotModel, enterToSend: prefs.enterToSend,
+      })
+      if (snapshot.ready && prefsNext !== prefsKey) {
+        prefsKey = prefsNext
+        try { localStorage.setItem(PREFS_KEY, prefsNext) } catch { /* storage unavailable */ }
       }
     }
     render()

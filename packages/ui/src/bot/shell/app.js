@@ -4,7 +4,6 @@ import { HeaderPill } from "@/bot/vendor/ds-bot-client/header.js";
 import { t } from "@/bot/vendor/ds-bot-client/i18n.js";
 import { Overlays } from "@/bot/vendor/ds-bot-client/overlays.js";
 import { BrandMark, TeamSidebar } from "@/bot/vendor/ds-bot-client/sidebar.js";
-import { allThemes, themeCss } from "@/bot/vendor/ds-bot-client/themes.js";
 import { Chat } from "./chat.js";
 import { createTeam } from "./team.js";
 
@@ -12,19 +11,47 @@ import { createTeam } from "./team.js";
 // 详情面板。不复用 HeaderPill 的点击：它在「记忆已更新 / away」时会走其它分支。
 export const REACTOR_BOT_TOGGLE_DETAILS_EVENT = "reactor-bot-toggle-details";
 
-// The team's theme and accent, as the plugin paints them.
+// [Reactor 本地定制] 不再维护 Bot 自己的一套主题与强调色：直接把 `--bt-*`
+// 映射到主程序的 design token（`--color-*`）。主程序切浅色/深色时这些变量
+// 自己会变，Bot 视图只负责引用，不会出现「面板一套色、聊天区另一套色」的割裂。
+const HOST_THEME_CSS = `html body{
+  --bt-ink:var(--color-foreground,#141414);
+  --bt-ink-2:color-mix(in srgb,var(--color-foreground,#141414) 62%,transparent);
+  --bt-ink-3:color-mix(in srgb,var(--color-foreground,#141414) 38%,transparent);
+  --bt-bubble:var(--color-muted,#eeeeee);
+  --bt-sidebar:var(--color-background-alt,var(--color-background,#f7f7f7));
+  --bt-main:var(--color-background,#fcfcfc);
+  --bt-card:var(--color-card,#ffffff);
+  --bt-line:color-mix(in srgb,var(--color-foreground,#141414) 9%,transparent);
+  --bt-line-2:color-mix(in srgb,var(--color-foreground,#141414) 16%,transparent);
+  --bt-hover:color-mix(in srgb,var(--color-foreground,#141414) 8%,transparent);
+  --bt-active:color-mix(in srgb,var(--color-foreground,#141414) 13%,transparent);
+  --bt-accent:var(--color-primary,#4d6bfe);
+  --bt-accent-ink:var(--color-primary-foreground,#ffffff);
+  --bt-user:var(--color-primary,#0d0d0d);
+  --bt-user-ink:var(--color-primary-foreground,#ffffff);
+  --bt-tag-bg:color-mix(in srgb,var(--color-foreground,#141414) 7%,transparent);
+  --bt-tag-ink:color-mix(in srgb,var(--color-foreground,#141414) 58%,transparent);
+  --bt-glass-bg:color-mix(in srgb,var(--color-card,#ffffff) 82%,transparent);
+  --bt-glass-rim:color-mix(in srgb,var(--color-foreground,#141414) 14%,transparent);
+  --bt-glass-shadow:0 8px 24px rgba(0,0,0,.14);
+  --bt-font:var(--font-sans,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif);
+  --bt-mono:var(--font-mono,ui-monospace,SFMono-Regular,Menlo,Consolas,monospace);
+}`;
+
+// The team's theme, as the plugin paints it.
 function useTheme(prefs) {
   useEffect(() => {
-    const theme = allThemes()[prefs?.theme] ?? allThemes().deepseek;
     const style = document.createElement("style");
-    style.textContent = themeCss(theme, prefs?.accent);
+    style.dataset.reactorHostTheme = "";
+    style.textContent = HOST_THEME_CSS;
     document.head.append(style);
     if (prefs?.motion) document.body.dataset.btMotion = prefs.motion;
     else delete document.body.dataset.btMotion;
     return () => {
       style.remove();
     };
-  }, [prefs?.theme, prefs?.accent, prefs?.motion]);
+  }, [prefs?.motion]);
 }
 
 /**

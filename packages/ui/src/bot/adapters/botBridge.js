@@ -77,6 +77,7 @@ const BOT_PATCH_KEYS = [
   "avatar",
   "color",
   "role",
+  "description",
   "instructions",
   "pinned",
   "hidden",
@@ -161,6 +162,7 @@ const NORMALIZE = {
     // 上游把角色说明叫 brief，睿核智伴的 create-bot 读 instructions。
     instructions: payload?.instructions ?? payload?.brief,
     role: payload?.role,
+    description: payload?.description,
     color: payload?.color,
     avatar: pickAvatar(payload?.avatar),
     model: payload?.model,
@@ -306,6 +308,8 @@ const ENDPOINTS = {
   chat: (payload) => botStore.readChat(payload),
   send: (payload) => botStore.send(payload),
   "create-bot": (payload) => botStore.createBot(payload),
+  // 运行时工具 CreateBot / MessageBot 的落点（交互管线静默派发，不经过 DS-Bot 视图）。
+  "bot-admin": (payload) => botStore.adminRequest(payload),
   "update-bot": (payload) => botStore.updateBot(payload),
   "delete-bot": (payload) => botStore.deleteBot(payload),
   "set-main": (payload) => botStore.setMain(payload),

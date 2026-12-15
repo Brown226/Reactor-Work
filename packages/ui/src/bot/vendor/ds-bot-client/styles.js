@@ -1346,6 +1346,76 @@ div:has(> nav [class*="_marks"]){display:none!important}
 .bt-btw-answer p{margin:0}
 .bt-btw-fail{margin:0 0 6px;color:var(--bt-danger);font-size:13px;line-height:18px}
 @media (prefers-reduced-motion:reduce){.bt-btw-chevron{transition:none}}
+
+/* [Reactor 本地定制] 输入框外观对齐原生 Agent 输入卡：
+   大圆角卡片 + 文本区在上、工具行在下，保留 Bot 自己的 @ / 队列 / 语音语义。
+   只改几何与表面，不动任何按钮行为。 */
+[data-composer-card]{
+  flex-direction:row!important;flex-wrap:wrap!important;align-items:flex-end!important;
+  min-height:92px!important;border-radius:16px!important;padding:12px 14px!important;
+  background:var(--bt-card,#2b2b2e)!important;
+  border:1px solid var(--bt-line-2)!important;
+  box-shadow:none!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important;
+}
+[data-composer-card]:hover,[data-composer-card]:focus-within{border-color:color-mix(in srgb,var(--bt-ink) 28%,transparent)!important}
+[data-composer-card]:has(> [data-slot="conversation.input.attachments"] *){border-radius:16px!important}
+[data-composer-card]>[data-input-scroll],
+[data-composer-card]>.dsb-composer-input{
+  order:1!important;flex:0 0 100%!important;min-width:0!important;
+  padding:0 2px!important;margin:0 0 10px!important;
+}
+[data-composer-card] [data-composer-input]{min-height:44px!important;padding:2px 0!important}
+[data-composer-card] [class*="_tools"],
+[data-composer-card] .dsb-composer-tools{order:2!important;align-self:flex-end!important;margin:0 auto 0 0!important}
+[data-composer-card] [class*="_trailing"],
+[data-composer-card] .dsb-composer-trailing{order:3!important;align-self:flex-end!important;margin:0!important}
+[data-composer-card] [class*="_primary"]{width:32px!important;height:32px!important;border-radius:8px!important}
+
+/* [Reactor 本地定制] 过程摘要：对齐 Octop —— 标题行 + 可展开的思考/工具明细。 */
+.bt-process{margin:2px 0 8px;max-width:min(680px,100%)}
+.bt-process-sum{display:inline-flex;align-items:center;gap:6px;padding:3px 8px;border:0;border-radius:8px;background:transparent;color:var(--bt-ink-3);font:inherit;font-size:12px;line-height:18px;cursor:pointer}
+.bt-process-sum:hover{background:var(--bt-hover);color:var(--bt-ink-2)}
+.bt-process-sum svg{transition:transform .15s ease}
+.bt-process[data-open] .bt-process-sum svg{transform:rotate(90deg)}
+.bt-process-live{color:var(--bt-ink-2)}
+.bt-process-dots{display:inline-flex;gap:3px;margin-left:4px;vertical-align:middle}
+.bt-process-dots i{width:4px;height:4px;border-radius:50%;background:var(--bt-ink-3);animation:bt-process-dot 1.2s infinite ease-in-out}
+.bt-process-dots i:nth-child(2){animation-delay:.2s}
+.bt-process-dots i:nth-child(3){animation-delay:.4s}
+@keyframes bt-process-dot{0%,80%,100%{opacity:.25;transform:translateY(0)}40%{opacity:.9;transform:translateY(-2px)}}
+.bt-process-body{display:flex;flex-direction:column;gap:6px;margin:4px 0 0;padding:6px 0 6px 12px;border-left:1px solid var(--bt-line-2)}
+.bt-process-thinking{color:var(--bt-ink-2);font-size:12px;line-height:19px}
+.bt-process-thinking .md_markdown{font-size:12px;line-height:19px}
+.bt-tool-row{border:1px solid var(--bt-line);border-radius:8px;background:var(--bt-card);overflow:hidden}
+.bt-tool-sum{display:flex;align-items:center;gap:8px;width:100%;padding:6px 9px;border:0;background:transparent;color:var(--bt-ink-2);font:inherit;font-size:12px;line-height:18px;text-align:left;cursor:pointer}
+.bt-tool-sum:hover{background:var(--bt-hover)}
+.bt-tool-dot{flex:none;width:6px;height:6px;border-radius:50%;background:var(--bt-ink-3)}
+.bt-tool-row[data-status=running] .bt-tool-dot{background:var(--bt-accent);animation:bt-tool-pulse 1.2s infinite ease-in-out}
+.bt-tool-row[data-status=failed] .bt-tool-dot{background:var(--bt-danger,#d64545)}
+/* [Reactor 本地定制] 工具卡片改用原生 ToolCallBlock 后的容器：
+   卡片自己带边框/圆角/展开态，这里只负责垂直节奏与宽度约束，
+   不再叠一层边框，避免出现「框中框」。 */
+.bt-tool-card{min-width:0;max-width:100%}
+.bt-tool-card>div{min-width:0}
+/* 原生卡片按主程序的 spacing 设计，过程区缩进里要压掉一层外边距。 */
+.bt-tool-card [data-testid^="chat-tool-call-block"]{margin:0}
+.bt-tool-name{min-width:0;flex:1 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500}
+.bt-tool-state{flex:none;color:var(--bt-ink-3);font-size:11px}
+.bt-tool-sum svg{flex:none;color:var(--bt-ink-3);transition:transform .15s ease}
+.bt-tool-row[data-open] .bt-tool-sum svg{transform:rotate(90deg)}
+@keyframes bt-tool-pulse{0%,100%{opacity:.4}50%{opacity:1}}
+.bt-tool-detail{display:flex;flex-direction:column;gap:8px;padding:8px 10px 10px;border-top:1px solid var(--bt-line);background:color-mix(in srgb,var(--bt-bubble) 55%,var(--bt-card))}
+.bt-tool-sec{display:flex;flex-direction:column;gap:3px}
+.bt-tool-sec-label{color:var(--bt-ink-3);font-size:11px;line-height:15px}
+.bt-tool-code{margin:0;padding:7px 9px;border-radius:6px;background:var(--bt-card);color:var(--bt-ink-2);font-family:var(--bt-mono);font-size:11.5px;line-height:17px;white-space:pre-wrap;word-break:break-all;max-height:260px;overflow:auto}
+.bt-tool-code.is-error{color:var(--bt-danger,#d64545)}
+.bt-process-more{color:var(--bt-ink-3);font-size:11.5px;line-height:16px;padding-left:2px}
+.bt-process-pinned{display:flex;flex-direction:column;gap:6px;margin:4px 0 0}
+.bt-error{margin:6px 0 10px;max-width:min(680px,100%);padding:9px 11px;border:1px solid color-mix(in srgb,var(--bt-danger,#d64545) 30%,var(--bt-line));border-radius:10px;background:color-mix(in srgb,var(--bt-danger,#d64545) 7%,var(--bt-card))}
+.bt-error-head{display:flex;align-items:center;gap:6px;color:var(--bt-danger,#d64545);font-size:12px;line-height:18px;font-weight:600}
+.bt-error-dot{width:6px;height:6px;border-radius:50%;background:var(--bt-danger,#d64545)}
+.bt-error-head code{margin-left:auto;color:var(--bt-ink-3);font-family:var(--bt-mono);font-size:11px;font-weight:400}
+.bt-error-body{margin-top:4px;color:var(--bt-ink-2);font-size:12px;line-height:18px;white-space:pre-wrap;word-break:break-word}
 `
 
 // -------------------------------------------------------------------------

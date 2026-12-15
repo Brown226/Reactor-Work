@@ -76,6 +76,7 @@ import type {
   DynamicWorkflowRunPort,
   DynamicWorkflowSnippetPort,
   ModelCatalogPort,
+  BotAdminPort,
   ExecutionPort,
   BrowserControlPort,
   ExecutionShellSelection,
@@ -450,6 +451,8 @@ export interface AgentRuntimeDeps {
   dynamicWorkflowSnippetPort?: DynamicWorkflowSnippetPort;
   /** 模型目录端口；缺席则 ListModels 报能力缺席，CreateWorkflow 的 subagent_model 被拒。 */
   modelCatalogPort?: ModelCatalogPort;
+  /** Bot 管理端口；缺席则 CreateBot / MessageBot 报能力缺席。 */
+  botAdminPort?: BotAdminPort;
   runtimeTaskRegistry?: RuntimeTaskRegistry;
   artifactStore?: ToolArtifactStorePort;
   sessionControl?: SessionControlBinding;

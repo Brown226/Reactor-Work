@@ -322,6 +322,9 @@ export function mapSessionEvent(
   deliveryKind?: ZCodeDeliveryKind,
   options: { seq?: number } = {},
 ): ZCodeSessionEvent {
+  // payload 的类型由各消费方按 type 自行校验（mapSessionEventPayload 的 default 分支本来就
+  // 透传原始 payload，返回 unknown），所以这里整体断言收敛；否则每加一个事件类型都要
+  // 给联合类型的 payload 关联再补一次签名。
   return {
     deliveryKind,
     eventId: String(event.id),
@@ -332,7 +335,7 @@ export function mapSessionEvent(
     traceId: String(event.traceId),
     turnId: event.turnId ? String(event.turnId) : undefined,
     type: mapSessionEventType(event.type),
-  };
+  } as ZCodeSessionEvent;
 }
 
 export function mapSessionEventForProtocol(
@@ -1532,6 +1535,10 @@ function mapSessionEventType(type: SessionEvent["type"]): ZCodeSessionEvent["typ
       return "tool.updated";
     case SessionEventType.PermissionRequested:
       return "permission.requested";
+    case SessionEventType.BotAdminRequested:
+      // Bot 管 Agent 的请求：显式类型，不落到 session.updated 的宽松桶里。
+      // 落进去就只剩 payload 形状可辨，下游只能靠猜；renderer 侧要靠类型分流。
+      return "botAdmin.requested";
     case SessionEventType.PermissionResolved:
     case SessionEventType.PermissionDenied:
       return "permission.resolved";

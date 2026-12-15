@@ -18,6 +18,12 @@ export function PeopleIcon() {
 export function ArrowUpIcon() {
   return h('svg', { width: 16, height: 16, viewBox: '0 0 20 20', 'aria-hidden': true }, h('path', { d: 'M10 16V4M5 9l5-5 5 5', stroke: 'currentColor', strokeWidth: 1.8, fill: 'none', strokeLinecap: 'round', strokeLinejoin: 'round' }))
 }
+// 生成中的「停止」：圆圈里一个实心方块，和原生对话的输入卡一致。
+export function StopIcon() {
+  return h('svg', { width: 16, height: 16, viewBox: '0 0 20 20', fill: 'none', stroke: 'currentColor', 'aria-hidden': true },
+    h('circle', { cx: 10, cy: 10, r: 7.2, strokeWidth: 1.6 }),
+    h('rect', { x: 7.4, y: 7.4, width: 5.2, height: 5.2, rx: 1.1, fill: 'currentColor', stroke: 'none' }))
+}
 export function MicIcon({ size = 16 }) {
   return h('svg', { width: size, height: size, viewBox: '0 0 20 20', fill: 'none', stroke: 'currentColor', strokeWidth: 1.6, strokeLinecap: 'round', 'aria-hidden': true },
     h('rect', { x: 7, y: 2.5, width: 6, height: 10, rx: 3, fill: 'currentColor', stroke: 'none' }),

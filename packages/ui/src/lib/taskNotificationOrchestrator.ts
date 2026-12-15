@@ -108,6 +108,10 @@ function pendingInteractionPayload(params: {
   if (interaction.payload.kind === "workspaceHookReview") {
     return null;
   }
+  // botAdmin 是静默交互（渲染侧自动执行），既不弹通知也不该被当成「需要你输入」。
+  if (interaction.payload.kind === "botAdmin") {
+    return null;
+  }
   if (interaction.payload.kind === "pluginInstall") {
     return {
       taskId,
@@ -139,6 +143,7 @@ function pendingInteractionPayload(params: {
       body: formatMessage({ id: "notification.planApprovalBody" }),
     };
   }
+
 
   return {
     taskId,

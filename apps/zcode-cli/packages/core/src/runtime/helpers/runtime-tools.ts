@@ -78,6 +78,9 @@ function registerRuntimeBuiltInTools(runtime: AgentRuntimeInternal, deps: AgentR
     includeOffPeak: Boolean(deps.offPeakPort) && runtime.config.taskType !== "subagent_child",
     // 话题资源只在 App 托管运行时可读；CLI 不知道会话是否为机器人会话，授权在调用时按可信输入校验。
     includeTopicResource: Boolean(deps.topicResourcePort),
+    // Bot 管理工具只在宿主注入了 botAdminPort 的会话注册：端口由 Bot 主线装配，
+    // 普通编码会话拿不到，也就不必让模型看见两个注定失败的入口。
+    includeBotAdmin: Boolean(deps.botAdminPort) && runtime.config.taskType !== "subagent_child",
     // 动态工作流灰度门：与 off-peak 相反，
     // 这里不能用端口在场做判据——十个工具的端口在任何 CLI 里都装配齐全，灰度是 Host 的决定。
     // 取值收在 tool-allowlist.ts，与分支刷新那个入口共用同一个推导。
@@ -215,6 +218,9 @@ function createRuntimeToolExecutor(
     dynamicWorkflowRunPort: deps.dynamicWorkflowRunPort,
     dynamicWorkflowSnippetPort: deps.dynamicWorkflowSnippetPort,
     modelCatalogPort: deps.modelCatalogPort,
+    // Bot 管理端口（CreateBot / MessageBot）：`includeBotAdmin` 的注册判据读的是同一个
+    // deps.botAdminPort，这里必须一起透传，否则工具会被注册、却在执行时永远报能力缺席。
+    botAdminPort: deps.botAdminPort,
     // WaitForMcpServers 只在会话持有 MCP 连接时才有意义；端口自身会按当前快照回答。
     mcpServerWaitPort: runtime.mcpPort ? createMcpServerWaitPort(runtime) : undefined,
     runtimeTaskRegistry: runtime.runtimeTaskRegistry,

@@ -15,13 +15,17 @@ import { createElement as h } from "react";
 import { MarkdownText as ReactorMarkdownText } from "./markdownText.js";
 import { ReactorMark } from "./ReactorMark.js";
 import { writeClipboard } from "./clipboard.js";
+import { BotToolCallCard } from "./ToolCallCard.jsx";
 
 // DSH 的 Agent 标记。Reactor 没有 DSH Agent，且调用方都在有真 Agent 时才渲染它。
 export const FishLogo = ReactorMark;
 
-export function MarkdownText({ text, labels, variant }) {
-  return h(ReactorMarkdownText, { text, labels, variant });
+export function MarkdownText({ text, labels, variant, streaming }) {
+  return h(ReactorMarkdownText, { text, labels, variant, streaming });
 }
+
+/** [本地定制] 工具卡片：直接用原生的 ToolCallBlock 渲染（见 ToolCallCard.jsx）。 */
+export { BotToolCallCard };
 
 export { writeClipboard };
 

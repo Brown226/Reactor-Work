@@ -66,3 +66,4 @@ export { modelSelectionSchema, type ModelSelection } from "../model-selection.js
 
 export * from "../local-ttft/contract.js";
 export * from "./pluginInstall.js";
+export * from "./botAdmin.js";

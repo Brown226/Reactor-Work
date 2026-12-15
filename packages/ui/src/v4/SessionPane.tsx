@@ -1821,10 +1821,13 @@ export function SessionPane({
     () => createConfigCommandBarrier(),
     [workspaceKey, sessionId],
   );
-  // 软审核不是阻塞交互，不能隐藏 Composer 或禁用选区引用。
+  // 软审核与 Bot 管理都不是阻塞交互，不能隐藏 Composer 或禁用选区引用
+  // （botAdmin 由 V4InteractionDialogs 静默执行，用户不需要回答）。
   const blockingInteractionId =
     snapshot?.pendingInteractions.find(
-      (interaction) => interaction.payload.kind !== "workspaceHookReview",
+      (interaction) =>
+        interaction.payload.kind !== "workspaceHookReview" &&
+        interaction.payload.kind !== "botAdmin",
     )?.interactionId ?? null;
   const panePresentation = useConversationPanePresentation();
   const isFloatingPresentation = panePresentation.presentation === "floating";

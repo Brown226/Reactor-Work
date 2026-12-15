@@ -76,6 +76,7 @@ import { createWorkflowToolEntry } from "./create-workflow.js";
 import { saveWorkflowToolEntry } from "./save-workflow.js";
 import { listSavedWorkflowsToolEntry } from "./list-saved-workflows.js";
 import { listModelsToolEntry } from "./list-models.js";
+import { createBotToolEntry, messageBotToolEntry } from "./bot-admin.js";
 import { waitForMcpServersToolEntry } from "./wait-for-mcp-servers.js";
 import { evalWorkflowSnippetToolEntry } from "./eval-workflow-snippet.js";
 import { listWorkflowRunsToolEntry } from "./list-workflow-runs.js";
@@ -164,6 +165,8 @@ export const builtInTools: ToolEntry[] = [
   // `subagent_model`。不进 WORKFLOW_CHILD_DISALLOWED_TOOLS
   // ——那条禁令的理由是 alwaysAsk 在 child 里无窗可弹，只读查询不适用。
   listModelsToolEntry,
+  createBotToolEntry,
+  messageBotToolEntry,
   // MCP 连接中的等待入口；只在 runtime 持有 MCP 会话时注册，本轮是否可见由 getTools(model) 决定。
   waitForMcpServersToolEntry,
   // workflowToolEntry,
@@ -220,6 +223,8 @@ interface RegisterBuiltInToolsOptions {
   includeOffPeak?: boolean;
   /** 注入了 topicResourcePort（App 托管会话）才注册 ReadTopicResource；机器人授权在调用时校验。 */
   includeTopicResource?: boolean;
+  /** 注入了 botAdminPort（Bot 主线会话）才注册 CreateBot / MessageBot；普通编码会话不暴露。 */
+  includeBotAdmin?: boolean;
   /**
    * 动态工作流灰度门。**只有显式 false
    * 才下架** DYNAMIC_WORKFLOW_TOOL_NAMES：缺席代表调用方不参与灰度（TUI、headless、
@@ -322,6 +327,13 @@ export function registerBuiltInTools(
     if (
       entry.metadata.name === readTopicResourceToolEntry.metadata.name &&
       options.includeTopicResource !== true
+    ) {
+      continue;
+    }
+    if (
+      (entry.metadata.name === createBotToolEntry.metadata.name ||
+        entry.metadata.name === messageBotToolEntry.metadata.name) &&
+      options.includeBotAdmin !== true
     ) {
       continue;
     }

@@ -467,11 +467,35 @@ export type ZCodeStreamEvent = (
   | TaskStreamMirrorableEvent
   | ZCodeGlmAgentModelStateUpdate
   | ZCodeGoalIterationStarted
+  | ZCodeBotAdminRequest
   | ZCodeTurnSteerQueued
   | ZCodeTurnSteerStatus
   | TaskStreamMirrorBatch
   | ZCodeTaskSnapshotUpdated
 ) & { inputId?: InputId };
+
+/**
+ * 主 Bot 管 Agent 的交互请求（CreateBot / MessageBot）。
+ *
+ * 不走 `pendingInteractions`：那是 V4 聊天面板的数据源，而主 Bot 活在 Agents 集群里，
+ * 那里没有 V4 会话面板。这条流事件让集群自己就能看见请求、静默执行、再把结果回执给运行时。
+ *
+ * `requestedAt` 用于丢弃重放的历史请求：replayable 订阅会把上一轮的请求重新投一遍，
+ * 而它对应的工具早已超时收尾，照做会凭空多建一个 Agent。
+ */
+export interface ZCodeBotAdminRequest {
+  type: "bot_admin_request";
+  taskId: string;
+  traceId: TraceId;
+  inputId?: InputId;
+  interactionId: string;
+  toolCallId: string;
+  /** create = 建 Agent；message = 给已有 Agent 递一条消息。 */
+  operation: "create" | "message";
+  /** 工具入参原样透传，由渲染侧按 operation 校验。 */
+  input: Record<string, unknown>;
+  requestedAt: number;
+}
 export type ZCodeTurnSteerSource = "plan_approval_feedback" | "workflow_refine_feedback";
 export type ZCodeTurnSteerCommandKind = "sendText" | "sendGoalCommand" | "compact";
 export interface ZCodeTurnSteerQueued {

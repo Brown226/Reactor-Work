@@ -20,6 +20,7 @@ import type {
   Logger,
   Model,
   ModelCatalogPort,
+  BotAdminPort,
   OffPeakPort,
   TopicResourcePort,
   PdfDocumentPort,
@@ -131,6 +132,8 @@ export interface ToolExecutorOptions {
   dynamicWorkflowSnippetPort?: DynamicWorkflowSnippetPort;
   /** 模型目录端口；缺席则 ListModels 报能力缺席，CreateWorkflow 的 subagent_model 被拒。 */
   modelCatalogPort?: ModelCatalogPort;
+  /** Bot 管理端口；缺席则 CreateBot / MessageBot 报能力缺席。 */
+  botAdminPort?: BotAdminPort;
   /** WaitForMcpServers 的端口；缺席则该工具报能力缺席。 */
   mcpServerWaitPort?: McpServerWaitPort;
   runtimeTaskRegistry?: RuntimeTaskRegistry;
@@ -270,6 +273,8 @@ export interface ToolExecutorDeps {
   dynamicWorkflowSnippetPort?: DynamicWorkflowSnippetPort;
   /** 模型目录端口；缺席则 ListModels 报能力缺席，CreateWorkflow 的 subagent_model 被拒。 */
   modelCatalogPort?: ModelCatalogPort;
+  /** Bot 管理端口；缺席则 CreateBot / MessageBot 报能力缺席。 */
+  botAdminPort?: BotAdminPort;
   /** WaitForMcpServers 的端口；缺席则该工具报能力缺席。 */
   mcpServerWaitPort?: McpServerWaitPort;
   runtimeTaskRegistry?: RuntimeTaskRegistry;

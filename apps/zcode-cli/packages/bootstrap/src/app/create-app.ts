@@ -1172,6 +1172,7 @@ export async function createZCodeApp(options: ZCodeAppOptions): Promise<ZCodeApp
       offPeakPort: options.offPeakPort,
       topicResourcePort: options.topicResourcePort,
       pluginDiscoveryPort: options.pluginDiscoveryPort,
+      botAdminPort: options.botAdminPort,
       appVersion,
       traceContext,
     });

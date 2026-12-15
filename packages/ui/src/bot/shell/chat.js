@@ -12,6 +12,7 @@ import {
   Bubbles,
   ChatRows,
   Shimmer,
+  SpeakerHead,
 } from "@/bot/vendor/ds-bot-client/cells.js";
 import {
   ComposerPlus,
@@ -21,9 +22,15 @@ import { sendsOnEnter } from "@/bot/vendor/ds-bot-client/enter-key.js";
 // [本地定制] 审批卡键盘语义（上游 0.4.3，见模块头注释）。
 import { matchApprovalShortcut } from "@/bot/vendor/ds-bot-client/approval-shortcut.js";
 import { t } from "@/bot/vendor/ds-bot-client/i18n.js";
-import { ArrowUpIcon } from "@/bot/vendor/ds-bot-client/icons.js";
+import { ArrowUpIcon, StopIcon } from "@/bot/vendor/ds-bot-client/icons.js";
 import { ModelChoiceDock } from "@/bot/vendor/ds-bot-client/model-menu.js";
 import { PendingQuestion } from "@/bot/vendor/ds-bot-client/questions.js";
+// [本地定制] 复用主聊天的「工作中 N 秒」状态行，Bot 生成了但还没正文时不再像卡住。
+import { ChatLoading } from "@/components/ai-elements/chat-loading.js";
+// [本地定制] 单聊消息区直接挂原生会话时间线（只读），不再走 Bot 自己那套消息渲染。
+import { useBotHost } from "../adapters/botHostContext.js";
+import { SessionPane } from "@/v4/SessionPane.js";
+import { V4PaneConversationProvider } from "@/v4/V4ConversationContext.js";
 // [本地定制] 长粘贴卡片（移植自上游 0.3.8 paste-card.js，改写为本地折叠）
 import { PasteDock, pastedTextOf, withPastes } from "@/bot/adapters/pasteCard.js";
 // [本地定制] 选中标注（移植自上游 0.3.8 text-annotation.js，改写为本地选区监听）
@@ -41,6 +48,12 @@ import {
   matchCommands,
   slashPrefix,
 } from "@/bot/adapters/slashCommands.js";
+// [本地定制] `@` 提及菜单：复用上游的 mentionRows（群成员 / 其他 Bot）。
+import { mentionRows } from "@/bot/vendor/ds-bot-client/at-menu.js";
+import {
+  activeComposerTrigger,
+  applyTriggerText,
+} from "@/bot/vendor/ds-bot-client/composer-trigger.js";
 
 // The chat follows its end while the user is this close to it.
 const FOLLOW_PX = 80;
@@ -61,11 +74,16 @@ function useChat(botId, part, feed) {
     failed: false,
   });
   const [stream, setStream] = useState(null);
+  const [run, setRun] = useState(false);
+  // [本地定制] 实时过程行：思考/工具随 task 流事件增量长出（phase:"process"），
+  // 回合落定重读后由正式投影替换。之前过程只能等 7.5s 轮询快照。
+  const [liveProcess, setLiveProcess] = useState(null);
   const [pending, setPending] = useState([]);
   const ready = useRef(false);
   const early = useRef([]);
   const busy = useRef(false);
   const keep = useRef(null);
+  const settleTimer = useRef(null);
 
   const load = useCallback(
     async (cursor, scroller) => {
@@ -86,13 +104,18 @@ function useChat(botId, part, feed) {
           );
           early.current = [];
           ready.current = true;
+          // [本地定制] 正式投影到位：撤掉临时过程行与流式气泡，避免双份。
+          setLiveProcess(null);
+          setStream(null);
+          const merged = [...page.items, ...later.map((entry) => entry.item)];
           setView({
             sessionId: page.sessionId,
-            items: [...page.items, ...later.map((entry) => entry.item)],
+            items: merged,
             cursor: page.cursor,
             loading: false,
             failed: false,
           });
+          return merged;
         } else {
           // Content added above the viewport would push the view down; keep its distance from the end.
           if (scroller)
@@ -116,7 +139,16 @@ function useChat(botId, part, feed) {
 
   // A new part starts the chat over.
   useEffect(() => {
+    // [本地定制] 切会话时先把「生成中」清掉：运行标记是按会话来的，
+    // 不清会把上一个会话的停止按钮带到新会话上。
+    setRun(false);
+    setStream(null);
+    setLiveProcess(null);
+    if (settleTimer.current) clearTimeout(settleTimer.current);
     void load(undefined);
+    return () => {
+      if (settleTimer.current) clearTimeout(settleTimer.current);
+    };
   }, [load, part]);
 
   useEffect(
@@ -160,8 +192,44 @@ function useChat(botId, part, feed) {
                 : [...list.slice(0, at), ...list.slice(at + 1)];
             });
           }
-          if (item.kind === "bot" || item.kind === "post") setStream(null);
+          if (item.kind === "bot" || item.kind === "post") {
+            setStream(null);
+            // 落定答案经补漏广播到达时，临时过程行也该撤了（正式过程随快照投影来）。
+            setLiveProcess(null);
+          }
         } else if (event === "stream") {
+          // [本地定制] 会话级运行标记：由 task 流事件驱动，工具长跑（没有正文分片）
+          // 期间也保持「生成中」，输入框的发送按钮才能稳定停在停止态。
+          if (data.phase === "run") setRun(true);
+          else if (data.phase === "idle") {
+            setRun(false);
+            // [本地定制] 回合落定立即重读，不再等 7.5s 补漏轮询。
+            // task_complete 与消息落盘之间可能有毫秒级竞态：读到的最后一页
+            // 若还没有答案行，短暂重试几次，7.5s 轮询仍是最后兜底。
+            if (settleTimer.current) clearTimeout(settleTimer.current);
+            let tries = 0;
+            const settle = () => {
+              settleTimer.current = setTimeout(async () => {
+                const items = await load(undefined);
+                const last = items?.at?.(-1);
+                tries += 1;
+                if (
+                  tries < 4 &&
+                  (!items || (last?.kind !== "bot" && last?.kind !== "error"))
+                )
+                  settle();
+              }, tries === 0 ? 450 : 1200);
+            };
+            settle();
+          }
+          // [本地定制] 实时过程行：思考/工具步骤随事件增量刷新。
+          if (data.phase === "process")
+            setLiveProcess({
+              steps: data.steps ?? [],
+              toolCount: data.toolCount,
+              thinkingCount: data.thinkingCount,
+              time: data.time,
+            });
           if (data.phase === "start")
             setStream({ attemptId: data.attemptId, text: "" });
           else if (data.phase === "end")
@@ -200,7 +268,7 @@ function useChat(botId, part, feed) {
       throw error;
     }
   };
-  return { view, stream, pending, load, send, keep };
+  return { view, stream, pending, load, send, keep, run, liveProcess, markIdle: () => setRun(false) };
 }
 
 // What the Bot views' voice button asks of a composer (DSH's composer in the plugin):
@@ -229,10 +297,52 @@ function useInput(field, setText) {
   );
 }
 
+function MentionMenu({ open, entries, active, onPick, onHover }) {
+  if (!open) return null;
+  return h(
+    "div",
+    {
+      className: "dsb-slash-menu dsb-mention-menu",
+      role: "listbox",
+      "aria-label": t("Mention"),
+    },
+    entries.length === 0
+      ? h("div", { className: "dsb-mention-empty" }, t("No experts to mention"))
+      : entries.map((row, index) =>
+          h(
+            "button",
+            {
+              key: row.bot?.id ?? "everyone",
+              type: "button",
+              role: "option",
+              "aria-selected": index === active || undefined,
+              className: "dsb-slash-row",
+              onMouseEnter: () => onHover(index),
+              // mousedown 而不是 click：click 会先让 textarea 失焦、把菜单关掉。
+              onMouseDown: (event) => {
+                event.preventDefault();
+                onPick(row);
+              },
+            },
+            h(
+              "span",
+              { className: "dsb-mention-name" },
+              row.bot ? `@${row.bot.name}` : `@${t("Everyone")}`,
+            ),
+            row.bot?.role
+              ? h("span", { className: "dsb-slash-hint" }, row.bot.role)
+              : null,
+          ),
+        ),
+  );
+}
+
 function Composer({
   sessionId,
   placeholder,
   disabled,
+  running,
+  onStop,
   onSend,
   actions,
   useUi,
@@ -307,6 +417,32 @@ function Composer({
     setText(commandText(entry));
     requestAnimationFrame(() => field.current?.focus());
   };
+  // [本地定制] `@` 提及：在 Bot 与群聊里列出可点名的其他专家/群成员。
+  // 上游用 shell 的 trigger menu；Reactor 的 composer 是自绘 textarea，
+  // 这里直接复用 `at-menu.js` 的 mentionRows，避免再接一整套宿主菜单。
+  const trigger = activeComposerTrigger(text, text.length);
+  const mention = trigger?.kind === "mention" ? trigger : null;
+  const roster = useRoster((state) => state);
+  const mentionEntries = useMemo(
+    () => (mention ? (mentionRows(roster, sessionId, mention.query) ?? []) : []),
+    [mention?.query, sessionId, roster],
+  );
+  const [mentionActive, setMentionActive] = useState(0);
+  const [mentionClosed, setMentionClosed] = useState(false);
+  useEffect(() => {
+    setMentionActive(0);
+    setMentionClosed(false);
+  }, [mention?.query]);
+  const mentionOpen = Boolean(mention) && !mentionClosed;
+  const pickMention = (row) => {
+    if (!mention) return;
+    const next = applyTriggerText(text, mention, row.text);
+    setText(next.text);
+    requestAnimationFrame(() => {
+      field.current?.focus();
+      field.current?.setSelectionRange(next.caret, next.caret);
+    });
+  };
   // [本地定制] 选中标注：把「引用插入」登记到按会话索引的注册表，
   // 由 SelectionAnnotator 调用（见 adapters/textAnnotation.js）。
   useEffect(
@@ -320,6 +456,13 @@ function Composer({
       ? h("p", { className: "dsb-composer-error", role: "alert" }, error)
       : null,
     h(PasteDock, { blocks: pastes, onPutBack: putBack, onRemove: dropPaste }),
+    h(MentionMenu, {
+      open: mentionOpen,
+      entries: mentionEntries,
+      active: mentionActive,
+      onPick: pickMention,
+      onHover: setMentionActive,
+    }),
     h(SlashMenu, {
       entries: slashEntries,
       active: slashActive,
@@ -359,6 +502,38 @@ function Composer({
           onChange: (event) => setText(event.target.value),
           onPaste,
           onKeyDown: (event) => {
+            // [本地定制] `@` 提及菜单打开时先吃掉方向键、Enter、Tab 与 Escape。
+            if (mentionOpen) {
+              if (event.key === "Escape") {
+                event.preventDefault();
+                setMentionClosed(true);
+                return;
+              }
+              if (
+                mentionEntries.length > 0 &&
+                (event.key === "ArrowDown" || event.key === "ArrowUp")
+              ) {
+                event.preventDefault();
+                setMentionActive((index) =>
+                  event.key === "ArrowDown"
+                    ? (index + 1) % mentionEntries.length
+                    : (index - 1 + mentionEntries.length) % mentionEntries.length,
+                );
+                return;
+              }
+              if (
+                mentionEntries.length > 0 &&
+                (event.key === "Enter" || event.key === "Tab") &&
+                !event.nativeEvent.isComposing
+              ) {
+                const row = mentionEntries[mentionActive];
+                if (row) {
+                  event.preventDefault();
+                  pickMention(row);
+                  return;
+                }
+              }
+            }
             // [本地定制] `/` 补全打开时先吃掉方向键、Enter 与 Escape。
             if (slashEntries.length > 0) {
               if (event.key === "ArrowDown") {
@@ -409,20 +584,35 @@ function Composer({
           useUi,
           useRoster,
         }),
-        h(
-          "button",
-          {
-            type: "button",
-            className: "dsb-send",
-            disabled: !canSend,
-            "aria-label": t("Send message"),
-            title: t("Send message"),
-            onClick: () => {
-              void submit();
-            },
-          },
-          h(ArrowUpIcon),
-        ),
+        // [本地定制] 生成中把发送换成「停止」：与原生对话一致，未结束时可随时打断。
+        running
+          ? h(
+              "button",
+              {
+                type: "button",
+                className: "dsb-send dsb-stop",
+                "aria-label": t("Stop generating"),
+                title: t("Stop generating"),
+                onClick: () => {
+                  void onStop?.();
+                },
+              },
+              h(StopIcon),
+            )
+          : h(
+              "button",
+              {
+                type: "button",
+                className: "dsb-send",
+                disabled: !canSend,
+                "aria-label": t("Send message"),
+                title: t("Send message"),
+                onClick: () => {
+                  void submit();
+                },
+              },
+              h(ArrowUpIcon),
+            ),
       ),
     ),
   );
@@ -517,7 +707,17 @@ export function Chat({ sessionId, team }) {
     bot && bot.parts?.includes(sessionId)
       ? sessionId
       : (bot?.sessionId ?? sessionId);
-  const { view, stream, pending, load, send, keep } = useChat(
+  const host = useBotHost();
+  const nativeScope = useMemo(
+    () => ({
+      workspacePath: host.workspacePath,
+      ...(host.workspaceIdentity ? { workspaceIdentity: host.workspaceIdentity } : {}),
+    }),
+    [host.workspacePath, host.workspaceIdentity],
+  );
+  // 单聊会话就是原生 task session，直接交给原生 SessionPane 渲染；群聊是多会话聚合，继续走 Bot 渲染。
+  const nativeTranscript = Boolean(bot?.sessionId && liveSessionId);
+  const { view, stream, pending, load, send, keep, run, liveProcess, markIdle } = useChat(
     chatKey,
     liveSessionId,
     feed,
@@ -540,11 +740,12 @@ export function Chat({ sessionId, team }) {
 
   useLayoutEffect(() => {
     const node = scroller.current;
+    if (!node) return;
     if (keep.current !== null) {
       node.scrollTop = node.scrollHeight - keep.current;
       keep.current = null;
     } else if (follow.current) node.scrollTop = node.scrollHeight;
-  }, [view.items, stream, pending, running, question]);
+  }, [view.items, stream, pending, running, question, liveProcess]);
 
   const onScroll = () => {
     const node = scroller.current;
@@ -576,11 +777,69 @@ export function Chat({ sessionId, team }) {
             )
           : null;
   const waiting = bot?.waiting === true;
+  // [本地定制] 主聊天同款运行态：发送后到回合结束前持续可见（含等首包、长工具、流式输出）。
+  // 等待用户回答/审批时主聊天会隐藏加载行，Bot 也保持一致，避免重复进度反馈。
+  const working =
+    !question &&
+    approvals.length === 0 &&
+    (run ||
+      running ||
+      pending.length > 0 ||
+      Boolean(stream) ||
+      Boolean(liveProcess));
+  // [本地定制] 补漏轮询会把「进行中回合」的过程行也投影进来（live:true）。
+  // 已有实时过程行时去掉这条快照副本，避免同一回合出现两条过程摘要。
+  // 用 memo 稳住数组引用，配合 ChatRows 的 memo：流式分片不再重算整段历史行。
+  const shownItems = useMemo(
+    () =>
+      liveProcess &&
+      view.items.at(-1)?.kind === "process" &&
+      view.items.at(-1)?.live
+        ? view.items.slice(0, -1)
+        : view.items,
+    [view.items, liveProcess],
+  );
+  const liveProcessItems = useMemo(
+    () =>
+      liveProcess && liveProcess.steps?.length
+        ? [
+            {
+              kind: "process",
+              live: true,
+              steps: liveProcess.steps,
+              toolCount: liveProcess.toolCount,
+              thinkingCount: liveProcess.thinkingCount,
+              time: liveProcess.time,
+            },
+          ]
+        : null,
+    [liveProcess],
+  );
 
   return h(
     "div",
     { className: "dsb-chat" },
-    h(
+    nativeTranscript
+      ? h(
+          "div",
+          { className: "dsb-native-chat", "data-native-bot-transcript": "" },
+          h(
+            V4PaneConversationProvider,
+            { scope: nativeScope },
+            h(SessionPane, {
+              paneId: `bot-chat-${liveSessionId}`,
+              sessionId: liveSessionId,
+              readOnly: true,
+              focused: false,
+              telemetryVisible: false,
+              workspacePath: host.workspacePath,
+              ...(host.workspaceIdentity
+                ? { workspaceIdentity: host.workspaceIdentity }
+                : {}),
+            }),
+          ),
+        )
+      : h(
       "div",
       {
         ref: scroller,
@@ -603,7 +862,7 @@ export function Chat({ sessionId, team }) {
             "aria-busy": view.loading,
           },
           h(ChatRows, {
-            items: view.items,
+            items: shownItems,
             sessionId,
             roster,
             actions,
@@ -617,15 +876,40 @@ export function Chat({ sessionId, team }) {
                 h(ChatRows, { items: pending, sessionId, roster, actions }),
               )
             : null,
-          stream?.text
-            ? h(Bubbles, {
-                texts: [stream.text],
-                roster,
-                selfId: bot?.id,
-                actions,
-                streaming: true,
-                sessionId,
-              })
+          // [本地定制] 进行中的回合：实时过程行（思考/工具）+ 流式正文，
+          // 共用一个发言人头，落定后由正式投影整体替换。
+          liveProcess || stream?.text
+            ? h(
+                "div",
+                { key: "live-turn" },
+                bot ? h(SpeakerHead, { bot }) : null,
+                liveProcessItems
+                  ? h(ChatRows, {
+                      items: liveProcessItems,
+                      sessionId,
+                      roster,
+                      actions,
+                    })
+                  : null,
+                stream?.text
+                  ? h(Bubbles, {
+                      texts: [stream.text],
+                      roster,
+                      selfId: bot?.id,
+                      actions,
+                      streaming: true,
+                      sessionId,
+                    })
+                  : null,
+              )
+            : null,
+          // [本地定制] 主聊天同款「工作中 N 秒」：放在消息流末尾、输入框上方。
+          working
+            ? h(
+                "div",
+                { className: "dsb-working" },
+                h(ChatLoading, { loading: true }),
+              )
             : null,
           // The Bot views' activity row (from the header pill) draws itself in here.
           h("div", { "data-chat-running": "" }),
@@ -658,6 +942,17 @@ export function Chat({ sessionId, team }) {
       h(Composer, {
         sessionId,
         disabled: waiting,
+        // pending（本地已插入的用户消息）与 stream（已收到分片）都算「没结束」，
+        // 这样从点发送那一刻按钮就变成停止，不会在首包到达前闪回发送态。
+        running: run || running || pending.length > 0 || Boolean(stream) || Boolean(liveProcess),
+        onStop: () => {
+          // 主动停止立即回到发送态：无内容的终态事件会被 store 的门控忽略，
+          // 不能等它来翻按钮。
+          markIdle();
+          void call("stop-member-work", { sessionId: liveSessionId }).catch(
+            (error) => actions.reportError(error, "stop"),
+          );
+        },
         placeholder: waiting
           ? t("Pick a model and {name} can start.", { name })
           : name
@@ -670,6 +965,8 @@ export function Chat({ sessionId, team }) {
       }),
     ),
     // [本地定制] 选中标注入口：只监听聊天流内的选区，不抢输入框。
-    h(SelectionAnnotator, { sessionId, flowRef: flow }),
+    nativeTranscript
+      ? null
+      : h(SelectionAnnotator, { sessionId, flowRef: flow }),
   );
 }

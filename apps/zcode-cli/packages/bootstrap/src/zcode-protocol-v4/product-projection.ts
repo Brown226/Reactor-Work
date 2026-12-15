@@ -9,6 +9,7 @@ import { PERMISSION_FULL_ACCESS_OPTION_ID } from "@zcode/shared/zcode-protocol-v
 // 权限交互、turn-steer 队列、usage、错误态、迟到终态拒收、
 // compact marker、goal 状态机、fork marker。传输外壳（TopicFrame/subscribe）在后续片。
 import { pluginInstallRequestPayloadSchema } from "@zcode/shared/zcode-protocol-v4";
+import { botAdminRequestPayloadSchema } from "@zcode/shared/zcode-protocol-v4";
 import type {
   AssistantFeedbackUpdatedPayload,
   HighspeedMetricsUpdatedPayload,
@@ -1821,6 +1822,15 @@ export class ProductProjection {
         return this.onPermissionRequested(event);
       case SessionEventType.PluginInstallRequested:
         return this.onPluginInstallRequested(event);
+      case SessionEventType.BotAdminRequested:
+        return this.onBotAdminRequested(event);
+      case SessionEventType.BotAdminResolved:
+        return this.acceptsActiveModelEvent(event)
+          ? this.settlePermission(
+              String((event.payload as { toolCallId: string }).toolCallId),
+              "running",
+            )
+          : [];
       case SessionEventType.PluginInstallResolved:
         return this.acceptsActiveModelEvent(event)
           ? this.settlePermission(
@@ -1990,7 +2000,8 @@ export class ProductProjection {
     const pendingInteractions = this.snapshot.pendingInteractions.filter(
       (interaction) =>
         interaction.payload.kind !== "workspaceHookReview" &&
-        interaction.payload.kind !== "pluginInstall",
+        interaction.payload.kind !== "pluginInstall" &&
+        interaction.payload.kind !== "botAdmin",
     );
     if (pendingInteractions.length !== this.snapshot.pendingInteractions.length) {
       // reviewFlowId/generation 只在单个 Runtime controller 内单调。
@@ -3350,7 +3361,8 @@ export class ProductProjection {
         !(
           (interaction.payload.kind === "permission" ||
             interaction.payload.kind === "userInput" ||
-            interaction.payload.kind === "pluginInstall") &&
+            interaction.payload.kind === "pluginInstall" ||
+            interaction.payload.kind === "botAdmin") &&
           typeof interaction.payload.toolCallId === "string" &&
           closedToolCallIds.has(interaction.payload.toolCallId)
         ),
@@ -3784,6 +3796,39 @@ export class ProductProjection {
 
   // ── 权限交互（阻塞交互 → 状态）──
 
+  /**
+   * Bot 管理请求（建 Agent / 给 Agent 发消息）。
+   *
+   * 与 pluginInstall 同构：宿主登记一次交互并把载荷投影成 pending，渲染进程处理完
+   * 用同一条 `resolveInteraction` 回填。区别是它不弹窗——渲染侧静默执行。
+   */
+  private onBotAdminRequested(event: SessionEvent): ConversationDelta[] {
+    if (!this.acceptsActiveModelEvent(event)) return [];
+    const payload = event.payload as { interactionId: string; request: unknown };
+    const request = botAdminRequestPayloadSchema.parse(payload.request);
+    const row = this.findToolRow(request.toolCallId);
+    const interaction: PendingInteraction = {
+      interactionId: payload.interactionId,
+      kind: "botAdmin",
+      anchorRowId: row?.rowId ?? null,
+      createdAt: this.ms(event),
+      payload: request,
+    };
+    return [
+      {
+        op: "state.updated",
+        patch: {
+          pendingInteractions: [
+            ...this.snapshot.pendingInteractions.filter(
+              (item) => item.interactionId !== interaction.interactionId,
+            ),
+            interaction,
+          ],
+        },
+      },
+    ];
+  }
+
   private onPluginInstallRequested(event: SessionEvent): ConversationDelta[] {
     // 旧 turn 的异步目录解析/确认收尾不能覆盖新 turn 的交互投影。
     if (!this.acceptsActiveModelEvent(event)) return [];
@@ -4123,7 +4168,8 @@ export class ProductProjection {
         !(
           (item.payload.kind === "permission" ||
             item.payload.kind === "userInput" ||
-            item.payload.kind === "pluginInstall") &&
+            item.payload.kind === "pluginInstall" ||
+            item.payload.kind === "botAdmin") &&
           item.payload.toolCallId === toolCallId
         ),
     );

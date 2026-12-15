@@ -1565,6 +1565,8 @@ export const zcodeSessionEventTypeSchema = z.enum([
   "tool.updated",
   "permission.requested",
   "permission.resolved",
+  // 主 Bot 管 Agent（CreateBot / MessageBot）：宿主把意图转给渲染进程落库，渲染侧回执。
+  "botAdmin.requested",
   "userInput.requested",
   "userInput.resolved",
   "checkpoint.created",
@@ -1935,6 +1937,10 @@ export const zcodeSessionEventSchema = z.discriminatedUnion("type", [
   zcodeSessionEventEnvelopeFor("tool.updated", zcodeToolUpdatedEventPayloadSchema),
   zcodeSessionEventEnvelopeFor("permission.requested", zcodePermissionRequestedEventPayloadSchema),
   zcodeSessionEventEnvelopeFor("permission.resolved", zcodePermissionResolvedEventPayloadSchema),
+  // 主 Bot 管 Agent（CreateBot / MessageBot）的请求：宿主把它转给渲染进程落库。
+  // payload 形状由 core 侧 bot-admin-interaction 决定（{ interactionId, request }），
+  // 协议层按宽松对象透传，由消费方按 kind 校验——与 permission.requested 的宽松度一致。
+  zcodeSessionEventEnvelopeFor("botAdmin.requested", jsonObjectSchema),
   zcodeSessionEventEnvelopeFor("userInput.requested", zcodeUserInputRequestedEventPayloadSchema),
   zcodeSessionEventEnvelopeFor("userInput.resolved", zcodeUserInputResolvedEventPayloadSchema),
   zcodeSessionEventEnvelopeFor("checkpoint.created", jsonObjectSchema),

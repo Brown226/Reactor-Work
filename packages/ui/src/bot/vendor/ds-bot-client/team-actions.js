@@ -252,6 +252,8 @@ export function teamActions({
       }));
     },
     createBot: (payload) => after(call("create-bot", payload)),
+    // 侧栏卡片上的「新对话」：新建一个 part，由调用方负责打开返回的会话。
+    newPart: (botId) => after(call("bot-new-part", { botId })),
     // The avatar library: photos the user imported once, kept by the host.
     avatarLibrary: (options = {}) => call("avatar-library", options),
     importAvatars: (items) => call("avatar-import", { items }),

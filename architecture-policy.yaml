@@ -2668,3 +2668,13 @@ exceptions:
       - packages/desktop/src/main/resource-pack/mainBridge.ts
       - packages/ui/src/settings/ResourcePackSettingsSection.tsx
     reason: 桌面设置页「资源管理」新增的服务端资源包（LibreOffice/Pandoc 等）下载安装链路（docs/product/resource-pack-management.md）：shared 只放类型与 zod 校验，desktop/main 只放列表/下载/校验/解压/原子替换，ui 只放设置页展示与卸载确认，三者分别落在未受管的 shared / desktop / ui 包；接管整目录需要单独的模块边界整理，不在本次范围内。
+
+  - id: bot-admin-tools
+    rule: unmanaged-new-file
+    paths:
+      - apps/zcode-cli/packages/contracts/src/interfaces/bot-admin.port.ts
+      - apps/zcode-cli/packages/contracts/src/tools/bot-admin.ts
+      - apps/zcode-cli/packages/core/src/tool/handlers/bot-admin.ts
+      - apps/zcode-cli/packages/bootstrap/src/zcode-protocol/bot-admin-interaction.ts
+      - packages/shared/src/zcode-protocol-v4/botAdmin.ts
+    reason: 主 Bot 在对话里建 Agent / 给 Agent 递消息的两个工具（CreateBot / MessageBot）：契约层只放 zod schema 与窄端口，core 只放校验与端口调用，shared 只放交互载荷；Bot 事实仍在渲染进程，运行时经交互管线把请求递过去（specs/bot-admin-tools.md）。四处分别落在未受管的 zcode-cli / shared 包，接管整目录需要单独的模块边界整理，不在本次范围内。

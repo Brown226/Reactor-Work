@@ -4051,6 +4051,33 @@ function mapSessionEvent(
   }
   const turnKey = `${resolveWorkspaceKey(params)}:${event.sessionId}:${event.turnId ?? eventInputId ?? traceId}`;
 
+  // 主 Bot 管 Agent 的请求：走独立流事件，不进 V4 的 pendingInteractions。
+  // 原因见 ZCodeBotAdminRequest 的注释——主 Bot 活在 Agents 集群里，那里没有 V4 面板，
+  // 只能由集群自己接这条流事件、执行、再回执。
+  if (event.type === "botAdmin.requested") {
+    const interactionId = stringValue(payload.interactionId);
+    const request = asRecord(payload.request);
+    const operation = stringValue(request.operation);
+    if (interactionId && (operation === "create" || operation === "message")) {
+      return [
+        {
+          type: "bot_admin_request",
+          taskId: params.taskId,
+          traceId,
+          ...(eventInputId ? { inputId: eventInputId } : {}),
+          interactionId,
+          toolCallId: stringValue(request.toolCallId) ?? interactionId,
+          operation,
+          input: asRecord(request.input),
+          // 协议时间戳是毫秒数；渲染侧拿它丢弃重放的历史请求。
+          requestedAt: typeof event.timestamp === "number" ? event.timestamp : Date.now(),
+        },
+      ];
+    }
+    // 载荷不完整时不投给 UI：投了也执行不了，只会让工具白等到超时。
+    return [];
+  }
+
   if (event.type === "turn.started") {
     streamedTurnText.delete(turnKey);
     const inputOrigin = asRecord(payload.intent).inputOrigin;

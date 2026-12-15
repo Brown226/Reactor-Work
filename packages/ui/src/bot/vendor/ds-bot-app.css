@@ -17,7 +17,7 @@
   background: var(--bt-main);
   color: var(--bt-ink);
   color-scheme: light;
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  font-family: var(--bt-font, -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", Helvetica, Arial, sans-serif);
   -webkit-font-smoothing: antialiased;
 }
 .bot-cluster[data-dark] {
@@ -85,6 +85,16 @@ body > .bt-leftcol {
 html[data-reactor-bot-view] body > :is(.bt-panel, .bt-pane) {
   top: var(--reactor-bot-box-top, 0);
   height: var(--reactor-bot-box-height, 100vh);
+  bottom: auto;
+}
+
+/* [Reactor 本地定制] 右上角自绘窗口按钮（? / 最小化 / 最大化 / 关闭）会浮在
+ * 整个集群上方。右侧详情面板是 portal 到 body 的 fixed 层，顶排的编辑/分享/
+ * 关闭按钮会和窗控抢同一块右上角；这里把面板整体下移一个 caption 高度，
+ * 让面板从窗口按钮下方开始。仅 Windows/Linux 写入该标记。 */
+html[data-reactor-bot-view][data-reactor-window-chrome] body > .bt-panel {
+  top: calc(var(--reactor-bot-box-top, 0px) + 48px);
+  height: calc(var(--reactor-bot-box-height, 100vh) - 48px);
   bottom: auto;
 }
 
@@ -187,8 +197,10 @@ html[data-mac] .dsb-frame .dsb-side{padding-top:var(--dsb-band)}
 .dsb-flow>.bt-time-sep{margin:8px 0 2px}
 .dsb-flow>.bt-time-sep:first-child{margin:17px 0 6px}
 .dsb-flow>.bt-urow+.bt-astack,.dsb-flow>.bt-urow+.bt-time-sep+.bt-astack{margin-top:10px}
+.dsb-native-chat{display:flex;flex:1 1 auto;min-height:0;flex-direction:column}
 .dsb-pending{display:contents}
-.dsb-pending .bt-ububble{opacity:.6}
+/* 待发送回显的用户气泡不再降透明度：否则服务端回显后会在回复未结束时突然变色。 */
+.dsb-working{display:flex;align-items:center;min-height:20px;padding:2px 0}
 
 .dsb-composer-root{display:flex;flex-direction:column;align-items:center;padding:0 11px 13px 16px}
 .dsb-composer-wrap{position:relative;width:100%;max-width:min(992px,100%)}
@@ -205,6 +217,10 @@ html[data-mac] .dsb-frame .dsb-side{padding-top:var(--dsb-band)}
 /* [Reactor 本地定制] 发送按钮常驻：空输入时保留在语音按钮右侧（置灰不可点），
    不再与语音按钮互换。语音听写按钮已移除。 */
 .dsb-send:disabled{opacity:.4;cursor:default;pointer-events:none}
+/* [Reactor 本地定制] 生成中的停止态：浅色底 + 深色圆圈方块，和原生对话一致。 */
+.dsb-send.dsb-stop{background:color-mix(in srgb,var(--bt-ink) 8%,var(--bt-card));color:var(--bt-ink)}
+.dsb-send.dsb-stop:hover{background:color-mix(in srgb,var(--bt-ink) 14%,var(--bt-card))}
+.dsb-send.dsb-stop svg{width:18px;height:18px}
 body[data-bt-room] [data-composer-card]:has(.dsb-send:disabled) .bt-mic:not([aria-pressed=true]){background:var(--bt-accent);color:var(--bt-accent-ink,#fff)}
 .dsb-composer-error{margin:0 0 6px 4px;font-size:12px;line-height:16px;color:var(--bt-danger)}
 
@@ -243,11 +259,40 @@ body[data-bt-room] [data-composer-card]:has(.dsb-send:disabled) .bt-mic:not([ari
 @media (prefers-reduced-motion:reduce){.dsb-selection-actions,.dsb-annotation,.dsb-annotation[data-leaving]{animation:none}}
 
 /* [本地定制] `/` 命令补全（移植自上游 0.3.8 command-actions.js） */
-.dsb-slash-menu{position:absolute;left:0;right:0;bottom:calc(100% + 6px);z-index:20;display:flex;flex-direction:column;max-height:min(320px,40vh);overflow-y:auto;padding:6px;box-sizing:border-box;border:.5px solid var(--bt-line-2);border-radius:12px;background:var(--bt-card);box-shadow:var(--bt-glass-shadow)}
-.dsb-slash-row{display:flex;align-items:baseline;gap:10px;width:100%;border:0;border-radius:8px;padding:6px 10px;background:none;color:var(--bt-ink);font:inherit;font-size:13px;line-height:18px;text-align:left;cursor:pointer}
+.dsb-slash-menu{position:absolute;left:8px;right:auto;bottom:calc(100% + 8px);z-index:20;display:flex;flex-direction:column;width:min(520px,calc(100% - 16px));max-height:min(300px,42vh);overflow-y:auto;padding:4px;box-sizing:border-box;border:.5px solid var(--bt-glass-rim)!important;border-radius:10px;background:var(--bt-card)!important;box-shadow:var(--bt-glass-shadow)}
+.dsb-slash-row{display:flex;align-items:center;gap:8px;width:100%;border:0;border-radius:8px;padding:6px 10px;background:none;color:var(--bt-ink);font:inherit;font-size:13px;line-height:18px;text-align:left;cursor:pointer}
 .dsb-slash-row[aria-selected=true],.dsb-slash-row:hover{background:var(--bt-hover)}
-.dsb-slash-name{flex:none;font-family:var(--bt-mono,ui-monospace,monospace);color:var(--bt-accent)}
-.dsb-slash-hint{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--bt-ink-3);font-size:12px}
+.dsb-slash-name{flex:none;font-family:var(--bt-mono,ui-monospace,monospace);font-size:13px;color:var(--bt-accent)}
+.dsb-slash-hint{min-width:0;margin-left:auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--bt-ink-2);font-size:12px;text-align:right}
+/* [本地定制] `@` 提及菜单：名字按正文显示，不套 `/` 命令的等宽样式。 */
+.dsb-mention-menu{width:min(320px,calc(100% - 16px))}
+.dsb-mention-name{flex:none;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--bt-ink);font-size:13px;font-weight:500}
+.dsb-mention-empty{padding:8px 10px;color:var(--bt-ink-3);font-size:12px}
+/* [Reactor 本地定制] 知识库的全局下拉兜底用了不带作用域的
+ * `[role="listbox"] / [role="option"] !important`，会把 `/` 和 `@` 菜单
+ * 强制成深色底、白字、选中行 #1f2937，跟当前主题相反。
+ * 这里用更高优先级把菜单自己的玻璃背景和主题色拿回来。 */
+.dsb-slash-menu[role="listbox"],
+.dsb-mention-menu[role="listbox"]{
+  background:var(--bt-card) !important;
+  color:var(--bt-ink) !important;
+  border-color:var(--bt-glass-rim) !important;
+}
+.dsb-slash-menu .dsb-slash-row[role="option"]{
+  background:transparent !important;
+  color:var(--bt-ink) !important;
+}
+.dsb-slash-menu .dsb-slash-row[role="option"][aria-selected="true"]{
+  background:var(--bt-accent-soft) !important;
+  color:var(--bt-ink) !important;
+}
+.dsb-slash-menu .dsb-slash-row[role="option"]:hover{
+  background:var(--bt-hover) !important;
+  color:var(--bt-ink) !important;
+}
+.dsb-slash-menu .dsb-slash-name{color:var(--bt-accent) !important}
+.dsb-slash-menu .dsb-slash-hint{color:var(--bt-ink-2) !important}
+.dsb-slash-menu .dsb-mention-name{color:var(--bt-ink) !important}
 
 /* Markdown in the bubbles (primitives.js). */
 .md_markdown{overflow-wrap:anywhere}
@@ -581,13 +626,23 @@ body[data-bt-room] [data-composer-card]:has(.dsb-send:disabled) .bt-mic:not([ari
 .bt-menu{ z-index:1300 !important; }
 
 /* [Reactor 本地定制] 专家侧栏：内嵌搜索 + 当前专家卡片 + 会话链 */
+.bt-side-search-row{
+  display:flex;
+  align-items:center;
+  gap:6px;
+  flex:none;
+  margin:4px 2px 8px;
+}
+.bt-side-search-actions{display:flex;align-items:center;gap:6px;flex:none}
+.bt-side-search-actions .bt-round{width:36px;height:36px}
 .bt-side-search{
   display:flex;
   align-items:center;
   gap:8px;
-  flex:none;
+  flex:1 1 auto;
+  min-width:0;
   height:34px;
-  margin:4px 2px 8px;
+  margin:0;
   padding:0 10px;
   box-sizing:border-box;
   border:1px solid var(--bt-line);

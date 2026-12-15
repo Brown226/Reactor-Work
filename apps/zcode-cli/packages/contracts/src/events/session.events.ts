@@ -153,6 +153,9 @@ export const SessionEventType = {
   PermissionRequested: "permission_requested",
   PluginInstallRequested: "plugin_install_requested",
   PluginInstallResolved: "plugin_install_resolved",
+  // Bot 管理：宿主把「建 Agent / 给 Agent 发消息」交给渲染进程执行（不弹窗）。
+  BotAdminRequested: "bot_admin_requested",
+  BotAdminResolved: "bot_admin_resolved",
   PermissionResolved: "permission_resolved",
   PermissionDenied: "permission_denied",
   // 插件 UI 订阅的 MCP 资源变化。只进 live 投影（v4Gateway.ingest，seq 0），不落盘、不进冷恢复。
