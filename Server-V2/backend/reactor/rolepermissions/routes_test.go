@@ -75,6 +75,32 @@ func TestAdminPutValidation(t *testing.T) {
 	}
 }
 
+func TestAnalyticsRoutePermissions(t *testing.T) {
+	cases := []struct {
+		method string
+		path   string
+		code   string
+	}{
+		{http.MethodGet, "/api/admin/v1/analytics/datasets", "admin:analytics:read"},
+		{http.MethodGet, "/api/admin/v1/analytics/queries/abc/export.csv", "admin:analytics:read"},
+		{http.MethodPost, "/api/admin/v1/analytics/ask", "admin:analytics:query"},
+		{http.MethodPost, "/api/admin/v1/analytics/plan", "admin:analytics:query"},
+		{http.MethodPost, "/api/admin/v1/analytics/query", "admin:analytics:sql"},
+		{http.MethodPost, "/api/admin/v1/analytics/datasets", "admin:analytics:update"},
+		{http.MethodPost, "/api/admin/v1/analytics/datasets/abc/submit", "admin:analytics:update"},
+		{http.MethodPost, "/api/admin/v1/analytics/datasets/abc/approve", "admin:analytics:approve"},
+		{http.MethodPost, "/api/admin/v1/analytics/datasets/abc/reject", "admin:analytics:approve"},
+		{http.MethodPost, "/api/admin/v1/analytics/datasets/abc/unpublish", "admin:analytics:approve"},
+		{http.MethodDelete, "/api/admin/v1/analytics/row-rules/abc", "admin:analytics:update"},
+	}
+	for _, tc := range cases {
+		code, ok := permissionForRequest(tc.method, tc.path)
+		if !ok || code != tc.code {
+			t.Fatalf("%s %s => %q ok=%v, want %q", tc.method, tc.path, code, ok, tc.code)
+		}
+	}
+}
+
 func TestNormalizePermissionCodes(t *testing.T) {
 	values, err := normalizePermissionCodes([]string{" agent:me:read ", "admin:users:read", "agent:me:read"})
 	if err != nil {

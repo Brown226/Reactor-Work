@@ -24,6 +24,7 @@ export const CONSOLE_ROUTES = {
   tools: `${CONSOLE_PATH}/resources/tools`,
   rules: `${CONSOLE_PATH}/resources/rules`,
   resourcePacks: `${CONSOLE_PATH}/resources/packs`,
+  analytics: `${CONSOLE_PATH}/resources/analytics`,
   standards: `${CONSOLE_PATH}/governance/standards`,
   terminology: `${CONSOLE_PATH}/governance/terminology`,
   interfaceMode: `${CONSOLE_PATH}/governance/interface-mode`,
@@ -273,6 +274,13 @@ export const ADMIN_CONSOLE_PAGES = [
     sectionPath: CONSOLE_ROUTES.models,
     titleKey: "pages.resourcePacks.title",
     descriptionKey: "pages.resourcePacks.description",
+  },
+  {
+    path: CONSOLE_ROUTES.analytics,
+    sectionKey: "sections.aiResources",
+    sectionPath: CONSOLE_ROUTES.models,
+    titleKey: "pages.analytics.title",
+    descriptionKey: "pages.analytics.description",
   },
 ] as const
 

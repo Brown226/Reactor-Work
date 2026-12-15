@@ -2,7 +2,7 @@ package reactorrolepermissions
 
 import "sort"
 
-const CatalogVersion = "2026-12-12.1"
+const CatalogVersion = "2026-12-15.1"
 
 const (
 	RoleAdmin      = "admin"
@@ -85,6 +85,13 @@ var permissionCatalog = []Permission{
 	{Code: "admin:kb:update", Label: "管理知识库治理", Group: "模型与资源", Description: "审核、发布知识库或调整成员", Method: "*", Path: "/api/admin/v1/kb/*"},
 	{Code: "admin:api-keys:read", Label: "查看 API 密钥", Group: "模型与资源", Description: "查看管理面 API 密钥", Method: "GET", Path: "/api/admin/v1/api-keys*"},
 	{Code: "admin:api-keys:update", Label: "管理 API 密钥", Group: "模型与资源", Description: "创建或删除管理面 API 密钥", Method: "*", Path: "/api/admin/v1/api-keys*"},
+	{Code: "admin:analytics:read", Label: "查看智能问数", Group: "智能问数", Description: "查看数据源、语义模型、查询记录、治理规则与反馈", Method: "GET", Path: "/api/admin/v1/analytics/*"},
+	{Code: "admin:analytics:query", Label: "执行问数", Group: "智能问数", Description: "按语义模型试跑或自然语言提问", Method: "POST", Path: "/api/admin/v1/analytics/{plan,ask}"},
+	// 自由 SQL 试跑单独授权：避免把 admin:analytics:query 授予非管理员时连带开放 /query 绕过语义层与行列规则。
+	{Code: "admin:analytics:sql", Label: "执行自由 SQL", Group: "智能问数", Description: "在数据源上直接执行只读 SELECT 试跑", Method: "POST", Path: "/api/admin/v1/analytics/query"},
+	{Code: "admin:analytics:update", Label: "管理智能问数", Group: "智能问数", Description: "维护数据源、语义模型、行列权限、可信问题与反馈，并提交数据集审核", Method: "*", Path: "/api/admin/v1/analytics/*"},
+	// 审批发布单独授权：模型维护者可以提交审核，通过/驳回/下线由审批权限控制。
+	{Code: "admin:analytics:approve", Label: "审批发布智能问数", Group: "智能问数", Description: "通过、驳回或下线智能问数数据集", Method: "POST", Path: "/api/admin/v1/analytics/datasets/{id}/{approve,reject,unpublish}"},
 	{Code: "admin:settings:read", Label: "查看系统设置", Group: "模型与资源", Description: "查看品牌、认证、邮件等设置", Method: "GET", Path: "/api/admin/v1/settings*"},
 	{Code: "admin:settings:update", Label: "修改系统设置", Group: "模型与资源", Description: "修改品牌、认证、邮件等设置", Method: "*", Path: "/api/admin/v1/settings*"},
 

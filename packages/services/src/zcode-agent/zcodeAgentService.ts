@@ -72,7 +72,10 @@ import { randomUUID } from "node:crypto";
 import { createTopicResourceBridge } from "./topicResourceBridge.js";
 import { uploadTopicResourceToClient } from "./topicResourceUpload.js";
 import {
+  zcodeAnalyticsAskParamsSchema,
   zcodeTopicResourceCancelParamsSchema,
+  type ZCodeAnalyticsAskParams,
+  type ZCodeAnalyticsAskResult,
   type ZCodeTopicResourceReadParams,
   type ZCodeProtocolTrace,
   type ZCodePromptAttachment,
@@ -1255,6 +1258,11 @@ interface CreateZCodeAgentServiceBaseOptions extends Omit<
   resolveAppControlService?: () => AppControlService | undefined;
   appControlSourceServerId?: string;
   channelReplyExecutor?: (request: ChannelReplyHostRequest) => Promise<ChannelReplyResult>;
+  /**
+   * 智能问数：经 Host 已登录的 Server-V2 会话调用 /api/v1/analytics/ask。
+   * 缺省（纯 CLI / legacy 服务端）时协议方法返回不可用；CLI 不注入 AnalyticsPort 即不注册工具。
+   */
+  analyticsAskExecutor?: (input: ZCodeAnalyticsAskParams) => Promise<ZCodeAnalyticsAskResult>;
   topicResourceExecutor?: (
     request: ZCodeTopicResourceReadParams &
       ZCodeAgentWorkspaceTarget & { trace?: ZCodeProtocolTrace },
@@ -3167,6 +3175,22 @@ export function createZCodeAgentService(
             client.respondError(request.id, {
               code: -32603,
               message: error instanceof Error ? error.message : "Channel reply failed",
+            }),
+          );
+          return;
+        }
+        if (request.method === zcodeProtocolMethods.analyticsAsk) {
+          void (async () => {
+            const params = zcodeAnalyticsAskParamsSchema.parse(request.params);
+            if (!options?.analyticsAskExecutor) {
+              throw new Error("Analytics ask is unavailable on this Host");
+            }
+            const result = await options.analyticsAskExecutor(params);
+            await client.respond(request.id, result);
+          })().catch((error: unknown) =>
+            client.respondError(request.id, {
+              code: -32603,
+              message: error instanceof Error ? error.message : "Analytics ask failed",
             }),
           );
           return;

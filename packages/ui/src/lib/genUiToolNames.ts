@@ -36,3 +36,11 @@ export function isEmitUiPatchToolCall(source: GenUiToolNameSource): boolean {
 export function isEmitUiToolCall(source: GenUiToolNameSource): boolean {
   return isEmitUiTreeToolCall(source) || isEmitUiPatchToolCall(source);
 }
+
+/**
+ * 问数工具（AnalyticsQuery / AnalyticsAsk）返回 `card`（同一份 GenUI 树），
+ * 复用 GenUI 的物化与渲染路径，不单独维护第二套结果卡。
+ */
+export function isAnalyticsCardToolCall(source: GenUiToolNameSource): boolean {
+  return matchesToolName(source, "analyticsquery") || matchesToolName(source, "analyticsask");
+}

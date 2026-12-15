@@ -2945,6 +2945,15 @@ export function createLocalServices(options: {
     accountRequestAuthService,
     // 企业服务端 provider 的鉴权材料由这里现场解析（见 docs/未完成/未完成-服务端接线-方案-v1.md §4.2）。
     reactorServerAuth: reactorServerService,
+    // 问数工具复用 Host 已登录的 Server-V2 会话（baseUrl + accessToken 都在宿主凭据库，CLI 不接触令牌）。
+    ...(serverV2Service
+      ? {
+          analyticsAskExecutor: (input: import("@zcode/shared").ZCodeAnalyticsAskParams) =>
+            serverV2Service.withSession((session) =>
+              session.client.analyticsAsk(session.accessToken, input),
+            ),
+        }
+      : {}),
     readRequestVerificationConfig: () =>
       codingPlanSubscriptionService.getRequestVerificationConfig(),
     ...(modelSelectionReadinessSource ? { modelSelectionReadinessSource } : {}),

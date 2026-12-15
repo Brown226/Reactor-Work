@@ -550,6 +550,7 @@ async function executeToolCallImpl(
         offPeakPort: deps.offPeakPort,
         pluginDiscoveryPort: options?.pluginDiscoveryUi ? deps.pluginDiscoveryPort : undefined,
         topicResourcePort: deps.topicResourcePort,
+        analyticsPort: deps.analyticsPort,
         sessionStore: deps.sessionStore,
         sessionModePort: deps.sessionModePort,
         workflowPort: deps.workflowPort,

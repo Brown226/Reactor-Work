@@ -2,13 +2,14 @@
  * GenUI 声明式 UI 树 — schema v1（前后端共用类型）。
  * 契约见 docs/未完成/未完成-GenUI-消息体-最小内核-spec-v1.md。
  *
- * P0 节点集刻意小：只覆盖天气卡/KPI/步骤条/表单回传所需 kind；
+ * P0 节点集刻意小：覆盖天气卡/KPI/步骤条/表单回传所需 kind；
+ * 问数结果卡另补 Table/CodeBlock（2026-12-15）。
  * 未知 kind 由 UI 降级为 JsonDebug，不在此枚举里阻塞演进。
  */
 
 export const GEN_UI_SCHEMA_VERSION = "1" as const;
 
-/** P0 kind 白名单；字符串仍允许（降级路径），注册表只认识这些。 */
+/** 已知 kind 白名单；字符串仍允许（降级路径），注册表只认识这些。 */
 export type GenUiNodeKind =
   // Layout
   | "Stack"
@@ -21,6 +22,10 @@ export type GenUiNodeKind =
   // Data
   | "MetricCard"
   | "KpiBoard"
+  | "Table"
+  | "TableRow"
+  | "TableCell"
+  | "CodeBlock"
   | "WeatherCard"
   | "Stepper"
   | "Image"

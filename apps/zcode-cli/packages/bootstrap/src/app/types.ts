@@ -260,6 +260,8 @@ export interface ZCodeAppOptions {
   automationPort?: AutomationPort;
   offPeakPort?: OffPeakPort;
   topicResourcePort?: TopicResourcePort;
+  /** 问数工具端口；协议宿主注入，缺席则 AnalyticsAsk 不注册。 */
+  analyticsPort?: import("@zcode/contracts").AnalyticsPort;
   pluginDiscoveryPort?: PluginDiscoveryPort;
   /** Bot 管理端口；在场才注册 CreateBot / MessageBot（协议 Host 每会话装配）。 */
   botAdminPort?: BotAdminPort;

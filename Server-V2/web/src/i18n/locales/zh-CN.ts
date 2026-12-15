@@ -3,6 +3,7 @@ import { batch2ZhCN } from "./batch2-zh-CN.ts"
 import { batch3ZhCN } from "./batch3-zh-CN.ts"
 import { rolesOpsZhCN } from "./roles-ops-zh-CN.ts"
 import { kbCollabZhCN } from "./kb-collab-zh-CN.ts"
+import { analyticsZhCN } from "./analytics-zh-CN.ts"
 
 export const zhCN = {
   licenseCapabilities: {
@@ -947,6 +948,7 @@ export const zhCN = {
     desktop: "系统运维",
   },
   pages: {
+    analytics: analyticsZhCN,
     governance: governanceZhCN,
     batch2: batch2ZhCN,
     batch3: batch3ZhCN,

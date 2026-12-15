@@ -3,6 +3,7 @@ import { batch2EnUS } from "./batch2-en-US.ts"
 import { batch3EnUS } from "./batch3-en-US.ts"
 import { rolesOpsEnUS } from "./roles-ops-en-US.ts"
 import { kbCollabEnUS } from "./kb-collab-en-US.ts"
+import { analyticsEnUS } from "./analytics-en-US.ts"
 
 export const enUS = {
   licenseCapabilities: {
@@ -1011,6 +1012,7 @@ export const enUS = {
     desktop: "System operations",
   },
   pages: {
+    analytics: analyticsEnUS,
     governance: governanceEnUS,
     batch2: batch2EnUS,
     batch3: batch3EnUS,

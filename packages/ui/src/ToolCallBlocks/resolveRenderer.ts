@@ -58,7 +58,7 @@ import { KnowledgeToolCallBlock } from "@/ToolCallBlocks/renderers/knowledge.js"
 import { ReportReviewIssuesToolCallBlock } from "@/ToolCallBlocks/renderers/report-review-issues.js";
 import { isKnowledgeCheckToolCall, isReportReviewIssuesToolCall } from "@/lib/reviewToolNames.js";
 import { isKnowledgeSearchToolCall } from "@/ToolCallBlocks/knowledgeSources.js";
-import { isEmitUiToolCall } from "@/lib/genUiToolNames.js";
+import { isAnalyticsCardToolCall, isEmitUiToolCall } from "@/lib/genUiToolNames.js";
 import { EmitUiTreeToolCallBlock } from "@/ToolCallBlocks/renderers/emit-ui-tree.js";
 import { resolveToolCallIdentity } from "@/lib/toolIdentity.js";
 import type { ToolCallBlockRenderContext } from "@/ToolCallBlocks/shared.js";
@@ -97,7 +97,8 @@ export function resolveToolCallRenderer(context: ToolCallBlockRenderContext) {
   }
 
   // GenUI 消息体：结果里是声明式 UI 树，必须内联渲染而不是原始 JSON 卡。
-  if (isEmitUiToolCall(context.toolCallNode.toolCall)) {
+  // 问数工具返回的 `card` 也是同一份 schema v1 树，复用同一渲染器。
+  if (isEmitUiToolCall(context.toolCallNode.toolCall) || isAnalyticsCardToolCall(context.toolCallNode.toolCall)) {
     return EmitUiTreeToolCallBlock;
   }
 

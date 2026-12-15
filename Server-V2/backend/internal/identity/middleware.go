@@ -23,6 +23,11 @@ func UserFromContext(ctx context.Context) (User, bool) {
 	return user, ok
 }
 
+// WithUser 写入当前请求的用户身份，供扩展模块的 HTTP 集成测试构造已认证上下文。
+func WithUser(ctx context.Context, user User) context.Context {
+	return context.WithValue(ctx, userContextKey{}, user)
+}
+
 func (s *Service) BrowserUser(r *http.Request) (User, bool) {
 	cookie, err := r.Cookie(sessionCookie)
 	if err != nil || cookie.Value == "" {

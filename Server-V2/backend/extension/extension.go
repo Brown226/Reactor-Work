@@ -33,6 +33,10 @@ type RuntimeAuthorizer interface {
 type RuntimeReadiness interface {
 	RuntimeReady(context.Context, string, string) (bool, error)
 }
+
+// ChatFunc 让扩展以指定用户身份调用宿主已配置的文本模型。
+// modelID 为空时由宿主选择第一个可用的文本模型。
+type ChatFunc func(ctx context.Context, actor, modelID, system, prompt string) (string, error)
 type Credits interface {
 	CheckComputeMode(context.Context, pgx.Tx) error
 	ComputeAccount(context.Context, pgx.Tx, string, time.Time) (billing.Account, error)
@@ -55,6 +59,7 @@ type Services struct {
 	Runtime                                                          Runtime
 	ImageStateDir, ImageImportDir, RuntimeReleaseDir, RuntimeVersion string
 	RegistryAuthorized                                               func(*http.Request) bool
+	Chat                                                             ChatFunc
 }
 type Bindings struct {
 	HostCounts    func(context.Context, resource.Queryer, []string) (map[string]int64, error)

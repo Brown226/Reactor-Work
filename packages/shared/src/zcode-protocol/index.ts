@@ -79,6 +79,33 @@ export const zcodeTopicResourceCancelParamsSchema = z
 export const zcodeTopicResourceCancelResultSchema = z.object({ cancelled: z.boolean() }).strict();
 export type ZCodeTopicResourceReadParams = z.infer<typeof zcodeTopicResourceReadParamsSchema>;
 export type ZCodeTopicResourceReadResult = z.infer<typeof zcodeTopicResourceReadResultSchema>;
+// 智能问数：CLI 工具请求经宿主已登录的 Server-V2 会话调用 /api/v1/analytics/ask。
+export const zcodeAnalyticsAskParamsSchema = z
+  .object({
+    question: z.string().trim().min(1).max(2_000),
+    dataSourceId: z.string().trim().min(1).max(128).optional(),
+    datasetId: z.string().trim().min(1).max(128).optional(),
+    modelId: z.string().trim().min(1).max(128).optional(),
+    // 由 CLI 工具从当前会话上下文注入，服务端按 user+session 绑定/沿用数据源。
+    sessionId: z.string().trim().min(1).max(256).optional(),
+  })
+  .strict();
+export type ZCodeAnalyticsAskParams = z.infer<typeof zcodeAnalyticsAskParamsSchema>;
+export const zcodeAnalyticsAskResultSchema = z
+  .object({
+    queryId: z.string(),
+    columns: z.array(z.object({ name: z.string(), type: z.string() })),
+    rows: z.array(z.array(z.unknown())),
+    truncated: z.boolean(),
+    elapsedMs: z.number(),
+    sql: z.string(),
+    plan: z.unknown().optional(),
+    card: z.unknown(),
+    question: z.string(),
+    dataset: z.object({ id: z.string(), label: z.string(), table: z.string() }),
+  })
+  .strict();
+export type ZCodeAnalyticsAskResult = z.infer<typeof zcodeAnalyticsAskResultSchema>;
 export { activeWorkSummarySchema, type ActiveWorkSummary } from "../zcode-protocol-v4/snapshot.js";
 // browser-use 命令/结果契约单一来源：agent 构造、协议校验和 main executor 共用同一 schema。
 import {
@@ -4533,6 +4560,7 @@ export const zcodeProtocolMethods = {
   // 输入框 `@` 面板的 MCP 工具候选项：只在内存里的会话上调插件工具；旧 CLI method-not-found → 不显示这一组。
   pluginsMentionItems: "plugins/mentionItems",
   automationCreate: "automation/create",
+  analyticsAsk: "analytics/ask",
   topicResourceRead: "topic/resource/read",
   channelReply: "bot/channel/reply",
   topicResourceCancel: "topic/resource/cancel",

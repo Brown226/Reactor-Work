@@ -31,6 +31,7 @@ export * from "./interfaces/automation.port.js";
 export * from "./interfaces/bot-admin.port.js";
 export * from "./interfaces/off-peak.port.js";
 export * from "./interfaces/topic-resource.port.js";
+export * from "./interfaces/analytics.port.js";
 export * from "./interfaces/plugin-discovery.port.js";
 export * from "./interfaces/mcp.port.js";
 

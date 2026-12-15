@@ -46,6 +46,7 @@ const DIRECT_BRANCH_EXPECTED_PROVIDER_TOOL_ORDER = [
   "WebSearch",
   "Write",
   "DeferredToolCall",
+  "Knowledge",
   "ReadTopicResource",
   // "ReplyToChannel",
   "CreateWorkflow",
@@ -68,6 +69,7 @@ const DIRECT_BRANCH_EXPECTED_PROVIDER_TOOL_ORDER = [
   // 模型目录（docs/dynamic-workflow/launch.md）：同样不进 SORTED_PROVIDER_TOOL_NAMES，
   // 所以按注册序排在定义清单之后。
   "ListModels",
+  "WaitForMcpServers",
 ] as const;
 
 const EMBEDDED_SEARCH_EXPECTED_PROVIDER_TOOL_ORDER =

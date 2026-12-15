@@ -2684,3 +2684,12 @@ exceptions:
     paths:
       - apps/zcode-cli/packages/bootstrap/src/app/model-catalog-port.ts
     reason: 该文件是上游准入遗留的未受管存量文件，本次仅把模型目录投影改为只保留 text 对话模型（排除向量/重排序模型进入对话选型）；不新增模块边界，后续整理 zcode-cli 模块边界时随目录一起治理。
+
+  - id: analytics-ask-tool-unmanaged-new-files
+    rule: unmanaged-new-file
+    paths:
+      - apps/zcode-cli/packages/contracts/src/tools/analytics-ask.ts
+      - apps/zcode-cli/packages/contracts/src/interfaces/analytics.port.ts
+      - apps/zcode-cli/packages/core/src/tool/handlers/analytics-ask.ts
+      - apps/zcode-cli/packages/bootstrap/src/zcode-protocol/analytics-port.ts
+    reason: 智能问数 AnalyticsAsk 工具沿用既有 contracts/core/bootstrap 工具链路：contracts 只放输入输出 schema 与窄端口，core handler 只消费宿主注入的 AnalyticsPort，bootstrap 协议端口复用 requestClient 反向请求 Host，Host 侧用已登录的 serverV2Service 会话调用 /api/v1/analytics/ask；接管整个未受管的 zcode-cli 包不在本次范围内。

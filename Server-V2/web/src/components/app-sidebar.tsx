@@ -163,6 +163,14 @@ export function AppSidebar({
           title: t("pages.rules.title"),
           url: CONSOLE_ROUTES.rules,
         },
+        ...(user?.role === "admin"
+          ? [
+              {
+                title: t("pages.analytics.title"),
+                url: CONSOLE_ROUTES.analytics,
+              },
+            ]
+          : []),
         {
           title: t("pages.resourcePacks.title"),
           url: CONSOLE_ROUTES.resourcePacks,

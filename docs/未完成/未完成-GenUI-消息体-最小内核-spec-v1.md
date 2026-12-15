@@ -86,6 +86,8 @@ uiTreeStore（packages/ui/src/store/）
 
 P1 再扩：`Table` / `Chart` / `ImageGallery` / `QuoteCard` / `SlideDeck` / `Progress` / `Badge`。
 
+> 实现进展（2026-12-15）：`Table` / `TableRow` / `TableCell` / `CodeBlock` 已随问数结果卡落地。`Chart` 仍未做，继续用 `Table` 或后续 `Image` 表达。
+
 Schema 契约：`schemaVersion: '1'`，节点 `{ nodeId, kind, props?, children? }`。
 校验用 JSON Schema（建议从 LeAgent `gen_ui/schema.py` 裁剪出 P0 子集为
 `packages/shared/src/genUi/schema-v1.json`，前后端共用）。

@@ -138,6 +138,7 @@ import { createAppSessionControlBinding } from "../session-control/index.js";
 import { createProtocolOffPeakPort } from "./offpeak-port.js";
 import { createProtocolTopicResourcePort } from "./topic-resource-port.js";
 import { createBotAdminPort } from "./bot-admin-interaction.js";
+import { createProtocolAnalyticsPort } from "./analytics-port.js";
 import { createProtocolBrowserControlBroker } from "./browser-control-broker.js";
 import { mapComputerUseOperationEvent } from "./computer-use-operation-event.js";
 import { protocolMcpServersToRuntimeMcpConfig } from "./protocol-mcp-config.js";
@@ -3910,6 +3911,7 @@ async function createRecord(
     // Bot 管理（CreateBot / MessageBot）：只读会话不装配——远端旁观者不该能建 Agent。
     // 端口本身是单例，靠每次调用的 BotAdminCallContext 区分会话与事件流。
     ...(isReadonlyAgentSessionKind(taskType) ? {} : { botAdminPort: createBotAdminPort(context) }),
+    analyticsPort: createProtocolAnalyticsPort(context),
     // 能力归属每条输入，不归属创建/恢复 record 的第一个连接。延迟目录初始化，旧端及 headless 不读插件存储。
     ...(!isReadonlyAgentSessionKind(taskType)
       ? {

@@ -66,6 +66,7 @@ export * from "./report-review-issues.js";
 export * from "./export-review-report.js";
 export * from "./read-session-context.js";
 export * from "./emit-ui-tree.js";
+export * from "./analytics-ask.js";
 export * from "./performance.js";
 
 // Shared types (only once to avoid duplicates)

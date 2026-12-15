@@ -172,6 +172,32 @@ export interface ServerV2EffectivePermissions {
   readonly permissions: readonly string[];
 }
 
+export interface ServerV2AnalyticsAskInput {
+  readonly question: string;
+  readonly dataSourceId?: string;
+  readonly datasetId?: string;
+  readonly modelId?: string;
+  readonly sessionId?: string;
+}
+
+export interface ServerV2AnalyticsColumn {
+  readonly name: string;
+  readonly type: string;
+}
+
+export interface ServerV2AnalyticsAskResult {
+  readonly queryId: string;
+  readonly columns: ServerV2AnalyticsColumn[];
+  readonly rows: unknown[][];
+  readonly truncated: boolean;
+  readonly elapsedMs: number;
+  readonly sql: string;
+  readonly plan?: unknown;
+  readonly card: unknown;
+  readonly question: string;
+  readonly dataset: { readonly id: string; readonly label: string; readonly table: string };
+}
+
 export interface ServerV2MutationResult {
   readonly ok: boolean;
   readonly state?: Record<string, unknown>;
@@ -565,6 +591,14 @@ export function createServerV2Client(options: ServerV2ClientOptions) {
 
     desktopPolicy: (accessToken: string) =>
       request<{ policy: ServerV2DesktopPolicy }>("/api/v1/desktop/policy", { accessToken }),
+
+    // 智能问数 Agent 接口：Server-V2 实际挂载在 /api/v1，响应含 GenUI card。
+    analyticsAsk: (accessToken: string, input: ServerV2AnalyticsAskInput) =>
+      request<ServerV2AnalyticsAskResult>("/api/v1/analytics/ask", {
+        method: "POST",
+        accessToken,
+        body: input,
+      }),
 
     desktopAuditBatch: (
       accessToken: string,

@@ -459,6 +459,7 @@ export interface AgentRuntimeDeps {
   automationPort?: AutomationPort;
   offPeakPort?: OffPeakPort;
   topicResourcePort?: TopicResourcePort;
+  analyticsPort?: import("@zcode/contracts").AnalyticsPort;
   pluginDiscoveryPort?: PluginDiscoveryPort;
   contextSourcePort?: ContextSourcePort;
   eventSink?: SessionEventSink;

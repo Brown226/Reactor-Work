@@ -71,6 +71,7 @@ import { fillWorkflowHoleToolEntry } from "./fill-workflow-hole.js";
 import { taskOutputToolEntry } from "./task-output.js";
 import { taskStopToolEntry } from "./task-stop.js";
 import { readTopicResourceToolEntry } from "./read-topic-resource.js";
+import { analyticsAskToolEntry } from "./analytics-ask.js";
 import { amendWorkflowToolEntry } from "./amend-workflow.js";
 import { createWorkflowToolEntry } from "./create-workflow.js";
 import { saveWorkflowToolEntry } from "./save-workflow.js";
@@ -129,6 +130,7 @@ export const builtInTools: ToolEntry[] = [
   taskOutputToolEntry,
   taskStopToolEntry,
   readTopicResourceToolEntry,
+  analyticsAskToolEntry,
   // 渠道回复等待插件入口接入；仅注释默认注册，保留完整实现。
   // replyToChannelToolEntry,
   agentToolEntry,
@@ -225,6 +227,8 @@ interface RegisterBuiltInToolsOptions {
   includeTopicResource?: boolean;
   /** 注入了 botAdminPort（Bot 主线会话）才注册 CreateBot / MessageBot；普通编码会话不暴露。 */
   includeBotAdmin?: boolean;
+  /** 注入了 analyticsPort（已登录 Server-V2 的协议会话）才注册 AnalyticsAsk。 */
+  includeAnalytics?: boolean;
   /**
    * 动态工作流灰度门。**只有显式 false
    * 才下架** DYNAMIC_WORKFLOW_TOOL_NAMES：缺席代表调用方不参与灰度（TUI、headless、
@@ -331,9 +335,11 @@ export function registerBuiltInTools(
       continue;
     }
     if (
-      (entry.metadata.name === createBotToolEntry.metadata.name ||
+      ((entry.metadata.name === createBotToolEntry.metadata.name ||
         entry.metadata.name === messageBotToolEntry.metadata.name) &&
-      options.includeBotAdmin !== true
+        options.includeBotAdmin !== true) ||
+      (entry.metadata.name === analyticsAskToolEntry.metadata.name &&
+        options.includeAnalytics !== true)
     ) {
       continue;
     }

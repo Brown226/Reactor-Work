@@ -208,6 +208,8 @@ export interface ToolExecutionContext {
   botAdminPort?: BotAdminPort;
   offPeakPort?: OffPeakPort;
   topicResourcePort?: TopicResourcePort;
+  /** 问数工具端口；协议宿主注入，缺席则 AnalyticsAsk 不注册。 */
+  analyticsPort?: import("@zcode/contracts").AnalyticsPort;
   pluginDiscoveryPort?: PluginDiscoveryPort;
   sessionStore?: SessionStorePort;
   sessionModePort?: SessionModePort;

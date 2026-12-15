@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/http"
 	_ "net/http/pprof"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -56,8 +57,8 @@ import (
 	"github.com/chaitin/MonkeyCode/monkeyai/backend/internal/web"
 	"github.com/chaitin/MonkeyCode/monkeyai/backend/logging"
 	"github.com/chaitin/MonkeyCode/monkeyai/backend/member"
-	reactorldap "github.com/chaitin/MonkeyCode/monkeyai/backend/reactor/ldap"
 	reactordesktoppaudit "github.com/chaitin/MonkeyCode/monkeyai/backend/reactor/desktopaudit"
+	reactorldap "github.com/chaitin/MonkeyCode/monkeyai/backend/reactor/ldap"
 	reactorrolepermissions "github.com/chaitin/MonkeyCode/monkeyai/backend/reactor/rolepermissions"
 
 	"github.com/go-chi/chi/v5"
@@ -239,7 +240,10 @@ func newApplicationHandlerWithMembers(ctx context.Context, logger *slog.Logger, 
 		return nil, fmt.Errorf("配置凭据加密: %w", err)
 	}
 	if !secret.Enabled() {
-		logger.Warn("未配置 MONKEYAI_SECRET_KEY，模型与 MCP 凭据将以明文落库")
+		if strings.EqualFold(strings.TrimSpace(os.Getenv("MONKEYAI_REQUIRE_SECRET_KEY")), "true") {
+			return nil, errors.New("未配置 MONKEYAI_SECRET_KEY：MONKEYAI_REQUIRE_SECRET_KEY=true 时拒绝以明文凭据启动")
+		}
+		logger.Warn("未配置 MONKEYAI_SECRET_KEY，模型与 MCP 凭据将以明文落库；生产环境请设置该变量并开启 MONKEYAI_REQUIRE_SECRET_KEY")
 	}
 	capabilities := licenseReader(registrars)
 	settings := setting.NewService(setting.NewPostgres(pool))
@@ -507,6 +511,13 @@ func newApplicationHandlerWithMembers(ctx context.Context, logger *slog.Logger, 
 		RuntimeReleaseDir: cfg.RuntimeReleaseDir, RuntimeVersion: cfg.RuntimeVersion,
 		RegistryAuthorized: engineHosts.RegistryAuthorized,
 		Runtime:            runtimeServices,
+		Chat: func(c context.Context, actor, modelID, system, prompt string) (string, error) {
+			reply, err := (knowledgeChat{services: execution}).Chat(c, actor, modelID, system, []kb.ChatMessage{{Role: "user", Content: prompt}})
+			if err != nil {
+				return "", err
+			}
+			return reply.Content, nil
+		},
 	}
 	modules, bindings, err := initializeModules(ctx, registrars, services)
 	if err != nil {

@@ -14,6 +14,7 @@ import (
 	"github.com/chaitin/MonkeyCode/monkeyai/backend/internal/config"
 	"github.com/chaitin/MonkeyCode/monkeyai/backend/logging"
 	"github.com/chaitin/MonkeyCode/monkeyai/backend/member"
+	reactoranalytics "github.com/chaitin/MonkeyCode/monkeyai/backend/reactor/analytics"
 	reactordesktoppaudit "github.com/chaitin/MonkeyCode/monkeyai/backend/reactor/desktopaudit"
 	reactordesktoppolicy "github.com/chaitin/MonkeyCode/monkeyai/backend/reactor/desktoppolicy"
 	reactorfeedbackthread "github.com/chaitin/MonkeyCode/monkeyai/backend/reactor/feedbackthread"
@@ -106,6 +107,7 @@ func run(logger *slog.Logger) error {
 			reactorrolepermissions.New(),
 			reactorplatformops.New(),
 			reactorkbcollab.New(),
+			reactoranalytics.New(),
 			reactorusagesummary.New(),
 			reactorwebcompat.New().WithWebAccess(interfaceMode),
 		)

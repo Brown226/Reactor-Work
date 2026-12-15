@@ -81,6 +81,8 @@ function registerRuntimeBuiltInTools(runtime: AgentRuntimeInternal, deps: AgentR
     // Bot 管理工具只在宿主注入了 botAdminPort 的会话注册：端口由 Bot 主线装配，
     // 普通编码会话拿不到，也就不必让模型看见两个注定失败的入口。
     includeBotAdmin: Boolean(deps.botAdminPort) && runtime.config.taskType !== "subagent_child",
+    // 问数工具只在协议宿主注入已登录 Server-V2 的端口时注册。
+    includeAnalytics: Boolean(deps.analyticsPort),
     // 动态工作流灰度门：与 off-peak 相反，
     // 这里不能用端口在场做判据——十个工具的端口在任何 CLI 里都装配齐全，灰度是 Host 的决定。
     // 取值收在 tool-allowlist.ts，与分支刷新那个入口共用同一个推导。
@@ -211,6 +213,7 @@ function createRuntimeToolExecutor(
     automationPort: deps.automationPort,
     offPeakPort: deps.offPeakPort,
     topicResourcePort: deps.topicResourcePort,
+    analyticsPort: deps.analyticsPort,
     pluginDiscoveryPort: deps.pluginDiscoveryPort,
     sessionStore: deps.sessionStore,
     sessionModePort: createRuntimeSessionModePort(runtime),

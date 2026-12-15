@@ -6,7 +6,11 @@ import {
   appendGenUiActionToComposerDraft,
   formatGenUiActionPrompt,
 } from "@/genUi/genUiActionBridge.js";
-import { isEmitUiPatchToolCall, isEmitUiTreeToolCall } from "@/lib/genUiToolNames.js";
+import {
+  isAnalyticsCardToolCall,
+  isEmitUiPatchToolCall,
+  isEmitUiTreeToolCall,
+} from "@/lib/genUiToolNames.js";
 import { useUiTreeStore } from "@/store/uiTreeStore.js";
 import { V4_DRAFT_SCOPE_ROOT } from "@/v4/composer/composerDraftStore.js";
 import { ToolLayout } from "../ToolLayout.js";
@@ -44,7 +48,8 @@ function extractTree(output: unknown): GenUiTreeV1 | null {
   const record = isPlainRecord(parsed) ? parsed : null;
   if (!record) return null;
   const nested = isPlainRecord(record.data) ? record.data : record;
-  const tree = nested.tree;
+  // EmitUiTree 用 tree；问数工具（AnalyticsQuery/Ask）用 card，二者是同一份 schema v1 树。
+  const tree = nested.tree ?? nested.card;
   return isGenUiTreeV1(tree) ? tree : null;
 }
 
@@ -84,6 +89,7 @@ export function EmitUiTreeToolCallBlock(context: ToolCallBlockRenderContext) {
   const { toolCall } = context.toolCallNode;
   const toolCallId = toolCall.toolId || "unknown";
   const isPatch = isEmitUiPatchToolCall(toolCall) && !isEmitUiTreeToolCall(toolCall);
+  const analyticsCard = isAnalyticsCardToolCall(toolCall);
   const treeFromOutput = useMemo(
     () => (isPatch ? null : extractTree(toolCall.output)),
     [isPatch, toolCall.output],
@@ -146,25 +152,48 @@ export function EmitUiTreeToolCallBlock(context: ToolCallBlockRenderContext) {
   const renderContent = useCallback(() => {
     const actionHint = formatGenUiActionPrompt({ actionId: "…" });
     if (!tree) {
+      if (context.isRunning) {
+        return (
+          <div className="mb-2 rounded-xl border border-border bg-panel px-4 py-3 text-ui-base text-foreground-subtle">
+            {analyticsCard ? "问数结果生成中…" : "UI 树流式写入中…"}
+          </div>
+        );
+      }
+      // 问数工具失败或旧服务端未返回 card 时保留错误信息，不能只显示“UI 树尚未就绪”。
+      if (analyticsCard) {
+        return (
+          <div className="mb-2 rounded-xl border border-destructive/40 bg-destructive/5 px-4 py-3 text-ui-base text-destructive">
+            {context.errorText || "问数结果卡片不可用"}
+          </div>
+        );
+      }
       return (
         <div className="mb-2 rounded-xl border border-border bg-panel px-4 py-3 text-ui-base text-foreground-subtle">
-          {context.isRunning
-            ? "UI 树流式写入中…"
-            : isPatch
-              ? `Patch 目标树未找到（target=${patchInfo?.targetTreeCallId ?? "?"}）`
-              : "UI 树尚未就绪"}
+          {isPatch
+            ? `Patch 目标树未找到（target=${patchInfo?.targetTreeCallId ?? "?"}）`
+            : "UI 树尚未就绪"}
         </div>
       );
     }
     return (
       <div className="mb-2 rounded-xl border border-border bg-panel px-4 py-3">
         <GenUiTreeView tree={tree} onAction={handleAction} />
-        <p className="mt-2 text-ui-base text-foreground-subtle">
-          按钮/表单会写入输入框草稿，例如 <code className="font-mono">{actionHint}</code>
-        </p>
+        {!analyticsCard && (
+          <p className="mt-2 text-ui-base text-foreground-subtle">
+            按钮/表单会写入输入框草稿，例如 <code className="font-mono">{actionHint}</code>
+          </p>
+        )}
       </div>
     );
-  }, [context.isRunning, handleAction, isPatch, patchInfo?.targetTreeCallId, tree]);
+  }, [
+    analyticsCard,
+    context.errorText,
+    context.isRunning,
+    handleAction,
+    isPatch,
+    patchInfo?.targetTreeCallId,
+    tree,
+  ]);
 
   const primaryText = useMemo(
     () => (

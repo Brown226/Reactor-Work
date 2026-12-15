@@ -37,6 +37,7 @@ import { MemberAnalysisPage } from "@/pages/admin/member-analysis-page"
 import { TaskAnalysisPage } from "@/pages/admin/task-analysis-page"
 import { MembersAndGroupsPage } from "@/pages/admin/members-and-groups-page"
 import { ModelsPage } from "@/pages/admin/models-page"
+import { AnalyticsPage } from "@/pages/admin/analytics-page"
 import { OperationLogsPage } from "@/pages/admin/operation-logs-page"
 import { OtherSettingsPage } from "@/pages/admin/other-settings-page"
 import { QuotaAlertsPage } from "@/pages/admin/quota-alerts-page"
@@ -269,6 +270,14 @@ export function App() {
               element={
                 <RequireAdminPage>
                   <PluginMarketPage />
+                </RequireAdminPage>
+              }
+            />
+            <Route
+              path={CONSOLE_ROUTES.analytics.slice(CONSOLE_PATH.length + 1)}
+              element={
+                <RequireAdminPage>
+                  <AnalyticsPage />
                 </RequireAdminPage>
               }
             />

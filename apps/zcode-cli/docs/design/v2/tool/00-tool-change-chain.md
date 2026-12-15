@@ -43,6 +43,14 @@ Agent 卡片的“执行失败”hover 仍只显示原文；只影响新产生�
   单条 context 超过 10000 字符时先落盘，附件里只放 `<persisted-output>` 外壳；落盘失败时截到 10000 字符并附原因
   （规则见 hooks.md「聚合规则」）。
 
+## 新增 AnalyticsAsk 工具（2026-12-15）
+
+- 协议：`packages/shared/src/zcode-protocol/index.ts` 新增 `analytics/ask` 方法与请求/结果 schema（`question/dataSourceId/datasetId/modelId/sessionId` → `queryId/columns/rows/truncated/elapsedMs/sql/plan/card/question/dataset`）；`sessionId` 由 handler 从工具上下文注入，不在模型输入 schema 中暴露。
+- 契约与 core：`@zcode/contracts` 新增 `AnalyticsAsk` 契约与 `AnalyticsPort`；core handler 只消费 `context.analyticsPort`，不持有 Server-V2 地址或令牌。仅在协议宿主注入 `analyticsPort` 时注册（`registerBuiltInTools` 的 `includeAnalytics` 门），不属于动态工作流灰度门。
+- 宿主接线：`@zcode/bootstrap` 的 `createProtocolAnalyticsPort` 通过既有 `requestClient` 反向请求宿主；`packages/services` 的 `zcodeAgentService` 新增 `analytics/ask` 协议处理，由 `node.ts` 用已登录的 `serverV2Service.withSession()`（凭据库中的 Server-V2 地址与 Bearer access token）调用 `/api/v1/analytics/ask`。
+- 结果与 UI：工具原样返回 `card`（GenUI schema v1 树），`AnalyticsAsk` 与 `EmitUiTree` 共用 `EmitUiTreeToolCallBlock` 渲染；失败或无 `card` 时显示 `errorText`。`readOnly: true`、`sideEffectScope: "network"`、权限 `analytics.ask`、超时 120s、trace 向 adapter 传播。
+- 验证：core handler 单测覆盖端口转发/card 原样返回/空问题/端口缺失；bootstrap 端口测试覆盖协议方法、trace 与取消；类型检查与 lint 通过。
+
 ## Agent 同步失败附部分报告与 agentId（2026-11-09）
 
 child 事件 → `runExploreAgent` 请求的 `onEvent` → runner 收集本次运行、本 child session 的 `ModelComplete` 与 `model_request_failed` → child turn 报错、task 记 failed
