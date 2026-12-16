@@ -236,7 +236,6 @@ import {
 import { ConversationFileRewindDialog } from "@/v4/ConversationFileRewindDialog.js";
 import { useConversationPanePresentation } from "@/side-pane-full-view/index.js";
 import { ConversationDraftEmptyState } from "@/v4/ConversationDraftEmptyState.js";
-import { DraftReviewQuickActions } from "@/v4/DraftReviewQuickActions.js";
 import { ConversationDraftSuggestedPromptsContainer } from "@/v4/ConversationDraftSuggestedPromptsContainer.js";
 import { ConversationSecurityDisclaimer } from "@/v4/ConversationSecurityDisclaimer.js";
 import { ConversationHeader, type PaneWorkspaceBadge } from "@/v4/ConversationHeader.js";
@@ -7072,23 +7071,12 @@ export function SessionPane({
                           {intl.formatMessage({ id: "remote.conversation.placeholder" })}
                         </div>
                       ) : isDraft ? (
-                        // 竖排：问候语在上，审查快捷行贴近输入卡；两者同属空态，随空态一起居中。
                         <div className="flex w-full flex-col items-center">
                           <div data-testid={TID_CHAT_EMPTY} className="w-full">
                             <ConversationDraftEmptyState
                               compactForRemoteControl={compactForRemoteControl}
                             />
                           </div>
-                          {/* 审查快捷行放在 composer 上方（对所有账号可见）：推荐池仍留在 composer
-                              下方，审查卡不与推荐列表混在同一个滚动块里。 */}
-                          {!isFloatingPresentation ? (
-                            <DraftReviewQuickActions
-                              className="mt-4"
-                              workspacePath={workspacePath}
-                              workspaceIdentity={workspaceIdentity}
-                              isDesktop={isDesktop}
-                            />
-                          ) : null}
                         </div>
                       ) : timelineSnapshot === null ? (
                         <ConversationLoadingSkeleton />

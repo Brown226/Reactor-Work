@@ -31,6 +31,11 @@ import {
   type IReactorServerService,
 } from "../reactor-server/reactorServer.js";
 import { resolveKnowledgeCacheRoot } from "./knowledgeCacheRoot.js";
+import type {
+  IKnowledgeSyncService,
+  KnowledgeSyncResult,
+  KnowledgeSyncStatus,
+} from "../accessor.js";
 
 const logger = createServiceLogger("knowledge-sync");
 
@@ -40,30 +45,6 @@ export const KNOWLEDGE_CACHE_FILES = {
   terminology: "terminology.json",
   ruleLibraries: "rule-libraries.json",
 } as const;
-
-export interface KnowledgeSyncResult {
-  readonly ok: boolean;
-  /** 各份缓存的写入情况：`updated` 表示这次真的换了内容（含首次），`skipped` 表示 304/未变更。 */
-  readonly standards: "updated" | "skipped" | "failed" | "logged-out";
-  readonly terminology: "updated" | "skipped" | "failed" | "logged-out";
-  readonly ruleLibraries: "updated" | "skipped" | "failed" | "logged-out";
-  readonly cacheDir: string;
-  readonly error?: string;
-}
-
-export interface KnowledgeSyncStatus {
-  readonly cacheDir: string;
-  readonly standards: { maxUpdatedAt: string | null; fetchedAt: string; count: number } | null;
-  readonly terminology: { maxUpdatedAt: string | null; fetchedAt: string; count: number } | null;
-  readonly ruleLibraries: { fetchedAt: string; libraries: number; items: number } | null;
-}
-
-export interface IKnowledgeSyncService {
-  /** 全量对齐（幂等，可反复调用）：登录后、手动刷新、进入审查档时都走它。 */
-  sync(): Promise<KnowledgeSyncResult>;
-  /** 只读缓存现状，供 UI 展示"知识库已同步到什么时候"。 */
-  getStatus(): Promise<KnowledgeSyncStatus>;
-}
 
 interface CacheEnvelope {
   maxUpdatedAt?: string | null;

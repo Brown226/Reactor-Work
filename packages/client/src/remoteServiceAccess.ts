@@ -68,6 +68,7 @@ import {
   IWindowProjectService,
   IWindowRemoteProjectService,
   IWindowProjectChangesService,
+  IKnowledgeSyncService,
   type WindowProjectDirectoryServices,
   type IServiceAccessor,
 } from "@zcode/services";
@@ -158,6 +159,8 @@ export class RemoteServiceAccess implements IServiceAccessor {
   readonly reactorServerService?: IReactorServerService;
   readonly serverSkillSyncService?: IServerSkillSyncService;
   readonly serverAgentSyncService?: IServerAgentSyncService;
+  /** 审查知识缓存同步：仅桌面本机 Host 注册；其他连接保持 undefined。 */
+  readonly knowledgeSyncService?: IKnowledgeSyncService;
 
   constructor(
     channelClient: IChannelClient,
@@ -167,6 +170,7 @@ export class RemoteServiceAccess implements IServiceAccessor {
       extensionsService?: boolean;
       managedWorktreeService?: boolean;
       windowProjectDirectory?: boolean;
+      knowledgeSyncService?: boolean;
     } = {},
   ) {
     // 远端工作区的 project 必须保留 Source 语义；只有显式能力才创建完整窗口目录组。
@@ -404,5 +408,10 @@ export class RemoteServiceAccess implements IServiceAccessor {
     this.serverAgentSyncService = ProxyChannel.toService<IServerAgentSyncService>(
       channelClient.getChannel(IServerAgentSyncService.channelName),
     );
+    this.knowledgeSyncService = options.knowledgeSyncService
+      ? ProxyChannel.toService<IKnowledgeSyncService>(
+          channelClient.getChannel(IKnowledgeSyncService.channelName),
+        )
+      : undefined;
   }
 }

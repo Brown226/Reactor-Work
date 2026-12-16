@@ -13,6 +13,7 @@ import { useState } from "react";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible.js";
 import { cn } from "@/components/lib/utils.js";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
+import { canAdoptReviewIssue } from "@/review/reviewFixRequest.js";
 import {
   REVIEW_ISSUE_LABEL_KEYS,
   reviewIssueCodeFamily,
@@ -40,6 +41,8 @@ const SEVERITY_NUMBER: Record<"error" | "warning", string> = {
   error: "text-destructive",
   warning: "text-warning",
 };
+/** 单组默认最多渲染的问题条数：超过后提供“展开全部”，避免 100+ 行一次铺满 DOM。 */
+const INITIAL_VISIBLE_ITEMS = 50;
 
 function basename(path: string): string {
   return path.replaceAll("\\", "/").split("/").pop() ?? path;
@@ -106,6 +109,7 @@ export function Section({
   onOpenItem,
   markedKeys,
   onToggleMark,
+  onToggleGroupMark,
 }: {
   section: ReviewResultSection;
   showTitle: boolean;
@@ -117,6 +121,7 @@ export function Section({
   /** 已采纳条目的 key 集合（与定位卡同一口径） */
   markedKeys: ReadonlySet<string>;
   onToggleMark?: (item: ReviewResultItem) => void;
+  onToggleGroupMark?: (items: ReviewResultItem[]) => void;
 }) {
   const { intl } = useZCodeIntl();
   return (
@@ -148,6 +153,7 @@ export function Section({
           onOpenItem={onOpenItem}
           markedKeys={markedKeys}
           {...(onToggleMark ? { onToggleMark } : {})}
+          {...(onToggleGroupMark ? { onToggleGroupMark } : {})}
         />
       ))}
     </div>
@@ -161,6 +167,7 @@ export function CodeGroup({
   onOpenItem,
   markedKeys,
   onToggleMark,
+  onToggleGroupMark,
 }: {
   group: ReviewResultCodeGroup;
   defaultOpen: boolean;
@@ -168,9 +175,16 @@ export function CodeGroup({
   onOpenItem: (item: ReviewResultItem) => void;
   markedKeys: ReadonlySet<string>;
   onToggleMark?: (item: ReviewResultItem) => void;
+  onToggleGroupMark?: (items: ReviewResultItem[]) => void;
 }) {
   const { intl } = useZCodeIntl();
   const [open, setOpen] = useState(defaultOpen);
+  const [showAll, setShowAll] = useState(false);
+  const visibleItems = showAll ? group.items : group.items.slice(0, INITIAL_VISIBLE_ITEMS);
+  const adoptableItems = group.items.filter(canAdoptReviewIssue);
+  const allAdoptableMarked =
+    adoptableItems.length > 0 &&
+    adoptableItems.every((item) => markedKeys.has(issueMarkKey(item)));
   // 标准自检的判定码有固定译名；族名（`PUNCT` / `标点`）另有一张标签表。都没有就原样显示族名。
   const labelKey = REVIEW_ISSUE_LABEL_KEYS[group.family] ?? reviewIssueFamilyLabelKey(group.family);
   const label = labelKey ? intl.formatMessage({ id: labelKey }) : group.family;
@@ -202,9 +216,24 @@ export function CodeGroup({
         </button>
       </CollapsibleTrigger>
       <CollapsibleContent>
+        {onToggleGroupMark && adoptableItems.length > 0 ? (
+          <div className="flex justify-end px-2 pb-0.5">
+            <button
+              type="button"
+              data-review-group-mark-toggle={allAdoptableMarked ? "marked" : "unmarked"}
+              aria-pressed={allAdoptableMarked}
+              onClick={() => onToggleGroupMark(group.items)}
+              className="rounded px-1 py-0.5 text-ui-xs text-foreground-subtle transition-colors hover:bg-surface hover:text-foreground"
+            >
+              {intl.formatMessage({
+                id: allAdoptableMarked ? "review.mark.groupUnmark" : "review.mark.groupMark",
+              })}
+            </button>
+          </div>
+        ) : null}
         {/* pl-6 让问题行对齐到族名文字而不是 chevron：缩进表达从属关系 */}
         <div className="flex flex-col gap-0.5 py-0.5 pl-6">
-          {group.items.map((item) => (
+          {visibleItems.map((item) => (
             <IssueRow
               key={item.key}
               item={item}
@@ -215,6 +244,19 @@ export function CodeGroup({
               {...(onToggleMark ? { onToggleMark: () => onToggleMark(item) } : {})}
             />
           ))}
+          {group.items.length > INITIAL_VISIBLE_ITEMS ? (
+            <button
+              type="button"
+              data-review-show-more={showAll ? "less" : "more"}
+              onClick={() => setShowAll((value) => !value)}
+              className="self-start rounded px-2 py-0.5 text-ui-xs text-foreground-subtle transition-colors hover:bg-surface hover:text-foreground"
+            >
+              {intl.formatMessage(
+                { id: showAll ? "review.issues.showLess" : "review.issues.showAll" },
+                { count: group.items.length },
+              )}
+            </button>
+          ) : null}
         </div>
       </CollapsibleContent>
     </Collapsible>
@@ -240,8 +282,13 @@ export function IssueRow({
   const { intl } = useZCodeIntl();
   const clickable = canOpen && item.located && Boolean(item.textPath);
   const meta = [
+    item.location
+      ? intl.formatMessage({ id: "review.card.location" }, { location: item.location })
+      : null,
     !item.located
-      ? intl.formatMessage({ id: "review.issue.unlocated" })
+      ? intl.formatMessage({
+          id: item.quoted ? "review.issue.unlocated" : "review.issue.positionOnly",
+        })
       : item.line > 0
         ? intl.formatMessage({ id: "review.card.line" }, { line: item.line })
         : null,
@@ -304,9 +351,9 @@ export function IssueRow({
           </span>
         ) : null}
       </button>
-      {onToggleMark && item.quoted ? (
+      {onToggleMark && canAdoptReviewIssue(item) ? (
         // 采纳态：实心绿 = 已采纳；未采纳时只在悬停时显形，免得 27 行都在喊「点我」。
-        // 没有原文片段的条目无法按字面用 docx_patch 替换，不提供采纳入口。
+        // 只有 .docx 且有可执行建议的条目才能按字面用 docx_patch 替换。
         <button
           type="button"
           data-review-mark-toggle={marked ? "marked" : "unmarked"}

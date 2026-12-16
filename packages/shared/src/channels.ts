@@ -227,6 +227,8 @@ export const ServiceChannels = {
   ServerSkillSync: "server-skill-sync",
   /** [本地定制] 企业服务端 Agent 同步（server-agents 目录的唯一写者） */
   ServerAgentSync: "server-agent-sync",
+  /** [本地定制] 审查知识缓存同步（标准清单/术语白名单/规范库 → 用户数据目录） */
+  KnowledgeSync: "knowledge-sync",
   /** Highspeed 加速卡抽取与分享服务 */
   HighspeedCard: "highspeed-card",
   /** Onboarding 完成记录服务（本地持久化，后续上传服务器） */

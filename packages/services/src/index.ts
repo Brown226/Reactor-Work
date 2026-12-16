@@ -29,7 +29,7 @@ export {
 } from "./memoryDiagnostics.js";
 
 // Accessor
-export type { IServiceAccessor } from "./accessor.js";
+export * from "./accessor.js";
 export {
   ConversationShareServiceError,
   createUnsupportedConversationShareService,

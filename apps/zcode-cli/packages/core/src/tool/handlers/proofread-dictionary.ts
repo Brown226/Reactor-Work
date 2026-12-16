@@ -1,9 +1,8 @@
 /**
  * 基础校对的确定性错别字表（错误 → 正确）。
  *
- * 与 `apps/zcode-cli/packages/review-skills-plugin/skills/review-proofread/references/typo-dictionary.md`
- * 逐条一致（共 218 组）；由 `core/test/proofread-scan.test.ts` 做对账断言，改一边必须改另一边。
- * 放在代码里而不是运行时读插件缓存：插件缓存路径随版本/平台变化，工具不能依赖它存在。
+ * 共 218 组，是唯一来源；由 `core/test/proofread-scan.test.ts` 断言条数、无重复错词与改写有效。
+ * 放在代码里而不是运行时读外部文件：工具不依赖插件缓存或可变文件存在。
  */
 export const PROOFREAD_TYPO_DICTIONARY: ReadonlyArray<readonly [wrong: string, right: string]> = [
   ["帐号", "账号"],

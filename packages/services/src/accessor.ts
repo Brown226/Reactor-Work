@@ -64,6 +64,8 @@ import type { IConversationShareService } from "./conversation-share/conversatio
 import type { IReactorServerService } from "./reactor-server/reactorServer.js";
 import type { IServerSkillSyncService } from "./server-skills/serverSkillSync.js";
 import type { IServerAgentSyncService } from "./server-agents/serverAgentSync.js";
+import { ServiceChannels } from "@zcode/shared";
+import { createServiceDescriptor } from "./descriptors.js";
 
 /** UI 层消费的统一服务接口 */
 export interface IServiceAccessor {
@@ -158,4 +160,35 @@ export interface IServiceAccessor {
   readonly serverSkillSyncService?: IServerSkillSyncService;
   /** 企业服务端 Agent 同步（server-agents 目录唯一写者）。 */
   readonly serverAgentSyncService?: IServerAgentSyncService;
+  /** 审查知识缓存同步（标准清单 / 术语白名单 → 用户数据目录）；仅桌面本机 Host 提供。 */
+  readonly knowledgeSyncService?: IKnowledgeSyncService;
 }
+
+/** [本地定制] 审查知识缓存同步契约（文件审查板块）。 */
+export interface KnowledgeSyncResult {
+  readonly ok: boolean;
+  /** 各份缓存的写入情况：`updated` 表示这次真的换了内容（含首次），`skipped` 表示 304/未变更。 */
+  readonly standards: "updated" | "skipped" | "failed" | "logged-out";
+  readonly terminology: "updated" | "skipped" | "failed" | "logged-out";
+  readonly ruleLibraries: "updated" | "skipped" | "failed" | "logged-out";
+  readonly cacheDir: string;
+  readonly error?: string;
+}
+
+export interface KnowledgeSyncStatus {
+  readonly cacheDir: string;
+  readonly standards: { maxUpdatedAt: string | null; fetchedAt: string; count: number } | null;
+  readonly terminology: { maxUpdatedAt: string | null; fetchedAt: string; count: number } | null;
+  readonly ruleLibraries: { fetchedAt: string; libraries: number; items: number } | null;
+}
+
+export interface IKnowledgeSyncService {
+  /** 全量对齐（幂等，可反复调用）：登录后、手动刷新、进入审查档时都走它。 */
+  sync(): Promise<KnowledgeSyncResult>;
+  /** 只读缓存现状，供 UI 展示"知识库已同步到什么时候"。 */
+  getStatus(): Promise<KnowledgeSyncStatus>;
+}
+
+export const IKnowledgeSyncService = createServiceDescriptor<IKnowledgeSyncService>(
+  ServiceChannels.KnowledgeSync,
+);

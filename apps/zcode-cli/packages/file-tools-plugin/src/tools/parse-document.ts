@@ -7,6 +7,8 @@ import { readFile } from "node:fs/promises";
 import { extname } from "node:path";
 import { z } from "zod";
 import { assertReadableFile, wrapFileContent } from "@zcode/plugin-guard";
+import { extractDocxText } from "@zcode/shared/docxText";
+
 import { loadAnydoc } from "../native.js";
 
 export const PARSE_DOCUMENT_DESCRIPTION = [
@@ -36,7 +38,7 @@ export const parseDocumentInputSchema = z.object({
 
 interface ParseDocumentOutput {
   markdown: string;
-  parser: "anydoc" | "plain-text";
+  parser: "anydoc" | "plain-text" | "docx-text";
   charCount: number;
   note?: string;
 }
@@ -65,14 +67,31 @@ export async function parseDocument(
     };
   }
 
-  const anydoc = loadAnydoc();
+  const bytes = await readFile(input.file_path);
   let text: string;
   try {
-    text = await anydoc.toMarkdownBytes(new Uint8Array(await readFile(input.file_path)));
+    const anydoc = loadAnydoc();
+    text = await anydoc.toMarkdownBytes(new Uint8Array(bytes));
   } catch (error) {
     const ocrGuide = needsOcrMessage(error);
     if (ocrGuide) {
       throw Object.assign(new Error(ocrGuide), { code: "NEEDS_OCR" });
+    }
+    // docx 的主解析引擎失败时退回与 ProofreadScan 共用的 XML 文本抽取，避免审查链路因原生依赖或单文件异常中断。
+    if (extension === ".docx") {
+      try {
+        const extracted = extractDocxText(bytes);
+        if (extracted.text.trim().length > 0) {
+          return {
+            markdown: wrapFileContent(extracted.text),
+            parser: "docx-text",
+            charCount: extracted.text.length,
+            note: "anydoc 解析失败，已改用内置 docx 文本抽取（正文/页眉页脚按顺序输出为纯文本，表格不保留 Markdown 结构）。",
+          };
+        }
+      } catch {
+        /* 共享抽取也失败时继续走原有错误转换 */
+      }
     }
     const message = error instanceof Error ? error.message : String(error);
     if (/unknown|unsupported|format|识别/i.test(message)) {

@@ -121,6 +121,8 @@ export interface ReportedReviewIssue {
   matchKind: (typeof REVIEW_ISSUE_MATCH_KINDS)[number];
   located: boolean;
   suggestion: string | null;
+  /** 人类可读位置（章节/表格/段落），与 message 分开保留，便于 UI 单独展示；旧载荷可缺省 */
+  location?: string | null;
   message: string;
 }
 
@@ -155,6 +157,7 @@ export const ReportedReviewIssueSchema = z.object({
   matchKind: z.enum(REVIEW_ISSUE_MATCH_KINDS),
   located: z.boolean(),
   suggestion: z.string().nullable(),
+  location: z.string().nullable().optional(),
   message: z.string(),
 });
 

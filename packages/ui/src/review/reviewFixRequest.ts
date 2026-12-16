@@ -11,6 +11,32 @@
  */
 import type { ReviewMark } from "@/store/reviewMarksStore.js";
 
+const DOCX_SOURCE_RE = /\.docx$/iu;
+
+/** 当前只有 .docx 有确定性补丁工具（docx_patch）；其它格式不能走一键修改。 */
+export function isFixableReviewSource(sourcePath: string | null | undefined): boolean {
+  return typeof sourcePath === "string" && DOCX_SOURCE_RE.test(sourcePath.trim());
+}
+
+/** 「需人工确认」这类建议不是可执行改法，不能作为字面替换依据。 */
+export function isActionableSuggestion(suggestion: string | null | undefined): boolean {
+  const value = suggestion?.trim();
+  return Boolean(value) && value !== "需人工确认" && value !== "需人工确认。";
+}
+
+/** 一条审查发现是否允许进入采纳/一键修改链路。 */
+export function canAdoptReviewIssue(item: {
+  quoted: string;
+  sourcePath: string | null;
+  suggestion: string | null;
+}): boolean {
+  return (
+    item.quoted.trim().length > 0 &&
+    isFixableReviewSource(item.sourcePath) &&
+    isActionableSuggestion(item.suggestion)
+  );
+}
+
 /** 同一次请求里涉及的原件（可能跨文件）。 */
 export interface ReviewFixGroup {
   sourcePath: string;
@@ -58,11 +84,19 @@ export function buildReviewFixPrompt(marks: readonly ReviewMark[]): string | nul
     lines.push(`文件：${groups[0]!.sourcePath}`);
   }
   lines.push("");
-  lines.push(
-    "要求：逐条用 `docx_patch` 工具在原件上做**最小改动**（只换掉出问题的那几个字），" +
-      "保持原有格式——字体、字号、加粗、段落、表格、编号、页眉页脚都不要动，不要重写整份文档；" +
-      "默认另存为副本，不要覆盖原件。原文片段找不到、或与建议对不上的条目**跳过并说明**，不要猜。",
-  );
+  const docxGroups = groups.filter((group) => isFixableReviewSource(group.sourcePath));
+  if (docxGroups.length > 0) {
+    lines.push(
+      "要求：对 .docx 文件逐条用 `docx_patch` 工具在原件上做**最小改动**（只换掉出问题的那几个字），" +
+        "保持原有格式——字体、字号、加粗、段落、表格、编号、页眉页脚都不要动，不要重写整份文档；" +
+        "默认另存为副本，不要覆盖原件。原文片段找不到、或与建议对不上的条目**跳过并说明**，不要猜。",
+    );
+  }
+  if (docxGroups.length < groups.length) {
+    lines.push(
+      "非 .docx 文件当前没有确定性补丁工具：不要对它使用 `docx_patch`，逐条说明无法自动修改，不要改写整篇。",
+    );
+  }
   lines.push("");
   let index = 1;
   for (const group of groups) {

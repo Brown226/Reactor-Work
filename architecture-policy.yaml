@@ -2633,6 +2633,27 @@ exceptions:
       - packages/ui/src/v4/composer/KnowledgeScopeToggle.tsx
       - packages/ui/src/settings/KnowledgeLocalModelsSection.tsx
     reason: 知识库引用、检索范围与本地模型配置链路新增五个纯前端模块：从工具结果反解来源、渲染来源按钮、派发主视图切换事件，以及输入框的知识库开关（会话级 knowledgeKbIds，协议早已支持、renderer 之前无入口）。四者分别与同目录既有 ToolCallBlocks renderers、lib 导航模块与 v4 composer 同属未受管的 ui 包，接管整个 ui 目录需要单独的模块边界整理，不在本次改动内展开。
+  - id: shared-docx-text-unmanaged-file
+    rule: unmanaged-new-file
+    paths:
+      - packages/shared/src/docxText.ts
+    reason: 文档审查链路统一 docx 抽取：把 ProofreadScan 的 ZIP/WordprocessingML 纯文本抽取移到 @zcode/shared，供 core 与 file-tools 插件 parse_document 共用，避免两条入口各自维护解析逻辑；落在未受管的 shared 包，接管整个 shared 包需单独模块边界整理。
+  - id: knowledge-owned-split-components-unmanaged-files
+    rule: unmanaged-new-file
+    paths:
+      - packages/ui/src/knowledge/knowledge-owned-icons.jsx
+      - packages/ui/src/knowledge/knowledge-owned-wiki-preview.jsx
+      - packages/ui/src/knowledge/knowledge-owned-sync-modal.jsx
+      - packages/ui/src/knowledge/knowledge-owned-tree.jsx
+      - packages/ui/src/knowledge/knowledge-owned-manual-note-modal.jsx
+      - packages/ui/src/knowledge/knowledge-owned-search-panel.jsx
+      - packages/ui/src/knowledge/knowledge-owned-doc-table.jsx
+    reason: 知识库主页面继续拆分：把图标、Wiki 预览、同步清单弹窗、文件树节点、手写笔记弹窗、搜索面板与文档表格等独立子组件从 knowledge-owned.jsx 抽出，落在未受管的 ui 包；沿用既有 knowledge-owned-helpers 的拆分口径，接管整个 ui 目录需单独模块边界整理。
+  - id: knowledge-owned-helpers-unmanaged-file
+    rule: unmanaged-new-file
+    paths:
+      - packages/ui/src/knowledge/knowledge-owned-helpers.js
+    reason: 知识库主页面拆分：把路由解析、文档去重与文件树构建、文档状态/类型判断等纯函数从 knowledge-owned.jsx 抽出，落在未受管的 ui 包；接管整个 ui 目录需单独模块边界整理。
   - id: knowledge-local-chat-models-unmanaged-file
     rule: unmanaged-new-file
     paths:

@@ -10,7 +10,7 @@
  */
 import assert from "node:assert/strict";
 import test from "node:test";
-import AdmZip from "adm-zip";
+import { readZipEntries } from "@zcode/shared/docxText";
 import { DOCUMENT_STYLE_TOKENS, contentWidthTwips } from "@zcode/shared";
 
 import { buildDocxReport, buildXlsxReport } from "../src/tool/handlers/export-review-report.js";
@@ -50,16 +50,32 @@ const INPUT: ExportReviewReportInput = {
 
 const GENERATED_AT = "2026-09-23 10:00:00";
 
+/** 用共享的最小 ZIP 读取器解包测试产物，替代缺失的 adm-zip 依赖。 */
+function readZipText(buffer: Buffer | Uint8Array, name: string): string {
+  const entry = readZipEntries(Buffer.from(buffer), (entryName) => entryName === name).get(name);
+  assert.ok(entry, `缺少 zip 条目：${name}`);
+  return entry.toString("utf8");
+}
+function zipEntryNames(buffer: Buffer | Uint8Array): string[] {
+  return [...readZipEntries(Buffer.from(buffer), () => true).keys()];
+}
+
+
 async function docxParts() {
-  const zip = new AdmZip(await buildDocxReport(INPUT, GENERATED_AT));
+  const buffer = Buffer.from(await buildDocxReport(INPUT, GENERATED_AT));
+  const entries = readZipEntries(buffer, () => true);
+  const readText = (name: string) => {
+    const entry = entries.get(name);
+    assert.ok(entry, `缺少 zip 条目：${name}`);
+    return entry.toString("utf8");
+  };
   return {
-    zip,
-    names: zip.getEntries().map((entry) => entry.entryName),
-    document: zip.readAsText("word/document.xml"),
-    styles: zip.readAsText("word/styles.xml"),
-    header: zip.readAsText("word/header1.xml"),
-    footer: zip.readAsText("word/footer1.xml"),
-    core: zip.readAsText("docProps/core.xml"),
+    names: [...entries.keys()],
+    document: readText("word/document.xml"),
+    styles: readText("word/styles.xml"),
+    header: readText("word/header1.xml"),
+    footer: readText("word/footer1.xml"),
+    core: readText("docProps/core.xml"),
   };
 }
 
@@ -155,9 +171,9 @@ test("信息口径：结论状态与核对引用数必须进 docx，不能只在
 });
 
 test("xlsx：列宽与字体同样来自令牌，摘要 sheet 与 docx 同口径", async () => {
-  const zip = new AdmZip(await buildXlsxReport({ ...INPUT, format: "xlsx" }, GENERATED_AT));
-  const sheet = zip.readAsText("xl/worksheets/sheet1.xml");
-  const styles = zip.readAsText("xl/styles.xml");
+  const xlsxBuffer = Buffer.from(await buildXlsxReport({ ...INPUT, format: "xlsx" }, GENERATED_AT));
+  const sheet = readZipText(xlsxBuffer, "xl/worksheets/sheet1.xml");
+  const styles = readZipText(xlsxBuffer, "xl/styles.xml");
   // ExcelJS 会省略宽度恰好等于库默认值的列，所以按「列号 → 宽度」核对而不是数个数。
   const columns = [...sheet.matchAll(/<col min="(\d+)"[^>]*width="([\d.]+)"/g)].map((match) => ({
     index: Number(match[1]) - 1,
@@ -178,7 +194,7 @@ test("xlsx：列宽与字体同样来自令牌，摘要 sheet 与 docx 同口径
     );
   }
   assert.match(styles, new RegExp(DOCUMENT_STYLE_TOKENS.font.heading.eastAsia), "表头必须用标题字体");
-  const shared = zip.readAsText("xl/sharedStrings.xml");
+  const shared = readZipText(xlsxBuffer, "xl/sharedStrings.xml");
   assert.match(shared, /结论状态/);
   assert.match(shared, /核对引用数/);
 });
@@ -186,7 +202,7 @@ test("xlsx：列宽与字体同样来自令牌，摘要 sheet 与 docx 同口径
 test("导出的 docx 仍是合法 OOXML 包", async () => {
   const buffer = await buildDocxReport(INPUT, GENERATED_AT);
   assert.equal(buffer.subarray(0, 2).toString("latin1"), "PK");
-  const names = new AdmZip(buffer).getEntries().map((entry) => entry.entryName);
+  const names = zipEntryNames(buffer);
   assert.ok(names.includes("[Content_Types].xml"));
   assert.ok(names.includes("word/styles.xml"), "没有样式表就不是规范化产出");
 });

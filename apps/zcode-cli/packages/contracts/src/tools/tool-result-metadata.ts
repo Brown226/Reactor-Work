@@ -315,6 +315,8 @@ export const reviewIssueDisplayItemSchema = z
     startOffset: z.number().int(),
     endOffset: z.number().int(),
     suggestion: z.string().max(REVIEW_DISPLAY_MAX_SUGGESTION_CHARS).nullable(),
+    /** 人类可读位置（章节/表格/段落），与 message 分开保留 */
+    location: z.string().max(200).nullable().optional(),
     // 标准自检独有
     normalized: z.string().max(300).optional(),
     libraryNo: z.string().max(200).nullable().optional(),

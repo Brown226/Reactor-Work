@@ -2,17 +2,18 @@
  * ProofreadScan 的回归（确定性校对扫描器）。
  *
  * 守三件事：
- *  1. 代码里的错别字表与插件 references/typo-dictionary.md 逐条一致（改一边必须改另一边）；
+ *  1. 内置错别字表共 218 组，错词不重复、改正词有效；
  *  2. 扫描命中位置、原文片段、occurrence 与建议都精确，不重不漏（重叠长词优先、同一错词最多 3 处）；
  *  3. docx 解包（正文 + 表格 + 页眉页脚）与术语白名单过滤按约定工作。
  */
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import test from "node:test";
 import { deflateRawSync } from "node:zlib";
 
+import { persistReviewText } from "../src/tool/handlers/knowledge-check.js";
 import { PROOFREAD_TYPO_DICTIONARY } from "../src/tool/handlers/proofread-dictionary.js";
 import {
   extractDocxText,
@@ -68,12 +69,27 @@ function buildZip(entries: Record<string, string>): Buffer {
 
 const W_NS = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
 
-function docx(parts: { body: string; header?: string }): Buffer {
+function docx(parts: {
+  body: string;
+  header?: string;
+  footnotes?: string;
+  endnotes?: string;
+  comments?: string;
+}): Buffer {
   const files: Record<string, string> = {
     "word/document.xml": `<?xml version="1.0" encoding="UTF-8"?><w:document ${W_NS}><w:body>${parts.body}</w:body></w:document>`,
   };
   if (parts.header) {
     files["word/header1.xml"] = `<?xml version="1.0" encoding="UTF-8"?><w:hdr ${W_NS}>${parts.header}</w:hdr>`;
+  }
+  if (parts.footnotes) {
+    files["word/footnotes.xml"] = `<?xml version="1.0" encoding="UTF-8"?><w:footnotes ${W_NS}>${parts.footnotes}</w:footnotes>`;
+  }
+  if (parts.endnotes) {
+    files["word/endnotes.xml"] = `<?xml version="1.0" encoding="UTF-8"?><w:endnotes ${W_NS}>${parts.endnotes}</w:endnotes>`;
+  }
+  if (parts.comments) {
+    files["word/comments.xml"] = `<?xml version="1.0" encoding="UTF-8"?><w:comments ${W_NS}>${parts.comments}</w:comments>`;
   }
   return buildZip(files);
 }
@@ -113,25 +129,16 @@ function withKnowledgeDir(run: (dir: string) => Promise<void> | void): Promise<v
 
 /* ── 词表对账 ─────────────────────────────────────────────────── */
 
-test("错别字表与插件 references/typo-dictionary.md 逐条一致", () => {
-  const mdPath = resolve(
-    import.meta.dirname,
-    "../../review-skills-plugin/skills/review-proofread/references/typo-dictionary.md",
-  );
-  assert.ok(existsSync(mdPath), `找不到词表文件：${mdPath}`);
-  const pairs: Array<[string, string]> = [];
-  for (const line of readFileSync(mdPath, "utf8").split(/\r?\n/u)) {
-    const match = /^\|\s*([^|]+?)\s*\|\s*([^|]+?)\s*\|\s*$/u.exec(line);
-    if (!match) continue;
-    const wrong = match[1]!.trim();
-    if (wrong === "错误" || /^-+$/u.test(wrong)) continue;
-    pairs.push([wrong, match[2]!.trim()]);
+test("内置错别字表：218 组、错词不重复、改正词非空且不等同原词", () => {
+  assert.equal(PROOFREAD_TYPO_DICTIONARY.length, 218);
+  const seen = new Set<string>();
+  for (const [wrong, right] of PROOFREAD_TYPO_DICTIONARY) {
+    assert.ok(wrong.length > 0, "错词不能为空");
+    assert.ok(right.length > 0, `「${wrong}」缺少改正词`);
+    assert.notEqual(wrong, right, `「${wrong}」的改正词与原词相同`);
+    assert.ok(!seen.has(wrong), `错词重复：${wrong}`);
+    seen.add(wrong);
   }
-  assert.equal(pairs.length, 218);
-  assert.deepEqual(
-    PROOFREAD_TYPO_DICTIONARY.map(([wrong, right]) => `${wrong}>${right}`),
-    pairs.map(([wrong, right]) => `${wrong}>${right}`),
-  );
 });
 
 /* ── 规则命中 ─────────────────────────────────────────────────── */
@@ -241,6 +248,38 @@ test("docx：正文（含拆分 run、表格）与页眉页脚一并提取并扫
       assert.ok(result.textPath && result.textPath.endsWith(".md") && existsSync(result.textPath));
       assert.ok(result.notice && /页眉/u.test(result.notice));
     });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("docx：脚注、尾注与批注随正文一并提取并纳入扫描范围", () => {
+  const buffer = docx({
+    body: "<w:p><w:r><w:t>正文内容</w:t></w:r></w:p>",
+    footnotes: "<w:p><w:r><w:t>脚注 帐号</w:t></w:r></w:p>",
+    endnotes: "<w:p><w:r><w:t>尾注 帐号</w:t></w:r></w:p>",
+    comments: "<w:p><w:r><w:t>批注 帐号</w:t></w:r></w:p>",
+  });
+  const extracted = extractDocxText(buffer);
+  assert.match(extracted.text, /== 脚注 ==\n脚注 帐号/u);
+  assert.match(extracted.text, /== 尾注 ==\n尾注 帐号/u);
+  assert.match(extracted.text, /== 批注 ==\n批注 帐号/u);
+  assert.deepEqual(extracted.parts, ["正文", "脚注", "尾注", "批注"]);
+});
+
+test("正文快照清理：超过保留期的旧快照在下次落盘时移除，新快照保留", () => {
+  const dir = mkdtempSync(join(tmpdir(), "reactor-snapshot-"));
+  try {
+    const target = join(dir, "review-text");
+    mkdirSync(target, { recursive: true });
+    const oldFile = join(target, "old.md");
+    writeFileSync(oldFile, "old snapshot", "utf8");
+    const oldTime = new Date(Date.now() - 31 * 24 * 60 * 60 * 1000);
+    utimesSync(oldFile, oldTime, oldTime);
+
+    const kept = persistReviewText("fresh snapshot", dir);
+    assert.ok(kept && existsSync(kept));
+    assert.equal(existsSync(oldFile), false, "超过 30 天的旧快照应被清理");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

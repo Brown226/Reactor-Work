@@ -8,6 +8,7 @@ import {
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 import { scheduleReviewQuoteHighlight } from "@/lib/quoteHighlightDom.js";
 import { ReviewQuoteCallout } from "@/review/ReviewQuoteCallout.js";
+import { canAdoptReviewIssue } from "@/review/reviewFixRequest.js";
 import { useReviewMarksStore } from "@/store/reviewMarksStore.js";
 import type { QuoteHighlightTarget } from "@/lib/quoteSearch.js";
 import { logger } from "@/logger.js";
@@ -307,7 +308,7 @@ export function PreviewPaneOfficeDocxContent({
         note={quoteHighlight?.note}
         hostRef={calloutHostRef}
         marked={quoteMarked}
-        {...(quoteMark ? { onToggleMarked: onToggleQuoteMark } : {})}
+        {...(quoteMark && canAdoptReviewIssue(quoteMark) ? { onToggleMarked: onToggleQuoteMark } : {})}
         onDismiss={() => setQuoteRange(null)}
       />
     </div>

@@ -160,8 +160,8 @@ export function locateIssue(
   // 缺失型/结构型/内容型发现没有原文片段可摘：不定位、不编造，只保留 location 供展示。
   const originalText = issue.originalText ?? "";
   const span = originalText ? locateOriginalText(text, originalText, issue.occurrence) : null;
-  const location = issue.location?.trim();
-  const message = location ? `${issue.description}（${location}）` : issue.description;
+  const location = issue.location?.trim() || null;
+  const message = issue.description;
   if (!span) {
     return {
       code: issue.ruleCode,
@@ -175,6 +175,7 @@ export function locateIssue(
       matchKind: "not_found",
       located: false,
       suggestion: issue.suggestion ?? null,
+      location,
       message,
     };
   }
@@ -191,6 +192,7 @@ export function locateIssue(
     matchKind: exact ? "exact" : "normalized",
     located: true,
     suggestion: issue.suggestion ?? null,
+    location,
     message,
   };
 }
@@ -366,8 +368,9 @@ export const reportReviewIssuesToolEntry: ToolEntry = {
           ? "**无法定位**"
           : "";
       const quoted = issue.quoted ? `「${issue.quoted}」 ` : "";
+      const location = issue.location ? `（${issue.location}）` : "";
       lines.push(
-        `- [${issue.severity}] ${issue.code} ${position} ${quoted}${issue.message}` +
+        `- [${issue.severity}] ${issue.code} ${position} ${location}${quoted}${issue.message}` +
           `${issue.suggestion ? ` → ${issue.suggestion}` : ""}`,
       );
     }

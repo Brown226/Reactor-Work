@@ -1,7 +1,7 @@
 {
   "name": "review-skills",
-  "version": "0.3.0",
-  "description": "Built-in file review skills: a comprehensive model-led review (default), plus basic proofreading, full-text consistency, review-against-reference, contract risk, and standard reference check. Ships inside the installer and works offline; the standard catalog itself is synced from the enterprise server.",
+  "version": "0.4.0",
+  "description": "Built-in file review skill: a model-led comprehensive review (read the full document, choose review dimensions by document type, and produce whole-document feedback). Deterministic evidence comes from built-in ProofreadScan / KnowledgeCheck tools. Ships inside the installer and works offline; the standard catalog itself is synced from the enterprise server.",
   "author": { "name": "Z.ai" },
   "license": "MIT",
   "skills": "skills"

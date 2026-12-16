@@ -155,7 +155,7 @@ const OFFICE_ALLOWED: Array<[string, unknown]> = [
   ["Glob", { pattern: "**/*.docx" }],
   ["Grep", { pattern: "条款" }],
   ["Skill", { skill: "docx" }],
-  ["Skill", { skill: "review-proofread" }],
+  ["Skill", { skill: "review-comprehensive" }],
   ["Agent", { prompt: "x" }],
   ["TodoWrite", {}],
   ["AskUserQuestion", {}],

@@ -631,7 +631,7 @@ import {
 } from "./server-rules/serverRulesSyncService.js";
 // 知识缓存同步：工厂同上（根 index 只导出 descriptor/类型，避免 renderer 包拉进 node:fs）。
 import { createKnowledgeSyncService } from "./knowledge/knowledgeSyncService.js";
-import type { IKnowledgeSyncService } from "./knowledge/knowledgeSyncService.js";
+import { IKnowledgeSyncService } from "./accessor.js";
 import {
   createServerV2EngineeringConnectorSync,
   setEngineeringCatalogRequired,
@@ -3853,7 +3853,9 @@ export function createLocalServices(options: {
     // 企业服务端技能同步：server-skills 目录唯一写者；UI 经此手动同步/更新/卸载。
     .register(IServerSkillSyncService, serverSkillSyncService)
     // 企业服务端 Agent 同步：server-agents 目录唯一写者；UI 经此安装/启停/卸载/手动同步。
-    .register(IServerAgentSyncService, serverAgentSyncService);
+    .register(IServerAgentSyncService, serverAgentSyncService)
+    // 审查知识缓存同步：设置页展示缓存状态并支持手动立即同步。
+    .register(IKnowledgeSyncService, knowledgeSyncService);
   if (isDesktopAttachedRemote || options.providerProvisioningTargetEnabled === true) {
     services.register(
       IProviderProvisioningTargetService,

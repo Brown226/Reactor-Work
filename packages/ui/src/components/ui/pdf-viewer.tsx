@@ -18,6 +18,7 @@ import { isAppleKeyboardPlatform } from "@/lib/keyboardShortcuts.js";
 import { createPdfJsDocumentOptions } from "@/lib/pdfJsAssets.js";
 import { scheduleReviewQuoteHighlight } from "@/lib/quoteHighlightDom.js";
 import { ReviewQuoteCallout } from "@/review/ReviewQuoteCallout.js";
+import { canAdoptReviewIssue } from "@/review/reviewFixRequest.js";
 import { useReviewMarksStore } from "@/store/reviewMarksStore.js";
 import { createQuotePageScan, type QuoteHighlightTarget } from "@/lib/quoteSearch.js";
 
@@ -654,7 +655,7 @@ export function PdfViewer({
         note={quoteHighlight?.note}
         hostRef={calloutHostRef}
         marked={quoteMarked}
-        {...(quoteMark ? { onToggleMarked: onToggleQuoteMark } : {})}
+        {...(quoteMark && canAdoptReviewIssue(quoteMark) ? { onToggleMarked: onToggleQuoteMark } : {})}
         onDismiss={() => setQuoteRange(null)}
       />
     </div>

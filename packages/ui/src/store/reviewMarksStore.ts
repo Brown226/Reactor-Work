@@ -18,7 +18,11 @@ export type ReviewMark = ReviewQuoteMarkTarget & {
 };
 
 interface ReviewMarksState {
+  /** 当前标记所属的会话/工作区 scope；切换 scope 时清空旧标记，避免跨会话发送 */
+  scopeKey: string | null;
   marks: Record<string, ReviewMark>;
+  /** 面板挂载/会话切换时调用：scope 变化即丢弃上一会话的采纳决定 */
+  ensureScope: (scopeKey: string) => void;
   /** 传 target + 时间戳：调用方不该关心 markedAt 这类存储细节 */
   toggle: (target: ReviewQuoteMarkTarget, markedAt?: number) => void;
   remove: (key: string) => void;
@@ -26,7 +30,13 @@ interface ReviewMarksState {
 }
 
 export const useReviewMarksStore = create<ReviewMarksState>((set) => ({
+  scopeKey: null,
   marks: {},
+  ensureScope: (scopeKey) =>
+    set((state) => {
+      if (state.scopeKey === scopeKey) return {};
+      return { scopeKey, marks: {} };
+    }),
   toggle: (target, markedAt = Date.now()) =>
     set((state) => {
       const next = { ...state.marks };

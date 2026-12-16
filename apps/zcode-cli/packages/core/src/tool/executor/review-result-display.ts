@@ -58,6 +58,7 @@ function boundIssues(issues: readonly ReviewDisplayIssue[]): {
     quoted: boundDisplayText(issue.quoted, REVIEW_DISPLAY_MAX_QUOTED_CHARS).value,
     message: boundDisplayText(issue.message, REVIEW_DISPLAY_MAX_MESSAGE_CHARS).value,
     suggestion: bound(issue.suggestion, REVIEW_DISPLAY_MAX_SUGGESTION_CHARS),
+    ...(issue.location !== undefined ? { location: bound(issue.location, 200) } : {}),
     ...(issue.normalized !== undefined
       ? { normalized: boundDisplayText(issue.normalized, REVIEW_DISPLAY_MAX_NORMALIZED_CHARS).value }
       : {}),
@@ -85,6 +86,7 @@ function createKnowledgeCheckDisplay(output: unknown): ReviewDisplayPayload | un
       startOffset: issue.startOffset,
       endOffset: issue.endOffset,
       suggestion: issue.suggestion,
+      location: null,
       normalized: issue.normalized,
       libraryNo: issue.libraryNo,
       libraryName: issue.libraryName,
@@ -122,6 +124,7 @@ function createReportIssuesDisplay(output: unknown): ReviewDisplayPayload | unde
       startOffset: issue.startOffset,
       endOffset: issue.endOffset,
       suggestion: issue.suggestion,
+      location: issue.location ?? null,
       occurrences: issue.occurrences,
       matchedOccurrence: issue.matchedOccurrence,
       matchKind: issue.matchKind,

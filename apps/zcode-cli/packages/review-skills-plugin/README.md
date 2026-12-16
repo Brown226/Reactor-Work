@@ -1,11 +1,8 @@
 # review-skills（审查技能·内置插件）
 
-文件审查板块的 6 个技能，**随安装包内置**，不经企业服务端下发。用户装完即可在办公模式
-草稿区的「文件审查」快捷按钮里用到，离线（内网无公网）环境下同样可用。
+文件审查板块的 **1 个技能**——「综合审查」（`review-comprehensive`），**随安装包内置**，不经企业服务端下发，离线（内网无公网）环境下同样可用。
 
-默认入口是「综合审查」：由模型通读全文、按文档体裁自定维度并出整篇评审意见；其余 5 个专项
-技能（基础校对 / 全文一致性 / 以文审文 / 合同风险审查 / 标准引用自检）保留为专项快捷入口，
-确定性工具（`ProofreadScan` / `KnowledgeCheck`）在其中承担取证职责。
+草稿区不再提供审查类型快捷卡片；用户直接在输入框提出审查请求（如「全面审查这份报告」「帮我校对这份文件」「核对引用的标准是否现行有效」）即可，由综合审查技能统一处理。模型先通读全文、按文档体裁确定评审维度并给出整篇评审意见；确定性工具（`ProofreadScan` / `KnowledgeCheck`）只承担取证职责。
 
 ## 为什么是内置插件而不是服务端技能
 
@@ -18,26 +15,17 @@
 
 ```
 .zcode-plugin/plugin.json        插件清单（skills: "skills"）
-skills/review-comprehensive/     综合审查（默认入口：模型通读全文、按体裁自定维度出评审意见）
-skills/review-proofread/         基础校对（含 references/typo-dictionary.md 218 组错词、punctuation-rules.md）
-skills/review-consistency/       全文一致性
-skills/review-compare/           以文审文
-skills/review-contract/          合同风险审查
-skills/review-standard-check/    标准引用自检（强制走 KnowledgeCheck 确定性比对）
+skills/review-comprehensive/     综合审查（模型通读全文、按体裁自定维度出评审意见）
 ```
 
 ## 数据边界
 
 技能只固化**判定规则与输出格式**。需要真值的地方一律走端侧数据：
 
-- 基础校对的确定性扫描 → `ProofreadScan`（core 内置工具，一次解包 docx 正文/页眉页脚并扫描
-  218 组错别字、标点、单位大小写、全角字母数字；自动读 `~/.reactor/knowledge/terminology.json` 做白名单过滤）；
+- 确定性校对扫描 → `ProofreadScan`（core 内置工具，一次解包 docx 正文/页眉页脚并扫描
+  218 组错别字、标点、单位大小写、全角字母数字；错词表在 core 的 `proofread-dictionary.ts`，
+  自动读 `~/.reactor/knowledge/terminology.json` 做白名单过滤）；
 - 标准编号/名称/状态 → `KnowledgeCheck`（`action=standards`），读 `~/.reactor/knowledge/standards.json`；
 - 术语白名单 → `KnowledgeCheck`（`action=terminology`）；规范库 → `action=rules`。
 
 这三份缓存的来源是管理台（企业服务端），技能自身不联网、也不内置标准数据。
-
-## 绑定关系
-
-办公模式输入框下方的审查快捷按钮与技能一一对应（见 `packages/ui/src/v4/reviewQuickActionPrompts.ts`），
-按钮预填的正文里带 `$<skill-name>` 技能引用。

@@ -68,6 +68,8 @@ export interface QuoteHighlightNote {
   severity?: "error" | "warning" | "info";
   /** 第几行（文本行号，给人看的） */
   line?: number;
+  /** 人类可读位置（章节/表格/段落），可空 */
+  location?: string | null;
 }
 
 const FULL_WIDTH_START = 0xff01;

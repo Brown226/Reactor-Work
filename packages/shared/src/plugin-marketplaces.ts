@@ -32,7 +32,7 @@ export const DEFAULT_ENABLED_OFFICIAL_PLUGIN_IDS: ReadonlySet<string> = new Set(
   "skill-creator@zcode-plugins-official",
   "plugin-creator@zcode-plugins-official",
   "zcode-guide@zcode-plugins-official",
-  // 审查技能：文件审查板块的 6 个技能随包内置（草稿区审查快捷卡片按技能名硬绑定它）。
+  // 审查技能：文件审查板块只保留综合审查技能随包内置。
   // 该集合必须与 official-plugin-definitions.ts 里标了 defaultEnabled 的插件逐一对应，
   // bootstrap 的 default-enabled-ids.test.ts 机械对照两者。
   "review-skills@zcode-plugins-official",

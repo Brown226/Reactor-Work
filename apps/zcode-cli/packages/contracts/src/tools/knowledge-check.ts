@@ -7,7 +7,9 @@
  *  - `standards`：把文档里引用的标准编号拿到**本地标准库索引**里做确定性比对（零 LLM），
  *    判出「已废止 / 引用未注年代号 / 编号不存在 / 未收录」，并给出库中现行版本。
  *  - `terminology`：把候选词拿到**术语白名单**里过滤（命中即丢弃）——校对型审查防专业词误报。
- *  - `rules`：取**规范库**（条文/审点）条目，供 agent 逐条核对（以库审文）。
+ *
+ * 注：`rules`（规范库/以库审文）模式已下线——Server-V2 已移除 rulelibraries 模块，
+ * 端侧没有可读的规范库数据源；待后端与数据补齐后再恢复，避免工具空转误导模型。
  *
  * 为什么是「读本地缓存」而不是工具自己去请求服务端：端侧缓存由主仓的同步服务写入用户数据目录，
  * 工具只读文件 —— 审查不依赖网络可达，令牌也不随缓存落到 Agent 进程。
@@ -27,14 +29,14 @@ import { toToolJsonSchema } from "./json-schema.js";
 export const KNOWLEDGE_CHECK_TOOL_NAME = "KnowledgeCheck";
 
 /** 三个知识子域。名字与 repo 里的目录一致（standards / terminology / rule-libraries）。 */
-export const KNOWLEDGE_CHECK_ACTIONS = ["standards", "terminology", "rules"] as const;
+export const KNOWLEDGE_CHECK_ACTIONS = ["standards", "terminology"] as const;
 
 export const KnowledgeCheckInputSchema = z
   .object({
     action: z
       .enum(KNOWLEDGE_CHECK_ACTIONS)
       .describe(
-        "standards=标准引用自检（需 text）；terminology=术语白名单过滤（需 candidates）；rules=读规范库条文/审点",
+        "standards=标准引用自检（需 text/textFile）；terminology=术语白名单过滤（需 candidates）",
       ),
     text: z
       .string()
@@ -56,19 +58,6 @@ export const KnowledgeCheckInputSchema = z
       .array(z.string())
       .optional()
       .describe("action=terminology 时待过滤的候选词（例如校对报出的疑似错词）"),
-    libraryId: z
-      .number()
-      .int()
-      .positive()
-      .optional()
-      .describe("action=rules 时指定规范库 id；缺省返回所有已发布库的条目概要"),
-    limit: z
-      .number()
-      .int()
-      .positive()
-      .max(500)
-      .optional()
-      .describe("action=rules 时最多返回条目数，缺省 100"),
   })
   .strict();
 
@@ -173,7 +162,7 @@ export interface KnowledgeCheckOutput {
   whitelisted: string[];
   /** terminology 模式：未命中、需要继续人工/模型判断的候选 */
   remaining: string[];
-  /** rules 模式：条文/审点条目 */
+  /** 兼容保留：规范库模式已下线，恒为空数组 */
   items: KnowledgeRuleItem[];
   /** 缓存缺失时的可执行提示（例如「请在桌面端登录后切换到办公模式以同步知识库」） */
   notice: string | null;

@@ -7,8 +7,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { buildReviewFixPrompt, groupReviewMarksBySource } from "../src/review/reviewFixRequest.js";
-import type { ReviewMark } from "../src/store/reviewMarksStore.js";
+import {
+  buildReviewFixPrompt,
+  canAdoptReviewIssue,
+  groupReviewMarksBySource,
+} from "../src/review/reviewFixRequest.js";
+import { useReviewMarksStore, type ReviewMark } from "../src/store/reviewMarksStore.js";
 
 function mark(overrides: Partial<ReviewMark> = {}): ReviewMark {
   return {
@@ -59,6 +63,30 @@ test("多条按用户拍板顺序编号；多次出现的片段带上第几次",
   assert.match(prompt, /第 3 次出现/);
   // 没有建议时不许编一个改法：明确让模型按描述最小改动、拿不准就跳过
   assert.match(prompt, /无法确定时跳过并说明/);
+});
+
+test("采纳准入：只允许有可执行建议的 .docx 条目，其它文件给出跳过说明", () => {
+  assert.equal(canAdoptReviewIssue(mark()), true);
+  assert.equal(canAdoptReviewIssue(mark({ sourcePath: "E:/说明.pdf" })), false);
+  assert.equal(canAdoptReviewIssue(mark({ suggestion: "需人工确认" })), false);
+  assert.equal(canAdoptReviewIssue(mark({ quoted: "" })), false);
+
+  const prompt = buildReviewFixPrompt([mark({ sourcePath: "E:/说明.pdf" })]);
+  assert.ok(prompt);
+  assert.doesNotMatch(prompt, /逐条用 `docx_patch`/);
+  assert.match(prompt, /不要对它使用 `docx_patch`/);
+});
+
+test("采纳标记按会话 scope 隔离：切换 scope 清空上一会话标记，同 scope 保留", () => {
+  const store = useReviewMarksStore.getState();
+  store.ensureScope("session-a");
+  store.toggle(mark() as never, 1);
+  assert.equal(Object.keys(useReviewMarksStore.getState().marks).length, 1);
+  useReviewMarksStore.getState().ensureScope("session-a");
+  assert.equal(Object.keys(useReviewMarksStore.getState().marks).length, 1);
+  useReviewMarksStore.getState().ensureScope("session-b");
+  assert.equal(Object.keys(useReviewMarksStore.getState().marks).length, 0);
+  useReviewMarksStore.getState().clear();
 });
 
 test("跨文件分组；没有标记时不生成指令", () => {

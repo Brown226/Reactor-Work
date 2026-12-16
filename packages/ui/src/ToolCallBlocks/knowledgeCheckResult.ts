@@ -21,6 +21,8 @@ export interface ReviewIssueView {
   libraryName: string | null;
   libraryStatus: string | null;
   suggestion: string | null;
+  /** 人类可读位置（章节/表格/段落），可空 */
+  location: string | null;
   message: string;
   /** 片段在正文里出现的次数；`ReportReviewIssues` 会填，标准自检恒为 1 */
   occurrences: number;
@@ -153,6 +155,7 @@ function parseIssue(raw: unknown): ReviewIssueView | null {
     libraryName: readString(record["libraryName"]),
     libraryStatus: readString(record["libraryStatus"]),
     suggestion: readString(record["suggestion"]),
+    location: readString(record["location"]),
     message,
     occurrences: readNumber(record["occurrences"]) ?? 1,
     matchedOccurrence: readNumber(record["matchedOccurrence"]) ?? 1,

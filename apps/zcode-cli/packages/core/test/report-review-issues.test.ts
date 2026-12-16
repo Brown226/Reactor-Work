@@ -189,7 +189,7 @@ test("工具：归一化命中的条数与多次出现的条数都进 notice", a
   assert.match(result.notice ?? "", /出现多次/);
 });
 
-test("工具：locateIssue 把 location 并进问题描述，供卡片显示", () => {
+test("工具：locateIssue 把 location 保留为独立字段，不混进 message", () => {
   const issue = locateIssue(TEXT, {
     severity: "info",
     ruleCode: "TYPO-002",
@@ -197,7 +197,8 @@ test("工具：locateIssue 把 location 并进问题描述，供卡片显示", (
     description: "标题缺编号",
     location: "§1",
   });
-  assert.match(issue.message, /§1/);
+  assert.equal(issue.location, "§1");
+  assert.equal(issue.message, "标题缺编号");
   assert.equal(issue.located, true);
 });
 
@@ -217,7 +218,7 @@ test("工具：没有原文片段的位置型发现不定位、不编造，notic
     },
     {} as never,
   )) as {
-    issues: { located: boolean; quoted: string; message: string; startOffset: number }[];
+    issues: { located: boolean; quoted: string; location: string | null; message: string; startOffset: number }[];
     summary: { total: number; unlocated: number };
     notice: string | null;
   };
@@ -227,7 +228,8 @@ test("工具：没有原文片段的位置型发现不定位、不编造，notic
   assert.equal(result.issues[0]!.located, false);
   assert.equal(result.issues[0]!.startOffset, -1);
   assert.equal(result.issues[0]!.quoted, "", "不得编造原文片段");
-  assert.match(result.issues[0]!.message, /第三章/);
+  assert.equal(result.issues[0]!.location, "第三章");
+  assert.equal(result.issues[0]!.message, "全篇缺少对标指标对照表");
   assert.match(result.notice ?? "", /位置型发现/);
   assert.doesNotMatch(result.notice ?? "", /找不到对应片段/, "无原文片段不应被说成原文对不上");
 });

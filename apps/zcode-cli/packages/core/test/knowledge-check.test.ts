@@ -194,32 +194,18 @@ function seedStandards(cacheDir: string, fetchedAt: string): void {
   );
 }
 
-test("工具：rules 空库是合法状态，不得判 stale、不得提管理台", () =>
-  withTempCache(async (cacheDir) => {
-    writeFileSync(
-      join(cacheDir, "rule-libraries.json"),
-      JSON.stringify({ fetchedAt: new Date().toISOString(), libraries: [], items: {} }),
-      "utf8",
-    );
-    const result = (await knowledgeCheckToolEntry.handler({ action: "rules" }, {} as never)) as {
-      stale: boolean;
-      notice: string | null;
-      items: unknown[];
-    };
-    assert.equal(result.stale, false, "服务器上就是 0 个已发布库，同步多少次都不会变");
-    assert.deepEqual(result.items, []);
-    assert.match(result.notice ?? "", /没有已发布的规范库|未启用/);
-    assert.ok(!/管理台/.test(result.notice ?? ""), "notice 面向普通用户，不能提管理台操作");
-  }));
+test("工具：rules 模式已下线，入参校验直接拒绝，避免空转诱导模型", async () => {
+  await assert.rejects(() => knowledgeCheckToolEntry.handler({ action: "rules" }, {} as never));
+});
 
 test("工具：缓存缺失才判 stale，并给出可执行提示", () =>
-  withTempCache(async (cacheDir) => {
+  withTempCache(async () => {
     const result = (await knowledgeCheckToolEntry.handler(
-      { action: "rules" },
+      { action: "terminology", candidates: ["安全壳"] },
       {} as never,
     )) as { stale: boolean; notice: string };
     assert.equal(result.stale, true);
-    assert.match(result.notice, /同步知识库/);
+    assert.match(result.notice, /同步知识库|不可读|不可用/);
   }));
 
 test("工具：旧快照只提示不判失败（stale=false + notice 说明快照年龄）", () =>

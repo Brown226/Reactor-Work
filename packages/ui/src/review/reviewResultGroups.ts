@@ -86,6 +86,7 @@ export interface ReviewResultItem {
   quoted: string;
   message: string;
   suggestion: string | null;
+  location: string | null;
   line: number;
   startOffset: number;
   endOffset: number;
@@ -192,6 +193,7 @@ function toItem(
     quoted: issue.quoted,
     message: issue.message,
     suggestion: issue.suggestion,
+    location: issue.location,
     line: issue.line,
     startOffset: issue.startOffset,
     endOffset: issue.endOffset,
@@ -311,6 +313,55 @@ export function collectReviewResults(rows: readonly AssistantWorkRow[]): ReviewR
     stale,
     notices,
     textPaths,
+  };
+}
+
+export type ReviewResultFilter = "all" | "error" | "warning" | "info" | "unlocated";
+
+function countTotals(items: readonly ReviewResultItem[]): ReviewResultTotals {
+  const totals = emptyTotals();
+  for (const item of items) addToTotals(totals, item);
+  return totals;
+}
+
+/**
+ * 按严重度/未定位筛选聚合结果：只保留命中的问题条，并重算各层计数。
+ * filter=all 时原样返回，避免无意义拷贝。
+ */
+export function filterReviewResultGathering(
+  gathering: ReviewResultGathering,
+  filter: ReviewResultFilter,
+  query = "",
+): ReviewResultGathering {
+  const needle = query.trim().toLowerCase();
+  if (filter === "all" && !needle) return gathering;
+  const matches = (item: ReviewResultItem): boolean => {
+    const matchesFilter =
+      filter === "all" ? true : filter === "unlocated" ? !item.located : item.severity === filter;
+    if (!matchesFilter) return false;
+    if (!needle) return true;
+    return [item.code, item.quoted, item.message, item.suggestion ?? "", item.location ?? ""].some(
+      (value) => value.toLowerCase().includes(needle),
+    );
+  };
+  const sections = gathering.sections
+    .map((section) => {
+      const codeGroups = section.codeGroups
+        .map((group) => {
+          const items = group.items.filter(matches);
+          return { ...group, items, totals: countTotals(items) };
+        })
+        .filter((group) => group.items.length > 0);
+      return { ...section, codeGroups, totals: countTotals(codeGroups.flatMap((group) => group.items)) };
+    })
+    .filter((section) => section.codeGroups.length > 0);
+  const totals = countTotals(sections.flatMap((section) => section.codeGroups.flatMap((group) => group.items)));
+  return {
+    ...gathering,
+    hasContent: totals.total > 0 || gathering.terminology.length > 0,
+    sections,
+    totals,
+    passed: 0,
   };
 }
 

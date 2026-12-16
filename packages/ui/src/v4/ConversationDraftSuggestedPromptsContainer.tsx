@@ -135,8 +135,7 @@ export function ConversationDraftSuggestedPromptsContainer({
     rpcReady: resolution.rpcReady,
     workspaceKey,
   });
-  // 推荐池内容按开关取；审查类型卡片已拆到 composer 上方的 DraftReviewQuickActions，
-  // 不在此容器内渲染。
+  // 推荐池内容按开关取。
   const items = useMemo(
     () =>
       // 「主动任务推荐」开关只决定推荐池内容：开=主动推荐池，关=场景推荐池。

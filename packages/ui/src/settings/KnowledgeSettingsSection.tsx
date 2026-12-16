@@ -13,6 +13,7 @@ import { useCallback, useEffect, useState } from "react";
 import { ArrowUpRight, RefreshCw } from "lucide-react";
 
 import { LOCAL_KNOWLEDGE_GATEWAY_TOKEN_HEADER } from "@zcode/shared";
+import type { KnowledgeSyncStatus } from "@zcode/services";
 
 import { Button } from "@/components/ui/button.js";
 import { cn } from "@/components/lib/utils.js";
@@ -125,8 +126,48 @@ export function KnowledgeSettingsSection({ isDesktop = false }: KnowledgeSetting
   const [modelError, setModelError] = useState("");
   /** 切换 embedding 后提示需要重建索引，避免用户以为立刻生效。 */
   const [modelChangedHint, setModelChangedHint] = useState(false);
+  // 审查知识缓存（标准清单 / 术语白名单 / 规范库）同步状态与手动刷新。
+  const reviewSyncService = services?.knowledgeSyncService;
+  const [reviewSyncStatus, setReviewSyncStatus] = useState<KnowledgeSyncStatus | null>(null);
+  const [reviewSyncBusy, setReviewSyncBusy] = useState(false);
+  const [reviewSyncOutcome, setReviewSyncOutcome] = useState<"idle" | "ok" | "loggedOut" | "failed">(
+    "idle",
+  );
 
   const label = useCallback((id: string) => intl.formatMessage({ id }), [intl]);
+
+  const refreshReviewSyncStatus = useCallback(async () => {
+    if (!reviewSyncService) {
+      setReviewSyncStatus(null);
+      return;
+    }
+    try {
+      setReviewSyncStatus(await reviewSyncService.getStatus());
+    } catch {
+      setReviewSyncStatus(null);
+    }
+  }, [reviewSyncService]);
+
+  useEffect(() => {
+    void refreshReviewSyncStatus();
+  }, [refreshReviewSyncStatus]);
+
+  const handleReviewSync = useCallback(async () => {
+    if (!reviewSyncService || reviewSyncBusy) return;
+    setReviewSyncBusy(true);
+    setReviewSyncOutcome("idle");
+    try {
+      const result = await reviewSyncService.sync();
+      setReviewSyncOutcome(
+        result.ok ? "ok" : result.standards === "logged-out" ? "loggedOut" : "failed",
+      );
+      await refreshReviewSyncStatus();
+    } catch {
+      setReviewSyncOutcome("failed");
+    } finally {
+      setReviewSyncBusy(false);
+    }
+  }, [refreshReviewSyncStatus, reviewSyncBusy, reviewSyncService]);
 
   const gatewayAuth = useCallback(async () => {
     const getAuth = platform?.getLocalKnowledgeGatewayAuth;
@@ -379,6 +420,24 @@ export function KnowledgeSettingsSection({ isDesktop = false }: KnowledgeSetting
     void probe();
   }, [probe]);
 
+  const reviewFetchedAt =
+    [reviewSyncStatus?.standards?.fetchedAt, reviewSyncStatus?.terminology?.fetchedAt]
+      .filter((value): value is string => Boolean(value))
+      .sort()
+      .pop() ?? "";
+  const reviewSyncStatusText = !reviewSyncService
+    ? label("settings.knowledge.reviewCacheUnavailable")
+    : reviewSyncStatus?.standards || reviewSyncStatus?.terminology
+      ? intl.formatMessage(
+          { id: "settings.knowledge.reviewCacheSummary" },
+          {
+            standards: reviewSyncStatus.standards?.count ?? 0,
+            terminology: reviewSyncStatus.terminology?.count ?? 0,
+            fetchedAt: reviewFetchedAt ? new Date(reviewFetchedAt).toLocaleString() : "—",
+          },
+        )
+      : label("settings.knowledge.reviewCacheEmpty");
+
   const statusText =
     status === "running"
       ? label("settings.knowledge.engineRunning")
@@ -441,6 +500,50 @@ export function KnowledgeSettingsSection({ isDesktop = false }: KnowledgeSetting
               aria-hidden
             />
           </button>
+        </div>
+
+        <div className="border-t border-border px-4 py-2.5">
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="min-w-0 flex-1 truncate text-ui-base text-foreground">
+              {label("settings.knowledge.reviewCacheTitle")}
+            </span>
+            <span
+              className="shrink-0 text-ui-sm text-foreground-subtle"
+              data-testid="review-knowledge-sync-status"
+            >
+              {reviewSyncStatusText}
+            </span>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="gap-1.5"
+              disabled={!reviewSyncService || reviewSyncBusy}
+              onClick={() => void handleReviewSync()}
+            >
+              <RefreshCw
+                className={cn("size-3.5", reviewSyncBusy && "animate-spin")}
+                aria-hidden
+              />
+              {label("settings.knowledge.reviewCacheSyncNow")}
+            </Button>
+          </div>
+          {reviewSyncOutcome !== "idle" ? (
+            <p
+              className={cn(
+                "mt-1 text-ui-xs",
+                reviewSyncOutcome === "ok" ? "text-success" : "text-destructive",
+              )}
+            >
+              {label(
+                reviewSyncOutcome === "ok"
+                  ? "settings.knowledge.reviewCacheSyncOk"
+                  : reviewSyncOutcome === "loggedOut"
+                    ? "settings.knowledge.reviewCacheSyncLoggedOut"
+                    : "settings.knowledge.reviewCacheSyncFailed",
+              )}
+            </p>
+          ) : null}
         </div>
 
         {/*

@@ -64,3 +64,49 @@ export function useSendReviewFixRequest(
 
   return { send, count: sorted.length, sending };
 }
+
+function buildReviewExportPrompt(format: "docx" | "xlsx"): string {
+  const label = format === "xlsx" ? "Excel（.xlsx）" : "Word（.docx）";
+  return (
+    `请把本轮审查结果用 ExportReviewReport 导出为 ${label} 审查报告：` +
+    "使用已经上报的问题、总体评价与审查范围，不要重新审查；完成后告诉我输出文件路径。"
+  );
+}
+
+/** 面板上的「导出报告」：发一轮新消息让 Agent 调用 ExportReviewReport。 */
+export function useSendReviewExportRequest(sessionId: string | null): {
+  send: (format?: "docx" | "xlsx") => Promise<ReviewFixSendResult>;
+  sending: boolean;
+} {
+  const { sendCommand } = useV4Conversation();
+  const [sending, setSending] = useState(false);
+  const send = useCallback(
+    async (format: "docx" | "xlsx" = "docx"): Promise<ReviewFixSendResult> => {
+    if (!sessionId) return { ok: false, reason: "no-session" };
+    if (sending) return { ok: false, reason: "sending" };
+    setSending(true);
+    try {
+      const ack = await sendCommand(
+        createCommandEnvelope({
+          type: "sendText",
+          sessionId,
+          payload: { text: buildReviewExportPrompt(format) },
+        }),
+      );
+      if (ack.status === "accepted" || ack.status === "duplicate") {
+        return { ok: true, reason: null };
+      }
+      if (ack.status === "rejected" || ack.status === "stale" || ack.status === "noop") {
+        return { ok: false, reason: "rejected" };
+      }
+      return { ok: false, reason: "failed" };
+    } catch {
+      return { ok: false, reason: "failed" };
+    } finally {
+      setSending(false);
+    }
+    },
+    [sendCommand, sending, sessionId],
+  );
+  return { send, sending };
+}

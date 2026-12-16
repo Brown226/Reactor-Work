@@ -10,6 +10,7 @@ import test from "node:test";
 
 import {
   collectReviewResults,
+  filterReviewResultGathering,
   reviewIssueCodeFamily,
   reviewIssueCodeSuffix,
   reviewIssueFamilyLabelKey,
@@ -57,6 +58,27 @@ const ISSUES_RESULT = {
     { code: "TYPO-001", severity: "warning", quoted: "找不到的句子", message: "错别字", startOffset: -1, endOffset: -1, line: 0, located: false },
   ],
 };
+
+test("筛选：按严重度/未定位过滤并重算分组计数", () => {
+  const gathering = collectReviewResults([
+    toolRow(1, "KnowledgeCheck", STANDARDS_RESULT),
+    toolRow(2, "ReportReviewIssues", ISSUES_RESULT),
+  ]);
+  const errors = filterReviewResultGathering(gathering, "error");
+  assert.equal(errors.totals.error, 1);
+  assert.equal(errors.totals.warning, 0);
+  assert.equal(errors.sections.length, 1);
+  assert.equal(errors.passed, 0);
+  const unlocated = filterReviewResultGathering(gathering, "unlocated");
+  assert.equal(unlocated.totals.total, 1);
+  assert.equal(unlocated.totals.unlocated, 1);
+  assert.equal(filterReviewResultGathering(gathering, "info").sections.length, 0);
+  assert.equal(filterReviewResultGathering(gathering, "all"), gathering);
+  const searched = filterReviewResultGathering(gathering, "all", "废止");
+  assert.equal(searched.totals.total, 1);
+  assert.equal(searched.sections[0]!.codeGroups[0]!.items[0]!.code, "abolished");
+  assert.equal(filterReviewResultGathering(gathering, "all", "不存在的关键字").sections.length, 0);
+});
 
 test("一轮多个审查结果合并成一个面板：来源文件分节、规则码分组", () => {
   const gathering = collectReviewResults([

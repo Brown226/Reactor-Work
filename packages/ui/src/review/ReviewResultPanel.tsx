@@ -19,26 +19,40 @@ import {
   InfoIcon,
   TriangleAlertIcon,
 } from "lucide-react";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button.js";
 import { cn } from "@/components/lib/utils.js";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 import type { CodeViewerSource } from "@/lib/codeViewer.js";
 import type { QuoteHighlightNote, ReviewQuoteMarkTarget } from "@/lib/quoteSearch.js";
-import { Section, TermChips, issueCodeLabel } from "@/review/ReviewResultRows.js";
-import { useSendReviewFixRequest } from "@/review/useSendReviewFixRequest.js";
+import { Section, TermChips, issueCodeLabel, issueMarkKey } from "@/review/ReviewResultRows.js";
+import { canAdoptReviewIssue } from "@/review/reviewFixRequest.js";
+import {
+  useSendReviewExportRequest,
+  useSendReviewFixRequest,
+} from "@/review/useSendReviewFixRequest.js";
 import { useReviewMarksStore } from "@/store/reviewMarksStore.js";
 import {
   REVIEW_ISSUE_LABEL_KEYS,
+  filterReviewResultGathering,
   reviewIssueCodeFamily,
   reviewIssueFamilyLabelKey,
   shouldShowSectionTitles,
+  type ReviewResultFilter,
   type ReviewResultGathering,
   type ReviewResultItem,
 } from "@/review/reviewResultGroups.js";
 
 /** 片段数量超过这个量级时分组默认收起：面板要能一眼看完，而不是又变成一堵墙。 */
 const GROUP_AUTO_OPEN_MAX_ITEMS = 20;
+
+const RESULT_FILTERS: ReadonlyArray<{ key: ReviewResultFilter; labelId: string }> = [
+  { key: "all", labelId: "review.filter.all" },
+  { key: "error", labelId: "review.severity.error" },
+  { key: "warning", labelId: "review.severity.warning" },
+  { key: "info", labelId: "review.severity.info" },
+  { key: "unlocated", labelId: "review.issue.unlocated" },
+];
 
 export interface ReviewResultPanelProps {
   gathering: ReviewResultGathering;
@@ -108,7 +122,22 @@ export function ReviewResultPanel({
 }: ReviewResultPanelProps) {
   const { intl } = useZCodeIntl();
   const fix = useSendReviewFixRequest(sessionId ?? null);
+  const exportRequest = useSendReviewExportRequest(sessionId ?? null);
   const [sendFailed, setSendFailed] = useState(false);
+  const [exportFailed, setExportFailed] = useState(false);
+  const [filter, setFilter] = useState<ReviewResultFilter>("all");
+  const [query, setQuery] = useState("");
+  const [exportFormat, setExportFormat] = useState<"docx" | "xlsx">("docx");
+  const visibleSections = useMemo(
+    () => filterReviewResultGathering(gathering, filter, query).sections,
+    [gathering, filter, query],
+  );
+  // 采纳标记按会话/工作区隔离：切会话后旧标记不能带进新会话的「一键修改」。
+  const markScopeKey =
+    sessionId ?? `workspace:${(workspaceIdentity?.trim() || workspacePath || "").trim()}`;
+  useEffect(() => {
+    useReviewMarksStore.getState().ensureScope(markScopeKey);
+  }, [markScopeKey]);
   // 行上的采纳态与定位卡的对号共用同一份 store：一处勾上，另一处立刻是勾上的。
   const marks = useReviewMarksStore((state) => state.marks);
   const toggleMark = useReviewMarksStore((state) => state.toggle);
@@ -117,6 +146,7 @@ export function ReviewResultPanel({
   // 行上的对号与定位卡的对号共用同一份载荷；已采纳再点一次 = 取消采纳。
   const toggleRowMark = useCallback(
     (item: ReviewResultItem) => {
+      if (!canAdoptReviewIssue(item)) return;
       const title = resolveIssueTitle(intl, item);
       const codeLabel = issueCodeLabel(intl, item.code);
       toggleMark(
@@ -133,8 +163,52 @@ export function ReviewResultPanel({
     },
     [intl, toggleMark],
   );
+  const allAdoptableItems = useMemo(
+    () =>
+      gathering.sections
+        .flatMap((section) => section.codeGroups.flatMap((group) => group.items))
+        .filter(canAdoptReviewIssue),
+    [gathering],
+  );
+  const allAdoptableMarked =
+    allAdoptableItems.length > 0 &&
+    allAdoptableItems.every((item) => markedKeys.has(issueMarkKey(item)));
+  const toggleItemsMark = useCallback(
+    (items: ReviewResultItem[]) => {
+      const adoptable = items.filter(canAdoptReviewIssue);
+      if (adoptable.length === 0) return;
+      const state = useReviewMarksStore.getState();
+      const allMarked = adoptable.every((item) => Boolean(state.marks[issueMarkKey(item)]));
+      const base = Date.now();
+      let offset = 0;
+      for (const item of adoptable) {
+        const key = issueMarkKey(item);
+        const exists = Boolean(state.marks[key]);
+        if (allMarked && exists) {
+          state.remove(key);
+        } else if (!allMarked && !exists) {
+          const title = resolveIssueTitle(intl, item);
+          const codeLabel = issueCodeLabel(intl, item.code);
+          state.toggle(
+            buildMarkForItem(item, {
+              title,
+              ...(codeLabel !== title ? { code: codeLabel } : {}),
+              message: item.message,
+              suggestion: item.suggestion,
+              severity: item.severity === "none" ? "info" : item.severity,
+              line: item.line,
+              ...(item.location ? { location: item.location } : {}),
+            }),
+            base + offset,
+          );
+          offset += 1;
+        }
+      }
+    },
+    [intl],
+  );
   const groupsDefaultOpen = gathering.totals.total <= GROUP_AUTO_OPEN_MAX_ITEMS;
-  const showSectionTitles = shouldShowSectionTitles(gathering.sections);
+  const showSectionTitles = shouldShowSectionTitles(visibleSections);
 
   const openItem = useCallback(
     (item: ReviewResultItem) => {
@@ -156,6 +230,7 @@ export function ReviewResultPanel({
         suggestion: item.suggestion,
         severity: item.severity === "none" ? "info" : item.severity,
         line: item.line,
+        ...(item.location ? { location: item.location } : {}),
       } as const;
       const mark = buildMarkForItem(item, note);
       const highlight = {
@@ -260,29 +335,130 @@ export function ReviewResultPanel({
             {intl.formatMessage({ id: "review.panel.passed" }, { count: gathering.passed })}
           </span>
         ) : null}
-        {fix.count > 0 ? (
-          // 采纳了才出现：没标记时这个按钮点下去无事可做，占位只是噪音。
-          <span className="ml-auto flex items-center gap-2">
-            <span className="text-ui-xs tabular-nums text-success">
-              {intl.formatMessage({ id: "review.mark.count" }, { count: fix.count })}
-            </span>
+        <span className="ml-auto flex items-center gap-2">
+          {fix.count > 0 ? (
+            // 采纳了才出现：没标记时这个按钮点下去无事可做，占位只是噪音。
+            <>
+              <span className="text-ui-xs tabular-nums text-success">
+                {intl.formatMessage({ id: "review.mark.count" }, { count: fix.count })}
+              </span>
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                data-testid="review-clear-marks"
+                disabled={fix.sending}
+                onClick={() => useReviewMarksStore.getState().clear()}
+              >
+                {intl.formatMessage({ id: "review.mark.clear" })}
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                data-testid="review-apply-marks"
+                disabled={fix.sending}
+                onClick={() => {
+                  void fix.send().then((result) => setSendFailed(!result.ok));
+                }}
+              >
+                <CheckCheckIcon className="size-3.5" />
+                {intl.formatMessage({ id: "review.mark.apply" })}
+              </Button>
+            </>
+          ) : null}
+          {allAdoptableItems.length > 0 ? (
             <Button
               type="button"
               size="sm"
-              variant="outline"
-              data-testid="review-apply-marks"
+              variant="ghost"
+              data-testid="review-mark-all"
               disabled={fix.sending}
-              onClick={() => {
-                void fix.send().then((result) => setSendFailed(!result.ok));
-              }}
+              onClick={() => toggleItemsMark(allAdoptableItems)}
             >
-              <CheckCheckIcon className="size-3.5" />
-              {intl.formatMessage({ id: "review.mark.apply" })}
+              {intl.formatMessage({
+                id: allAdoptableMarked ? "review.mark.allUnmark" : "review.mark.allMark",
+              })}
             </Button>
-          </span>
-        ) : null}
+          ) : null}
+          <select
+            aria-label={intl.formatMessage({ id: "review.export.format" })}
+            data-testid="review-export-format"
+            value={exportFormat}
+            disabled={exportRequest.sending || !sessionId}
+            onChange={(event) => setExportFormat(event.target.value === "xlsx" ? "xlsx" : "docx")}
+            className="h-8 rounded-md border border-border/60 bg-transparent px-1.5 text-ui-xs text-foreground-subtle"
+          >
+            <option value="docx">{intl.formatMessage({ id: "review.export.formatDocx" })}</option>
+            <option value="xlsx">{intl.formatMessage({ id: "review.export.formatXlsx" })}</option>
+          </select>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            data-testid="review-export-report"
+            disabled={exportRequest.sending || !sessionId}
+            onClick={() => {
+              void exportRequest
+                .send(exportFormat)
+                .then((result) => setExportFailed(!result.ok));
+            }}
+          >
+            {intl.formatMessage({ id: "review.export.button" })}
+          </Button>
+        </span>
       </header>
+      {exportFailed ? (
+        <div className="px-1 text-ui-xs text-destructive">
+          {intl.formatMessage({ id: "review.export.failed" })}
+        </div>
+      ) : null}
 
+      {gathering.totals.total > 0 ? (
+        <div className="flex flex-wrap items-center gap-1.5" data-review-result-filters="true">
+          <input
+            type="search"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            aria-label={intl.formatMessage({ id: "review.search.placeholder" })}
+            placeholder={intl.formatMessage({ id: "review.search.placeholder" })}
+            data-testid="review-search-input"
+            className="h-7 min-w-36 flex-1 rounded-md border border-border/60 bg-transparent px-2 text-ui-xs text-foreground outline-none placeholder:text-foreground-subtlest focus-visible:border-input-border-focused"
+          />
+          {RESULT_FILTERS.map(({ key, labelId }) => {
+            const count =
+              key === "all"
+                ? gathering.totals.total
+                : key === "unlocated"
+                  ? gathering.totals.unlocated
+                  : gathering.totals[key];
+            const active = filter === key;
+            return (
+              <button
+                key={key}
+                type="button"
+                data-review-filter={key}
+                aria-pressed={active}
+                onClick={() => setFilter(key)}
+                className={cn(
+                  "inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-ui-xs transition-colors",
+                  active
+                    ? "border-input-border-focused bg-muted text-foreground"
+                    : "border-border/60 text-foreground-subtle hover:bg-surface",
+                )}
+              >
+                {intl.formatMessage({ id: labelId })}
+                <span className="tabular-nums text-foreground-subtlest">{count}</span>
+              </button>
+            );
+          })}
+        </div>
+      ) : null}
+      {(filter !== "all" || query.trim()) && visibleSections.length === 0 ? (
+        <div className="px-1 text-ui-sm text-foreground-subtle">
+          {intl.formatMessage({ id: "review.filter.empty" })}
+        </div>
+      ) : null}
       {sendFailed ? (
         <div className="flex items-start gap-2 rounded-lg border border-destructive/40 bg-destructive/10 p-2 text-ui-sm text-destructive">
           <TriangleAlertIcon className="mt-0.5 size-3.5 shrink-0" />
@@ -324,7 +500,7 @@ export function ReviewResultPanel({
         </div>
       ) : null}
 
-      {gathering.sections.map((section, index) => (
+      {visibleSections.map((section, index) => (
         <Section
           key={section.key}
           section={section}
@@ -335,6 +511,7 @@ export function ReviewResultPanel({
           canOpen={Boolean(onOpenCodeViewer)}
           markedKeys={markedKeys}
           onToggleMark={toggleRowMark}
+          onToggleGroupMark={toggleItemsMark}
         />
       ))}
 

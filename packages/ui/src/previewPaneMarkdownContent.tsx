@@ -6,6 +6,7 @@ import type { CodePreviewSettings } from "@/lib/codePreviewSettings.js";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 import { scheduleReviewQuoteHighlight } from "@/lib/quoteHighlightDom.js";
 import { ReviewQuoteCallout } from "@/review/ReviewQuoteCallout.js";
+import { canAdoptReviewIssue } from "@/review/reviewFixRequest.js";
 import { useReviewMarksStore } from "@/store/reviewMarksStore.js";
 import type { QuoteHighlightTarget } from "@/lib/quoteSearch.js";
 import type { Theme } from "@/useTheme.js";
@@ -118,7 +119,7 @@ export function MarkdownPreviewContent({
         note={quoteHighlight?.note}
         hostRef={calloutHostRef}
         marked={quoteMarked}
-        {...(quoteMark ? { onToggleMarked: onToggleQuoteMark } : {})}
+        {...(quoteMark && canAdoptReviewIssue(quoteMark) ? { onToggleMarked: onToggleQuoteMark } : {})}
         onDismiss={() => setQuoteRange(null)}
       />
     </div>

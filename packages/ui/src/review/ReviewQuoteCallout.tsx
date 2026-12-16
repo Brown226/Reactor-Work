@@ -82,17 +82,24 @@ export function ReviewQuoteCallout({
   }, [hostRef, range]);
 
   useLayoutEffect(() => {
-    measure();
     const host = hostRef.current;
     if (!host) return undefined;
+    let frame = 0;
+    const scheduleMeasure = () => {
+      if (frame) return;
+      frame = window.requestAnimationFrame(() => {
+        frame = 0;
+        measure();
+      });
+    };
+    scheduleMeasure();
     // 滚动发生在预览区自己的滚动容器上（可能是 host 的后代），所以用捕获阶段监听。
-    host.addEventListener("scroll", measure, { passive: true, capture: true });
-    window.addEventListener("resize", measure);
-    const frame = window.requestAnimationFrame(measure);
+    host.addEventListener("scroll", scheduleMeasure, { passive: true, capture: true });
+    window.addEventListener("resize", scheduleMeasure);
     return () => {
-      window.cancelAnimationFrame(frame);
-      host.removeEventListener("scroll", measure, { capture: true });
-      window.removeEventListener("resize", measure);
+      if (frame) window.cancelAnimationFrame(frame);
+      host.removeEventListener("scroll", scheduleMeasure, { capture: true });
+      window.removeEventListener("resize", scheduleMeasure);
     };
   }, [hostRef, measure]);
 
@@ -125,6 +132,14 @@ export function ReviewQuoteCallout({
         {note.line && note.line > 0 ? (
           <span className="text-ui-xs tabular-nums text-foreground-subtlest">
             {intl.formatMessage({ id: "review.card.line" }, { line: note.line })}
+          </span>
+        ) : null}
+        {note.location ? (
+          <span
+            data-review-note-location="true"
+            className="text-ui-xs text-foreground-subtlest"
+          >
+            {intl.formatMessage({ id: "review.card.location" }, { location: note.location })}
           </span>
         ) : null}
         <span className="ml-auto flex items-center gap-1">

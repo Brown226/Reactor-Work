@@ -11,7 +11,7 @@
  */
 import assert from "node:assert/strict";
 import test from "node:test";
-import AdmZip from "adm-zip";
+import { readZipEntries } from "@zcode/shared/docxText";
 import { DOCUMENT_STYLE_TOKENS, contentWidthTwips } from "@zcode/shared";
 
 import { markdownToDocx } from "../src/lib/markdownToDocx.js";
@@ -63,12 +63,18 @@ test("markdownToDocx：空文档可导出", async () => {
 });
 
 /** 解包取部件：正文在 zip 里是压缩的，直接 grep 字节看不到内容（会让断言永远假绿）。 */
+function readZipText(buffer: Buffer | Uint8Array, name: string): string {
+  const entry = readZipEntries(Buffer.from(buffer), (entryName) => entryName === name).get(name);
+  assert.ok(entry, `缺少 zip 条目：${name}`);
+  return entry.toString("utf8");
+}
+
 async function parts(markdown: string = SAMPLE) {
-  const zip = new AdmZip(Buffer.from(await markdownToDocx(markdown)));
+  const buffer = Buffer.from(await markdownToDocx(markdown));
   return {
-    document: zip.readAsText("word/document.xml"),
-    styles: zip.readAsText("word/styles.xml"),
-    core: zip.readAsText("docProps/core.xml"),
+    document: readZipText(buffer, "word/document.xml"),
+    styles: readZipText(buffer, "word/styles.xml"),
+    core: readZipText(buffer, "docProps/core.xml"),
   };
 }
 

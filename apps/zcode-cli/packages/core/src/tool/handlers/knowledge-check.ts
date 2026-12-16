@@ -1,5 +1,5 @@
 /**
- * KnowledgeCheck —— 知识板块执行期只读工具（standards / terminology / rules）。
+ * KnowledgeCheck —— 知识板块执行期只读工具（standards / terminology）。
  *
  * ## 为什么读本地缓存，而不是自己去请求服务端
  *
@@ -22,7 +22,15 @@
  *    把尾注吃掉会误报「引用了已废止的 GB 50016-2014」——误报比漏报更快摧毁信任。
  */
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  statSync,
+  unlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
@@ -36,7 +44,6 @@ import {
   type KnowledgeCacheStamp,
   type KnowledgeCheckInput,
   type KnowledgeCheckOutput,
-  type KnowledgeRuleItem,
   type KnowledgeStandardIssue,
 } from "@zcode/contracts";
 import { USER_DATA_DIR_NAME } from "@zcode/shared";
@@ -139,20 +146,39 @@ interface CachedTerminology {
   items?: { term?: string; category?: string; aliases?: string[] }[];
 }
 
-interface CachedRuleLibraries {
-  fetchedAt?: string;
-  libraries?: { id?: number; name?: string; status?: string }[];
-  items?: Record<string, { maxUpdatedAt?: string | null; items?: KnowledgeRuleItem[] }>;
-  cache?: Record<string, { maxUpdatedAt?: string | null; items?: KnowledgeRuleItem[] }>;
+interface JsonCacheEntry {
+  stamp: string;
+  value: unknown;
 }
 
-function readJson<T>(path: string): T | null {
+const JSON_CACHE_MAX_ENTRIES = 8;
+const jsonCache = new Map<string, JsonCacheEntry>();
+
+/**
+ * 读取并解析缓存 JSON：同一文件未变化（mtimeNs + size 相同）时复用上次结果，
+ * 避免每次 KnowledgeCheck / ProofreadScan 调用都重新解析 standards.json。
+ */
+export function readJson<T>(path: string): T | null {
   try {
-    if (!existsSync(path)) return null;
-    return JSON.parse(readFileSync(path, "utf8")) as T;
+    if (!existsSync(path)) {
+      jsonCache.delete(path);
+      return null;
+    }
+    const stat = statSync(path, { bigint: true });
+    const stamp = `${stat.mtimeNs}:${stat.size}`;
+    const hit = jsonCache.get(path);
+    if (hit && hit.stamp === stamp) return hit.value as T;
+    const parsed = JSON.parse(readFileSync(path, "utf8")) as T;
+    if (jsonCache.size >= JSON_CACHE_MAX_ENTRIES) {
+      const oldest = jsonCache.keys().next().value;
+      if (oldest !== undefined) jsonCache.delete(oldest);
+    }
+    jsonCache.set(path, { stamp, value: parsed });
+    return parsed;
   } catch {
     // 缓存损坏（半截写入、手工改坏）当作「没有缓存」：抛错会让整个审查链路失败，
     // 而正确行为是让调用方 stale=true 后重新同步。
+    jsonCache.delete(path);
     return null;
   }
 }
@@ -184,6 +210,44 @@ export const MAX_INLINE_TEXT_CHARS = 400_000;
  * 预览区据此渲染成正文并按片段高亮 —— 后缀是前端唯一的判据，写成 `.txt` 会让用户点开
  * 看到的是一堆 `|` 与 `#`（见 docs/未完成/未完成-审查板块-方案-v1.md §3.3）。
  */
+/** 正文快照保留上限：超过这个年龄或文件数就清理旧快照，避免无界堆积敏感全文副本。 */
+const REVIEW_SNAPSHOT_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
+const REVIEW_SNAPSHOT_MAX_FILES = 500;
+
+function pruneReviewSnapshots(dir: string): void {
+  try {
+    const now = Date.now();
+    const entries = readdirSync(dir, { withFileTypes: true })
+      .filter((entry) => entry.isFile() && entry.name.endsWith(".md"))
+      .map((entry) => {
+        const full = join(dir, entry.name);
+        let mtimeMs = 0;
+        try {
+          mtimeMs = statSync(full).mtimeMs;
+        } catch {
+          /* 竞争删除忽略 */
+        }
+        return { full, mtimeMs };
+      })
+      .sort((left, right) => right.mtimeMs - left.mtimeMs);
+    let kept = 0;
+    for (const entry of entries) {
+      const expired = entry.mtimeMs > 0 && now - entry.mtimeMs > REVIEW_SNAPSHOT_MAX_AGE_MS;
+      if (expired || kept >= REVIEW_SNAPSHOT_MAX_FILES) {
+        try {
+          unlinkSync(entry.full);
+        } catch {
+          /* 清理失败不影响本次落盘 */
+        }
+        continue;
+      }
+      kept += 1;
+    }
+  } catch {
+    /* 目录不存在或无权限时忽略 */
+  }
+}
+
 export function persistReviewText(text: string, dir: string): string | null {
   if (Buffer.byteLength(text, "utf8") > MAX_SNAPSHOT_BYTES) return null;
   try {
@@ -192,6 +256,7 @@ export function persistReviewText(text: string, dir: string): string | null {
     const name = `${createHash("sha1").update(text, "utf8").digest("hex").slice(0, 16)}.md`;
     const path = join(target, name);
     if (!existsSync(path)) writeFileSync(path, text, "utf8");
+    pruneReviewSnapshots(target);
     return path;
   } catch {
     return null;
@@ -231,7 +296,11 @@ export type FamilyCoverage = ReadonlyMap<string, number>;
  * 统计库里每个 ident 族的条目数。`GB` 与 `GB/T` 归一族（`identFamily`），
  * 语义是「库里有没有这个体系的标准」，不是「有没有这个前缀」。
  */
+const coverageCache = new WeakMap<readonly StandardLibraryEntry[], FamilyCoverage>();
+
 export function buildFamilyCoverage(library: readonly StandardLibraryEntry[]): FamilyCoverage {
+  const cached = coverageCache.get(library);
+  if (cached) return cached;
   const coverage = new Map<string, number>();
   for (const entry of library) {
     const parsed = parseStandardNo(entry.standardNo, BASELINE_IDENTS);
@@ -239,6 +308,7 @@ export function buildFamilyCoverage(library: readonly StandardLibraryEntry[]): F
     const family = identFamily(parsed.ident);
     coverage.set(family, (coverage.get(family) ?? 0) + 1);
   }
+  coverageCache.set(library, coverage);
   return coverage;
 }
 
@@ -261,24 +331,30 @@ interface Judgment {
  * `coverage` 是库里各 ident 族的条目数（`buildFamilyCoverage`）。缺省按「无法判断覆盖」
  * 处理，走保守的 `missing` 分支 —— 老调用方（单测）不传也不会静默得到乐观结论。
  */
-export function judgeReference(
-  parsed: ParsedStandardNo,
-  library: StandardLibraryEntry[],
-  coverage?: FamilyCoverage,
-): Judgment {
-  /** 索引里同时带上库侧的**版本标注**：判定「引用了哪一版」必须看它（见文件头注 ②）。 */
-  interface Indexed {
-    entry: StandardLibraryEntry;
-    version: string;
-  }
-  const byKey3 = new Map<string, Indexed[]>();
-  const byKey2 = new Map<string, Indexed[]>();
-  const byFamily = new Map<string, Indexed[]>();
-  // 每次调用重建索引：一次审查最多几百条引用，重建几次也远低于一次网络往返的成本。
+/** 索引里同时带上库侧的**版本标注**：判定「引用了哪一版」必须看它（见文件头注 ②）。 */
+interface IndexedStandard {
+  entry: StandardLibraryEntry;
+  version: string;
+}
+
+interface StandardIndex {
+  byKey3: Map<string, IndexedStandard[]>;
+  byKey2: Map<string, IndexedStandard[]>;
+  byFamily: Map<string, IndexedStandard[]>;
+}
+
+const standardIndexCache = new WeakMap<StandardLibraryEntry[], StandardIndex>();
+
+function getStandardIndex(library: StandardLibraryEntry[]): StandardIndex {
+  const cached = standardIndexCache.get(library);
+  if (cached) return cached;
+  const byKey3 = new Map<string, IndexedStandard[]>();
+  const byKey2 = new Map<string, IndexedStandard[]>();
+  const byFamily = new Map<string, IndexedStandard[]>();
   for (const entry of library) {
     const parsedEntry = parseStandardNo(entry.standardNo, BASELINE_IDENTS);
     if (!parsedEntry) continue;
-    const indexed: Indexed = { entry, version: parsedEntry.version };
+    const indexed: IndexedStandard = { entry, version: parsedEntry.version };
     for (const [map, key] of [
       [byKey3, KEY3(parsedEntry)],
       [byKey2, KEY2(parsedEntry)],
@@ -289,6 +365,18 @@ export function judgeReference(
       else map.set(key, [indexed]);
     }
   }
+  const index = { byKey3, byKey2, byFamily };
+  standardIndexCache.set(library, index);
+  return index;
+}
+
+export function judgeReference(
+  parsed: ParsedStandardNo,
+  library: StandardLibraryEntry[],
+  coverage?: FamilyCoverage,
+): Judgment {
+  const { byKey3, byKey2, byFamily } = getStandardIndex(library);
+  type Indexed = IndexedStandard;
 
   const statusCn: Record<StandardLibraryEntry["status"], string> = {
     current: "现行",
@@ -490,8 +578,20 @@ export function extractReferences(
 
 /* ── 工具实现 ─────────────────────────────────────────────────────── */
 
-function readStandards(dir: string): { library: StandardLibraryEntry[]; stamp: KnowledgeCacheStamp | null } {
+interface CachedStandardsLibrary {
+  library: StandardLibraryEntry[];
+  stamp: KnowledgeCacheStamp | null;
+  idents: string[];
+}
+
+const standardsLibraryCache = new WeakMap<object, CachedStandardsLibrary>();
+
+function readStandards(dir: string): CachedStandardsLibrary {
   const raw = readJson<CachedStandards>(join(dir, "standards.json"));
+  if (raw && typeof raw === "object") {
+    const cached = standardsLibraryCache.get(raw);
+    if (cached) return cached;
+  }
   const library: StandardLibraryEntry[] = [];
   for (const item of raw?.items ?? []) {
     const standardNo = String(item.standardNo ?? "").trim();
@@ -506,15 +606,23 @@ function readStandards(dir: string): { library: StandardLibraryEntry[]; stamp: K
       publishDate: item.publishDate ?? null,
     });
   }
-  return {
+  const libIdents = new Set<string>();
+  for (const entry of library) {
+    const parsed = parseStandardNo(entry.standardNo, BASELINE_IDENTS);
+    if (parsed) libIdents.add(parsed.ident);
+  }
+  const result: CachedStandardsLibrary = {
     library,
     stamp: toStamp(raw ? { ...raw, items: raw.items ?? [] } : null),
+    idents: [...new Set([...BASELINE_IDENTS, ...libIdents])].sort((a, b) => b.length - a.length),
   };
+  if (raw && typeof raw === "object") standardsLibraryCache.set(raw, result);
+  return result;
 }
 
 const knowledgeCheckHandler: ToolHandler = async (input, context: ToolExecutionContext) => {
   const parsedInput = KnowledgeCheckInputSchema.parse(input) as KnowledgeCheckInput;
-  const { action, sourcePath, candidates, libraryId, limit } = parsedInput;
+  const { action, sourcePath, candidates } = parsedInput;
   const cacheDir = resolveKnowledgeDir();
   const notices: string[] = [];
   const notice = (message: string): KnowledgeCheckOutput => ({
@@ -567,7 +675,7 @@ const knowledgeCheckHandler: ToolHandler = async (input, context: ToolExecutionC
       // 大文档直接用源文件做高亮目标，不复制快照（review-text 目录不该堆全文副本）。
       textPath = textFile;
     }
-    const { library, stamp } = readStandards(cacheDir);
+    const { library, stamp, idents } = readStandards(cacheDir);
     if (library.length === 0) {
       return notice(
         `标准库缓存为空或不可读（${join(cacheDir, "standards.json")}）：请先在桌面端登录企业服务端并切换到办公模式完成知识库同步，再执行自检。`,
@@ -576,13 +684,6 @@ const knowledgeCheckHandler: ToolHandler = async (input, context: ToolExecutionC
     const ageNotice = cacheAgeNotice(stamp, "标准库");
     if (ageNotice) notices.push(ageNotice);
     // 抽取端用「库中出现过的前缀 ∪ 基础超集」：既能扫出库里的写法，也能扫出库里没有的行业标准。
-    const libIdents = new Set<string>();
-    for (const entry of library) {
-      const parsed = parseStandardNo(entry.standardNo, BASELINE_IDENTS);
-      if (parsed) libIdents.add(parsed.ident);
-    }
-    const idents = [...new Set([...BASELINE_IDENTS, ...libIdents])].sort((a, b) => b.length - a.length);
-
     const matches = extractReferences(text, idents);
     const coverage = buildFamilyCoverage(library);
     const issues: KnowledgeStandardIssue[] = matches.map((match) => {
@@ -698,60 +799,16 @@ const knowledgeCheckHandler: ToolHandler = async (input, context: ToolExecutionC
     } satisfies KnowledgeCheckOutput;
   }
 
-  // action === "rules"
-  const raw = readJson<CachedRuleLibraries>(join(cacheDir, "rule-libraries.json"));
-  const buckets = raw?.items ?? raw?.cache ?? {};
-  if (!raw) {
-    return notice(
-      `规范库缓存不可读（${join(cacheDir, "rule-libraries.json")}）：请先同步知识库；未同步时没有可核对的条文。`,
-    );
-  }
-  const max = limit ?? 100;
-  const items: KnowledgeRuleItem[] = [];
-  const wanted = libraryId ? [String(libraryId)] : Object.keys(buckets);
-  for (const key of wanted) {
-    for (const item of buckets[key]?.items ?? []) {
-      if (items.length >= max) break;
-      items.push(item);
-    }
-    if (items.length >= max) break;
-  }
-  const libraries = raw.libraries ?? [];
-  // stale 只表示「端侧缓存不可用」（缺失/读取失败）。服务端本来就没有已发布库、
-  // 或库为空/全停用，都是**合法状态**，同步多少次都不会变：这时必须给非 stale 的
-  // 结构化结果，否则调用方会以为要去修缓存，还会拿到「先同步知识库」这种无效指引。
-  const rulesNotice =
-    libraries.length === 0
-      ? "当前没有已发布的规范库（该能力未启用）：没有可逐条核对的条文，不要在结论里声称核对过规范库。"
-      : items.length === 0
-        ? "已发布的规范库里暂无可用条目（库为空，或全部条目被停用）。"
-        : `已发布库：${libraries.map((lib) => `${lib.name}(#${lib.id})`).join("、")}`;
-  const rulesAgeNotice = cacheAgeNotice(
-    { maxUpdatedAt: null, fetchedAt: raw.fetchedAt ?? "", count: 0 },
-    "规范库",
-  );
-  return {
-    action,
-    stale: false,
-    cacheDir,
-    stamp: null,
-    issues: [],
-    textPath: null,
-    sourcePath: null,
-    summary: null,
-    coverage: null,
-    whitelisted: [],
-    remaining: [],
-    items,
-    notice: [rulesNotice, rulesAgeNotice].filter((item) => item !== null).join("；"),
-  } satisfies KnowledgeCheckOutput;
+  // KNOWLEDGE_CHECK_ACTIONS 已收敛为 standards / terminology，不会到达这里。
+  throw createCoreError(CoreErrorType.InvalidInput, `不支持的 action：${action}`, {
+    context: { action },
+  });
 };
 
 const KNOWLEDGE_CHECK_DESCRIPTION = [
   "查询端侧缓存的知识板块数据（文件审查的依据）：",
   "action=standards 做**标准引用自检**（零 LLM 的确定性比对，判「已废止 / 未注年代号 / 编号不存在 / 未收录」，并给出库中现行版本与问题在正文中的字符偏移）；",
   "action=terminology 把疑似错词候选拿到术语白名单里过滤（命中的应丢弃，避免把专业词报成错别字）；",
-  "action=rules 取规范库的条文/审点条目（逐条核对用）。",
   "数据来自端侧缓存（桌面端同步写入），不联网、结论可复现；缓存缺失时返回 stale=true，此时不要下结论，先提示用户同步知识库。",
 ].join("\n");
 

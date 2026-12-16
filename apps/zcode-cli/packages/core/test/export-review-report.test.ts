@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { writeFile } from "node:fs/promises";
-import AdmZip from "adm-zip";
+import { readZipEntries } from "@zcode/shared/docxText";
 
 import {
   basisMetaLines,
@@ -25,6 +25,16 @@ import {
   sanitizeReportText,
 } from "../src/tool/handlers/export-review-report.js";
 import type { ExportReviewReportInput } from "@zcode/contracts";
+
+/** 用共享的最小 ZIP 读取器解包测试产物，替代缺失的 adm-zip 依赖。 */
+function readZipText(buffer: Buffer | Uint8Array, name: string): string {
+  const entry = readZipEntries(Buffer.from(buffer), (entryName) => entryName === name).get(name);
+  assert.ok(entry, `缺少 zip 条目：${name}`);
+  return entry.toString("utf8");
+}
+function zipEntryNames(buffer: Buffer | Uint8Array): string[] {
+  return [...readZipEntries(Buffer.from(buffer), () => true).keys()];
+}
 
 const ISSUES: ExportReviewReportInput["issues"] = [
   {
@@ -110,15 +120,15 @@ test("依据快照：库版本与覆盖缺口必须写进报告（P1-1/P1-2）",
   try {
     const docxPath = join(dir, "r.docx");
     await writeFile(docxPath, await buildDocxReport(input, "2026-09-23 10:00:00"));
-    const documentXml = new AdmZip(readFileSync(docxPath)).readAsText("word/document.xml");
+    const documentXml = readZipText(readFileSync(docxPath), "word/document.xml");
     assert.match(documentXml, /标准库快照/);
     assert.match(documentXml, /数据边界/);
 
     const xlsxPath = join(dir, "r.xlsx");
     await writeFile(xlsxPath, await buildXlsxReport(input, "2026-09-23 10:00:00"));
-    const zip = new AdmZip(readFileSync(xlsxPath));
+    const xlsxBuffer = readFileSync(xlsxPath);
     // ExcelJS 把字符串统一放 sharedStrings.xml，工作表 XML 里只有引用索引。
-    const shared = zip.readAsText("xl/sharedStrings.xml");
+    const shared = readZipText(xlsxBuffer, "xl/sharedStrings.xml");
     assert.match(shared, /结论状态/);
     assert.match(shared, /已核对，未发现问题/);
     assert.match(shared, /数据边界/);
@@ -169,28 +179,27 @@ test("docx：是合法 OOXML 包，且问题表内容真的在里面", async () 
   assert.equal(buffer.subarray(0, 2).toString("latin1"), "PK", "docx 必须是 zip 容器");
   // docx 里的 document.xml 是 DEFLATE 压缩的：直接 grep 原始字节**看不到正文**，
   // 必须解压后再断言 —— 否则这条测试会永远假绿（这也是它第一版失败的原因）。
-  const zip = new AdmZip(buffer);
-  const documentXml = zip.readAsText("word/document.xml");
+  const documentXml = readZipText(buffer, "word/document.xml");
   assert.ok(documentXml.length > 0, "缺少 word/document.xml");
   assert.ok(documentXml.includes("GB/T 9123-2010"), "报告里应含原文片段");
   assert.ok(documentXml.includes("必须修改"), "报告里应含严重度标签");
   assert.ok(documentXml.includes("建议改引") === false, "报告不该写入输入里没有的内容");
-  const contentTypes = zip.readAsText("[Content_Types].xml");
+  const contentTypes = readZipText(buffer, "[Content_Types].xml");
   assert.ok(contentTypes.includes("wordprocessingml"), "不是 WordprocessingML 包");
 });
 
 test("xlsx：是合法 xlsx，含问题清单与摘要两个 sheet", async () => {
   const buffer = await buildXlsxReport({ ...BASE, format: "xlsx" }, "2026-09-23 01:00:00");
   assert.equal(buffer.subarray(0, 2).toString("latin1"), "PK");
-  const zip = new AdmZip(buffer);
-  const names = zip.getEntries().map((entry) => entry.entryName);
+  const xlsxBuffer = Buffer.from(buffer);
+  const names = zipEntryNames(xlsxBuffer);
   assert.ok(names.includes("xl/workbook.xml"), "缺少 xl/workbook.xml");
   assert.ok(names.includes("xl/worksheets/sheet1.xml"), "缺少问题清单 sheet");
   assert.ok(names.includes("xl/worksheets/sheet2.xml"), "缺少摘要 sheet");
   // ExcelJS 默认把字符串放进 sharedStrings.xml，工作表 XML 里只有引用索引 —— 两处都要看。
   const workbookText = [
-    zip.readAsText("xl/worksheets/sheet1.xml"),
-    names.includes("xl/sharedStrings.xml") ? zip.readAsText("xl/sharedStrings.xml") : "",
+    readZipText(xlsxBuffer, "xl/worksheets/sheet1.xml"),
+    names.includes("xl/sharedStrings.xml") ? readZipText(xlsxBuffer, "xl/sharedStrings.xml") : "",
   ].join("\n");
   assert.ok(workbookText.includes("GB/T 9123-2010"), "问题清单里应含原文片段");
   assert.ok(workbookText.includes("必须修改"), "问题清单里应含严重度标签");
@@ -245,7 +254,7 @@ test("docx：总体评价支持换行分段，缺失原文的条目以「—」�
     },
     "2026-12-16 17:30:00",
   );
-  const documentXml = new AdmZip(buffer).readAsText("word/document.xml");
+  const documentXml = readZipText(buffer, "word/document.xml");
   assert.ok(documentXml.includes("总体评价"), "报告标题应为总体评价");
   assert.ok(documentXml.includes("先核数"), "总体评价应完整写入");
   assert.ok(documentXml.includes("全篇缺少对标指标对照表"), "无原文片段的问题也要进问题表");
