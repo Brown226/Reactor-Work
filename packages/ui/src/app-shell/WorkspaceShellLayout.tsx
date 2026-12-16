@@ -2,7 +2,7 @@ import type { DraftPluginUiOpenRequest } from "@/plugin-ui/contract.js";
 import { usePaneLayoutStore } from "@/v4/paneLayoutStore.js";
 import { useWorkbenchGroupStore } from "@/v4/workbenchGroupStore.js";
 /* eslint-disable max-lines -- workspace shell 当前集中编排 sidebar、chat、terminal 和 browser pane 的布局联动，先保持单文件收口，避免为满足行数限制打散关键布局状态。*/
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { lazy, memo, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type {
   CSSProperties,
   DragEvent as ReactDragEvent,
@@ -73,7 +73,9 @@ import { AutomationsMainBreadcrumbFrame } from "@/settings/AutomationsMainBreadc
 import { PluginStorePage } from "@/settings/PluginStorePage.js";
 import { MarketPage } from "@/marketplace/MarketPage.js";
 import { MySpacePage } from "@/my-space/index.js";
-import { KnowledgeView } from "@/knowledge/index.js";
+const KnowledgeView = lazy(() =>
+  import("@/knowledge/index.js").then((module) => ({ default: module.KnowledgeView })),
+);
 import { BotClusterView, reportBotClusterError } from "@/bot/index.js";
 import { createChatComposerPathAttachment } from "@/lib/chatAttachments.js";
 import { pushSystemComposerInjection } from "@/store/systemComposerInjection.js";
@@ -3468,7 +3470,9 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
                                   variant="panel"
                                   className="h-full"
                                 >
-                                  <KnowledgeView />
+                                  <Suspense fallback={null}>
+                                    <KnowledgeView />
+                                  </Suspense>
                                 </ScopedErrorBoundary>
                               </AutomationsMainBreadcrumbFrame>
                             </main>

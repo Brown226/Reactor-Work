@@ -22,6 +22,7 @@
  * 内存单例在「登记完、对话页还没消费」的空档里遇到渲染进程重载（开发期热更新、
  * 窗口重新加载）就没了，表现为「点了添加到会话，之后什么也没发生」。落一份
  * sessionStorage：重载后新挂载的对话页仍然读得到，消费时两边一起清掉。
+ * `storage` 事件用于同源窗口间同步清理/改写；window 监听按订阅者数量惰性挂载。
  */
 
 type PendingAttachListener = (knowledgeBaseId: string) => void;
@@ -30,9 +31,11 @@ const STORAGE_KEY = "reactor:pending-attach-knowledge-base";
 
 const listeners = new Set<PendingAttachListener>();
 let pendingId = "";
+let storageListenerBound = false;
 
 function readStored(): string {
   try {
+    if (typeof window === "undefined") return "";
     return window.sessionStorage.getItem(STORAGE_KEY) ?? "";
   } catch {
     /* 隐私模式/配额异常时退回纯内存语义 */
@@ -42,11 +45,45 @@ function readStored(): string {
 
 function writeStored(id: string): void {
   try {
+    if (typeof window === "undefined") return;
     if (id) window.sessionStorage.setItem(STORAGE_KEY, id);
     else window.sessionStorage.removeItem(STORAGE_KEY);
   } catch {
     /* 存不下只损失「重载后仍可消费」这一层，不影响当前进程内交接 */
   }
+}
+
+function notifyListeners(knowledgeBaseId: string): void {
+  for (const listener of listeners) {
+    try {
+      listener(knowledgeBaseId);
+    } catch {
+      /* 单个订阅者出错不能连累其他订阅者 */
+    }
+  }
+}
+
+function handleStorageEvent(event: StorageEvent): void {
+  if (event.key !== STORAGE_KEY && event.key !== null) return;
+  const next = event.key === null ? "" : String(event.newValue ?? "").trim();
+  if (next === pendingId) return;
+  pendingId = next;
+  if (next) notifyListeners(next);
+}
+
+function bindStorageListener(): void {
+  if (storageListenerBound) return;
+  if (typeof window === "undefined" || typeof window.addEventListener !== "function") return;
+  window.addEventListener("storage", handleStorageEvent);
+  storageListenerBound = true;
+}
+
+function unbindStorageListener(): void {
+  if (!storageListenerBound) return;
+  if (typeof window !== "undefined" && typeof window.removeEventListener === "function") {
+    window.removeEventListener("storage", handleStorageEvent);
+  }
+  storageListenerBound = false;
 }
 
 /**
@@ -60,13 +97,7 @@ export function setPendingAttachKnowledgeBaseId(id: string): void {
   if (!next) return;
   pendingId = next;
   writeStored(next);
-  for (const listener of listeners) {
-    try {
-      listener(next);
-    } catch {
-      /* 单个订阅者出错不能连累其他订阅者 */
-    }
-  }
+  notifyListeners(next);
 }
 
 /** 只读当前登记值，不清空。 */
@@ -85,7 +116,9 @@ export function consumePendingAttachKnowledgeBaseId(): string {
 /** 订阅新的登记事件；返回取消订阅函数。 */
 export function onPendingAttachKnowledgeBase(listener: PendingAttachListener): () => void {
   listeners.add(listener);
+  bindStorageListener();
   return () => {
     listeners.delete(listener);
+    if (listeners.size === 0) unbindStorageListener();
   };
 }

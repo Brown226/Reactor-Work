@@ -3,10 +3,8 @@ import { api, hasKnowledgeDirectoryPicker, selectKnowledgeDirectory } from "./kb
 import { showConfirm, showPrompt } from "./kb-modal.js";
 import KnowledgeForceGraph from "./knowledge-force-graph.jsx";
 import KnowledgeGraphCanvas from "./knowledge-graph-canvas.jsx";
-import KnowledgeGlobalSettings from "./knowledge-global-settings.jsx";
 import {
   folderPathFromRelative,
-  shouldSkipKnowledgeDir,
   shouldSkipKnowledgeRelPath,
 } from "./knowledge-file-filter.js";
 import { collectEmbeddingModelOptions } from "./model-classification.js";
@@ -16,8 +14,6 @@ import {
   onDefaultOpenBasesChange,
   toggleDefaultOpenBase,
 } from "./defaultOpenKnowledgeBases.js";
-import { FileTypeIcon, fileExtLabel } from "./fileIcons.jsx";
-import { KnowledgeHubLayout } from "./knowledge-owned-hub.jsx";
 import {
   DocumentChunksPanel,
   DocumentToc,
@@ -27,6 +23,21 @@ import {
   useReaderMarkdownEnhance,
 } from "./knowledge-owned-reader.jsx";
 import { locateTextInContainer } from "./knowledge-chunk-locate.js";
+import {
+  buildDocTree,
+  dedupeDocsByRelPath,
+  diffWikiLines,
+  docDisplayName,
+  docIndexState,
+  goOwnedDetail,
+  goOwnedList,
+  jobDocLabel,
+  jobErrorHeadline,
+  jobProgressText,
+  jobTypeClass,
+  jobTypeLabel,
+  parseOwnedRoute,
+} from "./knowledge-owned-helpers.js";
 import {
   collectDocMatches,
   focusDocMatch,
@@ -39,6 +50,13 @@ import {
   KnowledgeV4Markdown,
 } from "./knowledge-v4-preview.jsx";
 import { syncKnowledgeAsideForDetail } from "./knowledge-owned-aside.js";
+import { WikiBodyPreview } from "./knowledge-owned-wiki-preview.jsx";
+import { IconChunks, IconPencil, IconTrash } from "./knowledge-owned-icons.jsx";
+import { SyncPreviewModal } from "./knowledge-owned-sync-modal.jsx";
+import { CatalogTreeNodes } from "./knowledge-owned-tree.jsx";
+import { ManualNoteModal } from "./knowledge-owned-manual-note-modal.jsx";
+import { SearchPanel } from "./knowledge-owned-search-panel.jsx";
+import { KnowledgeDocTable } from "./knowledge-owned-doc-table.jsx";
 // [本地定制] 知识库主样式表。EvoFlow 原工程靠全局 CSS 入口聚合，
 // 本仓按模块 import —— 早期只搬了 knowledge-source-tabs.css，
 // 这份 121KB 的 knowledge-owned.css 漏掉后，整个知识库页面**没有任何样式**，
@@ -47,94 +65,6 @@ import { syncKnowledgeAsideForDetail } from "./knowledge-owned-aside.js";
 import "./knowledge-theme-bridge.css";
 import "./knowledge-owned.css";
 import "./knowledge-source-tabs.css";
-
-/**
- * 逐行 diff（M3 版本对比）：返回 [{type:"same"|"add"|"del", text}]。
- * LCS 动态规划，行数上限 400；超过就退化成「整段删除 + 整段新增」，
- * 避免在浏览器里 O(n²) 卡死。
- */
-function diffWikiLines(oldText, newText) {
-  const oldLines = String(oldText || "").split("\n");
-  const newLines = String(newText || "").split("\n");
-  if (oldLines.length > 400 || newLines.length > 400) {
-    return [
-      ...oldLines.map((text) => ({ type: "del", text })),
-      ...newLines.map((text) => ({ type: "add", text })),
-    ];
-  }
-  const n = oldLines.length;
-  const m = newLines.length;
-  const dp = Array.from({ length: n + 1 }, () => new Uint16Array(m + 1));
-  for (let i = n - 1; i >= 0; i -= 1) {
-    for (let j = m - 1; j >= 0; j -= 1) {
-      dp[i][j] =
-        oldLines[i] === newLines[j]
-          ? dp[i + 1][j + 1] + 1
-          : Math.max(dp[i + 1][j], dp[i][j + 1]);
-    }
-  }
-  const out = [];
-  let i = 0;
-  let j = 0;
-  while (i < n && j < m) {
-    if (oldLines[i] === newLines[j]) {
-      out.push({ type: "same", text: oldLines[i] });
-      i += 1;
-      j += 1;
-    } else if (dp[i + 1][j] >= dp[i][j + 1]) {
-      out.push({ type: "del", text: oldLines[i] });
-      i += 1;
-    } else {
-      out.push({ type: "add", text: newLines[j] });
-      j += 1;
-    }
-  }
-  while (i < n) {
-    out.push({ type: "del", text: oldLines[i] });
-    i += 1;
-  }
-  while (j < m) {
-    out.push({ type: "add", text: newLines[j] });
-    j += 1;
-  }
-  return out;
-}
-
-/** 把 [[slug|label]] 转成 hash 链接，交给完整 Markdown 渲染器处理。 */
-function wikiLinksToMarkdown(bodyMd) {
-  return String(bodyMd || "").replace(
-    /\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g,
-    (_match, rawSlug, rawLabel) => {
-      const slug = String(rawSlug || "").trim();
-      const label = String(rawLabel || slug).trim();
-      return `[${label}](#wiki-${encodeURIComponent(slug)})`;
-    },
-  );
-}
-
-/**
- * Wiki 正文预览：复用 KnowledgeV4Markdown，保留表格/粗体/代码块等完整格式；
- * 只拦截 #wiki- 链接，转成内部页面跳转。
- */
-function WikiBodyPreview({ bodyMd, onOpen }) {
-  const content = useMemo(() => wikiLinksToMarkdown(bodyMd), [bodyMd]);
-  const handleClick = useCallback(
-    (event) => {
-      // MessageResponse 把内部链接渲染成带 title 的 span，而不是 a[href]；两种都兼容。
-      const target = event.target?.closest?.('[title^="#wiki-"], a[href^="#wiki-"]');
-      if (!target) return;
-      event.preventDefault();
-      const raw = target.getAttribute("title") || target.getAttribute("href") || "";
-      onOpen(decodeURIComponent(raw.slice("#wiki-".length)));
-    },
-    [onOpen],
-  );
-  return (
-    <div className="ko-wiki-preview" onClick={handleClick}>
-      <KnowledgeV4Markdown content={content} />
-    </div>
-  );
-}
 
 /**
  * 知识图谱（G1/G2）UI 总开关。
@@ -156,1238 +86,15 @@ const SYNC_DIFF_MAX_DOCS = 800;
 // 图组件本身很轻（纯 SVG，无额外依赖），直接静态挂载；保留 Lazy 名字，
 // 避免改动下方已有的渲染分支与 Suspense 结构。
 const LazyKnowledgeForceGraph = KnowledgeForceGraph;
+// Hub 依赖 recharts、全局设置体量较大：按视图/按打开状态懒加载，避免详情页首屏拉入。
+const KnowledgeHubLayout = React.lazy(() =>
+  import("./knowledge-owned-hub.jsx").then((module) => ({ default: module.KnowledgeHubLayout })),
+);
+const KnowledgeGlobalSettings = React.lazy(() => import("./knowledge-global-settings.jsx"));
 
 function openModelsEmbeddingSettings() {
   setPendingSettingsSection("knowledge");
   window.location.hash = "#/settings";
-}
-
-/**
- * 文档的索引状态（2026-12-03）。
- *
- * 库里每个文档有三个独立状态：parseStatus（解析）、indexStatus（索引）、
- * vectorStatus（向量）。之前界面上只在打开后的小圆点里体现一部分，
- * 文件树里完全看不到——用户无法判断「哪个能搜、哪个还没建好」。
- *
- * 这里归并成一个三态：
- * - `ready`：解析完成 + 索引就绪（关键词可搜）
- * - `partial`：关键词可搜但向量降级（语义检索不可用，仍能搜到）
- * - `busy`：排队或处理中
- * - `failed`：解析或索引失败
- */
-function docIndexState(doc) {
-  const parse = String(doc?.parseStatus || "");
-  const index = String(doc?.indexStatus || "");
-  const vector = String(doc?.vectorStatus || "");
-  const chunks = Number(doc?.chunkCount || 0);
-  const detail =
-    `解析：${parse || "—"} · 索引：${index || "—"} · 向量：${vector || "—"}` +
-    (chunks ? ` · ${chunks} 块` : "");
-  if (parse === "failed" || index === "failed") return { kind: "failed", detail };
-  if (parse === "pending" || parse === "processing" || index === "processing") {
-    return { kind: "busy", detail };
-  }
-  if (parse === "completed" && index === "ready") {
-    // 向量降级不影响关键词检索，单独标出来提醒语义检索不可用。
-    return { kind: vector === "ready" ? "ready" : "partial", detail };
-  }
-  return { kind: "pending", detail };
-}
-
-/** Prefer fileName in trees/headers — folder path already lives in the left rail. */
-function docDisplayName(doc) {
-  const fileName = String(doc?.fileName || "").trim();
-  if (fileName) return fileName;
-  const title = String(doc?.title || "").trim();
-  if (title) return title;
-  return String(doc?.id || "文档");
-}
-
-function IconPencil() {
-  return (
-    <svg fill="none" height="14" viewBox="0 0 16 16" width="14" aria-hidden="true">
-      <path
-        d="M11.3 1.7a1.5 1.5 0 0 1 2.12 0l.88.88a1.5 1.5 0 0 1 0 2.12L6.2 12.8 2 14l1.2-4.2z"
-        stroke="currentColor"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        strokeWidth="1.4"
-      />
-    </svg>
-  );
-}
-
-function IconTrash() {
-  return (
-    <svg fill="none" height="14" viewBox="0 0 16 16" width="14" aria-hidden="true">
-      <path
-        d="M3.5 4.5h9M6 4.5V3.2A1.2 1.2 0 0 1 7.2 2h1.6A1.2 1.2 0 0 1 10 3.2v1.3M4.5 4.5l.6 8.2A1.2 1.2 0 0 0 6.3 14h3.4a1.2 1.2 0 0 0 1.2-1.1l.6-8.2"
-        stroke="currentColor"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        strokeWidth="1.4"
-      />
-    </svg>
-  );
-}
-
-function IconChunks() {
-  return (
-    <svg fill="none" height="14" viewBox="0 0 16 16" width="14" aria-hidden="true">
-      <path
-        d="M2.5 3.5h11M2.5 8h11M2.5 12.5h7"
-        stroke="currentColor"
-        strokeLinecap="round"
-        strokeWidth="1.4"
-      />
-    </svg>
-  );
-}
-
-function formatSyncBytes(n) {
-  const v = Number(n) || 0;
-  if (v < 1024) return `${v} B`;
-  if (v < 1024 * 1024) return `${(v / 1024).toFixed(1)} KB`;
-  return `${(v / (1024 * 1024)).toFixed(1)} MB`;
-}
-
-function SyncPreviewModal({
-  open,
-  loading,
-  plan,
-  path,
-  mode,
-  pruneMissing,
-  onPruneChange,
-  busy,
-  error,
-  onClose,
-  onConfirm,
-  onRetry,
-}) {
-  if (!open) return null;
-  const createTotal = Number(plan?.createTotal || 0);
-  const updateTotal = Number(plan?.updateTotal || 0);
-  const pruneTotal = Number(plan?.pruneTotal || 0);
-  const unchanged = Number(plan?.unchanged || 0);
-  const skipped = Number(plan?.skipped || 0);
-  const hasChanges = Boolean(plan?.hasChanges);
-  const title = mode === "import" ? "核对导入清单" : "核对同步清单";
-  const confirmLabel = mode === "import" ? "确认导入" : "确认同步";
-  const canClose = !busy && !loading;
-
-  const Section = ({ kind, label, total, items }) => {
-    if (!total) return null;
-    const sample = Array.isArray(items) ? items : [];
-    const more = Math.max(0, total - sample.length);
-    return (
-      <section className={`ko-sync-preview__section is-${kind}`}>
-        <header>
-          <strong>{label}</strong>
-          <span>{total}</span>
-        </header>
-        <ul>
-          {sample.map((item) => (
-            <li key={`${kind}:${item.relPath || item.fileName}`}>
-              <code title={item.relPath}>{item.relPath || item.fileName}</code>
-              {item.sizeBytes != null ? (
-                <span className="ko-sync-preview__size">{formatSyncBytes(item.sizeBytes)}</span>
-              ) : null}
-            </li>
-          ))}
-        </ul>
-        {more > 0 ? <p className="ko-sync-preview__more">…还有 {more} 项未列出</p> : null}
-      </section>
-    );
-  };
-
-  return (
-    <div
-      className="ko-modal-backdrop"
-      onMouseDown={(e) => {
-        // Only the dimmed backdrop closes; ignore dialog clicks and opening click-through.
-        if (e.target !== e.currentTarget || !canClose) return;
-        onClose?.();
-      }}
-      role="presentation"
-    >
-      <div
-        className="ko-modal ko-sync-preview"
-        onMouseDown={(e) => e.stopPropagation()}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="ko-sync-preview-title"
-      >
-        <h2 id="ko-sync-preview-title">{title}</h2>
-        <p className="ko-modal__hint ko-sync-preview__path" title={path || plan?.sourcePath || ""}>
-          源目录：{path || plan?.sourcePath || "—"}
-        </p>
-        {loading ? (
-          <p className="ko-modal__hint">正在扫描本地文件夹与知识库差异…</p>
-        ) : error ? (
-          <div className="ko-sync-preview__error">
-            <p className="ko-modal__hint is-warn">{error}</p>
-            <button className="ko-btn" disabled={busy} onClick={onRetry} type="button">
-              重试扫描
-            </button>
-          </div>
-        ) : plan ? (
-          <>
-            <div className="ko-sync-preview__stats" aria-label="同步差异摘要">
-              <div>
-                <strong>{createTotal}</strong>
-                <span>新增</span>
-              </div>
-              <div>
-                <strong>{updateTotal}</strong>
-                <span>更新</span>
-              </div>
-              <div>
-                <strong>{unchanged}</strong>
-                <span>未变</span>
-              </div>
-              <div>
-                <strong>{pruneTotal}</strong>
-                <span>将清理</span>
-              </div>
-              <div>
-                <strong>{skipped}</strong>
-                <span>已跳过</span>
-              </div>
-            </div>
-            {!hasChanges ? (
-              <p className="ko-modal__hint">没有需要同步的变更。仍可确认以刷新记住的源路径。</p>
-            ) : null}
-            <div className="ko-sync-preview__lists">
-              <Section kind="create" label="将新增" total={createTotal} items={plan.create} />
-              <Section kind="update" label="将更新" total={updateTotal} items={plan.update} />
-              <Section
-                kind="prune"
-                label="源中已删除（可选清理）"
-                total={pruneTotal}
-                items={plan.prune}
-              />
-            </div>
-            <label className="ko-modal__toggle">
-              <input
-                checked={Boolean(pruneMissing)}
-                disabled={busy || pruneTotal === 0}
-                onChange={(e) => onPruneChange?.(e.target.checked)}
-                type="checkbox"
-              />
-              <span>
-                同步后清理知识库中源目录已不存在的文档{pruneTotal ? `（${pruneTotal}）` : ""}
-              </span>
-            </label>
-          </>
-        ) : (
-          <p className="ko-modal__hint is-warn">未能生成同步清单</p>
-        )}
-        <div className="ko-modal__actions">
-          <button className="ko-btn" disabled={!canClose} onClick={onClose} type="button">
-            取消
-          </button>
-          <button
-            className="ko-btn primary"
-            disabled={busy || loading || !plan || Boolean(error)}
-            onClick={onConfirm}
-            type="button"
-          >
-            {busy ? "同步中…" : confirmLabel}
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-/** Human label for kb_jobs.type — index vs summary must stay distinct. */
-function jobTypeLabel(type) {
-  const t = String(type || "").trim();
-  if (t === "parse_index" || t === "reindex") return "索引";
-  if (t === "summary_doc") return "摘要";
-  if (t === "wiki_ingest" || t === "wiki_finalize") return "Wiki";
-  if (t === "kg_extract") return "图谱";
-  return t || "任务";
-}
-
-function jobTypeClass(type) {
-  const t = String(type || "").trim();
-  if (t === "parse_index" || t === "reindex") return "index";
-  if (t === "summary_doc") return "summary";
-  if (t === "wiki_ingest" || t === "wiki_finalize") return "wiki";
-  if (t === "kg_extract") return "kg";
-  return "other";
-}
-
-function jobProgressText(job) {
-  const p = job?.progress && typeof job.progress === "object" ? job.progress : {};
-  const msg = String(p.message || "").trim();
-  const pct = Number(p.percent);
-  if (msg && Number.isFinite(pct) && pct > 0) return `${msg} · ${Math.round(pct)}%`;
-  if (msg) return msg;
-  if (Number.isFinite(pct) && pct > 0) return `${Math.round(pct)}%`;
-  if (String(job?.state || "") === "running") return "处理中…";
-  return "等待中";
-}
-
-function jobDocLabel(job, docsById) {
-  const title = String(job?.docTitle || "").trim();
-  if (title) return title;
-  const did = String(job?.docId || job?.doc_id || "").trim();
-  if (did && docsById?.[did]) {
-    const d = docsById[did];
-    return String(d.title || d.fileName || did).trim() || did;
-  }
-  return did ? `文档 ${did.slice(0, 10)}…` : "库级任务";
-}
-
-/** Map legacy English reclaim errors (and new Chinese ones) to a clear UI line. */
-function jobErrorHeadline(raw) {
-  const s = String(raw || "").trim();
-  if (!s) return "任务失败，但服务端没有返回详细原因。";
-  if (/retry budget exhausted|多次超时.*停止重试|多次超时.*用尽重试/i.test(s)) {
-    return "处理失败：任务多次超时，已停止重试（可点下方「重试」再跑）";
-  }
-  if (/reclaimed stale running job|任务超时.*重新排队/i.test(s)) {
-    return "任务超时未完成，已重新排队";
-  }
-  if (/task timed out repeatedly/i.test(s)) {
-    return "处理失败：任务多次超时，已停止重试";
-  }
-  return s.split("\n[traceback] ")[0] || s;
-}
-
-function HitAssets({ assets }) {
-  const list = Array.isArray(assets) ? assets : [];
-  const [urls, setUrls] = useState({});
-  useEffect(() => {
-    let cancelled = false;
-    const created = [];
-    (async () => {
-      const next = {};
-      for (const a of list.slice(0, 4)) {
-        try {
-          const u = await api.fetchOwnedKnowledgeAssetObjectUrl(a.id);
-          created.push(u);
-          if (!cancelled) next[a.id] = u;
-        } catch {
-          /* ignore */
-        }
-      }
-      if (!cancelled) setUrls(next);
-    })();
-    return () => {
-      cancelled = true;
-      created.forEach((u) => URL.revokeObjectURL(u));
-    };
-  }, [list.map((a) => a.id).join("|")]);
-  if (!list.length) return null;
-  return (
-    <div className="ko-hit-assets">
-      {list.slice(0, 4).map((a) =>
-        urls[a.id] ? (
-          <img alt={a.alt || "图片"} key={a.id} src={urls[a.id]} title={a.alt || a.id} />
-        ) : (
-          <span className="ko-badge" key={a.id}>
-            {a.alt || "图片"}
-          </span>
-        ),
-      )}
-    </div>
-  );
-}
-
-function parseOwnedRoute() {
-  const raw = String(window.location.hash || "").replace(/^#/, "") || "/knowledge/owned";
-  const queryStart = raw.indexOf("?");
-  const path = queryStart >= 0 ? raw.slice(0, queryStart) : raw;
-  const query = new URLSearchParams(queryStart >= 0 ? raw.slice(queryStart + 1) : "");
-  const docId = query.get("doc") || "";
-  if (
-    path === "/knowledge" ||
-    path === "/knowledge/" ||
-    path === "/knowledge/owned" ||
-    path === "/knowledge/owned/"
-  ) {
-    return { view: "list", kbId: "", docId };
-  }
-  const m = path.match(/^\/knowledge\/owned\/([^/]+)$/);
-  if (m && m[1]) {
-    return { view: "detail", kbId: decodeURIComponent(m[1]), docId };
-  }
-  // Legacy: /knowledge/:id (when not vaults) → treat as owned detail
-  const legacy = path.match(/^\/knowledge\/([^/]+)$/);
-  if (legacy && legacy[1] && legacy[1] !== "vaults" && legacy[1] !== "owned") {
-    return { view: "detail", kbId: decodeURIComponent(legacy[1]), docId };
-  }
-  return { view: "list", kbId: "", docId };
-}
-
-function goOwnedList() {
-  window.location.hash = "/knowledge/owned";
-}
-
-function goOwnedDetail(kbId) {
-  if (!kbId) {
-    goOwnedList();
-    return;
-  }
-  window.location.hash = `/knowledge/owned/${encodeURIComponent(kbId)}`;
-}
-
-/** Keep one doc per folderPath+fileName (newest updatedAt wins). */
-function dedupeDocsByRelPath(docs) {
-  const best = new Map();
-  for (const doc of docs || []) {
-    const folder = String(doc.folderPath || "")
-      .replace(/\\/g, "/")
-      .replace(/^\/+|\/+$/g, "");
-    const name = String(doc.fileName || doc.title || doc.id || "").trim();
-    const key = `${folder}\0${name}`;
-    const prev = best.get(key);
-    if (!prev) {
-      best.set(key, doc);
-      continue;
-    }
-    const prevTs = String(prev.updatedAt || prev.createdAt || "");
-    const nextTs = String(doc.updatedAt || doc.createdAt || "");
-    if (nextTs >= prevTs) best.set(key, doc);
-  }
-  return Array.from(best.values());
-}
-
-/** Build Lexiang-like folder tree from documents' folderPath + explicit folders. */
-function buildDocTree(docs, folders) {
-  const root = { type: "folder", name: "", path: "", children: [], docs: [] };
-  const pathHasSkippedDir = (rawPath) => {
-    const parts = String(rawPath || "")
-      .replace(/\\/g, "/")
-      .replace(/^\/+|\/+$/g, "")
-      .split("/")
-      .filter(Boolean);
-    return parts.some((part) => shouldSkipKnowledgeDir(part));
-  };
-  const ensureFolder = (rawPath) => {
-    const raw = String(rawPath || "")
-      .replace(/\\/g, "/")
-      .replace(/^\/+|\/+$/g, "");
-    if (!raw) return root;
-    if (pathHasSkippedDir(raw)) return null;
-    const parts = raw.split("/").filter(Boolean);
-    let node = root;
-    let acc = "";
-    for (const part of parts) {
-      acc = acc ? `${acc}/${part}` : part;
-      let child = node.children.find((c) => c.type === "folder" && c.name === part);
-      if (!child) {
-        child = { type: "folder", name: part, path: acc, children: [], docs: [] };
-        node.children.push(child);
-      }
-      node = child;
-    }
-    return node;
-  };
-  for (const f of folders || []) {
-    const node = ensureFolder(f.path || f);
-    // 显式创建的文件夹即使还没有文档也要保留：否则「新建文件夹」成功后
-    // 树里什么都不出现，用户会以为操作失败（pruneEmpty 会把空节点剪掉）。
-    if (node && (f.explicit ?? true)) node.explicit = true;
-  }
-  for (const doc of docs || []) {
-    const node = ensureFolder(doc.folderPath);
-    if (node) node.docs.push(doc);
-  }
-  // Drop empty folders unless the user explicitly created them.
-  const pruneEmpty = (n) => {
-    n.children = n.children
-      .map(pruneEmpty)
-      .filter((c) => c.children.length > 0 || c.docs.length > 0 || c.explicit === true);
-    return n;
-  };
-  pruneEmpty(root);
-  const sortNode = (n) => {
-    n.children.sort((a, b) => a.name.localeCompare(b.name, "zh"));
-    n.docs.sort((a, b) => {
-      const so = Number(a.sortOrder || 0) - Number(b.sortOrder || 0);
-      if (so !== 0) return so;
-      return String(a.title || a.fileName || "").localeCompare(
-        String(b.title || b.fileName || ""),
-        "zh",
-      );
-    });
-    n.children.forEach(sortNode);
-  };
-  sortNode(root);
-  return root;
-}
-
-function IconFolder() {
-  return (
-    <svg fill="currentColor" height="16" viewBox="0 0 16 16" width="16" aria-hidden="true">
-      <path d="M7 2c.325 0 .64.105.9.3l1.2.9c.26.195.575.3.9.3h3a2 2 0 0 1 2 2V12l-.01.204a2 2 0 0 1-1.786 1.785L13 14H3l-.204-.01A2 2 0 0 1 1 12V4a2 2 0 0 1 2-2z" />
-    </svg>
-  );
-}
-
-function IconFile({ active }) {
-  return (
-    <svg fill="none" height="16" viewBox="0 0 16 16" width="16" aria-hidden="true">
-      <path
-        d="M2 3a2 2 0 0 1 2-2h4.757a3 3 0 0 1 2.122.879L13.12 4.12A3 3 0 0 1 14 6.243V13a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2z"
-        fill={active ? "#0064DB" : "currentColor"}
-        opacity={active ? 0.08 : 0}
-      />
-      <path
-        d="M9.054 1.015a3 3 0 0 1 1.825.864L13.12 4.12A3 3 0 0 1 14 6.242V13a2 2 0 0 1-1.796 1.99L12 15H4a2 2 0 0 1-1.99-1.796L2 13V3a2 2 0 0 1 2-2h4.758zM4 2.2a.8.8 0 0 0-.8.8v10a.8.8 0 0 0 .8.8h8a.8.8 0 0 0 .8-.8V6.242a1.8 1.8 0 0 0-.527-1.272L10.03 2.728A1.8 1.8 0 0 0 8.758 2.2z"
-        fill={active ? "#0064DB" : "currentColor"}
-      />
-    </svg>
-  );
-}
-
-function IconChevron({ open }) {
-  return open ? (
-    <svg fill="currentColor" height="14" viewBox="0 0 12 12" width="14" aria-hidden="true">
-      <path d="M9.924 3.958a.6.6 0 0 1 0 .847L7.299 7.43a1.836 1.836 0 0 1-2.598 0L2.076 4.805a.599.599 0 1 1 .848-.847l2.625 2.625a.64.64 0 0 0 .902 0l2.625-2.625a.6.6 0 0 1 .848 0" />
-    </svg>
-  ) : (
-    <svg fill="currentColor" height="14" viewBox="0 0 12 12" width="14" aria-hidden="true">
-      <path d="M7.761 7.052a1.425 1.425 0 0 0 0-2.015L4.844 2.12a.599.599 0 1 0-.847.847l2.916 2.917a.225.225 0 0 1 0 .319L3.997 9.12a.599.599 0 1 0 .847.847z" />
-    </svg>
-  );
-}
-
-function CatalogTreeNodes({
-  node,
-  level,
-  expanded,
-  onToggle,
-  selectedDocId,
-  onSelectDoc,
-  onRenameFolder,
-  onDeleteFolder,
-  onMoveDoc,
-  onCreateSubfolder,
-  onDropDoc,
-  onDropFolder,
-  dragDocId,
-  setDragDocId,
-  dragFolderPath,
-  setDragFolderPath,
-}) {
-  return (
-    <>
-      {node.children.map((folder) => {
-        const open = expanded.has(folder.path);
-        const hasKids = folder.children.length > 0 || folder.docs.length > 0;
-        const dragging = dragFolderPath === folder.path;
-        return (
-          <div key={`f:${folder.path}`}>
-            <div
-              className={`ko-tree-item${dragging ? " is-dragging" : ""}`}
-              draggable
-              style={{ "--level": level }}
-              title={`${folder.name}（可拖拽到其他文件夹）`}
-              onDragStart={(e) => {
-                e.dataTransfer.setData("text/ko-folder-path", folder.path);
-                e.dataTransfer.effectAllowed = "move";
-                setDragFolderPath?.(folder.path);
-                setDragDocId?.("");
-              }}
-              onDragEnd={() => setDragFolderPath?.("")}
-              onDragOver={(e) => {
-                e.preventDefault();
-                e.dataTransfer.dropEffect = "move";
-                e.currentTarget.classList.add("is-drop");
-              }}
-              onDragLeave={(e) => e.currentTarget.classList.remove("is-drop")}
-              onDrop={(e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                e.currentTarget.classList.remove("is-drop");
-                const folderFrom = e.dataTransfer.getData("text/ko-folder-path") || dragFolderPath;
-                const docId = e.dataTransfer.getData("text/ko-doc-id") || dragDocId;
-                if (folderFrom) {
-                  if (folderFrom !== folder.path) {
-                    onDropFolder?.({ fromPath: folderFrom, parentPath: folder.path });
-                  }
-                  return;
-                }
-                if (docId) onDropDoc?.({ docId, folderPath: folder.path });
-              }}
-            >
-              <button
-                className="ko-tree-chevron"
-                disabled={!hasKids}
-                onClick={() => onToggle(folder.path)}
-                type="button"
-                title={open ? "收起" : "展开"}
-              >
-                {hasKids ? (
-                  <IconChevron open={open} />
-                ) : (
-                  <span className="ko-tree-chevron-spacer" />
-                )}
-              </button>
-              <button
-                className="ko-tree-label"
-                onClick={() => onToggle(folder.path)}
-                title={folder.name}
-                type="button"
-              >
-                <span className="ko-tree-type-icon">
-                  <IconFolder />
-                </span>
-                <span className="ko-tree-title">{folder.name}</span>
-              </button>
-              <div className="ko-tree-ops">
-                <button
-                  className="ko-tree-op"
-                  onClick={() => onCreateSubfolder?.(folder.path)}
-                  title="新建子文件夹"
-                  type="button"
-                >
-                  +
-                </button>
-                <button
-                  className="ko-tree-op"
-                  onClick={() => onRenameFolder?.(folder.path, folder.name)}
-                  title="重命名"
-                  type="button"
-                >
-                  改
-                </button>
-                <button
-                  className="ko-tree-op"
-                  onClick={() => onDeleteFolder?.(folder.path)}
-                  title="删除文件夹"
-                  type="button"
-                >
-                  删
-                </button>
-              </div>
-            </div>
-            {open ? (
-              <CatalogTreeNodes
-                dragDocId={dragDocId}
-                dragFolderPath={dragFolderPath}
-                expanded={expanded}
-                level={level + 1}
-                node={folder}
-                onCreateSubfolder={onCreateSubfolder}
-                onDeleteFolder={onDeleteFolder}
-                onDropDoc={onDropDoc}
-                onDropFolder={onDropFolder}
-                onMoveDoc={onMoveDoc}
-                onRenameFolder={onRenameFolder}
-                onSelectDoc={onSelectDoc}
-                onToggle={onToggle}
-                selectedDocId={selectedDocId}
-                setDragDocId={setDragDocId}
-                setDragFolderPath={setDragFolderPath}
-              />
-            ) : null}
-          </div>
-        );
-      })}
-      {node.docs.map((doc) => {
-        const active = doc.id === selectedDocId;
-        const title = docDisplayName(doc);
-        const extIdx = title.lastIndexOf(".");
-        const stem = extIdx > 0 ? title.slice(0, extIdx) : title;
-        const ext = extIdx > 0 ? title.slice(extIdx) : "";
-        return (
-          <div
-            className={`ko-tree-item${active ? " is-active" : ""}${dragDocId === doc.id ? " is-dragging" : ""}`}
-            draggable
-            key={doc.id}
-            style={{ "--level": level }}
-            onDragStart={(e) => {
-              e.dataTransfer.setData("text/ko-doc-id", doc.id);
-              e.dataTransfer.effectAllowed = "move";
-              setDragDocId?.(doc.id);
-              setDragFolderPath?.("");
-            }}
-            onDragEnd={() => setDragDocId?.("")}
-            onDragOver={(e) => {
-              e.preventDefault();
-              e.dataTransfer.dropEffect = "move";
-              e.currentTarget.classList.add("is-drop");
-            }}
-            onDragLeave={(e) => e.currentTarget.classList.remove("is-drop")}
-            onDrop={(e) => {
-              e.preventDefault();
-              e.stopPropagation();
-              e.currentTarget.classList.remove("is-drop");
-              const folderFrom = e.dataTransfer.getData("text/ko-folder-path") || dragFolderPath;
-              if (folderFrom) {
-                // Drop folder onto a doc → move folder to that doc's parent folder
-                const parent = String(doc.folderPath || "");
-                onDropFolder?.({ fromPath: folderFrom, parentPath: parent });
-                return;
-              }
-              const id = e.dataTransfer.getData("text/ko-doc-id") || dragDocId;
-              if (id && id !== doc.id) onDropDoc?.({ docId: id, beforeDocId: doc.id });
-            }}
-          >
-            <span className="ko-tree-chevron-spacer" />
-            <button
-              className={`ko-tree-label${active ? " is-active" : ""}`}
-              onClick={() => onSelectDoc(doc.id)}
-              title={`${title}（可拖拽排序/移入文件夹）`}
-              type="button"
-            >
-              <span className="ko-tree-type-icon">
-                <IconFile active={active} />
-              </span>
-              <span className="ko-tree-title">
-                <span className="ko-tree-title__stem">{stem}</span>
-                {ext ? <span className="ko-tree-title__ext">{ext}</span> : null}
-              </span>
-            </button>
-            <div className="ko-tree-ops">
-              <button
-                className="ko-tree-op"
-                onClick={() => onMoveDoc?.(doc)}
-                title="移动到文件夹"
-                type="button"
-              >
-                移
-              </button>
-            </div>
-          </div>
-        );
-      })}
-    </>
-  );
-}
-
-function ManualNoteModal({
-  title,
-  onTitleChange,
-  body,
-  onBodyChange,
-  onSubmit,
-  onClose,
-  busy,
-  heading = "手写 Markdown",
-  titleReadOnly = false,
-}) {
-  // ESC closes; backdrop click closes. Body scroll is locked while open.
-  useEffect(() => {
-    const onKey = (e) => {
-      if (e.key === "Escape") {
-        e.stopPropagation();
-        onClose();
-      }
-    };
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    window.addEventListener("keydown", onKey);
-    return () => {
-      document.body.style.overflow = prevOverflow;
-      window.removeEventListener("keydown", onKey);
-    };
-  }, [onClose]);
-  return (
-    <div
-      aria-modal="true"
-      className="ko-manual-modal"
-      data-testid="ko-manual-modal"
-      onMouseDown={(e) => {
-        // Click on the backdrop (not the panel) closes.
-        if (e.target === e.currentTarget) onClose();
-      }}
-      role="dialog"
-    >
-      <div className="ko-manual-modal__panel">
-        <header className="ko-manual-modal__head">
-          <h2>{heading}</h2>
-          <button
-            aria-label="关闭"
-            className="ko-manual-modal__close"
-            onClick={onClose}
-            type="button"
-          >
-            ×
-          </button>
-        </header>
-        <div className="ko-manual-modal__body">
-          <input
-            autoFocus={!titleReadOnly}
-            className="ko-manual-modal__title"
-            onChange={(e) => onTitleChange(e.target.value)}
-            placeholder="标题"
-            readOnly={titleReadOnly}
-            type="text"
-            value={title}
-          />
-          <textarea
-            className="ko-manual-modal__textarea"
-            onChange={(e) => onBodyChange(e.target.value)}
-            placeholder="正文 Markdown…（⌘/Ctrl+Enter 保存，Esc 取消）"
-            onKeyDown={(e) => {
-              if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
-                e.preventDefault();
-                if (!busy && String(title || "").trim() && String(body || "").trim()) {
-                  onSubmit();
-                }
-              }
-            }}
-            rows={18}
-            value={body}
-          />
-        </div>
-        <footer className="ko-manual-modal__foot">
-          <span className="ko-manual-modal__hint">保存后会自动进入索引</span>
-          <div className="ko-manual-modal__actions">
-            <button className="ko-btn" onClick={onClose} type="button">
-              取消
-            </button>
-            <button
-              className="ko-btn primary"
-              disabled={busy || !String(title || "").trim() || !String(body || "").trim()}
-              onClick={onSubmit}
-              type="button"
-            >
-              保存并索引
-            </button>
-          </div>
-        </footer>
-      </div>
-    </div>
-  );
-}
-
-function SearchPanel({
-  query,
-  onQuery,
-  onSearch,
-  busy,
-  hits,
-  tagFilter,
-  onTagFilter,
-  kbTags,
-  searchMode,
-  onSearchMode,
-  onOpenDoc,
-  onOpenWikiPage,
-  rerankStatus,
-  kbId,
-  docTitles = [],
-  onSearchWith,
-}) {
-  // 检索历史（2026-12-13）：这一页原来只有输入框，进来不知道搜什么。
-  // 用 localStorage 按库存最近 6 条，空态直接给「最近搜过的」和「用文档标题试」。
-  const historyKey = `ko.search.history.${kbId || "default"}`;
-  const [history, setHistory] = useState([]);
-  useEffect(() => {
-    try {
-      const raw = window.localStorage.getItem(historyKey);
-      setHistory(raw ? JSON.parse(raw).slice(0, 6) : []);
-    } catch {
-      setHistory([]);
-    }
-  }, [historyKey]);
-
-  const remember = useCallback(
-    (text) => {
-      const value = String(text || "").trim();
-      if (!value) return;
-      setHistory((prev) => {
-        const next = [value, ...prev.filter((item) => item !== value)].slice(0, 6);
-        try {
-          window.localStorage.setItem(historyKey, JSON.stringify(next));
-        } catch {
-          /* 隐私模式写不进去就算了 */
-        }
-        return next;
-      });
-    },
-    [historyKey],
-  );
-
-  useEffect(() => {
-    if (!busy && hits?.length) remember(query);
-  }, [busy, hits, query, remember]);
-
-  const runQuery = (text) => {
-    const value = String(text || "").trim();
-    if (!value) return;
-    onQuery(value);
-    if (onSearchWith) onSearchWith(value);
-    else onSearch();
-  };
-
-  const suggestions = [
-    ...history.map((item) => ({ key: `h:${item}`, label: item, kind: "最近" })),
-    ...docTitles
-      .filter((title) => title && !history.includes(title))
-      .slice(0, 3)
-      .map((title) => ({ key: `d:${title}`, label: title, kind: "试试" })),
-  ].slice(0, 8);
-
-  return (
-    <div className="ko-search" data-testid="ko-search-panel">
-      <div className="ko-search__bar">
-        <div className="ko-search__modes" role="group" aria-label="检索模式">
-          {[
-            { id: "hybrid", label: "混合" },
-            { id: "keyword", label: "关键词" },
-            { id: "semantic", label: "语义" },
-          ].map((m) => (
-            <button
-              className={`ko-search__mode${searchMode === m.id ? " is-active" : ""}`}
-              key={m.id}
-              onClick={() => onSearchMode(m.id)}
-              type="button"
-            >
-              {m.label}
-            </button>
-          ))}
-        </div>
-        <div className="ko-search__input-row">
-          <input
-            autoFocus
-            onChange={(e) => onQuery(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") onSearch();
-            }}
-            placeholder="检索知识库分块…"
-            type="search"
-            value={query}
-          />
-          <button
-            className="ko-btn primary"
-            disabled={busy || !String(query || "").trim()}
-            onClick={onSearch}
-            type="button"
-          >
-            {busy ? "检索中…" : "检索"}
-          </button>
-        </div>
-        {(kbTags || []).length ? (
-          <div className="ko-tags ko-tags--filter">
-            {(kbTags || []).slice(0, 20).map((t) => (
-              <button
-                className={`ko-tag${tagFilter === t.tag ? " is-active" : ""}`}
-                key={t.tag}
-                onClick={() => onTagFilter?.(tagFilter === t.tag ? "" : t.tag)}
-                type="button"
-              >
-                #{t.tag}
-                <span className="ko-meta"> {t.count}</span>
-              </button>
-            ))}
-          </div>
-        ) : null}
-      </div>
-
-      <div className="ko-search__results" data-testid="ko-search-hits">
-        {!hits?.length ? (
-          <div className="ko-search__empty">
-            <p className="ko-search__empty-title">
-              {busy ? "正在检索…" : query.trim() ? "没有匹配结果" : "检索知识库"}
-            </p>
-            <p className="ko-search__empty-desc">
-              {busy
-                ? "正在按当前模式检索分块，稍等片刻。"
-                : query.trim()
-                  ? "换个关键词，或切换混合 / 关键词 / 语义模式。"
-                  : "混合检索同时使用关键词与向量，命中后点卡片打开原文。"}
-            </p>
-            {!query.trim() && suggestions.length ? (
-              <div className="ko-search__suggest">
-                {suggestions.map((item) => (
-                  <button
-                    className="ko-search__suggest-chip"
-                    key={item.key}
-                    onClick={() => runQuery(item.label)}
-                    type="button"
-                  >
-                    <span className="ko-search__suggest-kind">{item.kind}</span>
-                    {item.label}
-                  </button>
-                ))}
-              </div>
-            ) : null}
-            {query.trim() && history.length ? (
-              <div className="ko-search__suggest">
-                {history.slice(0, 4).map((item) => (
-                  <button
-                    className="ko-search__suggest-chip"
-                    key={`r:${item}`}
-                    onClick={() => runQuery(item)}
-                    type="button"
-                  >
-                    <span className="ko-search__suggest-kind">最近</span>
-                    {item}
-                  </button>
-                ))}
-              </div>
-            ) : null}
-          </div>
-        ) : (
-          <>
-            <div className="ko-search__count">
-              <span>{hits.length} 条结果</span>
-              {rerankStatus ? (
-                <span
-                  className={`ko-search__rerank${rerankStatus.applied ? " is-applied" : " is-fallback"}`}
-                  title={
-                    rerankStatus.applied
-                      ? `已用重排序模型对 ${rerankStatus.candidates} 条候选精排`
-                      : rerankStatus.error === "no_rerank_model"
-                        ? "未配置重排序模型，当前按关键词相关度排序"
-                        : rerankStatus.error === "mode_not_reranked"
-                          ? "当前检索模式不做重排序"
-                          : `重排序失败（${rerankStatus.error || "未知原因"}），已回退词面排序`
-                  }
-                >
-                  {rerankStatus.applied ? "已重排" : "未重排"}
-                </span>
-              ) : null}
-            </div>
-            <div className="ko-search__list">
-              {hits.map((h, index) => (
-                <article className="ko-search__hit" key={h.chunkId}>
-                  <button
-                    className="ko-search__hit-head"
-                    onClick={() =>
-                      h.wikiPageId
-                        ? onOpenWikiPage?.(h.wikiSlug || "")
-                        : onOpenDoc?.(h.docId)
-                    }
-                    type="button"
-                  >
-                    <span className="ko-search__hit-rank" aria-hidden="true">
-                      {index + 1}
-                    </span>
-                    <strong>{h.title || h.fileName || "文档"}</strong>
-                    <span className={`ko-search__hit-kind${h.wikiPageId ? " is-wiki" : ""}`}>
-                      {h.wikiPageId ? "知识页" : h.chunkKind || "text"}
-                    </span>
-                  </button>
-                  {h.tags?.length ? (
-                    <div className="ko-search__hit-tags">
-                      {h.tags.slice(0, 6).map((t) => (
-                        <span className="ko-search__hit-tag" key={t}>
-                          {t}
-                        </span>
-                      ))}
-                    </div>
-                  ) : null}
-                  <p className="ko-search__hit-body">{h.content}</p>
-                  <HitAssets assets={h.assets} />
-                  <button
-                    className="ko-link ko-search__hit-open"
-                    onClick={() =>
-                      h.wikiPageId
-                        ? onOpenWikiPage?.(h.wikiSlug || "")
-                        : onOpenDoc?.(h.docId)
-                    }
-                    type="button"
-                  >
-                    {h.wikiPageId ? "打开知识页" : "打开原文"}
-                  </button>
-                </article>
-              ))}
-            </div>
-          </>
-        )}
-      </div>
-    </div>
-  );
-}
-
-/** 文档表格视图（2026-12-13）：对标 Octop 的文档列表。
- *
- * 文件树只能表达层级，看不出「哪篇失败了、卡在几分块、什么时候更新的」。
- * 表格把状态放到列上，失败红色、处理中黄色，这一点比树直观得多。
- */
-const DOC_STATUS_LABEL = {
-  ready: { text: "就绪", tone: "ok" },
-  indexed: { text: "就绪", tone: "ok" },
-  done: { text: "就绪", tone: "ok" },
-  processing: { text: "处理中", tone: "warn" },
-  parsing: { text: "解析中", tone: "warn" },
-  indexing: { text: "索引中", tone: "warn" },
-  pending: { text: "等待", tone: "idle" },
-  failed: { text: "失败", tone: "error" },
-  error: { text: "失败", tone: "error" },
-};
-
-function docTableStatus(doc) {
-  const raw = String(doc?.status || doc?.parseStatus || doc?.indexStatus || "").toLowerCase();
-  if (DOC_STATUS_LABEL[raw]) return DOC_STATUS_LABEL[raw];
-  if (doc?.error) return DOC_STATUS_LABEL.failed;
-  if (Number(doc?.chunkCount || 0) > 0) return DOC_STATUS_LABEL.ready;
-  return DOC_STATUS_LABEL.pending;
-}
-
-function docTypeOf(doc) {
-  const name = String(doc?.fileName || doc?.title || "");
-  const ext = name.includes(".") ? name.split(".").pop() : "";
-  return (ext || "md").toUpperCase().slice(0, 6);
-}
-
-/**
- * 「类型」列的取值：按 Octop 的口径写「文件 / 文件夹」。
- *
- * 扩展名不再占用这一列 —— 它已经变成文件名旁的彩色图标 + 小徽章，
- * 这里再重复一次「类型 = XLSX」语义上是错的（XLSX 是格式，不是类型）。
- */
-function docKindOf(doc) {
-  return doc?.isDir ? "文件夹" : "文件";
-}
-
-/**
- * 哪些文档能在表格里直接「编辑」。
- *
- * 只有正文以纯文本入库的格式才允许改：PDF / DOCX / XLSX 的原文件是二进制，
- * `updateOwnedKnowledgeDocumentContent` 往里写字符串会把原文件弄坏，
- * 所以按扩展名 + contentType 双重判断，而不是给所有行都挂「编辑」。
- */
-const EDITABLE_DOC_EXTS = new Set([
-  "md",
-  "markdown",
-  "txt",
-  "text",
-  "log",
-  "csv",
-  "json",
-  "jsonl",
-  "yml",
-  "yaml",
-  "html",
-  "htm",
-  "xml",
-  "tsv",
-]);
-
-function isEditableDoc(doc) {
-  if (doc?.isDir) return false;
-  const name = String(doc?.fileName || doc?.title || "");
-  const ext = name.includes(".") ? name.split(".").pop().toLowerCase() : "";
-  if (EDITABLE_DOC_EXTS.has(ext)) return true;
-  return String(doc?.contentType || "").startsWith("text/");
-}
-
-function KnowledgeDocTable({
-  docs,
-  onOpenDoc,
-  onPreviewDoc,
-  onEditDoc,
-  onDownloadDoc,
-  onDeleteDoc,
-  onRetryDoc,
-  retryingDocs,
-}) {
-  const rows = Array.isArray(docs) ? docs : [];
-  if (!rows.length) {
-    return <p className="ko-meta ko-doc-table__empty">这个知识库还没有文档。</p>;
-  }
-  return (
-    <div className="ko-doc-table" data-testid="ko-doc-table" role="table" aria-label="文档列表">
-      <div className="ko-doc-table__head" role="row">
-        <span role="columnheader">文件名</span>
-        <span role="columnheader">类型</span>
-        <span role="columnheader">状态</span>
-        <span role="columnheader">分块</span>
-        <span role="columnheader">更新时间</span>
-        <span role="columnheader">操作</span>
-      </div>
-      {rows.map((doc) => {
-        const status = docTableStatus(doc);
-        const updated = String(doc.updatedAt || doc.createdAt || "").slice(0, 16).replace("T", " ");
-        return (
-          <div className="ko-doc-table__row" key={doc.id} role="row">
-            <button
-              className="ko-doc-table__name"
-              onClick={() => onOpenDoc?.(doc.id)}
-              role="cell"
-              title={doc.title || doc.fileName || ""}
-              type="button"
-            >
-              <FileTypeIcon filename={doc.fileName || doc.title || ""} />
-              <span className="ko-doc-table__name-text">
-                {doc.title || doc.fileName || "未命名文档"}
-                {fileExtLabel(doc.fileName || doc.title || "") ? (
-                  <em className="ko-doc-table__ext">
-                    {fileExtLabel(doc.fileName || doc.title || "")}
-                  </em>
-                ) : null}
-                {doc.folderPath ? <small>{doc.folderPath}</small> : null}
-              </span>
-            </button>
-            <span className="ko-doc-table__type" role="cell">
-              {docKindOf(doc)}
-            </span>
-            <span className={`ko-doc-table__status is-${status.tone}`} role="cell">
-              {status.text}
-            </span>
-            <span className="ko-doc-table__num" role="cell">
-              {Number(doc.chunkCount || 0)}
-            </span>
-            <span className="ko-doc-table__num" role="cell">
-              {updated || "—"}
-            </span>
-            <span className="ko-doc-table__ops" role="cell">
-              {/*
-                失败文档的重试入口（2026-12-14）。
-                原先只有打开「作业」浮层、在里面翻失败清单才能重试，表格里
-                明明标着「失败 · 0 块」却点不动，必须绕一圈才能修。这里把
-                retry 直接挂到失败行，和浮层里的那条走同一个接口。
-              */}
-              {onRetryDoc && status.tone === "error" ? (
-                <button
-                  className="ko-link"
-                  disabled={retryingDocs?.has?.(doc.id)}
-                  onClick={() => onRetryDoc(doc.id)}
-                  title="对该文档重新触发索引任务"
-                  type="button"
-                >
-                  {retryingDocs?.has?.(doc.id) ? "重试中…" : "重试"}
-                </button>
-              ) : null}
-              <button className="ko-link" onClick={() => onOpenDoc?.(doc.id)} type="button">
-                打开
-              </button>
-              {onPreviewDoc ? (
-                <button className="ko-link" onClick={() => onPreviewDoc(doc.id)} type="button">
-                  预览
-                </button>
-              ) : null}
-              {onDownloadDoc ? (
-                <button className="ko-link" onClick={() => onDownloadDoc(doc)} type="button">
-                  下载
-                </button>
-              ) : null}
-              {/*
-                可编辑的只有文本类文档（md/txt/log 等）。二进制文档改了也存不回去，
-                所以按扩展名判断，不能一刀切给所有行都挂「编辑」。
-              */}
-              {onEditDoc && isEditableDoc(doc) ? (
-                <button className="ko-link" onClick={() => onEditDoc(doc)} type="button">
-                  编辑
-                </button>
-              ) : null}
-              {onDeleteDoc ? (
-                <button
-                  className="ko-link is-danger"
-                  onClick={() => onDeleteDoc(doc.id)}
-                  type="button"
-                >
-                  删除
-                </button>
-              ) : null}
-            </span>
-          </div>
-        );
-      })}
-    </div>
-  );
 }
 
 function KnowledgeHome({
@@ -2214,7 +921,10 @@ export default function KnowledgeOwnedPage() {
       docs.some((d) => d.parseStatus === "pending" || d.parseStatus === "processing") ||
       (jobStats && (jobStats.active > 0 || jobStats.pendingDocs > 0));
     if (!need || !selectedId) return undefined;
-    const id = window.setInterval(() => loadDocs(selectedId), 2000);
+    const id = window.setInterval(() => {
+      // 页面不可见时暂停轮询，回到前台再继续，避免后台空转请求 sidecar。
+      if (document.visibilityState === "visible") void loadDocs(selectedId);
+    }, 2000);
     return () => window.clearInterval(id);
   }, [docs, selectedId, loadDocs, jobStats]);
 
@@ -2840,6 +1550,7 @@ export default function KnowledgeOwnedPage() {
     const st = String((docContent || selectedDoc)?.summaryStatus || "");
     if (!selectedDocId || (st !== "pending" && st !== "processing")) return undefined;
     const id = window.setInterval(async () => {
+      if (document.visibilityState !== "visible") return;
       try {
         const d = await api.getOwnedKnowledgeDocument(selectedDocId);
         setDocContent((prev) => (prev ? { ...prev, ...d } : d));
@@ -3665,7 +2376,17 @@ export default function KnowledgeOwnedPage() {
       data-testid="knowledge-owned-ui"
     >
       {route.view === "list" ? (
-        <KnowledgeHubLayout
+        <React.Suspense
+          fallback={
+            <div
+              className="ko-hub-loading"
+              style={{ padding: 24, textAlign: "center", color: "var(--text-tertiary)" }}
+            >
+              加载中…
+            </div>
+          }
+        >
+          <KnowledgeHubLayout
           bases={bases}
           busy={busy}
           docCounts={docCounts}
@@ -3698,7 +2419,8 @@ export default function KnowledgeOwnedPage() {
               console.error("[kb] reveal dir failed", err);
             });
           }}
-        />
+          />
+        </React.Suspense>
       ) : (
         <div className="ko-shell ko-shell--full">
           <div className="ko-workspace">
@@ -5276,6 +3998,12 @@ export default function KnowledgeOwnedPage() {
                                   // 轮询到 pending 归零为止：最长 30 分钟，每 6s 一次。
                                   let polls = 0;
                                   const tick = async () => {
+                                    if (document.visibilityState !== "visible") {
+                                      if (polls < 300 && graphPollRef.current) {
+                                        graphPollRef.current = window.setTimeout(tick, 6000);
+                                      }
+                                      return;
+                                    }
                                     polls += 1;
                                     await loadGraph(selectedId, "entity");
                                     if (polls < 300 && graphPollRef.current) {
@@ -6185,12 +4913,16 @@ export default function KnowledgeOwnedPage() {
           </div>
         </div>
       ) : null}
-      <KnowledgeGlobalSettings
-        notify={notify}
-        onClose={() => setGlobalSettingsOpen(false)}
-        onSaved={() => void loadBases()}
-        open={globalSettingsOpen}
-      />
+      {globalSettingsOpen ? (
+        <React.Suspense fallback={null}>
+          <KnowledgeGlobalSettings
+            notify={notify}
+            onClose={() => setGlobalSettingsOpen(false)}
+            onSaved={() => void loadBases()}
+            open={globalSettingsOpen}
+          />
+        </React.Suspense>
+      ) : null}
     </div>
   );
 }
