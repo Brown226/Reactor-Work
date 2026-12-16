@@ -3,8 +3,8 @@ package reactorterminology
 import "testing"
 
 func TestBuiltinTerms(t *testing.T) {
-	if len(builtinTerms) != 112 {
-		t.Fatalf("内置术语数量=%d, want 112", len(builtinTerms))
+	if len(builtinTerms) != 174 {
+		t.Fatalf("内置术语数量=%d, want 174", len(builtinTerms))
 	}
 	seen := make(map[string]struct{}, len(builtinTerms))
 	for _, item := range builtinTerms {
@@ -25,8 +25,8 @@ func TestBuiltinTerms(t *testing.T) {
 }
 
 func TestTerminologyCategories(t *testing.T) {
-	if len(terminologyCategories) != 6 {
-		t.Fatalf("默认分类数量=%d, want 6", len(terminologyCategories))
+	if len(terminologyCategories) != 9 {
+		t.Fatalf("默认分类数量=%d, want 9", len(terminologyCategories))
 	}
 	seen := make(map[string]struct{}, len(terminologyCategories))
 	for _, category := range terminologyCategories {
