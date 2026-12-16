@@ -14,9 +14,15 @@
   --kb-text-primary: var(--color-foreground);
   --kb-text-secondary: var(--color-foreground-subtle);
   --kb-text-muted: var(--color-foreground-subtle);
-  --kb-blue: var(--color-brand);
-  --kb-cyan: var(--color-brand);
-  --kb-purple: var(--color-brand);
+  /*
+   * 强调色（2026-12-14 修复）：light 主题的 --color-brand 是 sky-400（很浅的天蓝），
+   * 直接当图标 / 序号 / 链接色时落在白卡片上对比度只有 1.x，看着发白糊掉 ——
+   * 首页那个书图标和 01/02/03 序号就是这个症状。按 62% 品牌色 + 38% 前景色
+   * 混一档：保住品牌蓝的色相，把亮度压到能当正文用。
+   */
+  --kb-blue: color-mix(in oklab, var(--color-brand) 62%, var(--color-foreground));
+  --kb-cyan: color-mix(in oklab, var(--color-brand) 62%, var(--color-foreground));
+  --kb-purple: color-mix(in oklab, var(--color-brand) 62%, var(--color-foreground));
   --kb-green: var(--color-success);
   --kb-warning: var(--color-warning);
   --kb-error: var(--color-destructive);
@@ -205,7 +211,11 @@ html.dark .knowledge-owned-page {
   flex: 1;
   min-height: 0;
   overflow: auto;
-  display: block;
+  /* [本地定制 2026-12-13] 从 block 改成 flex 列：分页条要沉到页面最底部，
+     需要 `.ko-hub` 能吃到剩余高度，再由它内部的 `margin-top:auto` 把分页推下去。
+     页面这一层只有 `.ko-hub` 一个子元素，改成 flex 不影响其它面。 */
+  display: flex;
+  flex-direction: column;
   /* 列表页是普通内容页：给标题与卡片留出与其它 Reactor 页面一致的呼吸感。
      详情页仍是整页工作区（左树 + 阅读器），不加内边距。 */
   padding: 8px 24px 32px;
@@ -1397,6 +1407,64 @@ html.evopanel-tauri-frameless .ko-topbar--immersive {
   min-height: 0;
   flex: 1;
   overflow: hidden;
+  /* 拖文件进库的覆盖提示层要用它当定位基准。 */
+  position: relative;
+}
+
+/*
+ * 从资源管理器拖文件进来时的落点提示（2026-12-14）。
+ * 只有 `dataTransfer.types` 含 Files 才会加这个 class —— 文件树内部的
+ * 「拖文档到文件夹」不显示，两者都走 drag 事件但语义完全不同。
+ */
+.knowledge-owned-page .ko-detail.is-drop-active::after {
+  content: "松开即可导入这个知识库";
+  position: absolute;
+  inset: 8px;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px dashed var(--ko-accent);
+  border-radius: var(--ko-radius);
+  background: color-mix(in srgb, var(--ko-surface) 84%, transparent);
+  color: var(--ko-accent);
+  font-size: 14px;
+  font-weight: 600;
+  pointer-events: none;
+}
+
+/* 文档内查找条（2026-12-14）：接在阅读器工具栏下方一整行，不压正文。 */
+.knowledge-owned-page .ko-find-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--ko-line-soft);
+  background: var(--ko-surface);
+}
+.knowledge-owned-page .ko-find-bar input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--ko-line);
+  border-radius: 6px;
+  background: var(--ko-bg, var(--ko-surface));
+  color: var(--ko-ink);
+  font-size: 13px;
+  outline: none;
+}
+.knowledge-owned-page .ko-find-bar input:focus {
+  border-color: var(--ko-accent);
+}
+.knowledge-owned-page .ko-find-bar__count {
+  flex: 0 0 auto;
+  min-width: 64px;
+  text-align: right;
+  font-size: 12px;
+  color: var(--ko-muted);
+  font-variant-numeric: tabular-nums;
 }
 
 .ko-detail-tabs {
@@ -1448,10 +1516,93 @@ html.evopanel-tauri-frameless .ko-topbar--immersive {
   flex: 1;
   overflow: hidden;
   align-items: stretch;
+  /* 收起态的展开把手是绝对定位的，需要这一层做参照。 */
+  position: relative;
 }
 
 .ko-detail-body:has(.ko-rail) {
   grid-template-columns: var(--ko-side-w) minmax(0, 1fr) var(--ko-rail-w, 300px);
+}
+
+/* 文件树收起后必须把那一列从网格里去掉。
+   只给 `.ko-catalog` 设 display:none 是不够的 —— `grid-template-columns`
+   的 `var(--ko-side-w)` 仍然按定义占着 280px，右侧主区被挤成一条细缝，
+   标题被迫竖排、底部还会露出横向滚动条。这里按实际剩余子元素重算列。
+   用显式 class（`is-tree-collapsed`）而不是 `:has()` 匹配 display:none，
+   避免依赖选择器对已隐藏元素的匹配行为。 */
+.ko-detail-body.is-tree-collapsed {
+  grid-template-columns: minmax(0, 1fr);
+}
+.ko-detail-body.is-tree-collapsed:has(.ko-rail) {
+  grid-template-columns: minmax(0, 1fr) var(--ko-rail-w, 300px);
+}
+/* 兜底：即使组件没传 class，只要文件树被标记收起也重算列。 */
+.ko-detail-body:has(> .ko-catalog.is-collapsed) {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* 收起态展开把手：对齐主侧栏 `WorkspaceSidebarExpandHandle` 的形态 ——
+   18×44 的窄胶囊压在左缘接缝上，默认半透明，hover 浮出「展开文件树」提示。 */
+.ko-tree-handle {
+  position: absolute;
+  left: 0;
+  top: 50%;
+  z-index: 20;
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid var(--ko-line-soft);
+  border-radius: 8px;
+  background: color-mix(in oklab, var(--ko-surface, var(--color-background)) 92%, transparent);
+  color: var(--ko-muted);
+  cursor: pointer;
+  opacity: 0;
+  box-shadow: 0 1px 3px rgba(16, 24, 40, 0.08);
+  transition: opacity 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+/* 命中带比胶囊略宽，鼠标贴近接缝就能触发显形 */
+.ko-detail-body::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 10px;
+  z-index: 19;
+  pointer-events: none;
+}
+.ko-detail-body:hover .ko-tree-handle,
+.ko-tree-handle:focus-visible {
+  opacity: 1;
+}
+.ko-tree-handle:hover {
+  border-color: color-mix(in oklab, var(--ko-ink) 24%, transparent);
+  color: var(--ko-ink);
+}
+.ko-tree-handle__hint {
+  position: absolute;
+  left: 26px;
+  padding: 4px 8px;
+  border: 1px solid var(--ko-line-soft);
+  border-radius: 8px;
+  background: var(--ko-surface, var(--color-background));
+  color: var(--ko-ink);
+  font-size: 12px;
+  line-height: 1.4;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateX(-2px);
+  transition: opacity 0.15s ease, transform 0.15s ease;
+}
+.ko-tree-handle:hover .ko-tree-handle__hint,
+.ko-tree-handle:focus-visible .ko-tree-handle__hint {
+  opacity: 1;
+  transform: translateX(0);
 }
 
 /* Lock each column height so only inner panes scroll */
@@ -5468,6 +5619,12 @@ html[data-theme="light"] .ko-catalog {
   border-left: 2px solid var(--kb-warning, var(--warning));
   padding-left: 8px;
 }
+/* 行内小字说明（跟在 checkbox 文案后面，如「立即生效，不需要保存」）。 */
+.ko-sheet__hint--inline {
+  margin: 0 0 0 6px;
+  font-size: 11px;
+  color: var(--ko-muted);
+}
 .ko-sheet__check {
   display: flex;
   align-items: center;
@@ -6270,7 +6427,9 @@ html.dark .ko-toc-float__panel {
  * 首页出现一大片错位文字。样式按原版语义重建，变量映射到 Reactor 主题 token。
  * ------------------------------------------------------------------------ */
 .kb-list-pager-wrap {
-  margin-top: 4px;
+  /* 沉到页面最底部：表格吃掉剩余高度之后，分页条贴底而不是跟在表格后面留一片空白。 */
+  margin-top: auto;
+  flex: 0 0 auto;
   padding: 0 2px 8px;
 }
 
@@ -6503,6 +6662,42 @@ html.dark .ef-list-pager-cur {
 
 .ko-wiki-empty .ko-btn {
   margin-top: 6px;
+}
+
+/*
+ * 加载失败态（2026-12-14）：和「还没有 Wiki」共用同一张卡，只换成警告色。
+ * 两者外观不区分过——用户看到空卡就以为数据没保存、只能重新生成。
+ */
+.ko-wiki-empty.is-error {
+  border-style: solid;
+  border-color: color-mix(in srgb, var(--kb-danger, #dc2626) 45%, var(--ko-line));
+  background: color-mix(in srgb, var(--kb-danger, #dc2626) 6%, var(--ko-surface));
+}
+.ko-wiki-empty.is-error .ko-wiki-empty__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 1.5px solid var(--kb-danger, #dc2626);
+  color: var(--kb-danger, #dc2626);
+  font-size: 16px;
+  font-weight: 700;
+}
+
+/* 图谱加载失败：同样只在`.ko-empty`上加警示，不改变整体布局。 */
+.ko-graph-error {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid color-mix(in srgb, var(--kb-danger, #dc2626) 40%, var(--ko-line));
+  border-radius: var(--ko-radius);
+  background: color-mix(in srgb, var(--kb-danger, #dc2626) 5%, var(--ko-surface));
+}
+.ko-graph-error strong {
+  color: var(--kb-danger, #dc2626);
 }
 
 /* ── 文件树索引状态点（2026-12-03）─────────────────────────────────── */
@@ -7324,7 +7519,10 @@ html.dark .ef-list-pager-cur {
 .ko-doc-table__head,
 .ko-doc-table__row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 64px 76px 56px 132px 120px;
+  /* 操作列 120px → 176px：5 个文字按钮（打开/预览/下载/编辑/删除）在 120px
+     里放不下，会折成两行把行高撑开（实测「打预下编删 / 开览载辑除」）。
+     宽度按「2 字 × 5 + 间距」算，文件名列继续占剩余空间。 */
+  grid-template-columns: minmax(0, 1fr) 64px 76px 56px 132px 176px;
   align-items: center;
   gap: 8px;
   padding: 9px 14px;
@@ -7343,9 +7541,12 @@ html.dark .ef-list-pager-cur {
 }
 .ko-doc-table__name {
   display: flex;
-  flex-direction: column;
+  /* 横排：文件类型图标在左，文件名 + 扩展名徽章在右。
+     用 flex-start 而不是 center —— 长文件名换行成两三行时，center 会让图标掉到
+     整块文字的中线（视觉上像「漂在段落中间」），贴第一行才对。 */
+  flex-direction: row;
   align-items: flex-start;
-  gap: 2px;
+  gap: 0;
   border: 0;
   background: transparent;
   color: var(--ko-ink);
@@ -7394,7 +7595,10 @@ html.dark .ef-list-pager-cur {
 }
 .ko-doc-table__ops {
   display: inline-flex;
+  /* 操作按钮不能再折行：一折行整行高度翻倍，表格就散了。 */
+  flex-wrap: nowrap;
   gap: 10px;
+  white-space: nowrap;
 }
 .ko-doc-table__ops .ko-link.is-danger {
   color: color-mix(in srgb, var(--kb-danger, #e03131) 85%, var(--ko-ink));
@@ -7551,6 +7755,12 @@ html.dark .ef-list-pager-cur {
   border: 1px solid color-mix(in srgb, var(--ko-ink) 20%, transparent);
   color: var(--ko-muted);
 }
+/* 「默认挂载」徽章：和「内置」区分开，用强调色而不是灰。 */
+.ko-kb-badge.is-default {
+  border-color: color-mix(in srgb, var(--ko-accent) 45%, transparent);
+  background: color-mix(in srgb, var(--ko-accent) 12%, transparent);
+  color: var(--ko-accent);
+}
 .ko-kb-card__meta {
   display: flex;
   align-items: center;
@@ -7595,6 +7805,376 @@ html.dark .ef-list-pager-cur {
   padding: 0 14px;
   font-size: 12px;
 }
+
+/* 卡片整体可点：点空白处直接进库，右上角「⋯」管配置。
+   对齐的交互是「卡片=入口，菜单=管理」，所以整卡要有 pointer 并支持键盘回车。 */
+.ko-kb-card.is-clickable {
+  cursor: pointer;
+}
+.ko-kb-card.is-clickable:focus-visible {
+  outline: 2px solid color-mix(in oklab, var(--color-brand) 60%, transparent);
+  outline-offset: 2px;
+}
+
+/* 右上角「⋯」：默认半透明，hover 或菜单展开时才显形，避免抢标题的视觉重心。 */
+.ko-kb-card__more {
+  position: relative;
+  margin-left: auto;
+  flex: 0 0 auto;
+}
+.ko-kb-card__more-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--ko-muted);
+  cursor: pointer;
+  opacity: 0.6;
+  transition: opacity 0.15s ease, background-color 0.15s ease;
+}
+.ko-kb-card:hover .ko-kb-card__more-btn,
+.ko-kb-card__more-btn[aria-expanded="true"] {
+  opacity: 1;
+  background: color-mix(in oklab, var(--ko-ink) 8%, transparent);
+}
+.ko-kb-card__menu {
+  position: absolute;
+  top: 30px;
+  right: 0;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  min-width: 148px;
+  padding: 4px;
+  border: 1px solid var(--ko-line-soft);
+  border-radius: 10px;
+  background: var(--ko-surface, var(--color-background));
+  box-shadow:
+    0 4px 10px rgba(16, 24, 40, 0.08),
+    0 14px 34px rgba(16, 24, 40, 0.12);
+}
+.ko-kb-card__menu button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 30px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ko-ink);
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+.ko-kb-card__menu button:hover {
+  background: color-mix(in oklab, var(--ko-ink) 8%, transparent);
+}
+.ko-kb-card__menu button.is-danger {
+  color: color-mix(in oklab, #d94141 82%, var(--ko-ink));
+}
+.ko-kb-card__menu button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* 底部「知识图谱」图标按钮：和「添加到会话」并排，保持一致的 28px 高度。 */
+.ko-kb-card__iconbtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--ko-line-soft);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ko-muted);
+  cursor: pointer;
+  transition: color 0.15s ease, border-color 0.15s ease;
+}
+.ko-kb-card__iconbtn:hover {
+  color: var(--color-brand);
+  border-color: color-mix(in oklab, var(--color-brand) 45%, transparent);
+}
+
+/* 知识库表格视图（对齐 Octop）：真表头、固定列宽、行尾图标操作。
+   之前是「列表式」每行堆统计 + 「⋯」菜单，横向对比不了任何东西。
+
+   布局：Hub 是 flex 列，表格吃掉剩余高度并自己滚动（表头 sticky），
+   分页条用 `margin-top: auto` 沉到页面最底部 —— 表只有两行时分页条也不会
+   悬在半空，翻页控件始终在视线固定位置。 */
+.ko-hub {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.ko-kb-table-wrap {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  border: 1px solid var(--ko-line-soft);
+  border-radius: 12px;
+  background: color-mix(in oklab, var(--ko-surface, var(--color-background)) 92%, transparent);
+}
+.ko-kb-table {
+  width: 100%;
+  min-width: 860px;
+  border-collapse: collapse;
+  font-size: 12px;
+  table-layout: fixed;
+}
+.ko-kb-table col.is-num {
+  width: 88px;
+}
+.ko-kb-table col.is-model {
+  width: 150px;
+}
+.ko-kb-table col.is-time {
+  width: 118px;
+}
+.ko-kb-table col.is-actions {
+  width: 128px;
+}
+.ko-kb-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  height: 38px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--ko-line-soft);
+  background: color-mix(in oklab, var(--ko-ink) 5%, transparent);
+  color: var(--ko-muted);
+  font-weight: 500;
+  text-align: left;
+  white-space: nowrap;
+}
+.ko-kb-table thead th.is-num,
+.ko-kb-table thead th.is-actions {
+  text-align: right;
+}
+.ko-kb-table tbody tr {
+  cursor: pointer;
+  border-bottom: 1px solid var(--ko-line-soft);
+  transition: background-color 0.12s ease;
+}
+.ko-kb-table tbody tr:last-child {
+  border-bottom: 0;
+}
+.ko-kb-table tbody tr:hover {
+  background: color-mix(in oklab, var(--ko-ink) 5%, transparent);
+}
+.ko-kb-table tbody tr:focus-visible {
+  outline: 2px solid color-mix(in oklab, var(--color-brand) 55%, transparent);
+  outline-offset: -2px;
+}
+.ko-kb-table td {
+  height: 48px;
+  padding: 0 12px;
+  color: var(--ko-ink);
+  vertical-align: middle;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ko-kb-table__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  margin-right: 8px;
+  border-radius: 8px;
+  background: color-mix(in oklab, var(--color-brand) 14%, transparent);
+  color: var(--color-brand);
+  vertical-align: middle;
+}
+.ko-kb-table__name {
+  font-size: 13px;
+  font-weight: 600;
+  vertical-align: middle;
+}
+.ko-kb-table td.is-desc {
+  color: var(--ko-muted);
+}
+.ko-kb-table td.is-num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.ko-kb-table td.is-model,
+.ko-kb-table td.is-time {
+  color: var(--ko-muted);
+  font-variant-numeric: tabular-nums;
+}
+.ko-kb-table td.is-actions {
+  padding-right: 8px;
+}
+.ko-kb-table__ops {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  justify-content: flex-end;
+  width: 100%;
+}
+.ko-kb-table__op {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ko-muted);
+  cursor: pointer;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+.ko-kb-table__op:hover {
+  background: color-mix(in oklab, var(--ko-ink) 9%, transparent);
+  color: var(--ko-ink);
+}
+.ko-kb-table__op.is-danger:hover {
+  background: color-mix(in oklab, #d94141 14%, transparent);
+  color: color-mix(in oklab, #d94141 82%, var(--ko-ink));
+}
+.ko-kb-table__op:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+/* ── 详情页：返回文件树列表 ────────────────────────────────────────────────
+   原先只能靠右上角「返回列表」或点库名回退，路径不直观。页签栏最左侧补一个
+   `←` 按钮。
+
+   ⚠️ 必须用 `.ko-detail-tabs > .ko-detail-back-btn` 这样的双类选择器：
+   `.ko-detail-tabs > button` 那条通用规则给了页签 `padding: 9px 2px 10px` 和
+   `border-bottom: 2px solid transparent`，同优先级下会把按钮撑高、边框吃掉，
+   结果就是「偏上、不居中、看着像条灰线」。
+   页签容器是 `padding: 6px 24px 0` 的 flex（默认 stretch 顶对齐），所以按钮
+   要显式 `align-self: center` 才会和文字页签的中线对齐。 */
+.ko-detail-tabs > .ko-detail-back-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  align-self: center;
+  flex: 0 0 auto;
+  width: 30px;
+  height: 30px;
+  margin-right: 8px;
+  padding: 0;
+  border: 1px solid color-mix(in oklab, var(--ko-ink) 18%, transparent);
+  border-radius: 8px;
+  background: color-mix(in oklab, var(--ko-ink) 7%, transparent);
+  color: var(--ko-ink);
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+.ko-detail-tabs > .ko-detail-back-btn:hover {
+  background: color-mix(in oklab, var(--ko-ink) 13%, transparent);
+  border-color: color-mix(in oklab, var(--ko-ink) 30%, transparent);
+}
+/* 收起态的展开把手在页签栏里已移除（改由页面左缘的抽屉把手承担）。 */
+.ko-detail-tree-toggle {
+  display: none;
+}
+
+/* ── 库设置按钮（右上角）───────────────────────────────────────────────────
+   从文件列的「⋯」菜单提上来的唯一设置入口。锚在标题区右上角，与
+   KNOWLEDGE BASE / 库名同一条视觉基线。 */
+.ko-reader-home__intro {
+  position: relative;
+}
+.ko-reader-home__settings {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid color-mix(in oklab, var(--ko-ink) 16%, transparent);
+  border-radius: 8px;
+  background: color-mix(in oklab, var(--ko-ink) 6%, transparent);
+  color: var(--ko-ink);
+  font-size: 12.5px;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+.ko-reader-home__settings:hover {
+  background: color-mix(in oklab, var(--ko-ink) 12%, transparent);
+  border-color: color-mix(in oklab, var(--ko-ink) 30%, transparent);
+}
+
+/* 「收起文件树」按钮：在文件标题行「新建文件夹 / ⋯」那一排的最右侧。 */
+.ko-catalog__collapse {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border: 1px solid var(--ko-line-soft);
+  border-radius: 7px;
+  background: transparent;
+  color: var(--ko-muted);
+  cursor: pointer;
+  flex: 0 0 auto;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+.ko-catalog__collapse:hover {
+  background: color-mix(in oklab, var(--ko-ink) 9%, transparent);
+  border-color: color-mix(in oklab, var(--ko-ink) 22%, transparent);
+  color: var(--ko-ink);
+}
+
+/* 文件树收起：整列不占宽度，主区（文档表 / 阅读器）铺满剩余空间。 */
+.ko-catalog.is-collapsed {
+  display: none;
+}
+
+/* 文件类型图标（文档表格 / 文件树共用）：彩色图标 + 同色淡底。 */
+.ko-file-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  margin-right: 8px;
+  /* 与首行文字对齐：22px 的图标块相对 13px 文字上移 2px 才落在同一条基线附近。 */
+  margin-top: 1px;
+  border-radius: 6px;
+  flex: 0 0 auto;
+  vertical-align: middle;
+}
+
+/* 文件名旁的扩展名小徽章：Octop 用 `MD` 这种 2-4 字的胶囊标出格式。 */
+.ko-doc-table__ext {
+  display: inline-flex;
+  align-items: center;
+  height: 15px;
+  margin-left: 6px;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: color-mix(in oklab, var(--ko-ink) 8%, transparent);
+  color: var(--ko-muted);
+  font-size: 9px;
+  font-style: normal;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  vertical-align: middle;
+}
+.ko-doc-table__name-text {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+
+
 @media (max-width: 900px) {
   .ko-hub {
     padding: 0;
@@ -8011,6 +8591,31 @@ html.dark .ef-list-pager-cur {
   height: 100%;
   min-height: 460px;
 }
+/*
+ * 图谱全屏（2026-12-14）：不复制画布、不开新窗口，只把同一个 `.ko-graph`
+ * 子树铺满视口。画布组件靠 ResizeObserver 自适应，所以这里只要把固定高度
+ * 解开，布局会自动重排到全屏尺寸。
+ */
+.knowledge-owned-page .ko-graph.is-fullscreen {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  max-width: none;
+  margin: 0;
+  padding: 14px 18px;
+  background: var(--ko-bg, var(--ko-surface));
+  border: 0;
+  overflow: hidden;
+}
+.knowledge-owned-page .ko-graph.is-fullscreen > .ko-graph-canvas {
+  height: auto;
+  min-height: 0;
+  flex: 1 1 auto;
+}
+/* 全屏按钮：和缩放/适应画布同一组，靠右收尾。 */
+.knowledge-owned-page .ko-graph-fullscreen-btn {
+  margin-left: auto;
+}
 
 /* 再修：图谱块被父级收缩（grid 子项默认 min-width:auto + 无 flex 增长）。 */
 .knowledge-owned-page .ko-graph {
@@ -8387,23 +8992,12 @@ html.dark .ef-list-pager-cur {
   color: #ffffff;
 }
 
-/* 全局兜底：下拉弹层常被 portal 到 body 外层，作用域选择器打不到。
-   这里不限定 .knowledge-owned-page，直接按元素/角色命中。 */
-select option {
-  background: #16181d !important;
-  color: #e8eaee !important;
-}
-[role="listbox"] {
-  background: #16181d !important;
-  color: #e8eaee !important;
-  border: 1px solid rgba(255, 255, 255, 0.14) !important;
-}
-[role="option"] {
-  color: #e8eaee !important;
-  background: transparent !important;
-}
-[role="option"][data-highlighted],
-[role="option"][aria-selected="true"] {
-  background: #1f2937 !important;
-  color: #ffffff !important;
-}
+/* [本地修复 2026-12-16] 这里曾有未作用域化的全局兜底：
+     select option { ... !important }
+     [role="listbox"] { background:#16181d !important; color:#e8eaee !important }
+     [role="option"] { ... !important }
+   它会命中全应用所有 Radix 下拉（`/` 命令面板、`@` 提及、`+` 上下文菜单、技能/插件选择器、
+   权限弹窗、远程连接历史等），把浅色主题下的弹层强行染成深色底，而子元素仍是主题深色文字 →
+   文字几乎看不见、菜单只剩图标。知识库自己的 <select> 已在上面按 `.knowledge-owned-page` /
+   `.ko-sheet` 作用域限定，弹窗（kb-modal）也挂在 `.knowledge-owned-page` 内，不需要全局兜底。
+   后续若要给知识库的深色下拉补样式，只能挂在 `.knowledge-owned-page` 作用域下，禁止写全局元素/角色选择器。 */

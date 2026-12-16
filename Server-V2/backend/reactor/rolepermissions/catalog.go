@@ -104,6 +104,8 @@ var permissionCatalog = []Permission{
 	{Code: "admin:feedback:update", Label: "处理反馈", Group: "桌面与治理", Description: "回复或更新反馈状态", Method: "*", Path: "/api/admin/v1/feedback*"},
 	{Code: "admin:updates:read", Label: "查看软件更新", Group: "桌面与治理", Description: "查看桌面端更新通道与产物", Method: "GET", Path: "/api/admin/v1/updates*"},
 	{Code: "admin:updates:update", Label: "管理软件更新", Group: "桌面与治理", Description: "发布或撤回桌面端更新", Method: "*", Path: "/api/admin/v1/updates*"},
+	{Code: "admin:notices:read", Label: "查看运营公告", Group: "桌面与治理", Description: "查看面向全部客户端的运营公告", Method: "GET", Path: "/api/admin/v1/notices*"},
+	{Code: "admin:notices:update", Label: "管理运营公告", Group: "桌面与治理", Description: "发布、编辑、下线或删除运营公告", Method: "*", Path: "/api/admin/v1/notices*"},
 	{Code: "admin:skill-market:read", Label: "查看技能市场", Group: "桌面与治理", Description: "查看技能目录与市场配置", Method: "GET", Path: "/api/admin/v1/skills*"},
 	{Code: "admin:skill-market:update", Label: "管理技能市场", Group: "桌面与治理", Description: "维护技能目录与市场配置", Method: "*", Path: "/api/admin/v1/skills*"},
 	{Code: "admin:plugin-market:read", Label: "查看插件市场", Group: "桌面与治理", Description: "查看服务端托管的插件市场与插件包", Method: "GET", Path: "/api/admin/v1/plugins*"},

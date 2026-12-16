@@ -38,6 +38,7 @@ import {
 import {
   createServerV2Client,
   ServerV2ApiError,
+  type ServerV2ActiveNoticeList,
   type ServerV2Client,
   type ServerV2CreditRequest,
   type ServerV2Tokens,
@@ -588,6 +589,53 @@ export function createServerV2Service(
       client.billingEntries(accessToken, { page: 1, pageSize: 100 }),
     );
     return { account, entries: entries.items, total: entries.total };
+  }
+
+  /**
+   * 拉取当前用户尚未已阅的运营公告。
+   *
+   * 走登录态：已阅是用户维度的事实。没有服务端地址是本地模式，返回空列表；
+   * 有地址但没登录时抛错，让上层降级到公开的 critical 旁路，而不是伪装成“暂无公告”。
+   */
+  async function listActiveNotices(
+    platform: "desktop" | "web",
+  ): Promise<ServerV2ActiveNoticeList> {
+    const serverUrl = await loadServerUrl();
+    if (!serverUrl) return { notices: [], revision: "0-0" };
+    const tokens = await loadTokens();
+    if (!tokens) {
+      throw new ServerV2ReauthenticationRequiredError(
+        "未登录，无法获取需要身份识别的公告",
+      );
+    }
+    return withAccessToken((accessToken) =>
+      getClientFor(serverUrl).activeNotices(accessToken, platform),
+    );
+  }
+
+  /** 公开的 critical 旁路；不需要令牌，也不做已阅过滤。 */
+  async function listCriticalNotices(
+    platform: "desktop" | "web",
+  ): Promise<ServerV2ActiveNoticeList> {
+    const serverUrl = await loadServerUrl();
+    if (!serverUrl) return { notices: [], revision: "0-0" };
+    return getClientFor(serverUrl).criticalNotices(platform);
+  }
+
+  /** 上报已阅；失败直接抛给调用方，由 UI 决定是否入队重试。 */
+  async function markNoticeRead(noticeId: number): Promise<void> {
+    const serverUrl = await loadServerUrl();
+    // 本地模式没有服务端可写，直接当成功；公告本身也不会下发。
+    if (!serverUrl) return;
+    const tokens = await loadTokens();
+    if (!tokens) {
+      // 必须抛而不是静默返回：调用方据此把“已阅”暂存本地，
+      // 否则公开的 critical 旁路下一轮还会把同一条推回来，按钮等于失效。
+      throw new ServerV2ReauthenticationRequiredError("未登录，已阅未能上报");
+    }
+    await withAccessToken((accessToken) =>
+      getClientFor(serverUrl).markNoticeRead(accessToken, noticeId),
+    );
   }
 
   /**
@@ -1386,6 +1434,9 @@ export function createServerV2Service(
     getProviderForModel,
     getManagedMcpConnection: managedMcp.getConnection,
     getBillingSnapshot,
+    listActiveNotices,
+    listCriticalNotices,
+    markNoticeRead,
     // 设置页钱包用：协议无关形状（camelCase），旧服务端不实现时为 undefined。
     getWalletSnapshot,
     listCreditRequests,

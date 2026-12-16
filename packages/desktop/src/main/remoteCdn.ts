@@ -2,10 +2,12 @@ import { ZCODE_VERSION, type ZCodeEnv } from "@zcode/shared";
 
 declare const __ZCODE_REMOTE_CDN_RELEASE_ROOTS__: readonly string[] | undefined;
 
+// 企业版不内置官方 CDN（cdn.codegeex.cn / cdn-zcode.z.ai）：全部留空占位。
+// 需要远程工作区资源时，由构建期 CDN_DOMAIN/OSS_PATH_PREFIX 或运行时
+// ZCODE_REMOTE_ASSET_CDN_BASE_URL 显式指定内网 CDN。
 const REMOTE_CDN_RELEASE_ROOTS = {
-  domestic: "https://cdn.codegeex.cn/zcode/electron/releases",
-  // 开发构建未注入 CDN_DOMAIN 时也须使用当前发布域名，避免仍请求旧域名。
-  overseas: "https://cdn-zcode.z.ai/zcode/electron/releases",
+  domestic: "",
+  overseas: "",
 } as const;
 const TEST_REMOTE_CDN_RELEASE_ROOT = "http://intranet.example.invalid:12345/ssh-remote-assets";
 
@@ -49,9 +51,11 @@ export function resolveRemoteCdnBaseUrls(options: ResolveRemoteCdnOptions = {}):
     return [normalizeBaseUrl(overrideBaseUrl)];
   }
 
-  const orderedReleaseRoots = shouldPreferDomesticRemoteCdn(options)
-    ? [REMOTE_CDN_RELEASE_ROOTS.domestic, REMOTE_CDN_RELEASE_ROOTS.overseas]
-    : [REMOTE_CDN_RELEASE_ROOTS.overseas, REMOTE_CDN_RELEASE_ROOTS.domestic];
+  const orderedReleaseRoots = (
+    shouldPreferDomesticRemoteCdn(options)
+      ? [REMOTE_CDN_RELEASE_ROOTS.domestic, REMOTE_CDN_RELEASE_ROOTS.overseas]
+      : [REMOTE_CDN_RELEASE_ROOTS.overseas, REMOTE_CDN_RELEASE_ROOTS.domestic]
+  ).filter((root) => root.trim().length > 0);
   const version = options.version ?? ZCODE_VERSION;
 
   if (options.env === "test") {

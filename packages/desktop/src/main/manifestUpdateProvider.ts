@@ -185,7 +185,8 @@ export class ManifestUpdateProvider extends Provider<UpdateInfo> {
   private readonly releasePlatform: string;
   private readonly linuxExtensions: readonly string[] | null;
   private readonly logger: AppUpdater["logger"];
-  private resolveBaseUrl = new URL(DEFAULT_ZCODE_ENDPOINT_ORIGIN);
+  // 企业版：无企业服务端时没有更新能力，基址保持 null，由 getLatestVersion 明确报错跳过。
+  private resolveBaseUrl: URL | null = null;
 
   constructor(
     options: ManifestUpdateProviderOptions,
@@ -197,9 +198,9 @@ export class ManifestUpdateProvider extends Provider<UpdateInfo> {
     this.logger = updater.logger;
     this.linuxExtensions = getLinuxUpdateExtensions(updater);
     this.releasePlatform = options.releasePlatform?.trim() || getElectronReleasePlatform();
-    this.resolveBaseUrl = new URL(
-      normalizeZCodeEndpointOrigin(options.endpointOrigin ?? DEFAULT_ZCODE_ENDPOINT_ORIGIN),
-    );
+    this.resolveBaseUrl = options.endpointOrigin?.trim()
+      ? new URL(normalizeZCodeEndpointOrigin(options.endpointOrigin))
+      : null;
   }
 
   override get isUseMultipleRangeRequest(): boolean {
@@ -256,6 +257,7 @@ export class ManifestUpdateProvider extends Provider<UpdateInfo> {
   }
 
   override resolveFiles(updateInfo: UpdateInfo): ResolvedUpdateFileInfo[] {
+    if (!this.resolveBaseUrl) return [];
     return resolveManifestFiles(updateInfo, this.resolveBaseUrl, this.linuxExtensions);
   }
 
@@ -264,6 +266,10 @@ export class ManifestUpdateProvider extends Provider<UpdateInfo> {
       (await this.options.resolveEndpointOrigin?.()) ??
       this.options.endpointOrigin ??
       DEFAULT_ZCODE_ENDPOINT_ORIGIN;
+    if (!resolved?.trim()) {
+      // 企业版不回落官方更新源：没有企业服务端时直接跳过检查。
+      throw new Error("未配置企业服务端，已跳过自动更新检查");
+    }
     return normalizeZCodeEndpointOrigin(resolved);
   }
 

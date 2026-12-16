@@ -15,6 +15,7 @@ import { cn } from "@/components/lib/utils.js";
 import { ControlHintTooltip } from "@/ControlHintTooltip.js";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 import type { ProjectSidebarProps, ProjectSidebarView } from "@/project-sidebar/contract.js";
+import { stageAtLeast } from "@zcode/shared";
 
 /** 收起态只保留导航图标；与展开态 ProjectSidebarNavigation 保持同一组入口和顺序。 */
 type CollapsedRailProps = Pick<
@@ -147,7 +148,9 @@ export const WorkspaceSidebarCollapsedRail = memo(function WorkspaceSidebarColla
   if (props.onOpenMarket) {
     items.push({
       key: "market",
-      label: intl.formatMessage({ id: "marketplace.title" }),
+      label: intl.formatMessage({
+        id: stageAtLeast("2.0") ? "marketplace.title" : "marketplace.title.compact",
+      }),
       icon: <Cable className={RAIL_ICON_CLASS} />,
       active: props.marketActive,
       onSelect: () => props.onOpenMarket?.(),

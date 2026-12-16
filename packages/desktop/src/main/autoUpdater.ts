@@ -860,6 +860,10 @@ function applyManifestUpdateProvider(options: InitAutoUpdaterOptions): void {
       const origin = await (
         options.resolveEndpointOrigin ?? (() => resolveRuntimeZCodeEndpointOrigin(process.env))
       )();
+      if (!origin?.trim()) {
+        // 企业版不回落官方更新源：没有企业服务端时直接跳过检查。
+        throw new Error("未配置企业服务端，已跳过自动更新检查");
+      }
       // 通用后端覆盖不是更新发布授权；正式包只允许既有官方 HTTPS 入口。
       if (
         app.isPackaged &&

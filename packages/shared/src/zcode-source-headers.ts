@@ -2,7 +2,6 @@ import { DEFAULT_ZCODE_ENDPOINT_ORIGIN } from "./zcodeEndpoint.js";
 
 export const ZCODE_SOURCE_HEADERS = {
   "User-Agent": "ZCode/unknown",
-  "HTTP-Referer": DEFAULT_ZCODE_ENDPOINT_ORIGIN,
   "X-Title": "Z Code@electron",
 } as const;
 
@@ -44,7 +43,8 @@ export function buildZCodeSourceHeadersFromContext(
 
   return {
     ...ZCODE_SOURCE_HEADERS,
-    "HTTP-Referer": endpointOrigin,
+    // 企业版：无企业服务端（来源地址为空）时省略 HTTP-Referer，不携带官方 zcode.z.ai。
+    ...(endpointOrigin ? { "HTTP-Referer": endpointOrigin } : {}),
     "User-Agent": `ZCode/${appVersion ?? "unknown"}`,
     ...(appVersion ? { "X-ZCode-App-Version": appVersion } : {}),
     "X-Title": `Z Code@${sourceTitle}`,

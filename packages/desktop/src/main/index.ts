@@ -93,6 +93,7 @@ import {
   PlatformChannels,
   ZCODE_ENV,
   ZCODE_PRODUCT_FLAVOR,
+  ZCODE_FORCE_UPDATE_GATE_ENABLED,
   ZCODE_AUTO_UPDATE_ENABLED,
   DEFAULT_ZCODE_ENDPOINT_ORIGIN,
   DEFAULT_LOCALE,
@@ -835,6 +836,12 @@ const appTelemetryCredentialService = createCredentialService();
 const autoUpdateCredentialService = createCredentialService();
 const connectedServerCredentialService = createCredentialService();
 async function resolveCurrentZCodeEndpointOrigin() {
+  // 企业版运行时端点唯一真相 = 登录时填写的企业服务端地址。
+  // 未登录/无此能力时返回空占位（env 与 .env 也不再有官方默认），绝不回落 zcode.z.ai。
+  const connectedOrigin = await resolveConnectedServerOrigin();
+  if (connectedOrigin) {
+    return connectedOrigin;
+  }
   return resolveZCodeEndpointOrigin({
     env: ZCODE_ENV,
     envBaseOrigin: resolveZCodeEndpointEnvBaseOrigin(hostProcessLocalEnv),
@@ -2911,8 +2918,15 @@ app.whenReady().then(async () => {
   // 是面向打包发布客户端的安全门，对未打包 dev 运行时无意义。打包版 app.isPackaged === true，
   // gate 照常生效，对真实用户零影响。
   const skipForceUpdateForLocalDevRuntime = !app.isPackaged;
+  // Reactor 产品线版本号从 1.0.0 重新起算，而强更门读取的是 ZCode 公网
+  // /api/v1/client/configs 下发的 minimalVersion（仍在下发 3.15.x），会把 1.5.0
+  // 误判为过旧并直接挡住启动；门在策略源切到 Reactor Server 前保持关闭。
+  // 修复原因：2026-11 合并上游时这段跳过逻辑被覆盖，导致打包版启动再次请求公网强更。
+  const skipForceUpdateForProductLineReset = !ZCODE_FORCE_UPDATE_GATE_ENABLED;
   const forceUpdateGuardResult =
-    ZCODE_PRODUCT_FLAVOR === "production" && !skipForceUpdateForLocalDevRuntime
+    ZCODE_PRODUCT_FLAVOR === "production" &&
+    !skipForceUpdateForLocalDevRuntime &&
+    !skipForceUpdateForProductLineReset
       ? await maybeBlockStartupForForceUpdate({
           resolveZcodeJwtToken: () => autoUpdateCredentialService.load("zcodejwttoken"),
           locale: currentApplicationLocale,
@@ -2927,6 +2941,10 @@ app.whenReady().then(async () => {
     logger.info("[force-update] Preview 跳过远端强制升级检查");
   } else if (skipForceUpdateForLocalDevRuntime) {
     logger.info("[force-update] 本地 dev 构建（未打包）跳过远端强制升级检查");
+  } else if (skipForceUpdateForProductLineReset) {
+    logger.info(
+      "[force-update] Reactor 产品线版本重置，公网 minimalVersion 不可用，跳过远端强制升级检查",
+    );
   }
   if (forceUpdateGuardResult.blocked) {
     return;

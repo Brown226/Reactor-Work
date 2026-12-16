@@ -1,0 +1,13 @@
+{
+  "name": "reactor-engineering-local",
+  "version": 1,
+  "description": "Reactor 工程侧本地插件市场（源码目录安装用）。",
+  "plugins": [
+    {
+      "name": "drawing-review-pdf",
+      "version": "0.2.0",
+      "description": "施工图 PDF 图幅校核与签字位生成：批量匹配清单、识别加长图幅、生成签字 PDF/差异报告/审计清单，支持体检与样张校准。",
+      "source": "./drawing-review-pdf"
+    }
+  ]
+}

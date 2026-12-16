@@ -197,8 +197,8 @@ function InfoTile({
   );
 }
 
-/** 改密呈现方式：内联表单 / 由身份系统管理 / 跳网页。 */
-type PasswordChangeMode = "inline" | "managed" | "web";
+/** 改密呈现方式：内联表单（旧版与 V2 共用）/ 由身份系统管理（无本地密码账号）。 */
+type PasswordChangeMode = "inline" | "managed";
 
 /** 修改密码：本地密码账号内嵌表单；无本地密码时说明由身份系统管理。 */
 function ChangePasswordRow({
@@ -206,13 +206,11 @@ function ChangePasswordRow({
   error,
   mode,
   onChangePassword,
-  openChangePasswordPage,
 }: {
   busy: boolean;
   error: string | null;
   mode: PasswordChangeMode;
   onChangePassword: (oldPassword: string, newPassword: string) => Promise<boolean>;
-  openChangePasswordPage?: (() => Promise<boolean>) | null;
 }) {
   const { intl } = useZCodeIntl();
   const [open, setOpen] = useState(false);
@@ -266,9 +264,7 @@ function ChangePasswordRow({
           description={
             mode === "managed"
               ? intl.formatMessage({ id: "settings.account.identity.managedPassword" })
-              : mode === "web"
-                ? intl.formatMessage({ id: "settings.account.security.changePasswordWebHint" })
-                : intl.formatMessage({ id: "settings.account.security.changePasswordHint" })
+              : intl.formatMessage({ id: "settings.account.security.changePasswordHint" })
           }
         />
         {canEditInline && !open ? (
@@ -283,19 +279,6 @@ function ChangePasswordRow({
             }}
           >
             {intl.formatMessage({ id: "settings.account.security.expand" })}
-          </Button>
-        ) : null}
-        {mode === "web" && openChangePasswordPage ? (
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            data-testid="account-change-password-web"
-            disabled={busy}
-            onClick={() => void openChangePasswordPage()}
-          >
-            {busy ? <Loader2 className="size-4 animate-spin" /> : null}
-            {intl.formatMessage({ id: "settings.account.security.changePasswordWeb" })}
           </Button>
         ) : null}
       </div>
@@ -366,7 +349,6 @@ export function AccountProfilePanel({
   onSyncModels,
   onLogout,
   onChangePassword,
-  openChangePasswordPage,
 }: {
   status: ReactorServerStatus;
   busy: ReactorServerAction | null;
@@ -375,7 +357,6 @@ export function AccountProfilePanel({
   onSyncModels: () => void;
   onLogout: () => void;
   onChangePassword: (oldPassword: string, newPassword: string) => Promise<boolean>;
-  openChangePasswordPage?: (() => Promise<boolean>) | null;
 }) {
   const { intl } = useZCodeIntl();
   const isBusy = busy !== null;
@@ -474,13 +455,11 @@ export function AccountProfilePanel({
         <ChangePasswordRow
           busy={busy === "changePassword"}
           error={status.lastError}
-          // hasPassword=true 本地密码内嵌改密；false 由身份系统管理；
-          // undefined = 老服务端未下发，保留跳网页的兼容路径。
-          mode={
-            user?.hasPassword === true ? "inline" : user?.hasPassword === false ? "managed" : "web"
-          }
+          // 旧版与 V2 服务端都沿用同一套「账号 + 密码」组件：
+          // hasPassword=false 由身份系统管理；其余（含旧服务端未下发字段）一律本地内嵌改密。
+          // 「前往网页修改密码」已彻底废除，不再跳转服务端网页。
+          mode={user?.hasPassword === false ? "managed" : "inline"}
           onChangePassword={onChangePassword}
-          openChangePasswordPage={openChangePasswordPage}
         />
       </SettingsGroupCard>
 

@@ -32,13 +32,12 @@ export function AccountSection() {
     changePassword,
     updateProfile,
     refreshProfile,
-    openChangePasswordPage,
   } = useReactorServer();
   const profileRefreshRequested = useRef(false);
 
   // 旧版本本地缓存没有 email 字段：账户页首次打开时向服务端补拉一次资料，
   // 否则「邮箱」会一直显示未绑定。只触发一次，失败也不循环重试（下次打开再试）。
-  // 同理 hasPassword 缺失（升级前缓存的登录态）也要补拉，否则改密入口回落到跳网页。
+  // 同理 hasPassword 缺失（升级前缓存的登录态）也要补拉。
   useEffect(() => {
     if (profileRefreshRequested.current) return;
     if (!status?.loggedIn) return;
@@ -99,12 +98,13 @@ export function AccountSection() {
       <AccountProfilePanel
         status={status}
         busy={busy}
-        canUpdateProfile={Boolean(reactorServerService?.updateProfile)}
+        // 旧版服务端没有资料修改接口：RPC proxy 上 updateProfile 恒为函数，不能只靠存在性判断，
+        // 否则旧版账号页会出现可编辑入口，点击后才报 Method not found: updateProfile。
+        canUpdateProfile={Boolean(reactorServerService?.updateProfile) && status?.apiMode === "v2"}
         onUpdateProfile={updateProfile}
         onSyncModels={handleSyncModels}
         onLogout={() => void handleLogout()}
         onChangePassword={(oldPassword, newPassword) => changePassword(oldPassword, newPassword)}
-        openChangePasswordPage={openChangePasswordPage}
       />
     </div>
   );

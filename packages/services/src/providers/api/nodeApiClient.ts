@@ -1,7 +1,5 @@
 import {
   ApiError,
-  DEFAULT_ZCODE_ENDPOINT_ORIGIN,
-  normalizeZCodeEndpointOrigin,
   rewriteZCodeEndpointUrl,
   type ApiClient,
   type ApiRequestInit,
@@ -139,8 +137,9 @@ function readHeaderKeys(headers: RequestInit["headers"] | undefined): string[] {
 }
 
 function isRequestForEndpoint(input: string | URL, endpointOrigin: string): boolean {
+  if (!endpointOrigin?.trim()) return false;
   try {
-    return new URL(resolveUrl(input)).origin === normalizeZCodeEndpointOrigin(endpointOrigin);
+    return new URL(resolveUrl(input)).origin === endpointOrigin.trim();
   } catch {
     return false;
   }
@@ -158,7 +157,9 @@ function withZCodeEndpointHeaders(
     });
   }
 
-  if (next.get("HTTP-Referer") === DEFAULT_ZCODE_ENDPOINT_ORIGIN) {
+  // 企业版来源头默认值为空/旧官方值：统一替换为当前企业服务端 origin。
+  const referer = next.get("HTTP-Referer")?.trim();
+  if (!referer || referer === "https://zcode.z.ai") {
     next.set("HTTP-Referer", endpointOrigin);
   }
   return next;
@@ -289,11 +290,24 @@ export class NodeApiClient implements ApiClient {
   }
 
   async request(input: string | URL, init?: ApiRequestInit): Promise<Response> {
-    const endpointOrigin = this.resolveZCodeEndpointOrigin
-      ? await this.resolveZCodeEndpointOrigin()
-      : undefined;
-    const activeEndpointOrigin = endpointOrigin ?? DEFAULT_ZCODE_ENDPOINT_ORIGIN;
-    const requestInput = rewriteZCodeEndpointUrl(input, activeEndpointOrigin);
+    const endpointOrigin = (await this.resolveZCodeEndpointOrigin?.())?.trim();
+    // 企业版：无企业服务端时不再回落官方 zcode.z.ai；相对路径与旧官方地址都直接拒绝。
+    if (!endpointOrigin) {
+      const raw = resolveUrl(input);
+      let parsed: URL | null = null;
+      try {
+        parsed = new URL(raw);
+      } catch {
+        parsed = null;
+      }
+      if (!parsed || parsed.origin === "https://zcode.z.ai") {
+        throw new Error("未配置企业服务端，已跳过请求");
+      }
+    }
+    const activeEndpointOrigin = endpointOrigin || "";
+    const requestInput = activeEndpointOrigin
+      ? rewriteZCodeEndpointUrl(input, activeEndpointOrigin)
+      : input;
     const url = resolveUrl(requestInput);
     const method = resolveMethod(init);
     const timeoutMs = init?.timeoutMs;

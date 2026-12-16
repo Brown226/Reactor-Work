@@ -439,6 +439,13 @@ export class ConversationShareHttpClient {
     auth: "required" | "optional",
     timeoutMsOverride?: number,
   ): Promise<T> {
+    // 企业版：无企业服务端时没有会话分享能力，直接失败占位，不请求官方 zcode.z.ai。
+    if (!this.baseUrl?.trim()) {
+      throw new ConversationShareClientError({
+        kind: "network",
+        message: "未配置企业服务端，会话分享不可用",
+      });
+    }
     const token = (await this.tokenProvider())?.trim() || null;
     if (auth === "required" && !token) {
       throw new ConversationShareClientError({

@@ -21,6 +21,10 @@ export function createDesktopHelpConfigReader(options: {
   });
   return async () => {
     const endpointOrigin = await options.resolveEndpointOrigin();
+    // 企业版：无企业服务端时没有远端帮助配置能力，跳过请求并返回 undefined（调用方走本地默认）。
+    if (!endpointOrigin?.trim()) {
+      return undefined;
+    }
     const authorization = await resolveOptionalZCodeAuthorization(options.resolveZcodeJwtToken);
     return read(
       buildHelpAppConfigUrl(

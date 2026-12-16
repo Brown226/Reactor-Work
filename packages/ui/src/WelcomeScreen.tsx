@@ -131,8 +131,10 @@ export function CredentialStoreRecovery({
   );
 }
 
-const LOGIN_TERMS_URL = "https://zcode.z.ai/terms";
-const LOGIN_PRIVACY_URL = "https://zcode.z.ai/privacy";
+// 企业版无官方 zcode.z.ai 条款/隐私页：留空占位，未配置时点击不跳转。
+// 如需展示协议，由企业服务端提供对应页面地址后在此填写。
+const LOGIN_TERMS_URL = "";
+const LOGIN_PRIVACY_URL = "";
 
 interface WelcomeScreenProps {
   onComplete: (reason: LoginCompleteReason) => void | Promise<void>;
@@ -171,7 +173,7 @@ export function WelcomeScreen({ onComplete }: WelcomeScreenProps) {
               type="button"
               className="pointer-events-auto rounded-sm underline-offset-2 transition-colors hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               onClick={() => {
-                void platform.openExternal(LOGIN_TERMS_URL);
+                if (LOGIN_TERMS_URL) void platform.openExternal(LOGIN_TERMS_URL);
               }}
             >
               {intl.formatMessage({ id: "login.agreement.terms" })}
@@ -181,7 +183,7 @@ export function WelcomeScreen({ onComplete }: WelcomeScreenProps) {
               type="button"
               className="pointer-events-auto rounded-sm underline-offset-2 transition-colors hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               onClick={() => {
-                void platform.openExternal(LOGIN_PRIVACY_URL);
+                if (LOGIN_PRIVACY_URL) void platform.openExternal(LOGIN_PRIVACY_URL);
               }}
             >
               {intl.formatMessage({ id: "login.agreement.privacy" })}

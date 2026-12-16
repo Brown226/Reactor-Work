@@ -626,6 +626,10 @@ export class FeedbackHttpClient {
     options?: FeedbackUploadFileOptions,
   ): Promise<FeedbackAttachment> {
     const baseUrl = await this.resolveBaseUrl();
+    // 企业版：无企业服务端（baseUrl 为空占位）时没有附件上传能力，明确报错。
+    if (!baseUrl?.trim()) {
+      throw new Error("未配置企业服务端，反馈附件上传不可用");
+    }
     const url = new URL(
       `/feedback/ticket/${encodeURIComponent(ticketId)}/attachment`,
       `${baseUrl}/`,

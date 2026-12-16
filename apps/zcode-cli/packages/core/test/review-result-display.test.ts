@@ -193,3 +193,36 @@ test("display：结构对不上的输出不产载荷（宁可不画，也不画�
   assert.equal(createReviewResultDisplay("ReportReviewIssues", { action: "issues" }), undefined);
   assert.equal(createReviewResultDisplay("Read", standardsOutput(1)), undefined);
 });
+
+test("display：ProofreadScan 与 ReportReviewIssues 同形输出共用 review_issues 卡片", () => {
+  const display = createReviewResultDisplay("ProofreadScan", {
+    action: "issues",
+    stale: false,
+    textPath: "C:/Users/u/.reactor/knowledge/review-text/abc.md",
+    sourcePath: "C:/docs/设计说明.docx",
+    issues: [
+      {
+        code: "错别字-001",
+        severity: "error",
+        quoted: "帐号",
+        line: 3,
+        startOffset: 12,
+        endOffset: 14,
+        occurrences: 2,
+        matchedOccurrence: 1,
+        matchKind: "exact",
+        located: true,
+        suggestion: "账号",
+        message: "错别字：按常见错别字表，「帐号」应为「账号」",
+      },
+    ],
+    summary: { total: 1, error: 1, warning: 0, info: 0, unlocated: 0 },
+    notice: "确定性规则扫描",
+  });
+  assert.ok(display, "必须产出 display，否则卡片拿不到任何数据");
+  assert.equal(display.kind, "review_issues");
+  assert.equal(display.action, "issues");
+  assert.equal(display.issues[0]!.code, "错别字-001");
+  assert.equal(display.issues[0]!.quoted, "帐号");
+  assert.equal(display.sourcePath, "C:/docs/设计说明.docx");
+});

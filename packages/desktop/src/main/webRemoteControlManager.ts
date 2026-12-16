@@ -468,7 +468,10 @@ export function createWebRemoteControlManager(dependencies: WebRemoteControlMana
     const endpoint = await dependencies.getEndpointUrls?.();
     signal.throwIfAborted();
     if (!login?.jwt || !login.userId || !dependencies.featureGate.isEnabled()) return null;
-    const origin = new URL(endpoint?.origin ?? dependencies.mobileRemoteControlUrl).origin;
+    const resolvedOrigin = (endpoint?.origin ?? dependencies.mobileRemoteControlUrl).trim();
+    // 企业版：无企业服务端（或服务端未提供远控能力）时没有通知连接，直接跳过。
+    if (!resolvedOrigin) return null;
+    const origin = new URL(resolvedOrigin).origin;
     const http = createWebRemoteControlV2Http(origin, fetch, dependencies.getClientLanguage);
     let supported = false,
       status: "available" | "unavailable" | "unknown" = "unknown";
@@ -509,7 +512,9 @@ export function createWebRemoteControlManager(dependencies: WebRemoteControlMana
       if (
         !current?.jwt ||
         current.userId !== login.userId ||
-        new URL(endpointNow?.origin ?? dependencies.mobileRemoteControlUrl).origin !== origin
+        !(endpointNow?.origin ?? dependencies.mobileRemoteControlUrl).trim() ||
+        new URL((endpointNow?.origin ?? dependencies.mobileRemoteControlUrl).trim()).origin !==
+          origin
       )
         throw new WebRemoteControlV2ConnectionError("auth-required");
       return current;
@@ -1855,7 +1860,12 @@ export function createWebRemoteControlManager(dependencies: WebRemoteControlMana
         const relayWsUrl = endpointUrls?.relayWsUrl ?? dependencies.relayWsUrl;
         const mobileRemoteControlUrl =
           endpointUrls?.remoteUrl ?? dependencies.mobileRemoteControlUrl;
-        const endpointOrigin = new URL(endpointUrls?.origin ?? mobileRemoteControlUrl).origin;
+        // 企业版：无企业服务端（或服务端未提供远控能力）时端点为空，直接拒绝启动远控。
+        const resolvedEndpointOrigin = (endpointUrls?.origin ?? mobileRemoteControlUrl).trim();
+        if (!resolvedEndpointOrigin) {
+          throw new WebRemoteControlV2ConnectionError("auth-required");
+        }
+        const endpointOrigin = new URL(resolvedEndpointOrigin).origin;
         assertActive();
         if (!login?.jwt || !login.userId) {
           requireAuthentication(windowId);
@@ -2078,8 +2088,11 @@ export function createWebRemoteControlManager(dependencies: WebRemoteControlMana
         }
         // 只刷新通知资格；身份是否变化由 MobilePushConnection 判定，同账号重复通知不清 owner。
         void notificationConnection.refresh({ restart: true });
-        const endpointOrigin = new URL(endpointUrls?.origin ?? dependencies.mobileRemoteControlUrl)
-          .origin;
+        const resolvedEndpointOrigin = (endpointUrls?.origin ?? dependencies.mobileRemoteControlUrl)
+          .trim();
+        // 企业版：无企业服务端（或服务端未提供远控能力）时不做身份比对与远控刷新。
+        if (!resolvedEndpointOrigin) return;
+        const endpointOrigin = new URL(resolvedEndpointOrigin).origin;
         const staleWindows = [...windowLifecycles].filter(
           ([, lifecycle]) =>
             lifecycle.identity &&

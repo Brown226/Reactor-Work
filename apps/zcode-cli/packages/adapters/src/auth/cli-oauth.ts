@@ -1,7 +1,8 @@
 import { randomBytes } from "node:crypto";
 import type { HttpClientPort, HttpClientRunOptions, TraceContext } from "@zcode/contracts";
 
-const DEFAULT_ZCODE_OAUTH_BASE_URL = "https://zcode.z.ai/api/v1";
+// 企业版不内置官方 zcode.z.ai：默认留空占位，由调用方传入企业服务端生成的 OAuth baseUrl。
+const DEFAULT_ZCODE_OAUTH_BASE_URL = "";
 export type CliOAuthProviderId = "zai" | "bigmodel";
 const POLL_TOKEN_BYTES = 32;
 const JSON_CONTENT_TYPE = "application/json";
@@ -74,6 +75,9 @@ export class CliOAuthError extends Error {
 
 export function createCliOAuthClient(options: CliOAuthClientOptions): CliOAuthClient {
   const baseUrl = normalizeBaseUrl(options.baseUrl ?? DEFAULT_ZCODE_OAUTH_BASE_URL);
+  if (!baseUrl) {
+    throw new CliOAuthError("ZCode OAuth endpoint is not configured");
+  }
   const encoder = new TextEncoder();
 
   return {

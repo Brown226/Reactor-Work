@@ -424,6 +424,9 @@ export function createTelemetryCore(dependencies: TelemetryCoreDependencies = {}
   ): Promise<void> {
     // 构建期未配置事件上报端点时不上报（见 docs/desktop/build-time-optional-capabilities.md）
     if (!REPORT_ENDPOINT) return;
+    // 企业版：没有登录服务端（或服务端未提供上报能力）时直接跳过，不回落官方 zcode.z.ai。
+    const endpointOrigin = (await dependencies.resolveZCodeEndpointOrigin?.())?.trim();
+    if (!endpointOrigin) return;
     // body 的 client_language 与 X-Client-Language 同源，都取发送时刻的界面语言。
     const hostClientLanguage = dependencies.resolveClientLanguage?.()?.trim();
     const context = hostClientLanguage
@@ -466,12 +469,7 @@ export function createTelemetryCore(dependencies: TelemetryCoreDependencies = {}
       ...(payload.messageId ? { message_id: payload.messageId } : {}),
     });
 
-    const endpoint = String(
-      rewriteZCodeEndpointUrl(
-        REPORT_ENDPOINT,
-        (await dependencies.resolveZCodeEndpointOrigin?.()) ?? REPORT_ENDPOINT,
-      ),
-    );
+    const endpoint = String(rewriteZCodeEndpointUrl(REPORT_ENDPOINT, endpointOrigin));
 
     const headers = buildZCodeSourceHeadersFromContext({
       appVersion,

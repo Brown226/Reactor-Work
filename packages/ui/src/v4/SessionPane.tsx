@@ -194,6 +194,14 @@ import { projectSessionConfigToTaskConfigOptions } from "@/v4/composer/sessionCo
 import { useDraftRuntimeRebuildGate } from "@/v4/composer/useDraftRuntimeRebuildGate.js";
 import { useDraftModelReadinessGate } from "@/v4/composer/useDraftModelReadinessGate.js";
 import { resolveDraftModelMigrationNoticeText } from "@/v4/composer/draftModelMigration.js";
+import {
+  consumePendingAttachKnowledgeBaseId,
+  onPendingAttachKnowledgeBase,
+} from "@/knowledge/pendingAttachKnowledgeBase.js";
+import {
+  onDefaultOpenBasesChange,
+  readDefaultOpenBaseIds,
+} from "@/knowledge/defaultOpenKnowledgeBases.js";
 import { useSettings } from "@/hooks/useSettingService.js";
 import { useZCodeStoreWithDefault } from "@/store/StoreProvider.js";
 import { useZCodeSessionStore } from "@/store/zcodeSessionStore.js";
@@ -3440,8 +3448,15 @@ export function SessionPane({
   // 唯一事实源是输入框「知识库」的勾选：关闭 → []（不检索）；开启但没勾具体库
   // → null（全部库）；勾选了 → 这些 id。createSession 先带一份，每次 sendText
   // 再刷新（CLI 每轮更新 runtimeConfig），设置页不再有全局范围。
-  const [knowledgeEnabled, setKnowledgeEnabled] = useState(false);
-  const [knowledgeSelectedIds, setKnowledgeSelectedIds] = useState<string[]>([]);
+  // 「默认挂载」的库（对标 Octop `default_open`）在新会话里预勾选：
+  // 标过的库一打开对话就已经在范围内，不必每次手动点。没标任何库时
+  // 行为与之前完全一致（关闭、不限制）。
+  const [knowledgeEnabled, setKnowledgeEnabled] = useState(
+    () => readDefaultOpenBaseIds().length > 0,
+  );
+  const [knowledgeSelectedIds, setKnowledgeSelectedIds] = useState<string[]>(
+    () => readDefaultOpenBaseIds(),
+  );
   const knowledgeKbIdsRef = useRef<string[] | null>(null);
   knowledgeKbIdsRef.current = !knowledgeEnabled
     ? []
@@ -3457,6 +3472,73 @@ export function SessionPane({
     },
     [],
   );
+
+  /**
+   * 接收知识库页「添加到会话」的登记。
+   *
+   * 订阅负责「对话页已经开着、用户又去知识库点了一下」这种即时生效；
+   * mount 时再 consume 一次，覆盖「对话页还没挂载就点了卡片」的顺序问题
+   * （单例是模块级的，跨页存活，先登记后订阅也能拿到）。
+   * 两条路都做去重：同一个库被点两次不应该在范围里出现两遍。
+   */
+  useEffect(() => {
+    const applyPending = (knowledgeBaseId: string) => {
+      if (!knowledgeBaseId) return;
+      setKnowledgeEnabled(true);
+      setKnowledgeSelectedIds((prev) =>
+        prev.includes(knowledgeBaseId) ? prev : [...prev, knowledgeBaseId],
+      );
+      // 知识库页那一侧点完就跳走了，这里给一次落地反馈：否则用户只看到输入框
+      // 旁边多了一个勾，容易以为「点了没反应」。
+      toast("已把该知识库加入本次对话的检索范围");
+    };
+    applyPending(consumePendingAttachKnowledgeBaseId());
+    return onPendingAttachKnowledgeBase(applyPending);
+  }, []);
+
+  /**
+   * 默认挂载列表变化时同步。
+   *
+   * 只做「增量并入」：用户刚在知识库把某个库标成默认时，已经开着的对话也
+   * 立刻能检索到它；但**取消默认**不会把当前会话里手动勾上的库摘掉——「默认」
+   * 只负责新会话的初始值，不该反向改写正在进行的对话。
+   */
+  useEffect(
+    () =>
+      onDefaultOpenBasesChange((ids) => {
+        if (ids.length === 0) return;
+        setKnowledgeEnabled(true);
+        setKnowledgeSelectedIds((prev) => {
+          const merged = new Set(prev);
+          for (const id of ids) merged.add(id);
+          return merged.size === prev.length ? prev : [...merged];
+        });
+      }),
+    [],
+  );
+
+  /**
+   * 新会话回到默认挂载。
+   *
+   * `SessionPane` 是常驻的，只在挂载时读一次默认列表覆盖不了「关掉当前会话再
+   * 开新的」这种日常路径：`sessionId` 回到 `null`（草稿态）时重新套用一次默认值。
+   * 之后用户在会话里手动改的范围不会被覆盖（`sessionId` 非空时不重置）。
+   *
+   * 首次渲染必须跳过：挂载时的初始值已由 useState 读默认列表兜住，而这里再跑一次
+   * 会覆盖掉同一次挂载中「知识库页添加到会话」刚落下的范围（effect 按代码顺序执行，
+   * 消费 pending 的那个在前面），表现为草稿态点「添加到会话」完全没反应。
+   */
+  const knowledgeDefaultsAppliedRef = useRef(false);
+  useEffect(() => {
+    if (!knowledgeDefaultsAppliedRef.current) {
+      knowledgeDefaultsAppliedRef.current = true;
+      return;
+    }
+    if (sessionId !== null) return;
+    const ids = readDefaultOpenBaseIds();
+    setKnowledgeEnabled(ids.length > 0);
+    setKnowledgeSelectedIds(ids);
+  }, [sessionId]);
 
   const { binding: prewarmBinding, waitForSession: waitForDraftSession } = useDraftSessionPrewarm({
     // worktree 草稿不预热：会话要等 worktree 建好后由 Host 创建，cwd 一次确定（§3.2）。

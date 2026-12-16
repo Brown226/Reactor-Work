@@ -16,7 +16,8 @@ export const BIGMODEL_OAUTH_PROVIDER_CONFIG: Omit<OAuthProviderRuntimeConfig, "a
   enabled: true,
   order: 0,
   authorizeUrl: "https://bigmodel.cn/login",
-  tokenUrl: "https://zcode.z.ai/api/v1/oauth/token",
+  // 企业版不内置官方 zcode.z.ai：token 端点留空占位，运行时由 createBigModelProviderRuntimeConfig 按 env/企业端点覆盖。
+  tokenUrl: "",
   userinfoUrl: buildBigModelApiUrl({ ZCODE_ENV: "production" }, BIGMODEL_USERINFO_PATH),
   appId: "zcode",
   redirectUri: "zcode://oauth/callback",

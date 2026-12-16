@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
 
-const TEST_SHARE_ENDPOINT_ORIGIN = "https://zcode.z.ai";
+// 企业版不内置官方 zcode.z.ai：本地分享页联调地址留空占位，需要时用 ZCODE_DEV_WEB_SHARE_ENDPOINT_ORIGIN 指定。
+const TEST_SHARE_ENDPOINT_ORIGIN = process.env.ZCODE_DEV_WEB_SHARE_ENDPOINT_ORIGIN?.trim() || "";
 
 const mode = process.argv[2]?.trim().toLowerCase();
 if (mode !== "test" && mode !== "mock") {

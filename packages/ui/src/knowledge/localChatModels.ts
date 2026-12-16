@@ -41,9 +41,21 @@ function readModelKind(model: { effectiveConfig?: unknown }): string {
 }
 
 /** 从模型的 `properties.inputFormat.supportsImage` 读视觉能力，缺省 false。 */
-function readSupportsImage(model: { effectiveConfig?: unknown }): boolean {
-  const config = model.effectiveConfig as Record<string, unknown> | undefined;
-  const properties = config?.properties as Record<string, unknown> | undefined;
+/**
+ * 从模型自己的**显式**配置里读视觉能力。
+ *
+ * 只认 `personalExactConfig.properties.inputFormat.supportsImage === true`：
+ * 这个字段代表用户（或服务端目录）为「这一个模型」单独声明过它能读图。
+ *
+ * 早先读 `effectiveConfig`，那是**继承后**的结果 —— provider 模板的默认值会
+ * 把 `supportsImage` 填成 true，于是几十个纯文本模型全被当成视觉模型，
+ * OCR 下拉里能选到 `deepseek-v4.1-flash` 这类读不了图的条目，筛选形同虚设。
+ *
+ * 代价是没有显式声明过的模型一律不算视觉模型（宁可少列，也不让用户选到必然失败的）。
+ */
+function readSupportsImage(model: { personalExactConfig?: unknown }): boolean {
+  const exact = model.personalExactConfig as Record<string, unknown> | undefined;
+  const properties = exact?.properties as Record<string, unknown> | undefined;
   const inputFormat = properties?.inputFormat as Record<string, unknown> | undefined;
   return inputFormat?.supportsImage === true;
 }

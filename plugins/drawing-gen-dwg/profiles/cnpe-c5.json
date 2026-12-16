@@ -1,0 +1,102 @@
+{
+  "name": "cnpe-c5",
+  "description": "中核 C5 系列施工图出图规则（1818 / 1907 / 1916 / 2016 / 2026 共用一套图签）",
+  "excel": {
+    "header_scan_rows": 1,
+    "sheet_index": 0,
+    "required": ["工程号", "外部编码", "版本", "图纸状态", "图号", "图幅"],
+    "columns": {
+      "工程号": ["工程号", "Project No", "项目号"],
+      "子项号": ["子项号", "Item No"],
+      "子项名称": ["子项名称", "子项"],
+      "子项名称英文": ["子项名称英文"],
+      "外部编码": ["外部编码", "文件编码", "Document Code"],
+      "图号": ["图号", "图纸编号", "Document no"],
+      "图名": ["图名", "图纸名称", "Document Title"],
+      "英文图名": ["英文图名"],
+      "版本": ["版本", "版次", "Rev"],
+      "图幅": ["图幅", "幅面", "Size"],
+      "比例": ["比例", "Scale"],
+      "张数": ["张数", "页数", "Pages"],
+      "图纸状态": ["图纸状态", "状态", "Status"],
+      "图纸方向": ["图纸方向", "方向"]
+    }
+  },
+  "template": {
+    "dir": "E:/工作/Reactor-Work/额外资源补充/模板",
+    "file": "{工程号}_{图幅}{方向}.dwg",
+    "block": "标题栏",
+    "direction_suffix": "_H",
+    "direction_column": "图纸方向",
+    "direction_value": "H",
+    "sheet_map": {
+      "/": "_"
+    },
+    "strict": false
+  },
+  "attributes": {
+    "copy": [
+      "工程号",
+      "子项号",
+      "子项名称",
+      "子项名称英文",
+      "图号",
+      "图名",
+      "英文图名",
+      "图幅",
+      "比例"
+    ],
+    "external_code": {
+      "column": "外部编码",
+      "tag": "T{i}",
+      "width": 19
+    },
+    "sheet_count": {
+      "total": "共几张",
+      "index": "第几张"
+    },
+    "revision": {
+      "column": "版本",
+      "tags": ["A", "B", "C"]
+    },
+    "discipline": {
+      "column": "图号",
+      "rules": {
+        "YKS": {
+          "专业": "仪控",
+          "专业英文": "I&C"
+        },
+        "DQS": {
+          "专业": "电气",
+          "专业英文": "Electric"
+        },
+        "JLS": {
+          "专业": "辐射监测",
+          "专业英文": "Rad.monitoring"
+        }
+      }
+    },
+    "scale": {
+      "column": "比例",
+      "variable": "DIMSCALE"
+    }
+  },
+  "text": {
+    "wrap": {
+      "图名": 32,
+      "英文图名": 50
+    },
+    "break": "\\P"
+  },
+  "output": {
+    "dir": "excel_dir",
+    "filename": "{外部编码}{版本}{图纸状态} ({图号})",
+    "filename_multi": "{外部编码}{版本}{图纸状态}{index}@{total} ({图号})",
+    "conflict": "skip",
+    "encoding": "gbk"
+  },
+  "cad": {
+    "visible": false,
+    "startup_delay": 5.0
+  }
+}

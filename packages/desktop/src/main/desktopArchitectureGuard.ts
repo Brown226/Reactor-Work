@@ -54,6 +54,10 @@ export function resolveArchitectureDownloadUrl(
 ): string {
   // 与 changelog 等外链保持一致，按应用语言分流到官网下载页。
   const origin = buildZCodeEndpointUrls(endpointOrigin).origin;
+  // 企业版：无企业服务端时留空占位，不打开官方 zcode.z.ai 页面。
+  if (!origin) {
+    return "";
+  }
   return locale === "zh-CN" ? `${origin}/cn` : `${origin}/en`;
 }
 
@@ -142,6 +146,10 @@ export async function maybeWarnArchitectureMismatch(options: {
 
   if (response === 0) {
     const url = resolveArchitectureDownloadUrl(options.locale);
+    // 企业版：无企业服务端时下载页为空占位，不打开官方 zcode.z.ai 页面。
+    if (!url) {
+      return;
+    }
     options.logger.info(`[architecture] 用户选择前往下载：${url}`);
     await shell.openExternal(url);
   }

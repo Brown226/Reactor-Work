@@ -1,0 +1,102 @@
+{
+  "id": "cnpe-5ne",
+  "name": "CNPE 恰希玛五号机组施工图（5NE 图册）",
+  "description": "按图纸清单核对 PDF 图幅并叠加签字位。图幅判定、签字框坐标与列名映射都写在 profile 里，换项目只换 profile。",
+  "excel": {
+    "sheet": null,
+    "header_scan_rows": 8,
+    "columns": {
+      "external_code": ["外部编码", "外部编码(19位)", "文件编码", "编码"],
+      "revision": ["版本", "版次", "Rev.", "Rev", "修订"],
+      "status": ["图纸状态", "状态", "Status"],
+      "drawing_no": ["图号", "文件编号", "图号(文件编号)", "图纸编号"],
+      "sheet_size": ["图幅", "图幅代号", "Size", "图纸幅面"],
+      "title": ["图名", "图纸名称", "文件名称", "图纸(文件)名称"],
+      "project_no": ["工程号", "项目号", "Project No."],
+      "item_no": ["子项号", "子项或系统号", "Item No."]
+    },
+    "filename_template": "{external_code}{revision}{status} ({drawing_no}).pdf",
+    "required": ["external_code", "drawing_no", "sheet_size"],
+    "defaults": {
+      "revision": "",
+      "status": ""
+    },
+    "field_rules": {
+      "external_code": {
+        "label": "外部编码",
+        "length": 19,
+        "pattern": "^[A-Za-z0-9]{19}$"
+      }
+    }
+  },
+  "sheet": {
+    "base_sizes": {
+      "A0": [1189, 841],
+      "A1": [841, 594],
+      "A2": [594, 420],
+      "A3": [420, 297],
+      "A4": [297, 210]
+    },
+    "extension": {
+      "enabled": true,
+      "max_steps": 3,
+      "step_ratio": 0.25,
+      "label": "+{n}/4"
+    },
+    "margin": {
+      "min_mm": 0,
+      "max_mm": 40,
+      "symmetry_tolerance_mm": 2.5,
+      "negative_tolerance_mm": 0.5
+    },
+    "aliases": {
+      "A0加长1/4": "A0+1/4",
+      "A0加长1/2": "A0+1/2",
+      "A0加长3/4": "A0+3/4",
+      "A0+25%": "A0+1/4",
+      "A0+50%": "A0+1/2",
+      "A0+75%": "A0+3/4"
+    }
+  },
+  "stamp": {
+    "enabled": true,
+    "pages": "first",
+    "color": [0.0, 0.8, 0.0],
+    "line_width_pt": 1.5,
+    "font": "china-s",
+    "font_size_pt": 10,
+    "text_color": [0.0, 0.0, 0.0],
+    "labels": ["设计者", "校对者", "审核者", "审定者", "设总", "审批者"],
+    "box": {
+      "right_inset_mm": 15.55,
+      "bottom_offset_mm": 4.5,
+      "width_mm": 180,
+      "height_mm": 132
+    },
+    "labels_layout": {
+      "x_right_inset_mm": 165.8,
+      "column_width_pt": 30,
+      "bottom_offsets_mm": [6, 12, 24, 30, 36, 42],
+      "baseline_shift_mm": -0.75
+    },
+    "size_overrides": {}
+  },
+  "report": {
+    "sheet_name": "对比结果",
+    "summary_sheet": "汇总",
+    "columns": [
+      {"key": "source_code", "label": "源外部编码", "width": 21},
+      {"key": "drawing_no", "label": "源图号", "width": 24},
+      {"key": "source_sheet", "label": "源图幅", "width": 10},
+      {"key": "pdf_sheet", "label": "PDF图幅", "width": 10},
+      {"key": "pdf_name", "label": "PDF文件名", "width": 48},
+      {"key": "verdict", "label": "图幅是否一致", "width": 12},
+      {"key": "diff_w_mm", "label": "宽差(mm)", "width": 10},
+      {"key": "diff_h_mm", "label": "高差(mm)", "width": 10},
+      {"key": "match_mode", "label": "匹配方式", "width": 18},
+      {"key": "suggestion", "label": "建议", "width": 34},
+      {"key": "output_file", "label": "输出文件", "width": 44},
+      {"key": "note", "label": "备注", "width": 34}
+    ]
+  }
+}

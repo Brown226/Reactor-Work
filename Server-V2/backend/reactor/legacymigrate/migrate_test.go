@@ -181,9 +181,6 @@ func TestNormalizeGovernanceValues(t *testing.T) {
 			t.Fatalf("角色映射不符: %v", roles)
 		}
 	}
-	if normalizeStandardStatus("") != "current" || normalizeStandardStatus("abolished") != "abolished" {
-		t.Fatal("标准状态归一化错误")
-	}
 }
 
 // 旧库有 4 条空邮箱与 3 组重复邮箱，新库 lower(email) 唯一；

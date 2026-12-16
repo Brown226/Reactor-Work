@@ -32,7 +32,12 @@ export function buildZCodeApiUrlFromEnv(env: NodeJS.ProcessEnv, path: string): s
 }
 
 export function buildDesktopOAuthRedirectUriFromEnv(env: NodeJS.ProcessEnv): string {
-  const url = new URL("/app/oauth/login", buildRuntimeZCodeEndpointUrls(env).origin);
+  const origin = buildRuntimeZCodeEndpointUrls(env).origin;
+  // 企业版：无企业服务端（origin 空占位）时不构造回调地址，OAuth 流程明确不可用。
+  if (!origin) {
+    return "";
+  }
+  const url = new URL("/app/oauth/login", origin);
   url.searchParams.set("redirect", DESKTOP_OAUTH_CALLBACK_URI);
   // Website 需要按 App 版本决定是否关闭自动 deep link；缺少版本时必须兼容旧客户端行为。
   url.searchParams.set("app_version", ZCODE_VERSION);

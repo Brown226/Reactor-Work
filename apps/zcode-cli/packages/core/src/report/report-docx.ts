@@ -1,5 +1,5 @@
 /**
- * 报告 `.docx` 渲染 —— 标题 + 元信息 + 结论摘要 + 问题表 + 注释。
+ * 报告 `.docx` 渲染 —— 标题 + 元信息 + 总体评价 + 问题表 + 注释。
  *
  * 三条硬规矩（`docs/已完成/已完成-文档产出-规范-v1.md`）：
  * ① 排版只走样式表，生成器不写内联字体字号 —— 否则渲染结果由读者本机 Word 决定；
@@ -176,7 +176,16 @@ function footerBlock(): Footer {
   });
 }
 
-/** 生成 `.docx`：标题 + 元信息 + 结论摘要 + 问题表 + 注释。 */
+/** 总体评价支持换行分段（模型写「总体评价 + 修改路径 + 核实清单」时每行一段）。 */
+function summaryParagraphs(value: string): Paragraph[] {
+  return sanitizeReportText(value, CELL_TEXT_LIMIT)
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0)
+    .map((line) => new Paragraph({ text: line }));
+}
+
+/** 生成 `.docx`：标题 + 元信息 + 总体评价 + 问题表 + 注释。 */
 export async function buildDocxReport(
   input: ExportReviewReportInput,
   generatedAt: string,
@@ -203,8 +212,8 @@ export async function buildDocxReport(
           metaTable(input, generatedAt),
           ...(input.summary
             ? [
-                new Paragraph({ heading: HeadingLevel.HEADING_1, text: "结论摘要" }),
-                new Paragraph({ text: sanitizeReportText(input.summary, CELL_TEXT_LIMIT) }),
+                new Paragraph({ heading: HeadingLevel.HEADING_1, text: "总体评价" }),
+                ...summaryParagraphs(input.summary),
               ]
             : []),
           new Paragraph({ heading: HeadingLevel.HEADING_1, text: "问题清单" }),

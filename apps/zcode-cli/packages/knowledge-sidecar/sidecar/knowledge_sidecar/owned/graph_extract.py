@@ -158,6 +158,10 @@ def digest_of(text: str) -> str:
 _LLM_BATCH_CHUNKS = 4
 _LLM_TIMEOUT_SEC = 90
 _LLM_CONCURRENCY = 3
+# 连续多少批「模型一次都没命中」就判定模型不可用，后续分块直接走启发式。
+# 不加这条时，模型端点不通 = 每批等 90s × 最多 50 批 ≈ 75 分钟一个任务，
+# 期间事件循环被反复占用，整个知识库的读接口都会跟着超时。
+_LLM_FAIL_FAST_BATCHES = 2
 # 同类失败只记一次日志用。
 _warned_keys: set[str] = set()
 # 最近一次模型调用失败的原因。建图收尾时拼进 job 进度，界面上直接看得到
@@ -349,6 +353,23 @@ async def extract_graph_chunks(texts: list[str]) -> list[dict[str, Any]]:
 _MAX_CHUNKS_PER_JOB = 200
 
 
+def _graph_enabled(kb_id: str) -> bool:
+    """该库是否开启了实体图。读不到时按「开启」处理，避免误伤正常库。"""
+    try:
+        from knowledge_sidecar.owned.db import db
+
+        with db() as conn:
+            row = conn.execute(
+                "SELECT graph_enabled FROM kb_bases WHERE id=?", (kb_id,)
+            ).fetchone()
+        if row is None:
+            return False
+        return int(row[0] or 0) == 1
+    except Exception:
+        logger.debug("graph_enabled lookup failed kb=%s", kb_id, exc_info=True)
+        return True
+
+
 def enqueue_graph_extract(
     kb_id: str, *, doc_id: str | None = None, force: bool = False
 ) -> dict[str, Any]:
@@ -378,6 +399,13 @@ def ensure_backfill(kb_id: str) -> dict[str, Any] | None:
     from knowledge_sidecar.owned import jobs
     from knowledge_sidecar.owned.graph_store import ensure_graph_schema
     from knowledge_sidecar.owned.kb_conn import db_for_kb
+
+    # 没开图谱的库不该补建（2026-12-14）：内置用户指南的 graph_enabled=0，
+    # 之前这里不看开关，只要「有分块、没 ready 的图文档」就一直排任务；
+    # 而模型不通时任务永远建不出 ready，于是每次看图都重新排一次，
+    # 变成永不结束的重建循环（也是「每次都要重新生成」的直接来源）。
+    if not _graph_enabled(kb_id):
+        return None
 
     with db_for_kb(kb_id) as conn:
         ensure_graph_schema(conn)
@@ -482,10 +510,33 @@ async def run_graph_extract(job: dict[str, Any]) -> None:
 
         # 模型优先：按批喂给 chat model；一批里只要有一块解析失败就整批回落
         # 启发式（extract_graph_chunks 内部处理），因此这里的质量是「整批同源」。
+        #
+        # 熔断（2026-12-14）：模型端点不通时，逐批重试会把这个任务拖到一个多小时，
+        # 期间同步的图写入持续占用事件循环，读接口（wiki / graph / bases）跟着超时。
+        # 连续 _LLM_FAIL_FAST_BATCHES 批都没命中就判定不可用，剩余分块一次性走启发式。
+        llm_usable = True
+        llm_misses = 0
         for start in range(0, len(pending), _LLM_BATCH_CHUNKS):
             group = pending[start : start + _LLM_BATCH_CHUNKS]
             batches += 1
-            results = await extract_graph_chunks([str((c and c["content"]) or "") for c, _ in group])
+            if llm_usable:
+                results = await extract_graph_chunks(
+                    [str((c and c["content"]) or "") for c, _ in group]
+                )
+                if _model_batch_hits == model_batches_before:
+                    llm_misses += 1
+                    if llm_misses >= _LLM_FAIL_FAST_BATCHES:
+                        llm_usable = False
+                        logger.warning(
+                            "图谱抽取连续 %s 批未命中模型，剩余分块改走启发式 kb=%s",
+                            llm_misses,
+                            kb_id,
+                        )
+            else:
+                # 模型已判定不可用：直接启发式，不再为每批付一次超时。
+                results = [
+                    extract_graph_result(str((c and c["content"]) or "")) for c, _ in group
+                ]
             for (ch, digest), result in zip(group, results):
                 save_chunk_result(
                     conn,
@@ -529,7 +580,11 @@ async def run_graph_extract(job: dict[str, Any]) -> None:
     # 自动续建（2026-12-13）：一次任务只扫 200 块，大库本来要人工点好几次
     # 「抽取实体」。整库级任务收尾时若还有没建过的分块，就再排一个；
     # 单文档任务不续建，避免与整库任务互相排队。
-    if not doc_id:
+    #
+    # 进度闸门（2026-12-14）：**本次一块都没写成功**时不再续建。否则一个
+    # 「抽不动」的库会自己喂自己——每轮都留同样多的 left，串成永不结束的
+    # 重建链，用户看到的就是「每次打开都在重新生成」。
+    if not doc_id and _graph_enabled(kb_id) and (extracted > 0 or reused > 0):
         with db_for_kb(kb_id) as conn:
             row = conn.execute(
                 "SELECT COUNT(*) FROM kb_chunks c"

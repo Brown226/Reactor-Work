@@ -188,7 +188,7 @@ export function issueRowValues(issue: ReviewReportIssue, index: number): string[
     SEVERITY_LABEL[issue.severity],
     issue.code,
     issue.location ?? (issue.line ? `第 ${issue.line} 行` : "—"),
-    issue.quoted,
+    issue.quoted?.trim() ? issue.quoted : "—",
     issue.message,
     issue.suggestion ?? "—",
   ];

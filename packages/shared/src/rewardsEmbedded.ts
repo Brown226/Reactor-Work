@@ -21,7 +21,7 @@ export function isTrustedRewardsUrl(
     const url = new URL(value);
     if (url.username || url.password) return false;
     const trusted =
-      ["https://zcode.z.ai", "https://zcode.z.ai"].includes(url.origin) ||
+      // 企业版不信任官方 zcode.z.ai 奖励页；奖励页地址由企业服务端或本地开发/E2E 提供。
       (options.dev === true && url.origin === "http://localhost:3000") ||
       (options.e2e === true &&
         url.protocol === "http:" &&
@@ -51,7 +51,8 @@ export function resolveRewardsOrigin(options: {
   } catch {
     // 配置值非法时回到受信任的环境地址，不让菜单点击直接抛异常。
   }
-  return options.env === "test" ? "https://zcode.z.ai" : "https://zcode.z.ai";
+  // 企业版无官方 zcode.z.ai 奖励页：无受信任 override 时返回空占位。
+  return "";
 }
 
 export function buildRewardsUrl(
@@ -59,6 +60,8 @@ export function buildRewardsUrl(
   locale: string,
   theme: RewardsContext["theme"],
 ): string {
+  // 企业版：无奖励页地址（空占位）时返回空串，调用方按空值跳过打开。
+  if (!origin?.trim()) return "";
   const url = new URL(`/${locale === "zh-CN" ? "cn" : "en"}/rewards`, origin);
   url.searchParams.set("embedded", "app");
   url.searchParams.set("theme", theme);

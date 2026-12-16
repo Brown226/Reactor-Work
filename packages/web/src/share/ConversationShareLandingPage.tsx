@@ -98,8 +98,8 @@ interface Copy {
   artifactCountOther: string;
 }
 
-// 站点首页本身就是下载入口，没有 /download 这个 path（单独的下载链接会 404）。
-const ZCODE_DOWNLOAD_URL = "https://zcode.z.ai";
+// 企业版不内置官方 zcode.z.ai：下载入口留空占位，由部署方配置企业地址后填写。
+const ZCODE_DOWNLOAD_URL = "";
 
 const COPY: Record<ConversationShareLandingLocale, Copy> = {
   "zh-CN": {

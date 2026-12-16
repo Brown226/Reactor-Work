@@ -104,6 +104,17 @@ const CODING_PLAN_ZAI_OVERSEAS_PAYMENT_REQUIRED = "coding_plan_zai_overseas_paym
 const ZCODE_JWT_TOKEN_KEY = "zcodejwttoken";
 const log = createServiceLogger("codingPlanSubscription");
 
+let clientConfigUnavailableWarned = false;
+/** client/configs 灰度通道不可用（企业服务端未提供该接口）只提示一次，避免启动后反复刷警告。 */
+function warnClientConfigUnavailable(feature: string, error: unknown): void {
+  if (clientConfigUnavailableWarned) return;
+  clientConfigUnavailableWarned = true;
+  log.warn(undefined, "client/configs 灰度配置不可用，相关能力按默认值处理", {
+    feature,
+    errorMessage: error instanceof Error ? error.message : String(error),
+  });
+}
+
 // 合并时曾丢失秒到毫秒的边界转换，导致客户端用本机时间误判待生效权益。
 function readServerTimeMilliseconds(value: unknown): number | undefined {
   return typeof value === "number" && Number.isFinite(value) && value >= 0
@@ -279,7 +290,7 @@ export class BigModelCodingPlanSubscriptionProvider {
 
   async getManualClaimPlanPreviews(): Promise<ManualClaimPlanPreviewSnapshot> {
     const token = (await this.credentialService.load(ZCODE_JWT_TOKEN_KEY))?.trim();
-    const url = new URL(buildRuntimeZCodeApiUrl(process.env, "/api/v1/zcode-plan/billing/preview"));
+    const url = requireZCodeApiUrl(process.env, "/api/v1/zcode-plan/billing/preview");
     url.searchParams.set("app_version", ZCODE_VERSION);
     url.searchParams.set("platform", resolveClientPlatformKey());
     const payload = await readCodingPlanApiJson<RemoteEnvelope<ManualClaimPlanPreviewPayload>>(
@@ -346,7 +357,7 @@ export class BigModelCodingPlanSubscriptionProvider {
       Omit<RemoteEnvelope<ManualClaimPlanClaimPayload>, "code"> & { code?: number | string }
     >(
       this.apiClient,
-      new URL(buildRuntimeZCodeApiUrl(process.env, "/api/v1/zcode-plan/billing/claim")),
+      requireZCodeApiUrl(process.env, "/api/v1/zcode-plan/billing/claim"),
       {
         method: "POST",
         headers: {
@@ -425,7 +436,17 @@ export class BigModelCodingPlanSubscriptionProvider {
       this.clientConfigSnapshot = null;
       this.clientConfigSnapshotExpiresAt = 0;
     }
-    const payload = await this.getClientConfigs();
+    let payload: ZCodeClientConfigEnvelope;
+    try {
+      payload = await this.getClientConfigs();
+    } catch (error) {
+      // 企业服务端未提供 client/configs（灰度通道不可用）时按关闭处理，fail-closed：
+      // 同 getDynamicWorkflowClientConfig，不能把配置读取失败抛给闲时入口/调用方
+      // （即「未配置企业服务端，Coding Plan 能力不可用」）。
+      warnClientConfigUnavailable("offPeak", error);
+      const modelSelectionView = await this.resolveOffPeakModelSelectionView?.();
+      return resolveOffPeakClientConfig({}, process.env, modelSelectionView);
+    }
     const modelSelectionView = await this.resolveOffPeakModelSelectionView?.();
     return resolveOffPeakClientConfig(payload, process.env, modelSelectionView);
   }
@@ -470,8 +491,14 @@ export class BigModelCodingPlanSubscriptionProvider {
   }
 
   async getBillingDiscount(): Promise<CodingPlanBillingDiscountConfig | undefined> {
-    const payload = await this.getClientConfigs();
-    return unwrapClientConfigBillingDiscount(payload);
+    try {
+      const payload = await this.getClientConfigs();
+      return unwrapClientConfigBillingDiscount(payload);
+    } catch (error) {
+      // 灰度通道不可用时没有活动配置，按“无折扣”处理，不向 UI 抛出失败。
+      warnClientConfigUnavailable("billingDiscount", error);
+      return undefined;
+    }
   }
 
   async getRequestVerificationConfig(): Promise<RequestVerificationConfig | null> {
@@ -1061,7 +1088,16 @@ export class BigModelCodingPlanSubscriptionProvider {
 }
 
 export function resolveCodingPlanClientConfigUrl(env: NodeJS.ProcessEnv): URL {
-  return new URL(buildRuntimeZCodeApiUrl(env, ZCODE_CLIENT_CONFIG_API_PREFIX));
+  return requireZCodeApiUrl(env, ZCODE_CLIENT_CONFIG_API_PREFIX);
+}
+
+function requireZCodeApiUrl(env: NodeJS.ProcessEnv, path: string): URL {
+  const raw = buildRuntimeZCodeApiUrl(env, path);
+  // 企业版：无企业服务端（空占位）时没有 Coding Plan 能力，明确报错而不是 new URL("") 崩溃。
+  if (!raw) {
+    throw new Error("未配置企业服务端，Coding Plan 能力不可用");
+  }
+  return new URL(raw);
 }
 
 function resolveFallbackEnterpriseTeamPlanProduct(

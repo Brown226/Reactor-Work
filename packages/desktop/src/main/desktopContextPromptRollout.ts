@@ -93,6 +93,10 @@ export function createElectronDesktopContextPromptConfigFetcher(options: {
   return async (signal) => {
     const { net } = await import("electron");
     const endpointOrigin = await options.resolveEndpointOrigin();
+    // 企业版：无企业服务端时没有灰度配置能力，直接失败让 rollout 回退默认值，不请求官方域名。
+    if (!endpointOrigin?.trim()) {
+      throw new Error("desktop context prompt config endpoint unavailable");
+    }
     const authorization = await resolveOptionalZCodeAuthorization(options.resolveZcodeJwtToken);
     signal.throwIfAborted();
     const url = new URL(`${buildZCodeEndpointUrls(endpointOrigin).origin}/api/v1/client/configs`);
@@ -142,6 +146,15 @@ export function createElectronDesktopContextPromptConfigFetcher(options: {
       });
       request.on("response", (response) => {
         const statusCode = response.statusCode ?? 0;
+        if (statusCode === 401 || statusCode === 403 || statusCode === 404) {
+          // 企业服务端未提供 /api/v1/client/configs（未实现 404 / 需要登录 401 / 无权限 403）：
+          // 按“服务端成功响应但未下发单功能配置”处理，各灰度项回退为默认关闭，不算失败。
+          settle(() =>
+            resolve({ code: 0, success: true, data: { configs: {} } }),
+          );
+          request.abort();
+          return;
+        }
         if (statusCode < 200 || statusCode >= 300) {
           settle(() => reject(new Error(`desktop context prompt config failed: ${statusCode}`)));
           request.abort();

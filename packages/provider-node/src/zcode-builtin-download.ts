@@ -64,6 +64,14 @@ export async function downloadZCodeBuiltinRelease(
     stage = "cdn";
     return decodeZCodeBuiltinRelease(await readJson(new URL(downloadUrl)));
   } catch (error) {
+    // 企业服务端未提供 client/configs（未实现 404 / 需要登录 401 / 无权限 403）时没有远端内置模型配置，
+    // 按“无远端配置”返回 null，不当成下载失败（其余状态码/网络/解析错误仍照旧抛出）。
+    if (
+      error instanceof DownloadBoundaryError &&
+      (error.message === "HTTP 401" || error.message === "HTTP 403" || error.message === "HTTP 404")
+    ) {
+      return null;
+    }
     // 不能把带 query 的 URL、响应正文或 Schema 输入（可能含凭据）交给上层日志。
     const reason = signal.aborted
       ? timedOut

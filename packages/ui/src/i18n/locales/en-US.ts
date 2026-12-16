@@ -1,6 +1,7 @@
 import { requestSecurityMessagesEnUS } from "@/request-security-edition/messages.js";
 /** English translations */
 const enUS: Record<string, string> = {
+  "serverNotice.understood": "Acknowledge",
   "plugin.discovery.installAndEnable": "Install and enable in this workspace",
   "plugin.discovery.enableInWorkspace": "Enable in this workspace",
   "plugin.discovery.workspaceInstall":
@@ -897,7 +898,7 @@ const enUS: Record<string, string> = {
   "manualClaimPlan.claim.share.copyImageSucceeded": "Image copied",
   "manualClaimPlan.claim.share.actionFailed": "Share action failed. Please try again.",
   "manualClaimPlan.claim.share.twitterText":
-    "I claimed {subtitle} on Reactor. Download and install Reactor to claim yours. https://zcode.z.ai",
+    "I claimed {subtitle} on Reactor. Download and install Reactor to claim yours.",
   "manualClaimPlan.claim.share.twitterTextLabel": "Twitter/X post text",
   // Common
   "common.loading": "Loading...",
@@ -9103,7 +9104,7 @@ const enUS: Record<string, string> = {
   "globalNotice.highspeed.speedSummary": "HighSpeed · {duration}",
   "globalNotice.highspeed.lessWaiting": "{percent}% less waiting",
   "globalNotice.highspeed.copySummary":
-    "I used the Reactor Highspeed card and saved {duration}s. Give it a try. Download Reactor https://zcode.z.ai",
+    "I used the Reactor Highspeed card and saved {duration}s. Give it a try.",
   "globalNotice.highspeed.imageSummary": "{tokens} tokens · {duration}s saved",
   "globalNotice.highspeed.close": "Close Highspeed share card",
   "remoteSync.title": "Data sync",
@@ -9928,6 +9929,7 @@ const enUS: Record<string, string> = {
   "settings.skills.scope.server": "Server",
   "settings.subagents.group.server": "Enterprise experts",
   "marketplace.title": "Experts, Skills & Connectors",
+  "marketplace.title.compact": "Experts & Skills",
   "marketplace.tab.expert": "Experts",
   "marketplace.tab.skill": "Skills",
   "marketplace.tab.connector": "Connectors",

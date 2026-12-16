@@ -200,6 +200,7 @@ export const officialSeaPlugins = [
     name: "review-skills",
     requiresRuntime: false,
     requiredSeedPaths: [
+      "skills/review-comprehensive/SKILL.md",
       "skills/review-compare/SKILL.md",
       "skills/review-consistency/SKILL.md",
       "skills/review-contract/SKILL.md",
@@ -209,7 +210,7 @@ export const officialSeaPlugins = [
       "skills/review-standard-check/SKILL.md",
     ],
     rootPath: join("packages", "review-skills-plugin"),
-    version: "0.1.0",
+    version: "0.3.0",
   },
   // 依赖型插件（2026-12-08）：需要外部程序或原生二进制，一律随包内置而不是服务端分发。
   {

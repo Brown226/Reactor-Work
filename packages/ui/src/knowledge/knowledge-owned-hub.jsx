@@ -1,5 +1,17 @@
 /* eslint-disable max-lines -- 知识库 Hub 与洞察保持同一布局文件，避免拆分后共享状态和菜单逻辑漂移。 */
 import React, { useEffect, useMemo, useRef, useState } from "react";
+
+import { setPendingAttachKnowledgeBaseId } from "./pendingAttachKnowledgeBase.js";
+import { requestChatNavigation } from "@/lib/knowledgeNavigation.js";
+import {
+  isDefaultOpenBase,
+  onDefaultOpenBasesChange,
+  readDefaultOpenBaseIds,
+  toggleDefaultOpenBase,
+} from "./defaultOpenKnowledgeBases.js";
+
+/** 知识库首页视图偏好（卡片 / 表格）的持久化键。 */
+const KO_HUB_VIEW_KEY = "zcode-knowledge-hub-view";
 import { createPortal } from "react-dom";
 import {
   BookOpen,
@@ -7,8 +19,14 @@ import {
   Ellipsis,
   FileText,
   HardDrive,
+  MessageSquarePlus,
+  Pencil,
+  Pin,
+  Plus,
   Search,
+  Share2,
   Sparkles,
+  Trash2,
   TrendingUp,
 } from "lucide-react";
 import { Area, AreaChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
@@ -414,6 +432,22 @@ function formatShortDate(iso) {
   }
 }
 
+/**
+ * 把库挂进当前会话：登记库 id，再切回对话主视图。
+ *
+ * 卡片和列表两个视图共用这一条路径。登记走 `pendingAttachKnowledgeBase` 单例，
+ * 对话页（`SessionPane`）订阅到（或重挂载时 consume）之后把 `knowledgeEnabled`
+ * 打开、把该库塞进 `knowledgeSelectedIds`，那一轮的检索范围才真的收窄到它。
+ * 登记必须先于切视图：切换后 SessionPane 立即挂载并消费，顺序反了就丢了。
+ */
+function attachBaseToChat(base) {
+  const knowledgeBaseId = String(base?.id || "");
+  // 没有 id 就没有可挂的东西，别把用户白跳一次视图。
+  if (!knowledgeBaseId) return;
+  setPendingAttachKnowledgeBaseId(knowledgeBaseId);
+  requestChatNavigation();
+}
+
 export function KnowledgeList({
   bases,
   docCounts,
@@ -427,6 +461,12 @@ export function KnowledgeList({
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(() => readStoredPageSize(OWNED_KB_PAGE_SIZE_KEY));
   const baseKey = (bases || []).map((b) => b.id).join("|");
+  /** 默认挂载列表：订阅变化，保证在卡片菜单里改完后表格徽章同步。 */
+  const [defaultOpenIds, setDefaultOpenIds] = useState(() => readDefaultOpenBaseIds());
+  useEffect(() => {
+    setDefaultOpenIds(readDefaultOpenBaseIds());
+    return onDefaultOpenBasesChange(setDefaultOpenIds);
+  }, []);
 
   useEffect(() => {
     setPage(1);
@@ -442,21 +482,122 @@ export function KnowledgeList({
 
   return (
     <>
-      <ul className="ko-data-list" data-testid="ko-base-grid">
-        {paged.items.map((b) => (
-          <KnowledgeListItem
-            base={b}
-            busy={busy}
-            docCount={docCounts?.[b.id]}
-            key={b.id}
-            onDelete={onDelete}
-            onOpen={onOpen}
-            onSettings={onSettings}
-            onRevealDir={onRevealDir}
-            onToggleHidden={onToggleHidden}
-          />
-        ))}
-      </ul>
+      {/*
+        表格视图对齐 Octop 的知识库表格：真正的表头 + 固定列，行尾放图标操作。
+        之前是「列表式」——每行只堆名称和统计，操作藏在「⋯」菜单里，扫一眼看不出
+        一共有哪些库、各有多少文档、用的什么向量模型。改成列之后一眼可横向对比。
+      */}
+      <div className="ko-kb-table-wrap">
+        <table className="ko-kb-table" data-testid="ko-base-grid">
+          <colgroup>
+            <col />
+            <col />
+            <col className="is-num" />
+            <col className="is-model" />
+            <col className="is-time" />
+            <col className="is-actions" />
+          </colgroup>
+          <thead>
+            <tr>
+              <th scope="col">名称</th>
+              <th scope="col">描述</th>
+              <th className="is-num" scope="col">
+                文档数
+              </th>
+              <th className="is-model" scope="col">
+                向量模型
+              </th>
+              <th className="is-time" scope="col">
+                更新时间
+              </th>
+              <th className="is-actions" scope="col">
+                操作
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {paged.items.map((b) => {
+              const builtin = Boolean(
+                b?.builtin || b?.isBuiltin || String(b?.id || "").startsWith("kb_builtin"),
+              );
+              const total = Number(docCounts?.[b.id] ?? b?.documentCount ?? 0) || 0;
+              return (
+                <tr
+                  key={b.id}
+                  onClick={() => onOpen?.(b.id)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") onOpen?.(b.id);
+                  }}
+                  tabIndex={0}
+                >
+                  <td className="is-name">
+                    <span className="ko-kb-table__icon" aria-hidden="true">
+                      <BookOpen size={15} />
+                    </span>
+                    <span className="ko-kb-table__name" title={b.name}>
+                      {b.name || "未命名知识库"}
+                    </span>
+                    {builtin ? <span className="ko-kb-badge">内置</span> : null}
+                    {defaultOpenIds.includes(b.id) ? (
+                      <span className="ko-kb-badge is-default" title="新会话默认挂载这个库">
+                        默认
+                      </span>
+                    ) : null}
+                  </td>
+                  <td className="is-desc" title={b.description || ""}>
+                    {b.description || "暂无描述"}
+                  </td>
+                  <td className="is-num">{total}</td>
+                  <td className="is-model" title={b.embeddingModel || ""}>
+                    {b.embeddingModel || "—"}
+                  </td>
+                  <td className="is-time">{b.updatedAt ? formatShortDate(b.updatedAt) : "—"}</td>
+                  <td className="is-actions">
+                    <div
+                      className="ko-kb-table__ops"
+                      onClick={(event) => event.stopPropagation()}
+                    >
+                      <button
+                        aria-label="添加到会话"
+                        className="ko-kb-table__op"
+                        disabled={busy}
+                        onClick={() => attachBaseToChat(b)}
+                        title="添加到会话"
+                        type="button"
+                      >
+                        <MessageSquarePlus size={14} />
+                      </button>
+                      <button
+                        aria-label="编辑"
+                        className="ko-kb-table__op"
+                        disabled={busy}
+                        onClick={() => onSettings?.(b)}
+                        title="编辑"
+                        type="button"
+                      >
+                        <Pencil size={14} />
+                      </button>
+                      <button
+                        aria-label="删除"
+                        className="ko-kb-table__op is-danger"
+                        disabled={busy || builtin}
+                        onClick={() => {
+                          if (builtin) return;
+                          onDelete?.(b.id, b.name);
+                        }}
+                        title={builtin ? "内置知识库随版本自动同步，不能删除" : "删除"}
+                        type="button"
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
       {paged.total > 0 ? (
         <div className="kb-list-pager-wrap">
           <div className="ef-list-pager" data-ef-list-pager role="navigation" aria-label="列表分页">
@@ -642,13 +783,27 @@ export function KnowledgeInsights({ onAssistantPrompt, onOpen, activities, bases
   );
 }
 
-function KnowledgeBaseCard({ base, docCount, busy, onOpen, onSettings }) {
+function KnowledgeBaseCard({ base, docCount, busy, onOpen, onSettings, onDelete }) {
   const name = String(base?.name || "未命名知识库");
   const total = Number(docCount ?? base?.documentCount ?? 0) || 0;
   const shortId = String(base?.id || "").slice(-6).toUpperCase();
   const dateText = base?.updatedAt ? " · " + formatShortDate(base.updatedAt) : "";
   const isBuiltin = Boolean(base?.builtin || base?.isBuiltin || String(base?.id || "").startsWith("kb_builtin"));
   const [copied, setCopied] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  /**
+   * 默认挂载（对标 Octop `default_open`）。
+   *
+   * 标了它的库会在新会话的知识库范围里预勾选，用户不用每次手动点。状态存在
+   * 本地偏好里，卡片订阅变化以保持和库设置面板同步。
+   */
+  const [defaultOpen, setDefaultOpenState] = useState(() => isDefaultOpenBase(base?.id));
+  useEffect(() => {
+    setDefaultOpenState(isDefaultOpenBase(base?.id));
+    return onDefaultOpenBasesChange(() => {
+      setDefaultOpenState(isDefaultOpenBase(base?.id));
+    });
+  }, [base?.id]);
   const copyId = async () => {
     try {
       await navigator.clipboard.writeText(String(base?.id || ""));
@@ -658,8 +813,21 @@ function KnowledgeBaseCard({ base, docCount, busy, onOpen, onSettings }) {
       setCopied(false);
     }
   };
+
   return (
-    <article className="ko-kb-card" data-testid="ko-kb-card">
+    <article
+      className="ko-kb-card is-clickable"
+      data-testid="ko-kb-card"
+      onClick={() => onOpen?.(base.id)}
+      onKeyDown={(event) => {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          onOpen?.(base.id);
+        }
+      }}
+      role="button"
+      tabIndex={0}
+    >
       <header className="ko-kb-card__head">
         <span className="ko-kb-card__icon" aria-hidden="true">
           <BookOpen size={18} />
@@ -667,6 +835,92 @@ function KnowledgeBaseCard({ base, docCount, busy, onOpen, onSettings }) {
         <div className="ko-kb-card__titles">
           <strong title={name}>{name}</strong>
           {isBuiltin ? <span className="ko-kb-badge">内置</span> : null}
+          {defaultOpen ? (
+            <span className="ko-kb-badge is-default" title="新会话默认挂载这个库">
+              默认
+            </span>
+          ) : null}
+        </div>
+        <div className="ko-kb-card__more">
+          <button
+            aria-expanded={menuOpen}
+            aria-haspopup="menu"
+            aria-label="更多操作"
+            className="ko-kb-card__more-btn"
+            onClick={(event) => {
+              event.stopPropagation();
+              setMenuOpen((open) => !open);
+            }}
+            type="button"
+          >
+            <Ellipsis size={16} />
+          </button>
+          {menuOpen ? (
+            <div
+              className="ko-kb-card__menu"
+              onClick={(event) => event.stopPropagation()}
+              role="menu"
+            >
+              <button
+                onClick={() => {
+                  setMenuOpen(false);
+                  attachBaseToChat(base);
+                }}
+                role="menuitem"
+                type="button"
+              >
+                <Plus size={14} />
+                添加到会话
+              </button>
+              <button
+                disabled={busy}
+                onClick={() => {
+                  setMenuOpen(false);
+                  onSettings?.(base);
+                }}
+                role="menuitem"
+                type="button"
+              >
+                <Pencil size={14} />
+                编辑
+              </button>
+              {/*
+                默认挂载开关（对标 Octop `default_open`）。放在菜单里而不是
+                卡片按钮区：这是低频设置，占用卡片底栏会把「添加到会话」挤走。
+              */}
+              <button
+                onClick={() => {
+                  setMenuOpen(false);
+                  toggleDefaultOpenBase(base?.id);
+                }}
+                role="menuitem"
+                type="button"
+              >
+                <Pin size={14} />
+                {defaultOpen ? "取消默认挂载" : "设为默认挂载"}
+              </button>
+              {/*
+                删除对**所有**库都列出来，保证菜单结构恒定为三项。
+                内置库（Reactor 用户指南这类随版本同步的库）不发删除请求，
+                改为置灰 + 说明，否则用户点下去没反应，会以为菜单坏了。
+              */}
+              <button
+                className="is-danger"
+                disabled={busy || isBuiltin}
+                onClick={() => {
+                  setMenuOpen(false);
+                  if (isBuiltin) return;
+                  onDelete?.(base.id, base.name);
+                }}
+                role="menuitem"
+                title={isBuiltin ? "内置知识库随版本自动同步，不能删除" : undefined}
+                type="button"
+              >
+                <Trash2 size={14} />
+                删除
+              </button>
+            </div>
+          ) : null}
         </div>
       </header>
       <div className="ko-kb-card__meta">
@@ -675,7 +929,14 @@ function KnowledgeBaseCard({ base, docCount, busy, onOpen, onSettings }) {
             <span>
               知识库 ID <code>{shortId || "—"}</code>
             </span>
-            <button className="ko-link" onClick={copyId} type="button">
+            <button
+              className="ko-link"
+              onClick={(event) => {
+                event.stopPropagation();
+                void copyId();
+              }}
+              type="button"
+            >
               {copied ? "已复制" : "复制"}
             </button>
           </>
@@ -688,16 +949,28 @@ function KnowledgeBaseCard({ base, docCount, busy, onOpen, onSettings }) {
           {dateText}
         </span>
         <span className="ko-kb-card__actions">
-          <button className="ko-link" onClick={() => onSettings?.(base)} type="button">
-            设置
-          </button>
           <button
-            className="ko-btn primary ko-kb-card__open"
-            disabled={busy}
-            onClick={() => onOpen?.(base.id)}
+            aria-label="知识图谱"
+            className="ko-kb-card__iconbtn"
+            onClick={(event) => {
+              event.stopPropagation();
+              onOpen?.(base.id);
+            }}
+            title="知识图谱"
             type="button"
           >
-            打开
+            <Share2 size={16} />
+          </button>
+          <button
+            className="ko-btn ko-kb-card__open"
+            disabled={busy}
+            onClick={(event) => {
+              event.stopPropagation();
+              attachBaseToChat(base);
+            }}
+            type="button"
+          >
+            添加到会话
           </button>
         </span>
       </footer>
@@ -728,7 +1001,24 @@ export function KnowledgeHubLayout({
   onRevealDir,
   onToggleHidden,
 }) {
-  const [view, setView] = useState("card");
+  // 视图偏好记住（对齐 Octop 的 loadStoredView）：切到表格核对完状态，
+  // 下次进来不该又退回卡片。读写都兜住异常——localStorage 在隐私模式会抛，
+  // 不能让一个偏好项把整页打挂。
+  const [view, setView] = useState(() => {
+    try {
+      return window.localStorage.getItem(KO_HUB_VIEW_KEY) === "list" ? "list" : "card";
+    } catch {
+      return "card";
+    }
+  });
+  const changeView = (next) => {
+    setView(next);
+    try {
+      window.localStorage.setItem(KO_HUB_VIEW_KEY, next);
+    } catch {
+      /* 存不下就算了，不影响当前会话内的切换 */
+    }
+  };
   const list = filteredBases || bases || [];
 
   return (
@@ -761,7 +1051,7 @@ export function KnowledgeHubLayout({
                 aria-selected={view === item.id}
                 className={view === item.id ? "is-active" : ""}
                 key={item.id}
-                onClick={() => setView(item.id)}
+                onClick={() => changeView(item.id)}
                 role="tab"
                 type="button"
               >
@@ -783,6 +1073,7 @@ export function KnowledgeHubLayout({
                 busy={busy}
                 docCount={docCounts?.[base.id]}
                 key={base.id}
+                onDelete={onDelete}
                 onOpen={onOpen}
                 onSettings={onSettings}
               />
@@ -931,6 +1222,3 @@ function aggregateBasesHealth(bases) {
   const tone = score >= 85 ? "ok" : score >= 60 ? "warn" : "err";
   return { score, label, tone, hints: hints.slice(0, 3) };
 }
-
-
-

@@ -7,17 +7,19 @@ import preinstalledToolCatalog from "@desktop/preinstalled-tools/catalog.json" w
 
 declare const __ZCODE_PREINSTALL_TEST_BUILD__: boolean;
 
-const PREINSTALLED_TOOLS_CDN_BASE_URL = "https://cdn-zcode.z.ai/zcode/preinstalled-tools";
+// 企业版不内置官方 cdn-zcode.z.ai：留空占位，预装工具默认走随包/资源包归档；
+// 需要联网下载时由 ZCODE_PREINSTALLED_TOOLS_CDN_BASE_URL 显式指定内网 CDN。
+const PREINSTALLED_TOOLS_CDN_BASE_URL = "";
 const PREINSTALLED_TOOLS_CDN_BASE_URL_ENV = "ZCODE_PREINSTALLED_TOOLS_CDN_BASE_URL";
 
-/** 设置了覆盖变量就按书写顺序使用候选；默认仅使用已经部署资源的官方 CDN。 */
+/** 设置了覆盖变量就按书写顺序使用候选；未设置时返回空数组（仅使用随包归档）。 */
 function resolvePreinstalledToolsCdnBaseUrls(): string[] {
   const override = process.env[PREINSTALLED_TOOLS_CDN_BASE_URL_ENV]
     ?.split(",")
     .map((value) => value.trim())
     .filter(Boolean);
   if (override?.length) return override;
-  return [PREINSTALLED_TOOLS_CDN_BASE_URL];
+  return PREINSTALLED_TOOLS_CDN_BASE_URL ? [PREINSTALLED_TOOLS_CDN_BASE_URL] : [];
 }
 
 /**
@@ -40,7 +42,7 @@ export async function loadPreinstalledToolsCatalog(logger: {
       process.arch,
       resolvePreinstalledToolsCdnBaseUrls(),
     );
-    if (downloadBaseUrlsError)
+    if (downloadBaseUrlsError && resolvePreinstalledToolsCdnBaseUrls().length > 0)
       logger.error(
         `[preinstalled-tools] invalid ${PREINSTALLED_TOOLS_CDN_BASE_URL_ENV}; all tools have no target`,
         downloadBaseUrlsError,

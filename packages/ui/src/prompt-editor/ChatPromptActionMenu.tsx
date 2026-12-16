@@ -12,7 +12,7 @@ import {
   type RefObject,
 } from "react";
 import type { EditorState } from "lexical";
-import type { EngineeringCapability } from "@zcode/shared";
+import { stageAtLeast, type EngineeringCapability } from "@zcode/shared";
 import {
   Bot,
   CheckIcon,
@@ -402,7 +402,16 @@ export function ChatPromptActionMenu({
 
   // 连接器清单只在菜单首次打开时探一次：诊断要查安装注册表，代价不低。
   useEffect(() => {
-    if (!open || !showPlugins || !onConnectorSelect || !diagnose || connectors !== null) return;
+    // 连接器属于 2.0 阶段能力，1.5~1.9 不露出入口也不探测本机工程软件。
+    if (
+      !stageAtLeast("2.0") ||
+      !open ||
+      !showPlugins ||
+      !onConnectorSelect ||
+      !diagnose ||
+      connectors !== null
+    )
+      return;
     let cancelled = false;
     void diagnose()
       .then((report) => {
@@ -433,7 +442,7 @@ export function ChatPromptActionMenu({
         });
       }
     }
-    if (showPlugins && onConnectorSelect && diagnose) {
+    if (stageAtLeast("2.0") && showPlugins && onConnectorSelect && diagnose) {
       rows.push({
         id: "connectors",
         optionId: GROUP_ROWS.connectors.id,

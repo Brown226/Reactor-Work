@@ -38,6 +38,11 @@ export function isReportReviewIssuesToolCall(source: ReviewToolNameSource): bool
   return matchesToolName(source, "reportreviewissues");
 }
 
+/** ProofreadScan（确定性校对扫描）的输出与 ReportReviewIssues 同形，共用同一个审查卡片渲染器。 */
+export function isProofreadScanToolCall(source: ReviewToolNameSource): boolean {
+  return matchesToolName(source, "proofreadscan");
+}
+
 export function isExportReviewReportToolCall(source: ReviewToolNameSource): boolean {
   return matchesToolName(source, "exportreviewreport");
 }

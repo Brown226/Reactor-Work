@@ -122,7 +122,9 @@ export function createVoiceInputService(options: {
   }
 
   async function requestTicket(): Promise<{ ticket: string; wsPath: string }> {
-    const origin = await options.resolveOrigin();
+    const origin = (await options.resolveOrigin())?.trim();
+    // 企业版：无企业服务端（或服务端未提供语音能力）时不可用，返回 503 由 UI 降级。
+    if (!origin) throw Object.assign(new Error("voice_input_unavailable"), { status: 503 });
     const token = (await options.getToken())?.trim();
     if (!token) throw Object.assign(new Error("missing_token"), { status: 401 });
     const response = await options.apiClient.request(new URL(TICKET_PATH, origin).href, {

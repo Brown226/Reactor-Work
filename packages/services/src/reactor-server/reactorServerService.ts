@@ -1445,6 +1445,13 @@ export function createReactorServerService(
   return {
     getStatus,
     getSessionIdentity,
+    // 旧服务端没有服务端资料刷新接口（refreshProfile 为可选方法）：返回本地缓存的用户信息，
+    // 避免经 RPC proxy 调用时落到 Host 的「Method not found: refreshProfile」。
+    refreshProfile: async () => {
+      const user = await readUser();
+      if (!user) throw new Error("尚未登录企业服务端");
+      return user;
+    },
     loginWithPassword,
     logout,
     changePassword,

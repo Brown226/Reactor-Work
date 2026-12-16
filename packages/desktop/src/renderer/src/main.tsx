@@ -17,8 +17,11 @@ import {
   playTaskNotificationSound,
   setStreamClientId,
   setReactErrorArmsReporter,
+  installPageWatermark,
 } from "@zcode/ui";
 import "@zcode/ui/styles.css";
+// 全局页面水印：所有客户端主窗口页面（含登录/设置/会话）统一叠加。
+installPageWatermark();
 import { connectViaMessagePort, createMessagePortServiceConnection } from "@zcode/client";
 import {
   InternalChannels,

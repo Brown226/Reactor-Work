@@ -69,7 +69,11 @@ export interface OfficialPluginDefinition {
 // 自有插件统一署名睿核智伴：界面上不再出现上游厂商名（2026-12-09）。
 // url 一并去掉——指向上游官网会让用户以为这是上游产品。
 const ZAI_AUTHOR = { name: "睿核智伴" } as const;
-const OFFICIAL_PLUGIN_ASSETS_BASE_URL = "https://cdn-zcode.z.ai/zcode/official-plugin/assets";
+// 企业版不内置官方 cdn-zcode.z.ai 图标：基址留空占位，图标 URL 返回空串由前端回退默认图标。
+// 需要内网图标 CDN 时在此填写基址。
+const OFFICIAL_PLUGIN_ASSETS_BASE_URL = "";
+const officialPluginIconUrl = (path: string): string =>
+  OFFICIAL_PLUGIN_ASSETS_BASE_URL ? `${OFFICIAL_PLUGIN_ASSETS_BASE_URL}/${path}` : "";
 
 export const OFFICIAL_NODE_REPL_HOST_REQUIRED_SEED_PATHS = ["dist/mcp/server.js"] as const;
 const NODE_REPL_HOST_BUILD_IDENTITY_PATH = "dist/build-identity.json";
@@ -154,6 +158,7 @@ export const OFFICIAL_DESIGN_REQUIRED_SEED_PATHS = [
 // references：审查技能缺一条规则文件时，技能会静默降级成「通用校对」，不报错也不可见。
 // 与 apps/zcode-cli/packages/cli/scripts/sea-official-plugin-assets.mjs 的 requiredSeedPaths 一致。
 export const OFFICIAL_REVIEW_SKILLS_REQUIRED_SEED_PATHS = [
+  "skills/review-comprehensive/SKILL.md",
   "skills/review-compare/SKILL.md",
   "skills/review-consistency/SKILL.md",
   "skills/review-contract/SKILL.md",
@@ -194,7 +199,7 @@ export const OFFICIAL_PLUGIN_DEFINITIONS: readonly OfficialPluginDefinition[] = 
       category: "productivity",
       displayName: "Browser Use",
       displayName_i18n: { "zh-CN": "浏览器操作" },
-      icon: `${OFFICIAL_PLUGIN_ASSETS_BASE_URL}/browser-use/icon.png`,
+      icon: officialPluginIconUrl("browser-use/icon.png"),
       description_i18n: {
         "zh-CN": "操作睿核智伴内置浏览器，检查网页并验证交互。",
       },
@@ -232,7 +237,7 @@ export const OFFICIAL_PLUGIN_DEFINITIONS: readonly OfficialPluginDefinition[] = 
         displayName,
         displayName_i18n: { "zh-CN": chineseName },
         // 复用已发布的文档图标，拆分插件无需依赖新 CDN 资源。
-        icon: `${OFFICIAL_PLUGIN_ASSETS_BASE_URL}/document-skills/icon.png`,
+        icon: officialPluginIconUrl("document-skills/icon.png"),
         description_i18n: { "zh-CN": `创建、编辑与审阅${chineseName}（${skill.toUpperCase()}）。` },
       },
       name,
@@ -262,7 +267,7 @@ export const OFFICIAL_PLUGIN_DEFINITIONS: readonly OfficialPluginDefinition[] = 
       category: "utilities",
       displayName: "Restore Legacy Sessions",
       displayName_i18n: { "zh-CN": "恢复旧版会话" },
-      icon: `${OFFICIAL_PLUGIN_ASSETS_BASE_URL}/restore-legacy-sessions/icon.png`,
+      icon: officialPluginIconUrl("restore-legacy-sessions/icon.png"),
       description_i18n: {
         "zh-CN": "将旧版会话恢复为睿核智伴任务与会话记录。",
       },
@@ -314,7 +319,7 @@ export const OFFICIAL_PLUGIN_DEFINITIONS: readonly OfficialPluginDefinition[] = 
       category: "utilities",
       displayName: "Skill Creator",
       displayName_i18n: { "zh-CN": "技能创建器" },
-      icon: `${OFFICIAL_PLUGIN_ASSETS_BASE_URL}/skill-creator/icon.png`,
+      icon: officialPluginIconUrl("skill-creator/icon.png"),
       description_i18n: { "zh-CN": "创建、编辑和验证可复用的睿核智伴技能。" },
     },
     name: "skill-creator",
@@ -335,7 +340,7 @@ export const OFFICIAL_PLUGIN_DEFINITIONS: readonly OfficialPluginDefinition[] = 
       category: "utilities",
       displayName: "Reactor Work Guide",
       displayName_i18n: { "zh-CN": "睿核智伴使用指南" },
-      icon: `${OFFICIAL_PLUGIN_ASSETS_BASE_URL}/zcode-guide/icon.png`,
+      icon: officialPluginIconUrl("zcode-guide/icon.png"),
       description_i18n: {
         "zh-CN": "提供睿核智伴配置指南与插件、技能、MCP、命令和钩子诊断。",
       },
@@ -407,7 +412,7 @@ export const OFFICIAL_PLUGIN_DEFINITIONS: readonly OfficialPluginDefinition[] = 
         "zh-CN": "自动化桌面应用：智能体驱动鼠标、键盘与界面元素，代你完成实际任务。",
       },
       // 插件更名为 computer-use 后，CDN 图标仍发布在 zcode-cua 目录；沿用资源路径避免 404。
-      icon: `${OFFICIAL_PLUGIN_ASSETS_BASE_URL}/zcode-cua/icon.png`,
+      icon: officialPluginIconUrl("zcode-cua/icon.png"),
     },
     rootCandidates: [
       "packages/zcode-cua-plugin",
@@ -440,17 +445,18 @@ export const OFFICIAL_PLUGIN_DEFINITIONS: readonly OfficialPluginDefinition[] = 
       category: "productivity",
       displayName: "Review Skills",
       displayName_i18n: { "zh-CN": "文件审查技能" },
-      icon: `${OFFICIAL_PLUGIN_ASSETS_BASE_URL}/documents/icon.png`,
+      icon: officialPluginIconUrl("documents/icon.png"),
       description_i18n: {
         "zh-CN":
-          "文件审查板块的判定规则与输出格式：基础校对、全文一致性、以文审文、合同风险审查、标准引用自检、批量审查报告。",
+          "文件审查板块的判定规则与输出格式：综合审查、基础校对、全文一致性、以文审文、合同风险审查、标准引用自检。",
       },
       examplePrompts: [
+        "Review this report comprehensively and give an overall assessment",
         "Proofread this document and list every typo",
         "Check the standard references cited in this document",
       ],
       examplePrompts_i18n: {
-        "zh-CN": ["帮我校对这份文件，逐条指出错别字", "检查这份文件引用的标准是否已废止"],
+        "zh-CN": ["全面审查这份报告，给出总体评价和修改意见", "帮我校对这份文件，逐条指出错别字", "检查这份文件引用的标准是否已废止"],
       },
     },
     name: "review-skills",
@@ -461,7 +467,7 @@ export const OFFICIAL_PLUGIN_DEFINITIONS: readonly OfficialPluginDefinition[] = 
       "../../review-skills-plugin",
       "../../../review-skills-plugin",
     ],
-    version: "0.1.0",
+    version: "0.3.0",
   },
   // 第一档随包官方插件（脚本 scripts/vendor-bundled-official-plugins.mjs 生成）。
   ...VENDORED_OFFICIAL_PLUGIN_DEFINITIONS,

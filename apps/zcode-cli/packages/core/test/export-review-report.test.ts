@@ -227,3 +227,27 @@ test("工具入口：端到端写文件，输出路径与字节数一致", async
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("docx：总体评价支持换行分段，缺失原文的条目以「—」占位", async () => {
+  const buffer = await buildDocxReport(
+    {
+      ...BASE,
+      summary: "总体评价：结构完整、主线清晰。\n修改路径：先核数、后改文。",
+      issues: [
+        {
+          severity: "error",
+          code: "逻辑结构-001",
+          message: "全篇缺少对标指标对照表",
+          suggestion: "补核心指标对照表",
+          location: "第三章",
+        },
+      ],
+    },
+    "2026-12-16 17:30:00",
+  );
+  const documentXml = new AdmZip(buffer).readAsText("word/document.xml");
+  assert.ok(documentXml.includes("总体评价"), "报告标题应为总体评价");
+  assert.ok(documentXml.includes("先核数"), "总体评价应完整写入");
+  assert.ok(documentXml.includes("全篇缺少对标指标对照表"), "无原文片段的问题也要进问题表");
+  assert.ok(documentXml.includes("—"), "缺失原文的单元格用占位符");
+});

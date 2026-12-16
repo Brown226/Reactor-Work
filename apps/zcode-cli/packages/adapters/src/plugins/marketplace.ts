@@ -52,7 +52,8 @@ const INSTALLED_PLUGINS_FILE = "installed_plugins.json";
 const MARKETPLACE_FILE = "marketplace.json";
 const CLAUDE_OFFICIAL_MARKETPLACE = "claude-plugins-official";
 const PLUGIN_ICON_SOURCES_FILE = "icon-sources.json";
-const PLUGIN_ICON_ASSETS_BASE_URL = "https://cdn-zcode.z.ai/zcode/official-plugin/assets/";
+// 企业版不内置官方 cdn-zcode.z.ai：图标 CDN 基址留空占位，图标源拉取直接跳过。
+const PLUGIN_ICON_ASSETS_BASE_URL = "";
 const PLUGIN_ICON_SOURCES_URL = `${PLUGIN_ICON_ASSETS_BASE_URL}${PLUGIN_ICON_SOURCES_FILE}`;
 const MARKETPLACE_JSON_MAX_BYTES = 10 * 1024 * 1024;
 const MARKETPLACE_JSON_MAX_REDIRECTS = 5;
@@ -619,6 +620,7 @@ export function parsePluginIconSources(value: unknown): Map<string, string> {
     if (!PLUGIN_NAME_PATTERN.test(name) || !isSafePluginIconPath(icon)) continue;
     if (mimeType !== undefined && mimeType !== "image/png") continue;
     if (sha256 !== undefined && !SOURCE_SHA256_PATTERN.test(sha256)) continue;
+    if (!PLUGIN_ICON_ASSETS_BASE_URL) continue;
     result.set(name, new URL(icon, PLUGIN_ICON_ASSETS_BASE_URL).href);
   }
   return result;
@@ -680,6 +682,8 @@ async function loadClaudePluginIconSources(
 ): Promise<Map<string, string>> {
   const cachePath = join(storageRoot, PLUGIN_ICON_SOURCES_FILE);
   const cached = (): Map<string, string> => parsePluginIconSources(readJsonFileSync(cachePath));
+  // 企业版无官方图标 CDN（基址为空占位）时不发请求，仅复用本地缓存。
+  if (!PLUGIN_ICON_ASSETS_BASE_URL) return cached();
   const controller = new AbortController();
   const abort = (): void => controller.abort();
   operationSignal?.addEventListener("abort", abort, { once: true });

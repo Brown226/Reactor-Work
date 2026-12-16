@@ -21,8 +21,11 @@ export const ReviewReportIssueSchema = z
     severity: z.enum(["error", "warning", "info"]),
     /** 问题类别（如 `abolished` / `no_year` / `TYPO-001`），用于分组统计 */
     code: z.string().describe("问题类别标识（如 abolished、no_year、TYPO-001）"),
-    /** 原文片段：报告里最有用的一列，缺失的问题条没有复核价值 */
-    quoted: z.string().describe("原文片段（一字不改抄回）"),
+    /** 原文片段：能摘出来时最有用；缺失型/结构型问题没有原文可摘，允许留空 */
+    quoted: z
+      .string()
+      .optional()
+      .describe("原文片段（一字不改抄回）；缺失型/结构型/内容型问题可留空，报告以「—」占位"),
     message: z.string().describe("问题说明（为什么是问题）"),
     suggestion: z.string().optional().describe("建议改成什么；无法给出时写「需人工确认」"),
     location: z.string().optional().describe("位置描述（如「第 3 页 表 2」/「§5.2」）"),
@@ -108,7 +111,7 @@ export const ExportReviewReportInputSchema = z
     summary: z
       .string()
       .optional()
-      .describe("结论摘要（一两句话，写在报告开头）"),
+      .describe("总体评价与修改路径（写在报告开头，可用换行分段）：优点、核心矛盾、一句话结论、建议的修改顺序"),
     /** 审查范围说明：报告必须能自证"查了什么"，否则读者无法判断结论边界。 */
     scope: z
       .string()

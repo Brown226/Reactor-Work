@@ -4,6 +4,7 @@ import type { AuditBatchRequest, AuditBatchResponse } from "./auditContract.js";
 import type { BehaviorAuditFact, ModelCallUsageDelta } from "./auditEventMapping.js";
 import type { IReactorServerService, ReactorServerUserInfo } from "./reactorServer.js";
 import type {
+  ServerV2ActiveNoticeList,
   ServerV2BillingAccount,
   ServerV2BillingEntry,
   ServerV2Client,
@@ -88,6 +89,25 @@ export interface IServerV2ReactorServerService extends IReactorServerService {
   openChangePasswordPage(): Promise<void>;
   /** 供 P4 outbox 使用的审计出口；按 V2 单批 200 条切片。 */
   postAuditBatch(request: AuditBatchRequest): Promise<AuditBatchResponse>;
+  /**
+   * 当前生效且当前用户尚未已阅的运营公告。
+   *
+   * 需要登录态；没配置服务端地址或没登录时返回空列表而不是抛错，让离线/本地模式静默跳过公告。
+   */
+  listActiveNotices(platform: "desktop" | "web"): Promise<ServerV2ActiveNoticeList>;
+  /**
+   * 把一条公告标记为已阅。
+   *
+   * 服务端按 (公告, 用户) 记录，之后的下发不再包含这条；管理端改了正文会视为新版本重新提醒。
+   */
+  markNoticeRead(noticeId: number): Promise<void>;
+  /**
+   * 公开的 critical 旁路，不需要登录。
+   *
+   * 只在 `listActiveNotices` 因登录态不可用而失败时调用：令牌过期、服务端刚重启这类
+   * 时刻，用户更需要知道“服务是不是挂了”。
+   */
+  listCriticalNotices(platform: "desktop" | "web"): Promise<ServerV2ActiveNoticeList>;
 }
 
 export interface CreateServerV2ServiceOptions {

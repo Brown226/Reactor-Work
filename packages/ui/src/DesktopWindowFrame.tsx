@@ -1,5 +1,6 @@
 import { memo, type ReactNode } from "react";
 import { cn } from "@/components/lib/utils.js";
+import { DesktopWindowChromeOverlay } from "@/DesktopWindowChromeOverlay.js";
 
 export const DesktopWindowFrame = memo(function DesktopWindowFrameComponent({
   title: _title,
@@ -11,6 +12,7 @@ export const DesktopWindowFrame = memo(function DesktopWindowFrameComponent({
   isWindowsDesktop = false,
   headerTestId: _headerTestId,
   showHeader: _showHeader = isDesktop,
+  showWindowChromeOverlay = false,
 }: {
   title: string;
   children: ReactNode;
@@ -23,6 +25,11 @@ export const DesktopWindowFrame = memo(function DesktopWindowFrameComponent({
   isWindowsDesktop?: boolean;
   headerTestId?: string;
   showHeader?: boolean;
+  /**
+   * 整页视图没有自己的 header 时，用全局浮层补齐右上角窗口按钮。
+   * 有 header 的页面已经把按钮画在 header 里，不能再叠一套。
+   */
+  showWindowChromeOverlay?: boolean;
 }) {
   const isLinuxDesktop = isDesktop && !isMacDesktop && !isWindowsDesktop;
   const usesOpaqueRootSurface = !isDesktop || isWindowsDesktop || isLinuxDesktop;
@@ -45,6 +52,7 @@ export const DesktopWindowFrame = memo(function DesktopWindowFrameComponent({
       data-desktop-window-frame="true"
     >
       <div className="relative flex-1 min-h-0 w-full">{children}</div>
+      {showWindowChromeOverlay ? <DesktopWindowChromeOverlay isDesktop={isDesktop} /> : null}
     </div>
   );
 });

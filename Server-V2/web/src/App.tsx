@@ -38,6 +38,7 @@ import { TaskAnalysisPage } from "@/pages/admin/task-analysis-page"
 import { MembersAndGroupsPage } from "@/pages/admin/members-and-groups-page"
 import { ModelsPage } from "@/pages/admin/models-page"
 import { AnalyticsPage } from "@/pages/admin/analytics-page"
+import { NoticesPage } from "@/pages/admin/notices-page"
 import { OperationLogsPage } from "@/pages/admin/operation-logs-page"
 import { OtherSettingsPage } from "@/pages/admin/other-settings-page"
 import { QuotaAlertsPage } from "@/pages/admin/quota-alerts-page"
@@ -262,6 +263,14 @@ export function App() {
               element={
                 <RequireAdminPage>
                   <SoftwareUpdatesPage />
+                </RequireAdminPage>
+              }
+            />
+            <Route
+              path={CONSOLE_ROUTES.notices.slice(CONSOLE_PATH.length + 1)}
+              element={
+                <RequireAdminPage>
+                  <NoticesPage />
                 </RequireAdminPage>
               }
             />

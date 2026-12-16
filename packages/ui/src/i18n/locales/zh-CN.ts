@@ -1,6 +1,7 @@
 ﻿import { requestSecurityMessagesZhCN } from "@/request-security-edition/messages.js";
 /** 中文翻译 */
 const zhCN: Record<string, string> = {
+  "serverNotice.understood": "我已知晓",
   "plugin.discovery.installAndEnable": "安装并在当前工作区启用",
   "plugin.discovery.enableInWorkspace": "在当前工作区启用",
   "plugin.discovery.workspaceInstall":
@@ -823,8 +824,7 @@ const zhCN: Record<string, string> = {
   "manualClaimPlan.claim.share.copyTextSucceeded": "内容已复制",
   "manualClaimPlan.claim.share.copyImageSucceeded": "图片已复制",
   "manualClaimPlan.claim.share.actionFailed": "操作失败，请重试",
-  "manualClaimPlan.claim.share.twitterText":
-    "我在睿核智伴领取了 {subtitle}。邀请你也来下载安装即可领取。\nhttps://zcode.z.ai",
+  "manualClaimPlan.claim.share.twitterText": "我在睿核智伴领取了 {subtitle}。邀请你也来下载安装即可领取。",
   "manualClaimPlan.claim.share.twitterTextLabel": "Twitter/X 分享文案",
   // 通用
   "common.loading": "加载中...",
@@ -8620,7 +8620,7 @@ const zhCN: Record<string, string> = {
   "globalNotice.highspeed.speedSummary": "HighSpeed · {duration}",
   "globalNotice.highspeed.lessWaiting": "减少等待 {percent}%",
   "globalNotice.highspeed.copySummary":
-    "我用睿核智伴高速卡节省了 {duration} 秒的时间，你也来试试吧。下载睿核智伴 https://zcode.z.ai",
+    "我用睿核智伴高速卡节省了 {duration} 秒的时间，你也来试试吧。",
   "globalNotice.highspeed.imageSummary": "{tokens} tokens · 节省 {duration} 秒",
   "globalNotice.highspeed.close": "关闭加速分享卡片",
   "remoteSync.title": "数据同步",
@@ -9386,6 +9386,8 @@ const zhCN: Record<string, string> = {
   "settings.skills.scope.server": "服务端",
   "settings.subagents.group.server": "企业专家",
   "marketplace.title": "专家·技能·连接器",
+  // 1.5~1.9 不开放连接器页签（≥2.0），侧栏标题同步去掉该词。
+  "marketplace.title.compact": "专家·技能",
   "marketplace.tab.expert": "专家",
   "marketplace.tab.skill": "技能",
   "marketplace.tab.connector": "连接器",

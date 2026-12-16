@@ -47,6 +47,16 @@ function reviewQuickAction(input: {
 
 export const reviewQuickActionPrompts: ReviewQuickActionPrompt[] = [
   reviewQuickAction({
+    id: "review-type-comprehensive",
+    iconName: "file-search",
+    skill: "review-comprehensive",
+    label: { cn: "综合审查", en: "Comprehensive review" },
+    prompt: {
+      cn: "帮我全面审查这份文件：先通读全文，按这类文档应有的样子检查数据是否自洽、逻辑结构是否成立、文字与格式是否有硬伤，最后给出总体评价、分维度的问题、修改路径和需要我核实的清单。缺失或结构类问题可以只给章节位置。",
+      en: "Review this document comprehensively: read it in full, judge it against what this kind of document should contain (data consistency, logic and structure, wording and format), and finish with an overall assessment, issues grouped by dimension, a fix path, and a checklist for me to verify. Missing-part or structural issues may cite the section only.",
+    },
+  }),
+  reviewQuickAction({
     id: "review-type-proofread",
     iconName: "spell-check",
     skill: "review-proofread",

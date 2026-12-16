@@ -10,7 +10,7 @@ export const officeSuggestedPrompts: RecommendedPrompt[] = [
   {
     id: "official-2",
     category: "development",
-    iconUrl: "https://cdn-zcode.z.ai/zcode/official-plugin/assets/mimosa/icon.png",
+    iconUrl: "",
     label: {
       cn: "帮我扫描这个项目的安全隐患，优先修复高风险问题",
       en: "Scan this project for security issues and prioritize high-risk fixes.",
@@ -30,7 +30,7 @@ export const officeSuggestedPrompts: RecommendedPrompt[] = [
   {
     id: "official-4",
     category: "development",
-    iconUrl: "https://cdn-zcode.z.ai/zcode/official-plugin/assets/video2code/icon.png",
+    iconUrl: "",
     label: {
       cn: "把我提供的网页录屏还原成一个可交互的页面",
       en: "Recreate my website recording as an interactive page.",
@@ -50,7 +50,7 @@ export const officeSuggestedPrompts: RecommendedPrompt[] = [
   {
     id: "official-5",
     category: "development",
-    iconUrl: "https://cdn-zcode.z.ai/zcode/official-plugin/assets/browser-use/icon.png",
+    iconUrl: "",
     label: {
       cn: "帮我检查本地网页，找出布局和交互上的问题",
       en: "Check my local website for layout and interaction issues.",
@@ -70,7 +70,7 @@ export const officeSuggestedPrompts: RecommendedPrompt[] = [
   {
     id: "official-9",
     category: "office",
-    iconUrl: "https://cdn-zcode.z.ai/zcode/official-plugin/assets/document-skills/icon.png",
+    iconUrl: "",
     label: {
       cn: "把我的笔记整理成一份排版清晰的 Word 文档",
       en: "Turn my notes into a clearly formatted Word document.",
@@ -90,7 +90,7 @@ export const officeSuggestedPrompts: RecommendedPrompt[] = [
   {
     id: "official-10",
     category: "office",
-    iconUrl: "https://cdn-zcode.z.ai/zcode/official-plugin/assets/document-skills/icon.png",
+    iconUrl: "",
     label: {
       cn: "分析这份 Excel，找出关键趋势并生成图表",
       en: "Analyze this Excel file, identify key trends and create charts.",
@@ -110,7 +110,7 @@ export const officeSuggestedPrompts: RecommendedPrompt[] = [
   {
     id: "official-15",
     category: "utility",
-    iconUrl: "https://cdn-zcode.z.ai/zcode/official-plugin/assets/skill-creator/icon.png",
+    iconUrl: "",
     label: {
       cn: "把我经常重复的工作流程做成一个可复用的技能",
       en: "Turn my recurring workflow into a reusable skill.",
@@ -130,7 +130,7 @@ export const officeSuggestedPrompts: RecommendedPrompt[] = [
   {
     id: "official-16",
     category: "utility",
-    iconUrl: "https://cdn-zcode.z.ai/zcode/official-plugin/assets/zcode-guide/icon.png",
+    iconUrl: "",
     label: {
       cn: "帮我检查当前的 ZCode 配置，看看有哪些可以调整",
       en: "Review my ZCode configuration and suggest useful adjustments.",

@@ -50,9 +50,10 @@ export const ReportReviewIssuesInputSchema = z
               ),
             originalText: z
               .string()
-              .min(1)
+              .optional()
               .describe(
-                "**原文片段，一字不改地抄回**（用于定位与复核）。不要改写、不要补省略号；片段越长定位越稳",
+                "**原文片段，一字不改地抄回**（用于定位与复核）。不要改写、不要补省略号；片段越长定位越稳。" +
+                  "缺失型/结构型/内容型问题没有原文可摘时省略或留空，只给 location——不要为了凑片段而编造原文",
               ),
             description: z.string().min(1).describe("一句话说明为什么是问题（引规则/标准/条款）"),
             suggestion: z
@@ -75,7 +76,10 @@ export const ReportReviewIssuesInputSchema = z
           .strict(),
       )
       .min(1)
-      .describe("本次审查发现的问题清单；`originalText` 缺失的问题条视为无效，宁可不报也不要编一个片段"),
+      .describe(
+        "本次审查发现的问题清单；每条至少要有 ruleCode、description，以及 location 或 originalText 之一。" +
+          "缺失型/结构型问题省略 originalText 属正常（面板显示为未定位），不要编一个片段",
+      ),
     text: z
       .string()
       .optional()

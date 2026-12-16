@@ -157,14 +157,16 @@ export function locateIssue(
   text: string,
   issue: ReportReviewIssuesInput["issues"][number],
 ): ReportedReviewIssue {
-  const span = locateOriginalText(text, issue.originalText, issue.occurrence);
+  // 缺失型/结构型/内容型发现没有原文片段可摘：不定位、不编造，只保留 location 供展示。
+  const originalText = issue.originalText ?? "";
+  const span = originalText ? locateOriginalText(text, originalText, issue.occurrence) : null;
   const location = issue.location?.trim();
   const message = location ? `${issue.description}（${location}）` : issue.description;
   if (!span) {
     return {
       code: issue.ruleCode,
       severity: issue.severity,
-      quoted: issue.originalText,
+      quoted: originalText,
       line: 0,
       startOffset: -1,
       endOffset: -1,
@@ -176,11 +178,11 @@ export function locateIssue(
       message,
     };
   }
-  const exact = text.slice(span.startOffset, span.endOffset) === issue.originalText;
+  const exact = text.slice(span.startOffset, span.endOffset) === originalText;
   return {
     code: issue.ruleCode,
     severity: issue.severity,
-    quoted: issue.originalText,
+    quoted: originalText,
     line: lineAt(text, span.startOffset),
     startOffset: span.startOffset,
     endOffset: span.endOffset,
@@ -244,13 +246,24 @@ const reportReviewIssuesHandler: ToolHandler = async (input) => {
   };
 
   const notices: string[] = [];
+  // 未定位分两种：没有原文片段的位置型发现（缺失/结构/内容类，属正常）与有片段但对不上。
+  const noQuote = issues.filter((issue) => issue.quoted.length === 0).length;
+  const missingAnchor = unlocated - noQuote;
   if (!textPath) {
     notices.push("正文快照未落盘（超过 2MB 上限）：问题条可读但无法点击定位。");
-  } else if (unlocated > 0) {
-    notices.push(
-      `有 ${unlocated} 条问题在正文里找不到对应片段（原文可能被改写或跨页断开）：` +
-        "报告这类问题时要写明「无法定位」，不要给出位置。",
-    );
+  } else {
+    if (missingAnchor > 0) {
+      notices.push(
+        `有 ${missingAnchor} 条问题在正文里找不到对应片段（原文可能被改写或跨页断开）：` +
+          "报告这类问题时要写明「无法定位」，不要给出位置。",
+      );
+    }
+    if (noQuote > 0) {
+      notices.push(
+        `有 ${noQuote} 条为位置型发现（未提供原文片段，属缺失/结构/内容类）：面板标为未定位、不可点击，属正常，` +
+          "回复里用 location 说明位置即可。",
+      );
+    }
   }
   const normalizedCount = issues.filter((issue) => issue.matchKind === "normalized").length;
   if (normalizedCount > 0) {
@@ -282,7 +295,8 @@ const REPORT_REVIEW_ISSUES_DESCRIPTION = [
   "",
   "用法（四个自述型审查技能统一走它，不要在回复里手写 JSON）：",
   "  1. 先用 parse_document（或 ocr_scan / parse_dwg）抽取正文；长文档把纯文本落成文件，走 textFile。",
-  "  2. 每条问题给 severity / ruleCode / originalText（**一字不改的原文片段**）/ description / suggestion。",
+  "  2. 每条问题给 severity / ruleCode / description / suggestion；能摘出原文时给 originalText（**一字不改的原文片段**），",
+  "     缺失型/结构型/内容型问题没有原文可摘时可省略 originalText，只给 location（章节/表格/段落）。",
   "  3. 同一片段在正文出现多次时用 occurrence 指定第几次；不确定就让它取第一处并在回复里说明。",
   "",
   "工具只做定位：判定「这算不算问题」是调用方的职责。片段在正文里找不到时返回 located=false，",
@@ -348,9 +362,12 @@ export const reportReviewIssuesToolEntry: ToolEntry = {
     for (const issue of result.issues.slice(0, 80)) {
       const position = issue.located
         ? `第${issue.line}行${issue.occurrences > 1 ? `（第 ${issue.matchedOccurrence}/${issue.occurrences} 处）` : ""}`
-        : "**无法定位**";
+        : issue.quoted
+          ? "**无法定位**"
+          : "";
+      const quoted = issue.quoted ? `「${issue.quoted}」 ` : "";
       lines.push(
-        `- [${issue.severity}] ${issue.code} ${position} 「${issue.quoted}」 ${issue.message}` +
+        `- [${issue.severity}] ${issue.code} ${position} ${quoted}${issue.message}` +
           `${issue.suggestion ? ` → ${issue.suggestion}` : ""}`,
       );
     }

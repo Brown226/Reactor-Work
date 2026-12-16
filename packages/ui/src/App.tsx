@@ -59,7 +59,10 @@ import {
   type SettingsSectionId,
 } from "@/lib/settingsNavigation.js";
 import { runWorkspaceVisibleCommand } from "@/lib/workspaceVisibleCommand.js";
-import { KNOWLEDGE_NAVIGATION_EVENT } from "@/lib/knowledgeNavigation.js";
+import {
+  CHAT_NAVIGATION_EVENT,
+  KNOWLEDGE_NAVIGATION_EVENT,
+} from "@/lib/knowledgeNavigation.js";
 import { toast } from "@/components/ui/toast.js";
 // 左上角应用标记：Z.ai 的 logo 已随品牌替换移除，这里改用 Reactor 立方标记，
 // 与登录页/启动页保持同一视觉（vite 资源导入，路径别名同 ReactorLogo）。
@@ -988,9 +991,15 @@ export function App({
   // 引用浮层等子视图无法直接改 App 的局部 mainView state，通过导航事件统一入口。
   useEffect(() => {
     const onKnowledgeNavigation = () => handleOpenKnowledge();
+    // 知识库「添加到会话」：登记完库 id 就回到对话页，由 SessionPane 消费落范围。
+    const onChatNavigation = () => handleNavigateToTaskMain();
     window.addEventListener(KNOWLEDGE_NAVIGATION_EVENT, onKnowledgeNavigation);
-    return () => window.removeEventListener(KNOWLEDGE_NAVIGATION_EVENT, onKnowledgeNavigation);
-  }, [handleOpenKnowledge]);
+    window.addEventListener(CHAT_NAVIGATION_EVENT, onChatNavigation);
+    return () => {
+      window.removeEventListener(KNOWLEDGE_NAVIGATION_EVENT, onKnowledgeNavigation);
+      window.removeEventListener(CHAT_NAVIGATION_EVENT, onChatNavigation);
+    };
+  }, [handleNavigateToTaskMain, handleOpenKnowledge]);
   const handleManageModelsFromMarket = useCallback(() => {
     // 子智能体表单「管理模型」→ 设置·模型分区；该分区被治理隐藏时由 settingsNavigation 回落。
     setPendingSettingsSection("modelProvider");

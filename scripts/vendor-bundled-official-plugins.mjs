@@ -55,6 +55,12 @@ function walkFiles(dir, base = dir) {
 }
 
 function fetchAndExtract(p) {
+  if (!p.url) {
+    throw new Error(
+      `[vendor] ${p.name} 未配置插件源 URL（官方 cdn-zcode.z.ai 已留空占位）；` +
+        `请使用 --from <已解压目录>，或先在 scripts/bundled-official-plugins.json 填写内网源`,
+    );
+  }
   const tmp = join(repoRoot, ".tmp-vendor", p.name);
   rmSync(tmp, { recursive: true, force: true });
   mkdirSync(tmp, { recursive: true });

@@ -34,15 +34,21 @@ export function RewardsProvider({
   // 登录后营销实例会重建；续接意图由窗口级 Provider 持有，不能挂在旧 controller 上。
   const pendingLogin = useRef<number | null>(null);
   const openPage = useCallback(async () => {
-    if (desktop) setOpened(true);
-    else
-      await platform.openExternal(
-        buildRewardsUrl(
-          resolveRewardsOrigin({ env: ZCODE_ENV }),
-          locale,
-          resolveTheme(theme) === "dark" ? "zai-dark" : "zai-light",
-        ),
-      );
+    if (desktop) {
+      setOpened(true);
+      return;
+    }
+    const url = buildRewardsUrl(
+      resolveRewardsOrigin({ env: ZCODE_ENV }),
+      locale,
+      resolveTheme(theme) === "dark" ? "zai-dark" : "zai-light",
+    );
+    // 企业版：无奖励页地址（空占位）时不打开外链。
+    if (!url) {
+      logger.info("[rewards] 未配置奖励页地址，跳过打开");
+      return;
+    }
+    await platform.openExternal(url);
   }, [desktop, platform, locale, theme]);
   const open = useCallback(async () => {
     if (!user) {

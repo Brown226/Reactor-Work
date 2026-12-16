@@ -1,0 +1,14 @@
+{
+  "name": "drawing-review-pdf",
+  "version": "0.2.0",
+  "description": "施工图 PDF 校核与签字位插件：按图纸清单核对图幅（含加长图），生成带签字框的 PDF、差异报告与审计清单；支持体检与从已签样张自动校准。纯 Python，不依赖 AutoCAD。",
+  "description_i18n": {
+    "zh-CN": "施工图 PDF 校核与签字位插件：按图纸清单核对图幅（含加长图），生成带签字框的 PDF、差异报告与审计清单；支持体检与从已签样张自动校准。纯 Python，不依赖 AutoCAD。",
+    "en": "Drawing PDF review plugin: checks sheet sizes against a drawing schedule (including extended sizes), stamps signature boxes, writes a discrepancy report and run manifest, and supports doctor/calibration."
+  },
+  "author": {
+    "name": "Reactor Engineering"
+  },
+  "license": "UNLICENSED",
+  "skills": "skills"
+}

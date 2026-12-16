@@ -24,7 +24,10 @@ export function buildHelpAppConfigUrl(
   version: string,
   platform?: string,
 ): string {
-  const url = new URL("/api/v1/client/configs", buildZCodeEndpointUrls(endpoint).origin);
+  const origin = buildZCodeEndpointUrls(endpoint).origin;
+  // 企业版：无企业服务端时帮助配置接口留空占位，调用方按空串跳过请求。
+  if (!origin) return "";
+  const url = new URL("/api/v1/client/configs", origin);
   url.searchParams.set("app_version", version);
   if (platform) url.searchParams.set("platform", platform);
   return url.toString();
@@ -76,6 +79,14 @@ export function createHelpAppConfigReader(options: {
         headers,
         signal: AbortSignal.timeout(10_000),
       });
+      // 企业服务端未提供客户端配置能力（未实现 404 / 需要登录 401 / 无权限 403）：
+      // 返回空配置，由 resolveHelpAppConfig 回落到本地默认帮助配置，不算失败。
+      if (response.status === 401 || response.status === 403 || response.status === 404) {
+        const empty: HelpAppConfig = {};
+        entry.value = empty;
+        entry.expiresAt = now() + 60 * 60 * 1000;
+        return empty;
+      }
       if (!response.ok) throw new Error(`Help config HTTP ${response.status}`);
       const value = envelopeSchema.parse(await response.json()).data.configs.feedbackUrl;
       entry.value = value;

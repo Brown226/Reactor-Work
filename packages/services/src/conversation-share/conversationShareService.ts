@@ -739,10 +739,12 @@ export class ConversationShareService implements IConversationShareService {
     // 配置的 ZCode origin）导入后回链仍指向生产站，点分割线打开的是另一个环境的分享。
     // 改用与 API base 同一个环境解析器（buildRuntimeZCodeApiUrl 也走它），保证同环境。
     // 优先级不变：显式 option > ZCODE_CONVERSATION_SHARE_WEB_URL > 按环境推导。
+    // 企业版：分享回链跟随企业服务端；无端点时留空占位，不回落官方 zcode.z.ai。
+    const shareOrigin = resolveRuntimeZCodeEndpointOrigin(process.env);
     this.shareWebUrl = (
       options.shareWebUrl ??
       process.env.ZCODE_CONVERSATION_SHARE_WEB_URL ??
-      `${resolveRuntimeZCodeEndpointOrigin(process.env)}/cn/share`
+      (shareOrigin ? `${shareOrigin}/cn/share` : "")
     ).replace(/\/+$/u, "");
     this.importIndexPath = join(this.conversationWorkspaceRoot, ".zcode-share-imports.json");
     this.logger = options.logger ?? createServiceLogger("conversation-share");

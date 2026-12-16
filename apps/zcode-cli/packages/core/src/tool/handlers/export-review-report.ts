@@ -2,7 +2,7 @@
  * ExportReviewReport —— 审查结论 → `.docx` / `.xlsx` 报告（工具入口）。
  *
  * 设计取舍：
- * - **报告是交付物，格式要稳定**，所以排版固定（docx：标题 + 元信息 + 结论摘要 + 问题表 + 注释；
+ * - **报告是交付物，格式要稳定**，所以排版固定（docx：标题 + 元信息 + 总体评价 + 问题表 + 注释；
  *   xlsx：问题清单 + 摘要），不把版式交给模型。
  * - 但「格式稳定」指的是**结构**，版式必须由样式表决定 —— 早期版本只固定了结构，字体字号留在
  *   Word 默认值上，报告长得如何取决于读者装了哪个版本的 Word。样式表在 `src/report/docx-style.ts`，
@@ -92,7 +92,8 @@ const EXPORT_REVIEW_REPORT_DESCRIPTION = [
   "`basis` from KnowledgeCheck (standardsStamp + uncoveredFamilies) so the report can prove which library version",
   "it was judged against and which standard systems the library does not cover.",
   "Keep `location` short (章节/页/行) and `quoted` verbatim — the report renders them as table columns and long",
-  "cells make the table unreadable.",
+  "cells make the table unreadable. `quoted` is optional: absence/structure/content findings have no snippet to quote,",
+  "so leave it out and give `location` (the table prints 「—」).",
 ].join("\n");
 
 export const exportReviewReportToolEntry: ToolEntry = {

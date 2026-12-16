@@ -2538,7 +2538,6 @@ export const enUS = {
         previous: "Previous",
         adminPasswordHint:
           "Set a different initial password for each administrator (at least 12 characters).",
-        account: "Account",
         name: "Name",
         password: "Initial password for {{account}}",
         passwordPlaceholder: "Initial password (at least 12 characters)",

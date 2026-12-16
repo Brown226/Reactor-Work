@@ -12,15 +12,14 @@
  *   否则那种部署会把所有人锁在门外。
  * - **设置页**：按上次的登录方式回填，保留浏览器授权 ↔ 账号密码的切换。
  *
- * ## 协议切换（1.6 之前的历史能力）
+ * ## 协议说明
  *
- * 客户端曾同时带旧 JWT 链路与 V2 两套实现，由用户在登录页选择协议并写 marker、
- * 借重启生效。1.6 起 `serverV2Only` 恒真，这套切换只剩重启兜底逻辑，不再展示入口。
+ * 登录页与设置页都固定使用账号密码表单，不再提供「旧版登录 / 新版登录」切换。
+ * 从 1.5 起全面迁移到 Server-V2 协议，由 Host 启动时固定装配。
  */
 import { EyeIcon, EyeOffIcon, Loader2, LogIn, TriangleAlertIcon } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
-import { DesktopCommandIds, isCredentialDecryptError, stageAtLeast } from "@zcode/shared";
-import type { ReactorServerApiMode } from "@zcode/shared";
+import { isCredentialDecryptError } from "@zcode/shared";
 // 应急口令判定要在 UI 层也用同一份常量：不能在这里另抄一个字符串，
 // 否则服务端接口改了口令、登录页还按旧值放行/拦住。
 import { REACTOR_SERVER_LOCAL_MODE_PASSWORD } from "@zcode/services";
@@ -35,7 +34,6 @@ import { Alert, AlertDescription } from "@/components/ui/alert.js";
 import { Button } from "@/components/ui/button.js";
 import { Input } from "@/components/ui/input.js";
 import { useReactorServer } from "@/hooks/useReactorServer.js";
-import { usePlatform } from "@/hooks/usePlatform.js";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 import { runUserActionAsync } from "@/lib/userActionTelemetry.js";
 import { RootStartupLoading } from "@/root/RootStartupLoading.js";
@@ -62,8 +60,7 @@ export function ReactorServerLoginForm({
   lockedServerUrl?: string;
 }) {
   const { intl } = useZCodeIntl();
-  const { status, busy, error, loginWithPassword, setApiMode } = useReactorServer();
-  const platform = usePlatform();
+  const { status, busy, error, loginWithPassword } = useReactorServer();
   const [serverUrl, setServerUrl] = useState(lockedServerUrl?.trim() ?? "");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -84,29 +81,6 @@ export function ReactorServerLoginForm({
   }, [configuredServerUrl, lockedServerUrl]);
 
   const isBusy = busy !== null;
-  /**
-   * 用户选择的协议。初始值取 status 里的期望值（marker），拿不到时回落当前生效值。
-   *
-   * 为什么不直接用 `status.apiMode`：那是本进程实际跑的协议，用户切换后、重启前不会变。
-   * 界面必须显示用户刚选的那一项（并提示"重启后生效"），否则点了切换却毫无反应。
-   */
-  const [selectedApiMode, setSelectedApiMode] = useState<ReactorServerApiMode | null>(null);
-  // 1.6 起全面使用 Server-V2，不再提供旧版登录入口。
-  const serverV2Only = stageAtLeast("1.6");
-  useEffect(() => {
-    if (serverV2Only) {
-      setSelectedApiMode("v2");
-      return;
-    }
-    if (!status || selectedApiMode !== null) return;
-    setSelectedApiMode(status.apiModePending);
-  }, [serverV2Only, status, selectedApiMode]);
-  /** 切换尚未生效：选中的协议与本进程实际运行的不一致，登录后会借重启完成切换。 */
-  const apiModeSwitchPending =
-    !serverV2Only &&
-    status !== null &&
-    selectedApiMode !== null &&
-    selectedApiMode !== status.apiMode;
   // 登录成功到应用重启完成之间的过渡：避免「点完没反应，界面突然整块换掉」的断裂感。
   const [entering, setEntering] = useState(false);
   // 本地应急模式（2026-12-13 修复）：口令填在「服务端地址」框，不需要账号密码。
@@ -121,43 +95,8 @@ export function ReactorServerLoginForm({
     serverUrl.trim().length > 0 &&
     (localModePassphrase || (username.trim().length > 0 && password.length > 0));
 
-  /** 切换协议：只写 marker，不立刻重建 service（那要重启，见文件头注释）。 */
-  const handleSelectApiMode = useCallback(
-    (mode: ReactorServerApiMode) => {
-      if (isBusy || entering || mode === selectedApiMode) return;
-      setSelectedApiMode(mode);
-      // 失败只记日志：写 marker 失败时登录仍可能成功，不该拦住用户；
-      // 代价是重启后协议没切，用户会看到同样的选择界面，可以再点一次。
-      void setApiMode?.(mode).catch(() => undefined);
-    },
-    [entering, isBusy, selectedApiMode, setApiMode],
-  );
-
   const handleLogin = useCallback(async () => {
-    // ⚠ 协议切换未生效时必须先重启，不能用当前进程的 service 硬发请求。
-    //
-    // 真实故障：用户切到「旧版登录」（marker 已写 legacy），但进程仍装配着 v2 service，
-    // 界面按选中项渲染成旧版表单，于是用户填了旧版地址 + 账号密码点登录 —— 请求实际走的是
-    // v2 的 OAuth 探测，对 8791 发 `/.well-known/oauth-authorization-server` 拿到 401，
-    // 界面弹出「不是 Reactor 服务端（缺少 OAuth 元数据）」。
-    // 这条报错指向「地址填错」，而真因是协议没生效，用户会反复试地址却永远登不上。
-    //
-    // 这里直接借「登录后本来就要重启」的那次重启完成切换：marker 已在 handleSelectApiMode
-    // 落盘，重启后 Host 按新协议装配，用户回到登录页用正确表单登录。
-    if (apiModeSwitchPending) {
-      if (platform.supportsAppRelaunch === true) {
-        setEntering(true);
-        try {
-          await platform.executeDesktopCommand(DesktopCommandIds.RelaunchApp);
-        } catch {
-          setEntering(false);
-        }
-        return;
-      }
-      // 无重启能力（Web）不该出现协议切换控件；真出现就停在原地，不猜。
-      return;
-    }
-    // 本地应急模式：地址框填固定口令即可跳过全部网络请求，因此不看账号密码。
+    // 本地应急模式：地址框填固定口令即可跳过网络请求，因此不看账号密码。
     if (!canSubmit) return;
     // runUserActionAsync 失败时会 rethrow（埋点要拿到失败），而所有调用点都是
     // fire-and-forget（`void handleLogin()`）。不在这里接住就会变成 unhandled
@@ -197,12 +136,10 @@ export function ReactorServerLoginForm({
       setEntering(false);
     }
   }, [
-    apiModeSwitchPending,
     canSubmit,
     loginWithPassword,
     onLoggedIn,
     password,
-    platform,
     serverUrl,
     username,
   ]);
@@ -221,11 +158,7 @@ export function ReactorServerLoginForm({
   // docs/已完成/已完成-企业provider可见性与登录自愈-spec-v1.md）。
   // 服务层已把该情形降级为「缓存失效 + 自动重建」；万一仍上浮到这里，说明自动重建也失败了，
   // 必须给一句用户能执行的话，而不是技术原文。
-  //
-  // 2026-12-05：协议切换未生效时屏蔽历史错误。那条错误是上一个协议打的（例如切到旧版后
-  // 仍显示 v2 探测的「缺少 OAuth 元数据」），留着只会把用户引向「地址填错」这个错误方向。
-  // 此时真正该做的是重启，界面已有专门的提示。
-  const rawError = apiModeSwitchPending ? null : (error ?? status?.lastError ?? null);
+  const rawError = error ?? status?.lastError ?? null;
   const visibleError = rawError
     ? isCredentialDecryptError(rawError)
       ? intl.formatMessage({ id: "settings.reactorServer.credentialReset" })
@@ -242,65 +175,11 @@ export function ReactorServerLoginForm({
     </div>
   ) : null;
 
-  // 协议切换未生效时按钮表达「重启」而不是「登录」：此时点它不会发登录请求，
-  // 只会重启应用让新协议生效。文案与行为必须一致，否则用户以为点了能登录。
   const submitLabel = entering
     ? intl.formatMessage({ id: "settings.reactorServer.entering" })
-    : apiModeSwitchPending
-      ? intl.formatMessage({ id: "settings.reactorServer.apiMode.restartNow" })
-      : intl.formatMessage({ id: submitLabelId });
+    : intl.formatMessage({ id: submitLabelId });
   const submitSpinner =
     busy === "login" || entering ? <Loader2 className="size-4 animate-spin" /> : null;
-
-  /**
-   * 协议切换控件（仅桌面端；Web 没有两套实现，`setApiMode` 为 null 时不渲染）。
-   *
-   * 只在**登录页**渲染：设置页「账号」分区是已登录后的运维视图，在那里切协议会让
-   * 用户以为能热切换，实际必须重启且会踢掉当前会话，容易误操作。
-   */
-  const apiModeSwitcher =
-    variant === "login" && setApiMode && !serverV2Only ? (
-      <div className="space-y-1.5">
-        <div
-          className="grid grid-cols-2 gap-1 rounded-lg bg-surface-hover p-1"
-          role="radiogroup"
-          aria-label={intl.formatMessage({ id: "settings.reactorServer.apiMode.label" })}
-        >
-          {[
-            { mode: "legacy" as const, labelId: "settings.reactorServer.apiMode.legacy" },
-            { mode: "v2" as const, labelId: "settings.reactorServer.apiMode.v2" },
-          ].map(({ mode, labelId }) => {
-            const active = selectedApiMode === mode;
-            return (
-              <button
-                key={mode}
-                type="button"
-                role="radio"
-                aria-checked={active}
-                disabled={isBusy || entering}
-                data-testid={`${TID_REACTOR_SERVER_LOGIN}-api-mode-${mode}`}
-                className={
-                  active
-                    ? "h-8 rounded-md bg-card text-ui-sm font-medium text-foreground shadow-sm"
-                    : "h-8 rounded-md text-ui-sm text-foreground-subtle hover:text-foreground"
-                }
-                onClick={() => handleSelectApiMode(mode)}
-              >
-                {intl.formatMessage({ id: labelId })}
-              </button>
-            );
-          })}
-        </div>
-        {apiModeSwitchPending ? (
-          <Alert variant="warning" className="flex items-start gap-2">
-            <TriangleAlertIcon className="mt-0.5 size-4 shrink-0" />
-            <AlertDescription className="min-w-0 break-words text-left text-ui-xs leading-5">
-              {intl.formatMessage({ id: "settings.reactorServer.apiMode.restartHint" })}
-            </AlertDescription>
-          </Alert>
-        ) : null}
-      </div>
-    ) : null;
 
   /**
    * 登录成功后的切换过渡。
@@ -396,7 +275,6 @@ export function ReactorServerLoginForm({
   if (variant === "login") {
     return (
       <div className="space-y-4">
-        {apiModeSwitcher}
         <LoginField label={intl.formatMessage({ id: "settings.reactorServer.username" })}>
           <Input
             size="lg"
@@ -470,7 +348,7 @@ export function ReactorServerLoginForm({
           className="h-10 w-full justify-center text-ui-base"
           size="lg"
           data-testid={TID_REACTOR_SERVER_LOGIN}
-          disabled={apiModeSwitchPending ? isBusy || entering : !canSubmit}
+          disabled={!canSubmit}
           onClick={() => void handleLogin()}
         >
           {/* 提交中给「转圈 + 登录中…」：只转圈不给字，用户无法确认点击是否生效。 */}

@@ -203,6 +203,26 @@ export interface ServerV2MutationResult {
   readonly state?: Record<string, unknown>;
 }
 
+/** 服务端下发的运营公告；`dedupeKey` 带版本信息，内容更新后 key 会变。 */
+export interface ServerV2ActiveNotice {
+  readonly id: number;
+  readonly dedupeKey: string;
+  readonly titleZh: string;
+  readonly titleEn: string | null;
+  readonly bodyZh: string;
+  readonly bodyEn: string | null;
+  readonly level: "info" | "warning" | "critical";
+  readonly display: "banner" | "dialog";
+  readonly startsAt: string | null;
+  readonly endsAt: string | null;
+  readonly updatedAt: string;
+}
+
+export interface ServerV2ActiveNoticeList {
+  readonly notices: readonly ServerV2ActiveNotice[];
+  readonly revision: string;
+}
+
 export class ServerV2ApiError extends Error {
   readonly status: number;
   readonly code: string | null;
@@ -312,6 +332,33 @@ export function createServerV2Client(options: ServerV2ClientOptions) {
       request<ServerV2EffectivePermissions>("/api/v1/me/permissions", {
         accessToken,
       }),
+
+    /**
+     * 当前用户还没读过（或内容已更新）的公告。
+     * 必须带令牌：已阅状态按人记录，匿名请求回答不了“这个人读过没有”。
+     */
+    activeNotices: (accessToken: string, platform?: "desktop" | "web") => {
+      const suffix = platform ? `?platform=${platform}` : "";
+      return request<ServerV2ActiveNoticeList>(`/api/v1/notices/active${suffix}`, {
+        accessToken,
+      });
+    },
+
+    /** 标记公告已阅；服务端幂等，重复调用只刷新读取时间。 */
+    markNoticeRead: (accessToken: string, id: number) =>
+      request<{ read: boolean; noticeId: number }>(
+        `/api/v1/notices/${encodeURIComponent(String(id))}/read`,
+        { method: "POST", accessToken },
+      ),
+
+    /**
+     * 公开的 critical 旁路：登录态不可用时也要能看到“服务正在故障”。
+     * 只返回 critical，且不含任何用户维度。
+     */
+    criticalNotices: (platform?: "desktop" | "web") => {
+      const suffix = platform ? `?platform=${platform}` : "";
+      return request<ServerV2ActiveNoticeList>(`/api/v1/notices/critical${suffix}`);
+    },
 
     models: (accessToken: string, query: { page?: number; pageSize?: number } = {}) => {
       const params = new URLSearchParams();

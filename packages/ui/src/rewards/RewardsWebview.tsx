@@ -287,7 +287,12 @@ export function RewardsWebview({ onClose }: { onClose: () => void }) {
           >
             {intl.formatMessage({ id: "common.refresh" })}
           </Button>
-          <Button variant="ghost" onClick={() => void platform.openExternal(url)}>
+          <Button
+            variant="ghost"
+            onClick={() => {
+              if (url) void platform.openExternal(url);
+            }}
+          >
             {intl.formatMessage({ id: "rewards.openWebsite" })}
           </Button>
         </div>

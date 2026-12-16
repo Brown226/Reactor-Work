@@ -11,6 +11,12 @@ import {
 } from "./knowledge-file-filter.js";
 import { collectEmbeddingModelOptions } from "./model-classification.js";
 import { setPendingSettingsSection } from "@/lib/settingsNavigation.js";
+import {
+  isDefaultOpenBase,
+  onDefaultOpenBasesChange,
+  toggleDefaultOpenBase,
+} from "./defaultOpenKnowledgeBases.js";
+import { FileTypeIcon, fileExtLabel } from "./fileIcons.jsx";
 import { KnowledgeHubLayout } from "./knowledge-owned-hub.jsx";
 import {
   DocumentChunksPanel,
@@ -21,6 +27,10 @@ import {
   useReaderMarkdownEnhance,
 } from "./knowledge-owned-reader.jsx";
 import { locateTextInContainer } from "./knowledge-chunk-locate.js";
+import {
+  collectDocMatches,
+  focusDocMatch,
+} from "./knowledge-doc-find.js";
 import {
   findOwnedDocByWorkspacePath,
   isKnowledgeBinaryOriginal,
@@ -853,7 +863,17 @@ function CatalogTreeNodes({
   );
 }
 
-function ManualNoteModal({ title, onTitleChange, body, onBodyChange, onSubmit, onClose, busy }) {
+function ManualNoteModal({
+  title,
+  onTitleChange,
+  body,
+  onBodyChange,
+  onSubmit,
+  onClose,
+  busy,
+  heading = "手写 Markdown",
+  titleReadOnly = false,
+}) {
   // ESC closes; backdrop click closes. Body scroll is locked while open.
   useEffect(() => {
     const onKey = (e) => {
@@ -883,7 +903,7 @@ function ManualNoteModal({ title, onTitleChange, body, onBodyChange, onSubmit, o
     >
       <div className="ko-manual-modal__panel">
         <header className="ko-manual-modal__head">
-          <h2>手写 Markdown</h2>
+          <h2>{heading}</h2>
           <button
             aria-label="关闭"
             className="ko-manual-modal__close"
@@ -895,10 +915,11 @@ function ManualNoteModal({ title, onTitleChange, body, onBodyChange, onSubmit, o
         </header>
         <div className="ko-manual-modal__body">
           <input
-            autoFocus
+            autoFocus={!titleReadOnly}
             className="ko-manual-modal__title"
             onChange={(e) => onTitleChange(e.target.value)}
             placeholder="标题"
+            readOnly={titleReadOnly}
             type="text"
             value={title}
           />
@@ -1211,7 +1232,58 @@ function docTypeOf(doc) {
   return (ext || "md").toUpperCase().slice(0, 6);
 }
 
-function KnowledgeDocTable({ docs, onOpenDoc, onPreviewDoc, onDeleteDoc }) {
+/**
+ * 「类型」列的取值：按 Octop 的口径写「文件 / 文件夹」。
+ *
+ * 扩展名不再占用这一列 —— 它已经变成文件名旁的彩色图标 + 小徽章，
+ * 这里再重复一次「类型 = XLSX」语义上是错的（XLSX 是格式，不是类型）。
+ */
+function docKindOf(doc) {
+  return doc?.isDir ? "文件夹" : "文件";
+}
+
+/**
+ * 哪些文档能在表格里直接「编辑」。
+ *
+ * 只有正文以纯文本入库的格式才允许改：PDF / DOCX / XLSX 的原文件是二进制，
+ * `updateOwnedKnowledgeDocumentContent` 往里写字符串会把原文件弄坏，
+ * 所以按扩展名 + contentType 双重判断，而不是给所有行都挂「编辑」。
+ */
+const EDITABLE_DOC_EXTS = new Set([
+  "md",
+  "markdown",
+  "txt",
+  "text",
+  "log",
+  "csv",
+  "json",
+  "jsonl",
+  "yml",
+  "yaml",
+  "html",
+  "htm",
+  "xml",
+  "tsv",
+]);
+
+function isEditableDoc(doc) {
+  if (doc?.isDir) return false;
+  const name = String(doc?.fileName || doc?.title || "");
+  const ext = name.includes(".") ? name.split(".").pop().toLowerCase() : "";
+  if (EDITABLE_DOC_EXTS.has(ext)) return true;
+  return String(doc?.contentType || "").startsWith("text/");
+}
+
+function KnowledgeDocTable({
+  docs,
+  onOpenDoc,
+  onPreviewDoc,
+  onEditDoc,
+  onDownloadDoc,
+  onDeleteDoc,
+  onRetryDoc,
+  retryingDocs,
+}) {
   const rows = Array.isArray(docs) ? docs : [];
   if (!rows.length) {
     return <p className="ko-meta ko-doc-table__empty">这个知识库还没有文档。</p>;
@@ -1238,11 +1310,19 @@ function KnowledgeDocTable({ docs, onOpenDoc, onPreviewDoc, onDeleteDoc }) {
               title={doc.title || doc.fileName || ""}
               type="button"
             >
-              {doc.title || doc.fileName || "未命名文档"}
-              {doc.folderPath ? <small>{doc.folderPath}</small> : null}
+              <FileTypeIcon filename={doc.fileName || doc.title || ""} />
+              <span className="ko-doc-table__name-text">
+                {doc.title || doc.fileName || "未命名文档"}
+                {fileExtLabel(doc.fileName || doc.title || "") ? (
+                  <em className="ko-doc-table__ext">
+                    {fileExtLabel(doc.fileName || doc.title || "")}
+                  </em>
+                ) : null}
+                {doc.folderPath ? <small>{doc.folderPath}</small> : null}
+              </span>
             </button>
             <span className="ko-doc-table__type" role="cell">
-              {docTypeOf(doc)}
+              {docKindOf(doc)}
             </span>
             <span className={`ko-doc-table__status is-${status.tone}`} role="cell">
               {status.text}
@@ -1254,12 +1334,43 @@ function KnowledgeDocTable({ docs, onOpenDoc, onPreviewDoc, onDeleteDoc }) {
               {updated || "—"}
             </span>
             <span className="ko-doc-table__ops" role="cell">
+              {/*
+                失败文档的重试入口（2026-12-14）。
+                原先只有打开「作业」浮层、在里面翻失败清单才能重试，表格里
+                明明标着「失败 · 0 块」却点不动，必须绕一圈才能修。这里把
+                retry 直接挂到失败行，和浮层里的那条走同一个接口。
+              */}
+              {onRetryDoc && status.tone === "error" ? (
+                <button
+                  className="ko-link"
+                  disabled={retryingDocs?.has?.(doc.id)}
+                  onClick={() => onRetryDoc(doc.id)}
+                  title="对该文档重新触发索引任务"
+                  type="button"
+                >
+                  {retryingDocs?.has?.(doc.id) ? "重试中…" : "重试"}
+                </button>
+              ) : null}
               <button className="ko-link" onClick={() => onOpenDoc?.(doc.id)} type="button">
                 打开
               </button>
               {onPreviewDoc ? (
                 <button className="ko-link" onClick={() => onPreviewDoc(doc.id)} type="button">
                   预览
+                </button>
+              ) : null}
+              {onDownloadDoc ? (
+                <button className="ko-link" onClick={() => onDownloadDoc(doc)} type="button">
+                  下载
+                </button>
+              ) : null}
+              {/*
+                可编辑的只有文本类文档（md/txt/log 等）。二进制文档改了也存不回去，
+                所以按扩展名判断，不能一刀切给所有行都挂「编辑」。
+              */}
+              {onEditDoc && isEditableDoc(doc) ? (
+                <button className="ko-link" onClick={() => onEditDoc(doc)} type="button">
+                  编辑
                 </button>
               ) : null}
               {onDeleteDoc ? (
@@ -1288,6 +1399,12 @@ function KnowledgeHome({
   onSyncFolder,
   onWrite,
   onDeleteDoc,
+  onOpenSettings,
+  onPreviewDoc,
+  onEditDoc,
+  onDownloadDoc,
+  onRetryDoc,
+  retryingDocs,
   globalSettings,
 }) {
   // 视图切换（2026-12-13）：默认仍是概览（新用户先看怎么开始），
@@ -1298,6 +1415,31 @@ function KnowledgeHome({
   return (
     <div className="ko-reader-home" data-testid="ko-reader-home">
       <div className="ko-reader-home__intro">
+        {/*
+          库设置按钮提到右上角。
+          原先藏在文件列标题旁的「⋯」菜单里（那一整块已移除），设置类入口
+          在树里根本找不到，而且「⋯」同时装着返回、同步、手写笔记等无关动作，
+          角色混乱。这里只留一个明确的「库设置」。
+        */}
+        {onOpenSettings ? (
+          <button
+            className="ko-reader-home__settings"
+            onClick={onOpenSettings}
+            title="知识库设置"
+            type="button"
+          >
+            <svg aria-hidden="true" fill="none" height="14" viewBox="0 0 16 16" width="14">
+              <circle cx="8" cy="8" r="2.4" stroke="currentColor" strokeWidth="1.3" />
+              <path
+                d="M8 1.6v1.8M8 12.6v1.8M1.6 8h1.8M12.6 8h1.8M3.5 3.5l1.3 1.3M11.2 11.2l1.3 1.3M12.5 3.5l-1.3 1.3M4.8 11.2l-1.3 1.3"
+                stroke="currentColor"
+                strokeLinecap="round"
+                strokeWidth="1.3"
+              />
+            </svg>
+            库设置
+          </button>
+        ) : null}
         <span className="ko-reader-home__eyebrow">KNOWLEDGE BASE</span>
         <h1>{baseName}</h1>
         <p>{description}</p>
@@ -1316,7 +1458,12 @@ function KnowledgeHome({
       <KnowledgeDocTable
         docs={docs}
         onDeleteDoc={onDeleteDoc}
+        onDownloadDoc={onDownloadDoc}
+        onEditDoc={onEditDoc}
         onOpenDoc={onOpenDoc}
+        onPreviewDoc={onPreviewDoc}
+        onRetryDoc={onRetryDoc}
+        retryingDocs={retryingDocs}
       />
     </div>
   );
@@ -1333,15 +1480,29 @@ export default function KnowledgeOwnedPage() {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [retryingDocs, setRetryingDocs] = useState(() => new Set());
+  /**
+   * 默认挂载是本地偏好，不走 React state 的真相源；这里只用一个自增数
+   * 触发重渲染，让库设置面板里的勾选框及时反映（勾一下就变）。
+   */
+  const [, setDefaultOpenEpoch] = useState(0);
+  useEffect(
+    () => onDefaultOpenBasesChange(() => setDefaultOpenEpoch((n) => n + 1)),
+    [],
+  );
   const [reindexingAll, setReindexingAll] = useState(false);
   const [toast, setToast] = useState("");
   const [listFilter, setListFilter] = useState("");
   const [manualOpen, setManualOpen] = useState(false);
+  // 有值代表「编辑已有文档」，空代表「新建手写笔记」。同一个模态复用。
+  const [editingDocId, setEditingDocId] = useState("");
   const [manualTitle, setManualTitle] = useState("");
   const [manualBody, setManualBody] = useState("");
   const [tab, setTab] = useState("docs"); // docs | ask | search | wiki | graph
   const [searchMode, setSearchMode] = useState("hybrid"); // hybrid | keyword | semantic
   const [wikiPages, setWikiPages] = useState([]);
+  /** Wiki 列表加载失败的原因；空串表示没失败（空列表才是「还没有 Wiki」）。 */
+  const [wikiError, setWikiError] = useState("");
+  const [wikiLoading, setWikiLoading] = useState(false);
   const [wikiSlug, setWikiSlug] = useState("");
   const [wikiPage, setWikiPage] = useState(null);
   const [wikiDraft, setWikiDraft] = useState("");
@@ -1362,6 +1523,9 @@ export default function KnowledgeOwnedPage() {
   // `q`（按实体名 LIKE 收敛子图），这里补输入框 + 统计条。
   const [graphQuery, setGraphQuery] = useState("");
   const [graphStats, setGraphStats] = useState(null);
+  /** 图谱加载失败原因；与「真的没有实体」分开，避免显示成空白。 */
+  const [graphError, setGraphError] = useState("");
+  const [graphLoading, setGraphLoading] = useState(false);
   // 存量库补建（2026-12-13）：后端在「有分块但图是空」时会自动排一次整库抽取，
   // 这里把排队结果拿下来，空画布上才能说「已经在补了」，而不是让用户以为坏了。
   const [graphBackfill, setGraphBackfill] = useState(null);
@@ -1399,6 +1563,12 @@ export default function KnowledgeOwnedPage() {
   const [dragFolderPath, setDragFolderPath] = useState("");
   const [catalogOpen, setCatalogOpen] = useState(false);
   const [railOpen, setRailOpen] = useState(false);
+  /*
+   * 左侧文件树在桌面端默认展开，但长文件名一多就把主区挤得很窄。
+   * 这里给一个独立的「收起」开关：收起后整列宽度归零，主区（文档表 / 阅读器）
+   * 铺满，随时用页签栏左侧的文件夹按钮再展开。
+   */
+  const [treeCollapsed, setTreeCollapsed] = useState(false);
   const [detailMoreOpen, setDetailMoreOpen] = useState(false);
   const [detailMorePos, setDetailMorePos] = useState({ top: 0, left: 0 });
   const detailMoreRef = useRef(null);
@@ -1443,6 +1613,37 @@ export default function KnowledgeOwnedPage() {
   const [syncPruneMissing, setSyncPruneMissing] = useState(true);
   const [syncPreviewError, setSyncPreviewError] = useState("");
   const [chunksPanelOpen, setChunksPanelOpen] = useState(false);
+  /**
+   * 图谱全屏（2026-12-14）。
+   *
+   * 页签里的画布只有 460px 高，两三百个实体挤在里面看不清关系。Octop 是独立
+   * 的全屏图谱弹窗，这里用「同一棵子树铺满视口」实现：不复制画布、不新建窗口，
+   * 只加一个 class 让容器撑开，ResizeObserver 会把布局重排到新尺寸。
+   */
+  const [graphFullscreen, setGraphFullscreen] = useState(false);
+  /**
+   * 从资源管理器拖文件进库的落点状态（2026-12-14）。
+   *
+   * 只在 `dataTransfer.types` 含 `Files` 时置位：文件树内部的「拖文档到文件夹」
+   * 用的也是 drag 事件，但 types 里没有 Files，靠这一点区分，不能只看 dragover。
+   */
+  const [dropActive, setDropActive] = useState(false);
+  /**
+   * 文档内查找（Ctrl+F）。命中的 Range 缓存在 state 里，切换上一个/下一个
+   * 只挪下标、不重新遍历树；正文重新渲染时由下面的 effect 重建。
+   */
+  const [findOpen, setFindOpen] = useState(false);
+  const [findQuery, setFindQuery] = useState("");
+  const [findRanges, setFindRanges] = useState([]);
+  const [findIndex, setFindIndex] = useState(0);
+  useEffect(() => {
+    if (!graphFullscreen) return undefined;
+    const onKey = (event) => {
+      if (event.key === "Escape") setGraphFullscreen(false);
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [graphFullscreen]);
   const syncPreviewGuardRef = useRef(0);
   const folderRef = useRef(null);
   const prevParseStatusRef = useRef("");
@@ -1504,14 +1705,35 @@ export default function KnowledgeOwnedPage() {
   // 该列表由 Host 下发（服务端 kind=text 的模型映射为 chat），
   // 与「设置 → 模型设置」里配置的模型是同一份来源。
   const [chatModels, setChatModels] = useState([]);
+  /**
+   * 全部可用模型名（含向量/重排序）。
+   *
+   * 用来判断「库绑定的模型还在不在」：sidecar 的 `/models` 是 Host 下发 + 本地
+   * 配置合并后的**实际可选项**，如果某个库的 `embeddingModelRef` 不在这份名单里，
+   * 就说明它指向的供应商或模型已经不存在了（Octop 里对应 `provider_not_found`）。
+   * 这种情况检索会静默退回关键词，用户却看不出原因，所以值得显式告警。
+   */
+  const [allModelNames, setAllModelNames] = useState(() => new Set());
   useEffect(() => {
     let cancelled = false;
     (async () => {
       try {
-        const { chatModels: chats = [] } = await api.listModels();
-        if (!cancelled) setChatModels(chats);
+        const { chatModels: chats = [], models = [], rerankModels = [] } = await api.listModels();
+        if (!cancelled) {
+          setChatModels(chats);
+          setAllModelNames(
+            new Set(
+              [...models, ...chats, ...rerankModels]
+                .map((m) => String((m && (m.name || m.id)) || "").trim())
+                .filter(Boolean),
+            ),
+          );
+        }
       } catch {
-        if (!cancelled) setChatModels([]);
+        if (!cancelled) {
+          setChatModels([]);
+          setAllModelNames(new Set());
+        }
       }
     })();
     return () => {
@@ -1522,8 +1744,7 @@ export default function KnowledgeOwnedPage() {
   // Knowledge-scope settings (chat model + summary default) drive every
   // "which model actually runs" hint in this page.
   const [kbGlobalSettings, setKbGlobalSettings] = useState(null);
-  const reloadKbGlobalSettings = useCallback(async () => {
-    try {
+  const reloadKbGlobalSettings = useCallback(async () => {    try {
       const data = (await api.getOwnedKnowledgeSettings()) || null;
       setKbGlobalSettings(data);
       return data;
@@ -1686,14 +1907,44 @@ export default function KnowledgeOwnedPage() {
     setTab("docs");
   }, [route.view, route.docId, docs]);
 
+  /**
+   * 关掉阅读器时把 `?doc=` 从地址里去掉，避免「回到列表后刷新又跳回文档」。
+   *
+   * 用 ref 记「这一次确实打开过文档」才清：从外部带 `?doc=` 进来时，
+   * 上面那个 effect 是异步设 state 的，本 effect 第一次跑时 still 空，
+   * 若无条件清会把自己刚收到的深链接抹掉。
+   */
+  const docHashActiveRef = useRef(false);
+  useEffect(() => {
+    if (selectedDocId) {
+      docHashActiveRef.current = true;
+      return;
+    }
+    if (!docHashActiveRef.current) return;
+    if (route.view !== "detail" || !selectedId) return;
+    docHashActiveRef.current = false;
+    const base = `/knowledge/owned/${encodeURIComponent(selectedId)}`;
+    const current = String(window.location.hash || "").replace(/^#/, "");
+    if (current.startsWith(`${base}?`)) window.location.hash = base;
+  }, [selectedDocId, selectedId, route.view]);
+
   const loadWiki = useCallback(
     async (kbId) => {
       if (!kbId) return;
+      setWikiLoading(true);
+      setWikiError("");
       try {
         const res = await api.listOwnedWikiPages(kbId);
+        // 2026-12-14：原先失败只 notify 一下，列表留空，界面渲染成「还没有 Wiki」，
+        // 用户会以为数据没保存 / 要重新生成。现在把失败与「确实没有页面」分开。
         setWikiPages(res.items || []);
       } catch (e) {
-        notify(e?.message || "加载 Wiki 失败");
+        const message = e?.message || "加载 Wiki 失败";
+        setWikiError(message);
+        setWikiPages([]);
+        notify(message);
+      } finally {
+        setWikiLoading(false);
       }
     },
     [notify],
@@ -1865,6 +2116,10 @@ export default function KnowledgeOwnedPage() {
       if (!kbId) return;
       setEntityDetail(null);
       const q = String(opts.q ?? graphQuery ?? "").trim();
+      // 2026-12-14：失败必须与「真的没有实体」区分开。原先 catch 只 notify 一下、
+      // 图留空，界面显示「暂无实体图」，用户会以为要重新抽取。
+      setGraphLoading(true);
+      setGraphError("");
       try {
         let g;
         if (kind === "entity") {
@@ -1911,7 +2166,12 @@ export default function KnowledgeOwnedPage() {
         }
         setGraphData({ nodes: g.nodes || [], edges: g.edges || [], kind: g.kind || kind });
       } catch (e) {
-        notify(e?.message || "加载图谱失败");
+        const message = e?.message || "加载图谱失败";
+        setGraphError(message);
+        setGraphData({ nodes: [], edges: [], kind });
+        notify(message);
+      } finally {
+        setGraphLoading(false);
       }
     },
     [notify, graphKind, selectedDocId, graphQuery],
@@ -2087,6 +2347,25 @@ export default function KnowledgeOwnedPage() {
     () => bases.find((b) => b.id === selectedId) || null,
     [bases, selectedId],
   );
+
+  /**
+   * 库绑定的向量模型是否已经不在可用名单里。
+   *
+   * 只在「确实绑了模型、且模型列表已经拿到」时才判断 —— 列表为空时说明
+   * `/models` 还没回来或整体不可用，这时候报「失效」是误判，会吓到用户。
+   * 兼容两种写法：`siliconflow/BAAI/bge-m3` 与裸 `BAAI/bge-m3`。
+   */
+  const modelMissing = useMemo(() => {
+    if (!selected) return "";
+    if (selected.vectorEnabled === false) return "";
+    const ref = String(selected.embeddingModelRef || selected.embeddingModel || "").trim();
+    if (!ref) return "";
+    if (allModelNames.size === 0) return "";
+    if (allModelNames.has(ref)) return "";
+    const bare = ref.replace(/^[^/]+\//, "");
+    if (allModelNames.has(bare)) return "";
+    return ref;
+  }, [allModelNames, selected]);
 
   /**
    * 进库时主动比对磁盘与索引（2026-12-04）。
@@ -2348,6 +2627,7 @@ export default function KnowledgeOwnedPage() {
       setDocContent(null);
       setDocContentLoading(true);
       setSelectedDocId(hit.id);
+      applyDocHash(hit.id);
       return;
     }
     const miss = String(absPath || "").replace(/\\/g, "/");
@@ -2487,8 +2767,47 @@ export default function KnowledgeOwnedPage() {
   const showTextPreviewPane = activeIsTextDoc && readerFormat === "preview" && !bodyEditing;
   const showParsedMdPane = activeIsBinaryOriginal && readerFormat === "md";
 
+  // readerMarkdown 必须排在查找 effect 之前：effect 的依赖数组里读了
+  // `readerMarkdown.length`，写在后面会触发 TDZ（Cannot access before initialization）。
   const readerMarkdown = bodyEditing ? editDraft : docContent?.content || "";
   const docHeadings = useMemo(() => parseMarkdownHeadings(readerMarkdown), [readerMarkdown]);
+
+  // ── 文档内查找（Ctrl+F）────────────────────────────────────────────
+  // 只在渲染出来的正文上搜；源码视图是 <pre> 全文，交给系统原生查找更合适。
+  const findUsable = showTextPreviewPane || showParsedMdPane;
+  useEffect(() => {
+    if (!findOpen || !findUsable) return undefined;
+    const timer = window.setTimeout(() => {
+      const ranges = collectDocMatches(readerBodyRef.current, findQuery);
+      setFindRanges(ranges);
+      setFindIndex(0);
+      if (ranges.length) focusDocMatch(ranges[0]);
+    }, 180);
+    return () => window.clearTimeout(timer);
+  }, [findQuery, findOpen, findUsable, selectedDocId, readerFormat, readerMarkdown.length]);
+
+  const jumpFind = (step) => {
+    if (!findRanges.length) return;
+    const next = (findIndex + step + findRanges.length) % findRanges.length;
+    setFindIndex(next);
+    focusDocMatch(findRanges[next]);
+  };
+
+  useEffect(() => {
+    const onKey = (event) => {
+      const isFind =
+        (event.ctrlKey || event.metaKey) && String(event.key || "").toLowerCase() === "f";
+      if (!isFind) return;
+      // 只在「读一篇文档」的时候接管 Ctrl+F，其它页签（检索/Wiki/图谱）保持
+      // 浏览器默认行为——那里的查找本来就不是正文查找。
+      if (tab !== "docs" || !selectedDocId || !findUsable) return;
+      event.preventDefault();
+      setFindOpen(true);
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [tab, selectedDocId, findUsable]);
+
   useReaderMarkdownEnhance(
     readerBodyRef,
     `${selectedDocId}:${readerMarkdown.length}:${bodyEditing}:${readerFormat}`,
@@ -2978,9 +3297,21 @@ export default function KnowledgeOwnedPage() {
   }
 
   async function submitManual() {
-    if (!selectedId || !manualTitle.trim() || !manualBody.trim()) return;
+    if (!selectedId || !manualBody.trim()) return;
     setBusy(true);
     try {
+      // 编辑已有文档：标题不可改（它决定文件名），只回写正文。
+      if (editingDocId) {
+        await api.updateOwnedKnowledgeDocumentContent(editingDocId, { content: manualBody });
+        setManualOpen(false);
+        setEditingDocId("");
+        setManualTitle("");
+        setManualBody("");
+        await loadDocs(selectedId);
+        notify("已保存，重新索引中");
+        return;
+      }
+      if (!manualTitle.trim()) return;
       await api.createOwnedKnowledgeManual(selectedId, {
         title: manualTitle.trim(),
         content: manualBody,
@@ -2994,6 +3325,47 @@ export default function KnowledgeOwnedPage() {
       notify(e?.message || "保存失败");
     } finally {
       setBusy(false);
+    }
+  }
+
+  /**
+   * 在线编辑已有文本文档。
+   *
+   * 只做 `content` 的读写往返 —— PDF/DOCX 这类二进制原文件不在可编辑名单里
+   * （见 `isEditableDoc`），写回字符串会把原文件写坏。
+   */
+  async function openEditDoc(doc) {
+    if (!doc?.id) return;
+    setBusy(true);
+    try {
+      const detail = await api.getOwnedKnowledgeDocumentContent(doc.id);
+      setEditingDocId(doc.id);
+      setManualTitle(String(detail.title || doc.title || doc.fileName || ""));
+      setManualBody(String(detail.content || ""));
+      setTab("docs");
+      setManualOpen(true);
+    } catch (e) {
+      notify(e?.message || "读取文档内容失败");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  /** 下载原始文件。sidecar 直接回 bytes，这里转成 a[download] 触发保存。 */
+  async function downloadDoc(doc) {
+    if (!doc?.id) return;
+    try {
+      const blob = await api.fetchOwnedKnowledgeDocumentFileBlob(doc.id);
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = String(doc.fileName || doc.title || "document");
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 4000);
+    } catch (e) {
+      notify(e?.message || "下载失败：原文件可能已不在本地");
     }
   }
 
@@ -3053,6 +3425,19 @@ export default function KnowledgeOwnedPage() {
     }
   }
 
+  /**
+   * 把「当前打开的文档」写进 hash（`?doc=`），或写回不带 doc 的库地址。
+   *
+   * 解析侧（`parseOwnedRoute`）本来就读 `?doc=`，但打开时没写，于是从引用跳进来
+   * 之后一刷新就回到文档列表。只在打开动作里调用，不做全局 effect 同步，避免与
+   * 「按 route.docId 打开文档」的 effect 互相触发。
+   */
+  function applyDocHash(docId) {
+    if (!selectedId) return;
+    const base = `/knowledge/owned/${encodeURIComponent(selectedId)}`;
+    window.location.hash = docId ? `${base}?doc=${encodeURIComponent(docId)}` : base;
+  }
+
   function openDocFromCitation(docId) {
     if (!docId) return;
     const doc = docs.find((d) => d.id === docId);
@@ -3060,6 +3445,7 @@ export default function KnowledgeOwnedPage() {
     if (reveal) setTreeRevealPath(reveal);
     setSelectedDocId(docId);
     setTab("docs");
+    applyDocHash(docId);
   }
 
   async function removeDoc(docId) {
@@ -3069,6 +3455,32 @@ export default function KnowledgeOwnedPage() {
       await loadDocs(selectedId);
     } catch (e) {
       notify(e?.message || "删除失败");
+    }
+  }
+
+  /**
+   * 对单个文档重新触发索引（表格失败行 + 作业浮层失败清单共用）。
+   * 用 Set 记录在跑的 docId，两处按钮会同时变成「重试中…」。
+   */
+  async function retryDoc(docId, label) {
+    if (!selectedId || !docId) return;
+    setRetryingDocs((prev) => {
+      const next = new Set(prev);
+      next.add(docId);
+      return next;
+    });
+    try {
+      await api.retryOwnedDocument(selectedId, docId);
+      notify(`已重新加入队列: ${label || docId}`);
+      await loadDocs(selectedId);
+    } catch (e) {
+      notify(e?.message || "重试失败");
+    } finally {
+      setRetryingDocs((prev) => {
+        const next = new Set(prev);
+        next.delete(docId);
+        return next;
+      });
     }
   }
 
@@ -3304,6 +3716,32 @@ export default function KnowledgeOwnedPage() {
               「向量模型 / 索引 / 还没验证过」三行 + 试检索按钮，属于自查用的调试信息，
               日常使用只会占地方。组件 knowledge-readiness.jsx 保留，需要时可再挂回来。
             */}
+
+            {/*
+              只保留「模型已失效」这一条告警。
+              其余自检项按上面的决定不打扰用户；但绑定模型指向的供应商/模型
+              被删掉时，检索会静默退化成关键词、结果变差而无从解释，属于必须
+              让用户看见的问题（对应 Octop 的 MissingProviderNotice）。
+            */}
+            {selected && modelMissing ? (
+              <div className="ko-sync-popup is-error" data-testid="ko-embedding-model-missing">
+                <div className="ko-sync-popup__body">
+                  <strong>向量模型已失效</strong>
+                  <span>
+                    库绑定的是「{modelMissing}」，当前可用模型里找不到它 ——
+                    通常是对应供应商被删或模型下线。检索会退回关键词匹配，同义改写都会搜不到。
+                  </span>
+                </div>
+                <button
+                  className="ko-btn primary"
+                  disabled={busy}
+                  onClick={openBaseSettings}
+                  type="button"
+                >
+                  重选模型
+                </button>
+              </div>
+            ) : null}
 
             {selected && selected.documentCount > 0 && !selected.vectorized ? (
               <div className="ko-sync-popup is-idle" data-testid="ko-embedding-pending">
@@ -3571,26 +4009,7 @@ export default function KnowledgeOwnedPage() {
                             <button
                               className="ko-btn ghost ko-sync-error__retry"
                               disabled={rowRetrying}
-                              onClick={async () => {
-                                setRetryingDocs((prev) => {
-                                  const next = new Set(prev);
-                                  next.add(docId);
-                                  return next;
-                                });
-                                try {
-                                  await api.retryOwnedDocument(selectedId, docId);
-                                  notify(`已重新加入队列: ${jobDocLabel(item, docsById)}`);
-                                  await loadDocs(selectedId);
-                                } catch (e) {
-                                  notify(e?.message || "重试失败");
-                                } finally {
-                                  setRetryingDocs((prev) => {
-                                    const next = new Set(prev);
-                                    next.delete(docId);
-                                    return next;
-                                  });
-                                }
-                              }}
+                              onClick={() => void retryDoc(docId, jobDocLabel(item, docsById))}
                               type="button"
                               title="对该文档重新触发索引任务"
                             >
@@ -3628,13 +4047,67 @@ export default function KnowledgeOwnedPage() {
               <div className="ko-empty">加载中…</div>
             ) : (
               <div
-                className={`ko-detail${catalogOpen ? " is-catalog-open" : ""}${railOpen ? " is-rail-open" : ""}`}
+                className={`ko-detail${catalogOpen ? " is-catalog-open" : ""}${railOpen ? " is-rail-open" : ""}${dropActive ? " is-drop-active" : ""}`}
+                onDragLeave={(event) => {
+                  // 子元素之间移动也会触发 dragleave，含 relatedTarget 时不算离开。
+                  if (event.currentTarget.contains(event.relatedTarget)) return;
+                  setDropActive(false);
+                }}
+                onDragOver={(event) => {
+                  const types = Array.from(event.dataTransfer?.types || []);
+                  if (!types.includes("Files")) return;
+                  // 必须 preventDefault，否则浏览器把 drop 当「打开文件」处理，
+                  // Electron 里会直接跳去加载那个文件。
+                  event.preventDefault();
+                  if (event.dataTransfer) event.dataTransfer.dropEffect = "copy";
+                  if (!dropActive) setDropActive(true);
+                }}
+                onDrop={(event) => {
+                  const files = Array.from(event.dataTransfer?.files || []);
+                  if (!files.length) return;
+                  event.preventDefault();
+                  setDropActive(false);
+                  void onPickFolderFiles(files);
+                }}
               >
                 {/*
                 页签栏（2026-12-03）：原先「文档 / 检索 / Wiki / 图谱」全藏在「⋯」菜单里，
                 主界面只露出文件树，用户根本不知道还有这些视图。提到顶部做成显式页签。
               */}
                 <nav className="ko-detail-tabs" role="tablist" aria-label="知识库视图">
+                  <button
+                    className="ko-detail-back-btn"
+                    onClick={(event) => {
+                      // 这两个按钮在 role="tablist" 的 nav 里，点击若继续冒泡会被
+                      // 页签的焦点/选择逻辑吞掉，表现为「点了没反应或视图乱跳」。
+                      event.stopPropagation();
+                      goOwnedList();
+                    }}
+                    title="返回知识库列表"
+                    type="button"
+                    aria-label="返回知识库列表"
+                  >
+                    <svg
+                      aria-hidden="true"
+                      fill="none"
+                      height="16"
+                      viewBox="0 0 16 16"
+                      width="16"
+                    >
+                      <path
+                        d="M10 3.5 5.5 8l4.5 4.5"
+                        stroke="currentColor"
+                        strokeLinecap="round"
+                        strokeWidth="1.4"
+                      />
+                    </svg>
+                  </button>
+                  {/*
+                    文件树收起后的展开入口不再放在页签栏：改成贴着左缘的
+                    「抽屉把手」（`ko-tree-handle`），和主侧栏的
+                    `WorkspaceSidebarExpandHandle` 同一套交互 —— 鼠标移到接缝
+                    才浮出胶囊，旁边带文字提示。放在页签栏里会和文字页签抢视线。
+                  */}
                   {[
                     { id: "docs", label: "文档" },
                     { id: "wiki", label: "Wiki" },
@@ -3655,7 +4128,39 @@ export default function KnowledgeOwnedPage() {
                     </button>
                   ))}
                 </nav>
-                <div className="ko-detail-body">
+                <div className={`ko-detail-body${treeCollapsed ? " is-tree-collapsed" : ""}`}>
+                  {/*
+                    收起态展开把手：18×44 的窄胶囊，压在左缘接缝上，
+                    hover 才显形并浮出「展开文件树」提示 —— 视觉/交互对齐
+                    主侧栏的 `WorkspaceSidebarExpandHandle`。
+                  */}
+                  {treeCollapsed ? (
+                    <button
+                      aria-controls="ko-catalog"
+                      aria-expanded={false}
+                      aria-label="展开文件树"
+                      className="ko-tree-handle"
+                      onClick={() => setTreeCollapsed(false)}
+                      type="button"
+                    >
+                      <svg
+                        aria-hidden="true"
+                        fill="none"
+                        height="14"
+                        viewBox="0 0 14 14"
+                        width="14"
+                      >
+                        <path
+                          d="M5.5 2.5 10 7l-4.5 4.5"
+                          stroke="currentColor"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          strokeWidth="1.4"
+                        />
+                      </svg>
+                      <span className="ko-tree-handle__hint">展开文件树</span>
+                    </button>
+                  ) : null}
                   {catalogOpen || railOpen ? (
                     <button
                       aria-label="关闭侧栏"
@@ -3668,7 +4173,7 @@ export default function KnowledgeOwnedPage() {
                     />
                   ) : null}
                   <aside
-                    className={`ko-catalog${detailMoreOpen ? " is-more-open" : ""}`}
+                    className={`ko-catalog${detailMoreOpen ? " is-more-open" : ""}${treeCollapsed ? " is-collapsed" : ""}`}
                     data-testid="ko-tabs"
                   >
                     <div className="ko-catalog__head">
@@ -3685,11 +4190,11 @@ export default function KnowledgeOwnedPage() {
                           type="button"
                         >
                           <svg
+                            aria-hidden="true"
                             fill="none"
                             height="16"
                             viewBox="0 0 16 16"
                             width="16"
-                            aria-hidden="true"
                           >
                             <path
                               d="M2 4.5A1.5 1.5 0 0 1 3.5 3h3.1c.3 0 .58.12.79.33L8.5 4.5H12.5A1.5 1.5 0 0 1 14 6v6a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 12z"
@@ -3704,148 +4209,103 @@ export default function KnowledgeOwnedPage() {
                             />
                           </svg>
                         </button>
-                        <div className="ko-catalog__more" data-tauri-no-drag="" ref={detailMoreRef}>
-                          <button
-                            ref={detailMoreBtnRef}
-                            aria-expanded={detailMoreOpen}
-                            aria-haspopup="menu"
-                            aria-label="更多操作"
-                            className={`ko-more-btn${detailMoreOpen ? " is-open" : ""}`}
-                            onClick={() => setDetailMoreOpen((v) => !v)}
-                            title="更多"
-                            type="button"
+                        {/*
+                          「⋯」菜单拆开后的动作入口（2026-12-14 再收一次）：
+                          手写笔记和「复制 Agent 绑定配置」按用户要求删掉 —— 前者
+                          和文档编辑功能重复（编辑走表格的「编辑」，新建不再需要），
+                          后者是给 Agent Profile 用的调试能力，日常用不上。
+                          剩下只有同步和打开位置，都是「这套文件从哪来、在哪」。
+                        */}
+                        <button
+                          className="ko-icon-btn"
+                          disabled={busy}
+                          onClick={() => {
+                            // 有同步源就按清单再同步，没有就先挑一个本机文件夹。
+                            if (selected?.syncSourceType || selected?.syncSourcePath) {
+                              resyncRemembered();
+                            } else {
+                              void pickAndImportLocalFolder();
+                            }
+                          }}
+                          title={
+                            selected?.syncSourceType || selected?.syncSourcePath
+                              ? "再同步"
+                              : "选择本地文件夹"
+                          }
+                          type="button"
+                          aria-label="同步本机文件夹"
+                        >
+                          <svg aria-hidden="true" fill="none" height="16" viewBox="0 0 16 16" width="16">
+                            <path
+                              d="M13 8a5 5 0 1 1-1.6-3.7M13 3v2.6h-2.6"
+                              stroke="currentColor"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                              strokeWidth="1.2"
+                            />
+                          </svg>
+                        </button>
+                        <button
+                          className="ko-icon-btn"
+                          disabled={
+                            busy ||
+                            !(
+                              selected?.syncSourcePath ||
+                              selected?.resolvedStorageDir ||
+                              selected?.storageDir
+                            )
+                          }
+                          onClick={openKbLocation}
+                          title="打开位置"
+                          type="button"
+                          aria-label="打开位置"
+                        >
+                          <svg aria-hidden="true" fill="none" height="16" viewBox="0 0 16 16" width="16">
+                            <path
+                              d="M2.5 5.5A1.5 1.5 0 0 1 4 4h2.4c.3 0 .6.12.82.33l.78.78h3.5A1.5 1.5 0 0 1 13 6.5v6A1.5 1.5 0 0 1 11.5 14h-7A1.5 1.5 0 0 1 3 12.5z"
+                              stroke="currentColor"
+                              strokeWidth="1.2"
+                            />
+                          </svg>
+                        </button>
+                        {/*
+                          收起文件树：和「新建文件夹」同一排，排在它后面。
+                          收起后整列消失、这个按钮也跟着没了，所以页面左缘留了
+                          一个抽屉把手专管「展开」（见 ko-tree-handle）。
+                        */}
+                        <button
+                          aria-label="收起文件树"
+                          className="ko-catalog__collapse"
+                          onClick={() => setTreeCollapsed(true)}
+                          title="收起文件树"
+                          type="button"
+                        >
+                          <svg
+                            aria-hidden="true"
+                            fill="none"
+                            height="16"
+                            viewBox="0 0 16 16"
+                            width="16"
                           >
-                            <span aria-hidden="true">⋯</span>
-                          </button>
-                          {detailMoreOpen ? (
-                            <div
-                              className="ko-more-menu"
-                              role="menu"
-                              style={{ top: detailMorePos.top, left: detailMorePos.left }}
-                            >
-                              <button
-                                data-testid="ko-back-list"
-                                onClick={() => {
-                                  setDetailMoreOpen(false);
-                                  goOwnedList();
-                                }}
-                                role="menuitem"
-                                type="button"
-                              >
-                                返回列表
-                              </button>
-                              <div className="ko-more-menu__sep" role="separator" />
-                              {/*
-                            视图切换已提到顶部 ko-detail-tabs（2026-12-03）；「问 AI」整块删除——
-                            库内问答与原生 Agent 会话重复，保留两套只会让人不知道在哪提问。
-                          */}
-                              <button
-                                onClick={() => {
-                                  setDetailMoreOpen(false);
-                                  void copyAgentBinding();
-                                }}
-                                role="menuitem"
-                                title="复制后可粘贴到 Agent Profile frontmatter，限定该 Agent 只能检索本库"
-                                type="button"
-                              >
-                                复制 Agent 绑定配置
-                              </button>
-                              <div className="ko-more-menu__sep" role="separator" />
-                              <button
-                                className="ko-more-menu__mobile-only"
-                                onClick={() => {
-                                  setDetailMoreOpen(false);
-                                  setCatalogOpen((v) => !v);
-                                }}
-                                role="menuitem"
-                                type="button"
-                              >
-                                目录
-                              </button>
-                              <button
-                                className="ko-more-menu__mobile-only"
-                                onClick={() => {
-                                  setDetailMoreOpen(false);
-                                  setRailOpen((v) => !v);
-                                }}
-                                role="menuitem"
-                                type="button"
-                              >
-                                概览
-                              </button>
-                              <div
-                                className="ko-more-menu__sep ko-more-menu__mobile-only"
-                                role="separator"
-                              />
-                              <button
-                                disabled={busy}
-                                onClick={() => {
-                                  setDetailMoreOpen(false);
-                                  openBaseSettings();
-                                }}
-                                role="menuitem"
-                                type="button"
-                              >
-                                库设置
-                              </button>
-                              <button
-                                disabled={busy}
-                                onClick={() => {
-                                  setDetailMoreOpen(false);
-                                  void pickAndImportLocalFolder();
-                                }}
-                                role="menuitem"
-                                title="选择本机文件夹；导入前会核对同步清单"
-                                type="button"
-                              >
-                                选择本地文件夹
-                              </button>
-                              <button
-                                disabled={
-                                  busy ||
-                                  !(
-                                    selected?.syncSourcePath ||
-                                    selected?.resolvedStorageDir ||
-                                    selected?.storageDir
-                                  )
-                                }
-                                onClick={() => {
-                                  setDetailMoreOpen(false);
-                                  openKbLocation();
-                                }}
-                                role="menuitem"
-                                type="button"
-                              >
-                                打开位置
-                              </button>
-                              <button
-                                disabled={
-                                  busy || (!selected?.syncSourceType && !selected?.syncSourcePath)
-                                }
-                                onClick={() => {
-                                  setDetailMoreOpen(false);
-                                  resyncRemembered();
-                                }}
-                                role="menuitem"
-                                type="button"
-                              >
-                                再同步
-                              </button>
-                              <button
-                                disabled={busy}
-                                onClick={() => {
-                                  setDetailMoreOpen(false);
-                                  setTab("docs");
-                                  setManualOpen(true);
-                                }}
-                                role="menuitem"
-                                type="button"
-                              >
-                                手写笔记
-                              </button>
-                            </div>
-                          ) : null}
-                        </div>
+                            <rect
+                              height="11"
+                              rx="1.6"
+                              stroke="currentColor"
+                              strokeWidth="1.2"
+                              width="12"
+                              x="2"
+                              y="2.5"
+                            />
+                            <path d="M5.6 2.5v11" stroke="currentColor" strokeWidth="1.2" />
+                            <path
+                              d="M13.4 8H9M10.6 6 8.6 8l2 2"
+                              stroke="currentColor"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                              strokeWidth="1.2"
+                            />
+                          </svg>
+                        </button>
                       </div>
                     </div>
                     {localTreeRoot ? (
@@ -4074,6 +4534,46 @@ export default function KnowledgeOwnedPage() {
                                     </>
                                   )}
                                 </div>
+                                {/*
+                                  文档内查找（2026-12-14）：长文档里找关键词。
+                                  Ctrl+F 同效（只在本页签接管，见上面的 keydown effect）。
+                                */}
+                                {findUsable ? (
+                                  <button
+                                    aria-label="在文档内查找"
+                                    className={`ko-icon-btn${findOpen ? " is-active" : ""}`}
+                                    onClick={() => {
+                                      setFindOpen((prev) => {
+                                        if (prev) setFindQuery("");
+                                        return !prev;
+                                      });
+                                    }}
+                                    title="在文档内查找（Ctrl+F）"
+                                    type="button"
+                                  >
+                                    <svg
+                                      aria-hidden="true"
+                                      fill="none"
+                                      height="16"
+                                      viewBox="0 0 16 16"
+                                      width="16"
+                                    >
+                                      <circle
+                                        cx="7"
+                                        cy="7"
+                                        r="4.2"
+                                        stroke="currentColor"
+                                        strokeWidth="1.3"
+                                      />
+                                      <path
+                                        d="M10.2 10.2 13.5 13.5"
+                                        stroke="currentColor"
+                                        strokeLinecap="round"
+                                        strokeWidth="1.3"
+                                      />
+                                    </svg>
+                                  </button>
+                                ) : null}
                                 <button
                                   className="ko-icon-btn"
                                   onClick={() => setChunksPanelOpen(true)}
@@ -4135,6 +4635,66 @@ export default function KnowledgeOwnedPage() {
                               </div>
                             </div>
 
+                            {findOpen && findUsable ? (
+                              <div className="ko-find-bar" role="search">
+                                <input
+                                  autoFocus
+                                  onChange={(event) => setFindQuery(event.target.value)}
+                                  onKeyDown={(event) => {
+                                    if (event.key === "Enter") {
+                                      event.preventDefault();
+                                      jumpFind(event.shiftKey ? -1 : 1);
+                                    }
+                                    if (event.key === "Escape") {
+                                      setFindQuery("");
+                                      setFindOpen(false);
+                                    }
+                                  }}
+                                  placeholder="在本文中查找…"
+                                  type="text"
+                                  value={findQuery}
+                                />
+                                <span className="ko-find-bar__count">
+                                  {findQuery
+                                    ? findRanges.length
+                                      ? `${findIndex + 1} / ${findRanges.length}`
+                                      : "无结果"
+                                    : ""}
+                                </span>
+                                <button
+                                  aria-label="上一处"
+                                  className="ko-icon-btn"
+                                  disabled={!findRanges.length}
+                                  onClick={() => jumpFind(-1)}
+                                  title="上一处（Shift+Enter）"
+                                  type="button"
+                                >
+                                  ↑
+                                </button>
+                                <button
+                                  aria-label="下一处"
+                                  className="ko-icon-btn"
+                                  disabled={!findRanges.length}
+                                  onClick={() => jumpFind(1)}
+                                  title="下一处（Enter）"
+                                  type="button"
+                                >
+                                  ↓
+                                </button>
+                                <button
+                                  aria-label="关闭查找"
+                                  className="ko-icon-btn"
+                                  onClick={() => {
+                                    setFindQuery("");
+                                    setFindOpen(false);
+                                  }}
+                                  title="关闭（Esc）"
+                                  type="button"
+                                >
+                                  ×
+                                </button>
+                              </div>
+                            ) : null}
                             <>
                               {docContentLoading && !showBinaryOriginalPane ? (
                                 <div className="ko-empty">加载正文…</div>
@@ -4255,6 +4815,9 @@ export default function KnowledgeOwnedPage() {
                             recentDocs={recentDocs}
                             onDeleteDoc={(id) => void removeDoc(id)}
                             onOpenDoc={(id) => openDocFromCitation(id)}
+                            onDownloadDoc={downloadDoc}
+                            onEditDoc={openEditDoc}
+                            onPreviewDoc={(id) => openDocFromCitation(id)}
                             onSearch={() => setTab("search")}
                             onSyncFolder={() => {
                               if (selected?.syncSourceType || selected?.syncSourcePath) {
@@ -4264,6 +4827,9 @@ export default function KnowledgeOwnedPage() {
                               }
                             }}
                             onWrite={() => setManualOpen(true)}
+                            onRetryDoc={(docId) => void retryDoc(docId)}
+                            retryingDocs={retryingDocs}
+                            onOpenSettings={openBaseSettings}
                           />
                         )}
 
@@ -4271,8 +4837,13 @@ export default function KnowledgeOwnedPage() {
                           <ManualNoteModal
                             busy={busy}
                             body={manualBody}
+                            heading={editingDocId ? "编辑文档" : "手写 Markdown"}
+                            titleReadOnly={Boolean(editingDocId)}
                             onBodyChange={setManualBody}
-                            onClose={() => setManualOpen(false)}
+                            onClose={() => {
+                              setManualOpen(false);
+                              setEditingDocId("");
+                            }}
                             onSubmit={submitManual}
                             title={manualTitle}
                             onTitleChange={setManualTitle}
@@ -4409,21 +4980,46 @@ export default function KnowledgeOwnedPage() {
                         {/* 空态合并：两个面板都空时摆两个空框只会显得没做完，
                       直接给一张居中说明卡，把「下一步做什么」说清楚。 */}
                         {!wikiPages.length && !wikiPage ? (
-                          <div className="ko-wiki-empty">
-                            <span className="ko-wiki-empty__icon" aria-hidden="true">
-                              ◫
-                            </span>
-                            <h3>还没有 Wiki</h3>
-                            <p>从文档摘要自动生成一套相互链接的页面，用于梳理与复用知识。</p>
-                            <button
-                              className="ko-btn primary"
-                              disabled={busy}
-                              onClick={() => void buildWiki()}
-                              type="button"
-                            >
-                              {wikiBuilding || "生成 Wiki"}
-                            </button>
-                          </div>
+                          wikiError ? (
+                            /*
+                              加载失败 ≠ 还没有 Wiki（2026-12-14）。
+                              以前这两件事长得一模一样，用户会以为数据丢了、只能重新生成。
+                            */
+                            <div className="ko-wiki-empty is-error" data-testid="ko-wiki-error">
+                              <span className="ko-wiki-empty__icon" aria-hidden="true">
+                                !
+                              </span>
+                              <h3>Wiki 列表加载失败</h3>
+                              <p>{wikiError}</p>
+                              <p className="ko-meta">
+                                页面已经保存过，这是读取没拿到，不用重新生成。
+                              </p>
+                              <button
+                                className="ko-btn primary"
+                                disabled={wikiLoading}
+                                onClick={() => void loadWiki(selectedId)}
+                                type="button"
+                              >
+                                {wikiLoading ? "重试中…" : "重试"}
+                              </button>
+                            </div>
+                          ) : (
+                            <div className="ko-wiki-empty">
+                              <span className="ko-wiki-empty__icon" aria-hidden="true">
+                                ◫
+                              </span>
+                              <h3>{wikiLoading ? "正在加载 Wiki…" : "还没有 Wiki"}</h3>
+                              <p>从文档摘要自动生成一套相互链接的页面，用于梳理与复用知识。</p>
+                              <button
+                                className="ko-btn primary"
+                                disabled={busy || wikiLoading}
+                                onClick={() => void buildWiki()}
+                                type="button"
+                              >
+                                {wikiBuilding || "生成 Wiki"}
+                              </button>
+                            </div>
+                          )
                         ) : (
                           <div className="ko-wiki-layout">
                             <div className="ko-wiki-list">
@@ -4637,7 +5233,7 @@ export default function KnowledgeOwnedPage() {
                       </div>
                     ) : KB_GRAPH_UI_ENABLED && tab === "graph" ? (
                       <div
-                        className={`ko-graph${graphKind === "entity" && entityDetail ? " has-detail" : ""}`}
+                        className={`ko-graph${graphKind === "entity" && entityDetail ? " has-detail" : ""}${graphFullscreen ? " is-fullscreen" : ""}`}
                         data-testid="ko-wiki-graph"
                       >
                         <div className="ko-toolbar">
@@ -4731,6 +5327,58 @@ export default function KnowledgeOwnedPage() {
                               {graphData.edges?.length || 0} 边
                             </span>
                           )}
+                          {/*
+                            全屏查看：画布只有一屏高，实体多的时候挤成一团。
+                            只扩容器不换画布，布局由 ResizeObserver 自己重排。
+                          */}
+                          {graphData.nodes?.length ? (
+                            <button
+                              aria-label={graphFullscreen ? "退出全屏" : "全屏查看图谱"}
+                              className="ko-icon-btn ko-graph-fullscreen-btn"
+                              onClick={() => setGraphFullscreen((prev) => !prev)}
+                              title={graphFullscreen ? "退出全屏（Esc）" : "全屏查看图谱"}
+                              type="button"
+                            >
+                              {graphFullscreen ? (
+                                <svg
+                                  aria-hidden="true"
+                                  fill="none"
+                                  height="16"
+                                  viewBox="0 0 16 16"
+                                  width="16"
+                                >
+                                  <path
+                                    d="M6 2.5h7.5V10M10 6 2.5 13.5"
+                                    stroke="currentColor"
+                                    strokeLinecap="round"
+                                    strokeWidth="1.3"
+                                  />
+                                  <path
+                                    d="M2.5 9.5V2.5h7"
+                                    stroke="currentColor"
+                                    strokeLinecap="round"
+                                    strokeWidth="1.3"
+                                    opacity="0.45"
+                                  />
+                                </svg>
+                              ) : (
+                                <svg
+                                  aria-hidden="true"
+                                  fill="none"
+                                  height="16"
+                                  viewBox="0 0 16 16"
+                                  width="16"
+                                >
+                                  <path
+                                    d="M6 2.5H2.5V6M10 2.5h3.5V6M6 13.5H2.5V10M10 13.5h3.5V10"
+                                    stroke="currentColor"
+                                    strokeLinecap="round"
+                                    strokeWidth="1.3"
+                                  />
+                                </svg>
+                              )}
+                            </button>
+                          ) : null}
                         </div>
                         {graphData.nodes?.length && LazyKnowledgeForceGraph ? (
                           <div className="ko-graph-canvas">
@@ -4800,16 +5448,41 @@ export default function KnowledgeOwnedPage() {
                             )}
                           </div>
                         ) : (
-                          <div className="ko-empty">
-                            {graphKind === "entity"
-                              ? graphQuery.trim()
+                          <div
+                            className={`ko-empty${graphError ? " ko-graph-error" : ""}`}
+                            data-testid={graphError ? "ko-graph-error" : undefined}
+                          >
+                            {graphError ? (
+                              <>
+                                <p>
+                                  <strong>图谱加载失败：</strong>
+                                  {graphError}
+                                </p>
+                                <p className="ko-meta">
+                                  图谱数据已经存在库里，这次只是没读出来，不用重新抽取。
+                                </p>
+                                <button
+                                  className="ko-btn"
+                                  disabled={graphLoading}
+                                  onClick={() => void loadGraph(selectedId)}
+                                  type="button"
+                                >
+                                  {graphLoading ? "重试中…" : "重试"}
+                                </button>
+                              </>
+                            ) : graphLoading ? (
+                              "正在加载图谱…"
+                            ) : graphKind === "entity" ? (
+                              graphQuery.trim()
                                 ? `没有实体名包含「${graphQuery.trim()}」。换个词，或清空筛选看全图。`
                                 : graphBackfill
                                   ? "正在后台补建实体图（已自动排队），完成后点「刷新」即可看到。"
                                   : "暂无实体图。先完成文档索引，再点「抽取实体」从分块中抽实体与关系。"
-                              : graphKind === "documents"
-                                ? "暂无文档链接。在 Markdown 中使用 [[笔记名]]，索引完成后会出现。"
-                                : "暂无链接图。先到 Wiki 页生成，再回来查看 G1 图谱。"}
+                            ) : graphKind === "documents" ? (
+                              "暂无文档链接。在 Markdown 中使用 [[笔记名]]，索引完成后会出现。"
+                            ) : (
+                              "暂无链接图。先到 Wiki 页生成，再回来查看 G1 图谱。"
+                            )}
                           </div>
                         )}
                         {graphKind === "entity" && entityDetail ? (
@@ -5109,6 +5782,23 @@ export default function KnowledgeOwnedPage() {
                     rows={3}
                     value={settingsDesc}
                   />
+                </label>
+                {/*
+                  默认挂载（对标 Octop `default_open`）：勾上后新会话的知识库范围
+                  会预勾选这个库。属于本地偏好，点了即时生效，不进 settingsDirty。
+                */}
+                <label className="ko-sheet__check">
+                  <input
+                    checked={isDefaultOpenBase(settingsBase.id)}
+                    onChange={() => toggleDefaultOpenBase(settingsBase.id)}
+                    type="checkbox"
+                  />
+                  <span>
+                    默认挂载到新会话
+                    <span className="ko-sheet__hint ko-sheet__hint--inline">
+                      立即生效，不需要保存
+                    </span>
+                  </span>
                 </label>
               </section>
 

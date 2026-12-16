@@ -23,6 +23,7 @@ import (
 	reactorkbcollab "github.com/chaitin/MonkeyCode/monkeyai/backend/reactor/kbcollab"
 	reactorlicense "github.com/chaitin/MonkeyCode/monkeyai/backend/reactor/license"
 	reactormember "github.com/chaitin/MonkeyCode/monkeyai/backend/reactor/member"
+	reactornotice "github.com/chaitin/MonkeyCode/monkeyai/backend/reactor/notice"
 	reactorplatformops "github.com/chaitin/MonkeyCode/monkeyai/backend/reactor/platformops"
 	reactorpluginmarket "github.com/chaitin/MonkeyCode/monkeyai/backend/reactor/pluginmarket"
 	reactorquotaalert "github.com/chaitin/MonkeyCode/monkeyai/backend/reactor/quotaalert"
@@ -96,6 +97,7 @@ func run(logger *slog.Logger) error {
 			reactordesktoppolicy.New().WithInterfaceMode(interfaceMode),
 			reactordesktoppaudit.New(),
 			reactorupdates.New(),
+			reactornotice.New(),
 			reactorresourcepack.New(),
 			reactorskillmarket.New(),
 			// 服务端托管插件市场：内网部署下客户端官方 CDN 不可达，由本模块

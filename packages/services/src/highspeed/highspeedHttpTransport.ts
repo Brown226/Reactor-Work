@@ -38,6 +38,16 @@ export function createHighspeedHttpTransport(options: {
   const fetchImpl = options.fetchImpl ?? fetch;
   const logger = options.logger;
   const requestTimeoutMs = options.requestTimeoutMs ?? HIGHSPEED_REQUEST_TIMEOUT_MS;
+  // 企业版：服务端未提供高速卡能力（地址为空占位）时直接不可用，不请求官方域名。
+  if (!options.drawUrl?.trim() || !options.healthyBaseUrl?.trim()) {
+    const unavailable = async () => {
+      throw new Error("highspeed_unavailable");
+    };
+    return {
+      draw: unavailable,
+      healthy: unavailable,
+    };
+  }
 
   async function performRequest<T>(params: {
     operation: "draw" | "healthy";

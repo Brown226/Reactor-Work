@@ -1,7 +1,6 @@
 import {
   BIGMODEL_PROVIDER_ID,
   BUILTIN_MODEL_PROVIDER_IDS,
-  DEFAULT_ZCODE_ENDPOINT_ORIGIN,
   isTrustedCodingPlanWebviewOrigin,
   isZaiCodingPlanProviderId,
   normalizeZCodeEndpointOrigin,
@@ -97,10 +96,14 @@ export function resolveCodingPlanEmbeddedOrigin({
   if (dev && zcodeEnv === "test") {
     return "http://localhost:3000";
   }
-  const normalizedEndpointOrigin = normalizeZCodeEndpointOrigin(endpointOrigin);
-  return isTrustedCodingPlanWebviewOrigin(normalizedEndpointOrigin, { e2eStoreBridgeEnabled })
+  // 企业版：无企业服务端（endpointOrigin 为空占位）且无 override 时返回空串，不回落官方 zcode.z.ai。
+  const normalizedEndpointOrigin = endpointOrigin.trim()
+    ? normalizeZCodeEndpointOrigin(endpointOrigin)
+    : "";
+  return normalizedEndpointOrigin &&
+    isTrustedCodingPlanWebviewOrigin(normalizedEndpointOrigin, { e2eStoreBridgeEnabled })
     ? normalizedEndpointOrigin
-    : DEFAULT_ZCODE_ENDPOINT_ORIGIN;
+    : "";
 }
 
 export function buildCodingPlanEmbeddedWebviewUrl({
@@ -121,6 +124,8 @@ export function buildCodingPlanEmbeddedWebviewUrl({
   audience?: CodingPlanPurchaseAudience;
   teamPlanKey?: string | null;
 }): string {
+  // 企业版：无可用 origin（空占位）时返回空串，调用方不应打开 webview。
+  if (!origin?.trim()) return "";
   const url = new URL("/coding-plan", normalizeZCodeEndpointOrigin(origin));
   url.searchParams.set("provider", provider);
   url.searchParams.set("embedded", "app");

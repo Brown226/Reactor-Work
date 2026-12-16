@@ -200,3 +200,34 @@ test("工具：locateIssue 把 location 并进问题描述，供卡片显示", (
   assert.match(issue.message, /§1/);
   assert.equal(issue.located, true);
 });
+
+test("工具：没有原文片段的位置型发现不定位、不编造，notice 说明属正常", async () => {
+  const result = (await reportReviewIssuesToolEntry.handler(
+    {
+      text: TEXT,
+      issues: [
+        {
+          severity: "error",
+          ruleCode: "逻辑结构-001",
+          description: "全篇缺少对标指标对照表",
+          location: "第三章",
+          suggestion: "补核心指标对照表",
+        },
+      ],
+    },
+    {} as never,
+  )) as {
+    issues: { located: boolean; quoted: string; message: string; startOffset: number }[];
+    summary: { total: number; unlocated: number };
+    notice: string | null;
+  };
+
+  assert.equal(result.summary.total, 1);
+  assert.equal(result.summary.unlocated, 1);
+  assert.equal(result.issues[0]!.located, false);
+  assert.equal(result.issues[0]!.startOffset, -1);
+  assert.equal(result.issues[0]!.quoted, "", "不得编造原文片段");
+  assert.match(result.issues[0]!.message, /第三章/);
+  assert.match(result.notice ?? "", /位置型发现/);
+  assert.doesNotMatch(result.notice ?? "", /找不到对应片段/, "无原文片段不应被说成原文对不上");
+});

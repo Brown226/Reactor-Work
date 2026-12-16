@@ -27,7 +27,7 @@ func run() int {
 	flag.StringVar(&opts.DatabaseURL, "database-url", os.Getenv("MONKEYAI_DATABASE_URL"), "新库连接串（或 MONKEYAI_DATABASE_URL）")
 	flag.StringVar(&opts.LegacySecretKey, "legacy-secret-key", os.Getenv("REACTOR_SECRET_KEY"), "旧服务端 REACTOR_SECRET_KEY，用于解密旧密钥")
 	flag.BoolVar(&opts.DryRun, "dry-run", false, "只统计不写库")
-	flag.StringVar(&only, "only", "", "只跑指定步骤，逗号分隔：users,groups,models,skills,experts,governance,feedback,releases,audit")
+	flag.StringVar(&only, "only", "", "只跑指定步骤，逗号分隔：users,groups,models,governance,feedback,releases,audit")
 	flag.StringVar(&opts.UpdatesDir, "updates-dir", os.Getenv("REACTOR_UPDATE_FILE_DIR"), "新服务端更新产物目录")
 	flag.StringVar(&opts.LegacyUpdateDir, "legacy-updates-dir", os.Getenv("LEGACY_UPDATE_FILE_DIR"), "旧服务端更新产物目录（本地副本）")
 	flag.StringVar(&opts.FeedbackDir, "feedback-dir", os.Getenv("LEGACY_FEEDBACK_FILE_DIR"), "旧服务端反馈附件目录（本地副本）")

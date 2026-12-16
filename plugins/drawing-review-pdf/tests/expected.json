@@ -1,0 +1,21 @@
+{
+  "total": 10,
+  "matched": 10,
+  "missing": 0,
+  "unknown_size": 0,
+  "size_match": 5,
+  "size_mismatch": 5,
+  "stamped": 10,
+  "verdicts": {
+    "18185NE5YKS01-001": {"source": "A1", "pdf": "A0", "verdict": "✗"},
+    "18185NE5YKS01-002": {"source": "A0", "pdf": "A0+1/4", "verdict": "✗"},
+    "18185NE5YKS01-003": {"source": "A0", "pdf": "A0", "verdict": "✓"},
+    "18185NE5YKS01-004": {"source": "A0", "pdf": "A0+1/4", "verdict": "✗"},
+    "18185NE5YKS01-005": {"source": "A0", "pdf": "A1", "verdict": "✗"},
+    "18185NE5YKS01-006": {"source": "A0", "pdf": "A0", "verdict": "✓"},
+    "18185NE5YKS01-007": {"source": "A0", "pdf": "A0", "verdict": "✓"},
+    "18185NE5YKS01-008": {"source": "A0", "pdf": "A0+1/4", "verdict": "✗"},
+    "18185NE5YKS01-009": {"source": "A0", "pdf": "A0", "verdict": "✓"},
+    "18185NE5YKS01-010": {"source": "A0", "pdf": "A0", "verdict": "✓"}
+  }
+}

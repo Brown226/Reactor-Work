@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { stageAtLeast } from "@zcode/shared";
 import { AgentInputSchema, BashInputJsonSchema, BashOutputJsonSchema } from "@zcode/contracts";
 import { agentToolEntry } from "../src/tool/handlers/agent.js";
 import { bashToolEntry } from "../src/tool/handlers/bash.js";
@@ -46,7 +47,8 @@ const DIRECT_BRANCH_EXPECTED_PROVIDER_TOOL_ORDER = [
   "WebSearch",
   "Write",
   "DeferredToolCall",
-  "Knowledge",
+  // Knowledge 工具按 stageAtLeast("1.6") 门控注册，1.5 阶段不出现。
+  ...(stageAtLeast("1.6") ? ["Knowledge"] : []),
   "ReadTopicResource",
   // "ReplyToChannel",
   "CreateWorkflow",
@@ -69,6 +71,12 @@ const DIRECT_BRANCH_EXPECTED_PROVIDER_TOOL_ORDER = [
   // 模型目录（docs/dynamic-workflow/launch.md）：同样不进 SORTED_PROVIDER_TOOL_NAMES，
   // 所以按注册序排在定义清单之后。
   "ListModels",
+  // 文件审查板块四个端侧工具：不在排序名单内，按注册序排在尾部。
+  "KnowledgeCheck",
+  "ProofreadScan",
+  "ReportReviewIssues",
+  "ExportReviewReport",
+  // 既有漂移：WaitForMcpServers 早已注册在 builtInTools 尾部，期望表此前漏列。
   "WaitForMcpServers",
 ] as const;
 

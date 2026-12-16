@@ -244,6 +244,10 @@ export function AppSidebar({
                 title: t("pages.batch2.softwareUpdates.title"),
                 url: CONSOLE_ROUTES.softwareUpdates,
               },
+              {
+                title: t("pages.batch3.notices.title"),
+                url: CONSOLE_ROUTES.notices,
+              },
             ]
           : []),
         {

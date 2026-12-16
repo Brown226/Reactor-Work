@@ -132,10 +132,11 @@ function parseIssue(raw: unknown): ReviewIssueView | null {
   const record = asRecord(raw);
   if (!record) return null;
   const code = readString(record["code"]);
-  const quoted = readString(record["quoted"]);
+  // 原文片段允许为空：缺失型/结构型/内容型发现没有原文可摘，只带位置与说明。
+  const quoted = readString(record["quoted"]) ?? "";
   const message = readString(record["message"]);
-  // 三个字段缺一个就无法展示/复核：宁可不显示这条，也不显示半条。
-  if (!code || !quoted || !message) return null;
+  // 缺 code / message 无法展示；缺 quoted 只影响点击定位，不影响展示。
+  if (!code || !message) return null;
   const severity = readString(record["severity"]);
   return {
     code,

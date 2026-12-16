@@ -49,6 +49,17 @@ export function createMarketingTouchService(options: {
   }
   return {
     async query({ locale }) {
+      // 企业版：服务端未提供营销投放能力（baseUrl 为空）时没有可投放内容，返回空投放快照。
+      // 注意：这里只覆盖「能力未配置」；网络错误 / 解析失败仍照旧抛错，不能伪装成成功空结果。
+      if (!options.baseUrl?.trim()) {
+        return {
+          serverTime: Date.now(),
+          language: locale,
+          deliveries: [],
+          rejectedCount: 0,
+          scope,
+        };
+      }
       const identity = await context(locale);
       const url = new URL("/api/v1/marketing/touch", options.baseUrl);
       url.searchParams.set("seq", String(bootRequestSeq++));
@@ -65,6 +76,8 @@ export function createMarketingTouchService(options: {
       return { ...snapshot, scope: identity.scope };
     },
     async report(input) {
+      // 企业版：服务端未提供营销投放能力（baseUrl 为空）时直接失败占位。
+      if (!options.baseUrl?.trim()) throw new Error("marketing_touch_unavailable");
       const parsed = reportSchema.parse(input);
       const identity = await context(parsed.locale);
       // 领取期间账号可能已切换；禁止把旧操作用新凭据上报，也不向 UI 暴露凭据。

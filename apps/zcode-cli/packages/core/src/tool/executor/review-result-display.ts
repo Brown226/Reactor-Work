@@ -14,6 +14,7 @@
 import {
   KNOWLEDGE_CHECK_TOOL_NAME,
   KnowledgeCheckOutputSchema,
+  PROOFREAD_SCAN_TOOL_NAME,
   REPORT_REVIEW_ISSUES_TOOL_NAME,
   ReportReviewIssuesOutputSchema,
   REVIEW_DISPLAY_MAX_ISSUES,
@@ -148,5 +149,7 @@ export function createReviewResultDisplay(
 ): ReviewDisplayPayload | undefined {
   if (toolName === KNOWLEDGE_CHECK_TOOL_NAME) return createKnowledgeCheckDisplay(output);
   if (toolName === REPORT_REVIEW_ISSUES_TOOL_NAME) return createReportIssuesDisplay(output);
+  // ProofreadScan 输出与 ReportReviewIssues 同形（action:"issues"/issues[]/textPath），共用同一套卡片。
+  if (toolName === PROOFREAD_SCAN_TOOL_NAME) return createReportIssuesDisplay(output);
   return undefined;
 }

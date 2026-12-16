@@ -60,7 +60,7 @@ import {
   useManagedWorktreeSettlements,
   useWorktreeSupport,
 } from "@/managed-worktrees/index.js";
-import type { ManagedWorktreeCreationSettlement } from "@zcode/shared";
+import { stageAtLeast, type ManagedWorktreeCreationSettlement } from "@zcode/shared";
 import { ScopedErrorBoundary } from "@/ErrorBoundary.js";
 
 import { AUTOMATIONS_TOAST_ANCHOR_ID, AutomationsSection } from "@/settings/AutomationsSection.js";
@@ -2466,10 +2466,17 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
   // 修复原因：Draft 之前维护一套独立轻量 header，导致 side pane、caption 安全区和拖拽入口
   // 与 Task Header 分叉。桌面端统一复用 WorkspaceHeader，只由 variant 裁剪 task 专属内容；
   // 手机远控无 active task 时仍不渲染桌面 chrome，继续遵守 replayable overlay 边界。
+  //
+  // [本地定制] 知识库与 Agents 集群同样排除在外：这两页都是整页自带导航的视图
+  // （知识库是自己的标题带，集群是 DS-Bot 的两栏），多一条 workspace header 只在
+  // 窗口顶端多出一条空白横带。窗口的最小化/最大化/关闭由 DesktopWindowFrame 的
+  // 全局浮层补齐，不再依赖 header。自动化/插件市场/市场同样走这套浮层。
   const shouldRenderMainViewHeader =
     workspaceMainView !== "automations" &&
     workspaceMainView !== "plugin-store" &&
-    workspaceMainView !== "market";
+    workspaceMainView !== "market" &&
+    workspaceMainView !== "knowledge" &&
+    workspaceMainView !== "bot";
   const shouldRenderWorkspaceHeader =
     shouldRenderMainViewHeader && (activeTaskId !== null || isDesktop);
   // 修复原因：ErrorBoundary resetKeys 的数组如果每次 render 都重新创建，
@@ -3131,23 +3138,7 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
                             scope="workspace-header"
                             resetKeys={workspaceOnlyResetKeys}
                             variant="compact"
-                            className={cn(
-                              "border-b",
-                              // [本地定制] 知识库 / Agents 集群不要那条横贯窗口的顶栏。
-                              //
-                              // 这条 header 只在 `shouldRenderMainViewHeader` 为真时渲染，
-                              // 而插件市场 / 市场被显式排除，所以它们没有这栏 —— 知识库和
-                              // 集群（workspaceMainView === "bot"）原先落在渲染范围内，顶部
-                              // 就多出一条空白带。
-                              //
-                              // 这里不整体去掉 header（窗口的最小化 / 最大化 / 关闭按钮
-                              // 都在里面，去掉就关不了窗口），改成浮层：从 flex 流里拿出来、
-                              // 去掉底色与分隔线，让内容直接顶到窗口上沿，按钮仍然
-                              // 固定在右上角。`pointer-events-none` 让空白区域不挡住下面的
-                              // 卡片，按钮自己恢复可点击。
-                              (isKnowledgeMainView || workspaceMainView === "bot") &&
-                                "pointer-events-none absolute inset-x-0 top-0 z-30 border-0 bg-transparent [&_button]:pointer-events-auto [&>div]:bg-transparent",
-                            )}
+                            className="border-b"
                           >
                             <WorkspaceHeader
                               reserveWindowControls={!isSidePaneVisible}
@@ -3333,7 +3324,11 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
                               <AutomationsMainBreadcrumbFrame
                                 isDesktop={Boolean(isDesktop)}
                                 showTopStrip={Boolean(isDesktop) || isSidebarVisible}
-                                sectionLabel={intl.formatMessage({ id: "marketplace.title" })}
+                                sectionLabel={intl.formatMessage({
+                                  id: stageAtLeast("2.0")
+                                    ? "marketplace.title"
+                                    : "marketplace.title.compact",
+                                })}
                                 ariaLabel={intl.formatMessage({
                                   id: "settings.breadcrumbLabel",
                                 })}
@@ -3451,7 +3446,15 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
                             // 的半透明混色，本身就是遮罩层，壁纸照样透得出来。
                             // 页面自己不再叠第二层底（见 knowledge-owned.css 的
                             // `:root[data-app-background]` 规则），避免遮罩加深两倍。
-                            <main className="knowledge-main flex h-full min-h-0 flex-1 flex-col bg-background">
+                            <main
+                              className={cn(
+                                "knowledge-main flex h-full min-h-0 flex-1 flex-col bg-background",
+                                // 知识库整页自带标题带，没有 workspace header；给右上角
+                                // 的全局窗口按钮让出一条高度，避免「知识库」标题和
+                                // 关闭/最大化按钮挤在同一行。
+                                usesInlineWindowControls && "pt-12",
+                              )}
+                            >
                               <AutomationsMainBreadcrumbFrame
                                 isDesktop={Boolean(isDesktop)}
                                 showTopStrip={false}
@@ -3581,6 +3584,7 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
       isMacDesktop={isMacDesktop}
       isWindowsDesktop={isWindowsDesktop}
       headerTestId={TID_APP_HEADER}
+      showWindowChromeOverlay={usesInlineWindowControls && !shouldRenderWorkspaceHeader}
     >
       {isWebRemoteControlShell ? renderRemoteShell(wideContent) : wideContent}
     </DesktopWindowFrame>

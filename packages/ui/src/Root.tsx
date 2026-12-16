@@ -142,6 +142,7 @@ import type {
 } from "@/app-shell/types.js";
 import { DEFAULT_LUCIDE_STROKE_WIDTH } from "@/components/icons/windowIcons.js";
 import { setTrustedServerOrigin } from "@/lib/trustedServerOrigin.js";
+import { ServerNoticeHost } from "@/server-notice/ServerNoticeHost.js";
 
 type WelcomeScreenOpenReason =
   | "startup-provider-required"
@@ -189,6 +190,10 @@ export function Root(props: RootProps) {
                         <CodingPlanUpgradeDialogProvider>
                           <RewardsProvider desktop={props.isDesktop === true}>
                             <RequestSecurityHost />
+                            <ServerNoticeHost
+                              service={props.services.reactorServerService}
+                              isDesktop={props.isDesktop === true}
+                            />
                             <MarketingTouchProvider desktop={props.isDesktop === true}>
                               <RemoteConnectionProgressProvider>
                                 <DataSyncDialogProvider>

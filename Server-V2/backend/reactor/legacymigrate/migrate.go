@@ -27,19 +27,21 @@ import (
 )
 
 // 步骤名；--only 用它选择。
+// Reactor：技能/专家/标准库由部署包 resources 资源清单统一加载，不再从旧库迁移；
+// 旧的 skills/experts 步骤实现保留在包内但不再注册到默认步骤。
 const (
 	StepUsers      = "users"
 	StepGroups     = "groups"
 	StepModels     = "models"
-	StepSkills     = "skills"
-	StepExperts    = "experts"
+	StepSkills     = "skills"  // 仅保留给历史实现引用，不进入默认迁移步骤
+	StepExperts    = "experts" // 同上
 	StepGovernance = "governance"
 	StepFeedback   = "feedback"
 	StepReleases   = "releases"
 	StepAudit      = "audit"
 )
 
-var allSteps = []string{StepGroups, StepUsers, StepModels, StepSkills, StepExperts, StepGovernance, StepFeedback, StepReleases, StepAudit}
+var allSteps = []string{StepGroups, StepUsers, StepModels, StepGovernance, StepFeedback, StepReleases, StepAudit}
 
 // Options 是迁移运行参数。
 type Options struct {
@@ -214,10 +216,6 @@ func (r *Runner) runStep(ctx context.Context, step string) (StepResult, error) {
 		return r.migrateUsers(ctx)
 	case StepModels:
 		return r.migrateModels(ctx)
-	case StepSkills:
-		return r.migrateSkills(ctx)
-	case StepExperts:
-		return r.migrateExperts(ctx)
 	case StepGovernance:
 		return r.migrateGovernance(ctx)
 	case StepFeedback:

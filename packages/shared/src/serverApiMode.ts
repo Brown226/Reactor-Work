@@ -17,8 +17,9 @@
  *
  * ## 默认值
  *
- * 默认 `legacy`：存量客户全部跑旧服务端，新装用户也不会因为默认值突然指向
- * 一个还不存在的新服务端。用户切到新版是显式动作。
+ * 默认 `v2`：1.5 起客户端全面迁移到 Server-V2，旧 `legacy` 协议已不再装配
+ * （Host 启动时会强制把 marker 写成 `v2`）。保留本模块只用于读写 marker 与
+ * 兼容旧安装留下的 `server-api.json`，不再作为协议选择依据。
  *
  * 约束：本文件经 barrel 被渲染层与 sandboxed preload 求值，**不得引入
  * `node:path` / `process.env`**；路径拼接留给 Node 消费方。
@@ -33,8 +34,8 @@ export const ZCODE_REACTOR_SERVER_API_ENV_KEY = "ZCODE_REACTOR_SERVER_API";
 /** marker 文件名：`{用户数据根}/server-api.json`。 */
 export const ZCODE_SERVER_API_MARKER_FILE_NAME = "server-api.json";
 
-/** 默认协议：存量客户跑旧服务端，不能让默认值把所有人带到新协议上。 */
-export const DEFAULT_REACTOR_SERVER_API_MODE: ReactorServerApiMode = "legacy";
+/** 默认协议：1.5 起全面迁移 Server-V2（旧 legacy 协议不再装配）。 */
+export const DEFAULT_REACTOR_SERVER_API_MODE: ReactorServerApiMode = "v2";
 
 /** marker 文件内容；`updatedAt` 只供诊断，不参与判定。 */
 export interface ZCodeServerApiMarker {
@@ -56,7 +57,7 @@ export function normalizeReactorServerApiMode(value: unknown): ReactorServerApiM
   return DEFAULT_REACTOR_SERVER_API_MODE;
 }
 
-/** 从环境变量读协议覆盖（未设置或非法 = 默认 legacy）。 */
+/** 从环境变量读协议覆盖（未设置或非法 = 默认 v2）。 */
 export function readReactorServerApiModeFromEnv(
   env: Record<string, string | undefined>,
 ): ReactorServerApiMode {

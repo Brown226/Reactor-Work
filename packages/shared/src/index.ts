@@ -102,6 +102,8 @@ export {
   // packages/services/src/serverApiMode.ts 的优先级链。
   ZCODE_SERVER_API,
   normalizeZCodeServerApiFlavor,
+  // 强更启动门开关：企业版策略源切换前保持 false（见 env.ts 注释）。
+  ZCODE_FORCE_UPDATE_GATE_ENABLED,
 } from "./env.js";
 export type { ZCodeServerApiFlavor } from "./env.js";
 export * from "./errors.js";

@@ -38,7 +38,9 @@ const catalogPath = join(
   "catalog.json",
 );
 const sourceDir = join(repoRoot, ".tmp-preinstalled");
-const CDN_BASE = "https://cdn-zcode.z.ai/zcode/preinstalled-tools";
+// 企业版不内置官方 cdn-zcode.z.ai：CDN 基址留空占位，默认只用 .tmp-preinstalled 里已下载的归档；
+// 需要 --fetch 时由 ZCODE_PREINSTALLED_TOOLS_CDN_BASE_URL 显式提供内网 CDN 基址。
+const CDN_BASE = process.env.ZCODE_PREINSTALLED_TOOLS_CDN_BASE_URL?.trim() || "";
 
 const args = process.argv.slice(2);
 const fetchMissing = args.includes("--fetch");
@@ -112,6 +114,14 @@ async function main() {
         console.error(
           `[preinstalled-tools] 缺少 ${archiveName}；先在有网环境用 --fetch 下载，` +
             `或手工放到 ${sourceDir}`,
+        );
+        process.exitCode = 1;
+        continue;
+      }
+      if (!CDN_BASE) {
+        console.error(
+          `[preinstalled-tools] 缺少 ${archiveName}；企业版未内置官方 CDN，` +
+            `请手工放到 ${sourceDir}，或设置 ZCODE_PREINSTALLED_TOOLS_CDN_BASE_URL 后重试 --fetch`,
         );
         process.exitCode = 1;
         continue;

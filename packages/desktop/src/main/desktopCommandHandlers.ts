@@ -402,8 +402,8 @@ function buildZCodeEndpointPromptHtml(currentValue: string): string {
   <body>
     <form id="form">
       <label for="endpoint">Reactor Work endpoint origin</label>
-      <input id="endpoint" value="${value}" placeholder="https://zcode.z.ai" spellcheck="false" />
-      <div class="hint">Use an http or https origin, for example https://zcode.z.ai.</div>
+      <input id="endpoint" value="${value}" placeholder="http://10.0.0.5:8791" spellcheck="false" />
+      <div class="hint">Use an http or https origin, for example http://10.0.0.5:8791.</div>
       <div class="actions">
         <button id="cancel" type="button">Cancel</button>
         <button type="submit">Save</button>
@@ -532,6 +532,10 @@ function resolveChangelogUrl(
   // 帮助菜单里的外链以前只有固定英文地址，切到中文界面后仍会落到英文 changelog。
   // 这里统一收口到主进程按当前应用语言分流，避免菜单模板里手写分支后续再出现多处不一致。
   const origin = buildZCodeEndpointUrls(endpointOrigin).origin;
+  // 企业版：无企业服务端时留空占位，不打开官方 zcode.z.ai 页面。
+  if (!origin) {
+    return "";
+  }
   return locale === "zh-CN" ? `${origin}/cn/changelog` : `${origin}/en/changelog`;
 }
 
@@ -539,7 +543,11 @@ export async function openChangelog(
   locale: Locale,
   endpointOrigin = DEFAULT_ZCODE_ENDPOINT_ORIGIN,
 ) {
-  await shell.openExternal(resolveChangelogUrl(locale, endpointOrigin));
+  const url = resolveChangelogUrl(locale, endpointOrigin);
+  if (!url) {
+    return;
+  }
+  await shell.openExternal(url);
 }
 
 async function resolveCurrentZCodeEndpointOrigin(settingService: {

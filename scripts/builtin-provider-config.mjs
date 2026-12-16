@@ -40,6 +40,9 @@ export async function resolveBuiltinProviderBuildEnvironment({
 
 /** @param {{root?: string, env?: Record<string, string | undefined>}} options */
 export async function loadBuiltinProviderConfig({ root = repositoryRoot, env = process.env } = {}) {
+  // 备注（不能为空的内置配置）：config/provider/zcode-builtin*.json 中 zcode-plan/off-peak/highspeed
+  // 的 baseUrl 仍指向官方 https://zcode.z.ai（官方套餐能力，企业服务端暂无对应接口），
+  // 受 release schema 约束不能留空；登录后由企业服务端 provider overlay 接管实际模型请求。
   const environment = await resolveBuiltinProviderBuildEnvironment({ root, env });
   const filename = environment === "production" ? "zcode-builtin.json" : "zcode-builtin.test.json";
   const sourcePath = resolve(root, "config/provider", filename);

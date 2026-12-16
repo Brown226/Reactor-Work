@@ -79,10 +79,12 @@ export const REMOTE_AGENT_OFFICIAL_PLUGIN_REQUIRED_RELATIVE_PATHS = [
   // ── Reactor 自建插件的必需资产（缺一项就拒绝复用半成品远端缓存）──────────────
   // 审查技能同理：只校验 plugin.json 会放过「有壳没技能」的残缺目录，
   // 而少一个 SKILL.md 在运行时表现为「这个审查类型答案很水」，不是报错。
+  "review-skills-plugin/skills/review-comprehensive/SKILL.md",
   "review-skills-plugin/skills/review-compare/SKILL.md",
   "review-skills-plugin/skills/review-consistency/SKILL.md",
   "review-skills-plugin/skills/review-contract/SKILL.md",
   "review-skills-plugin/skills/review-proofread/SKILL.md",
+  "review-skills-plugin/skills/review-proofread/references/punctuation-rules.md",
   "review-skills-plugin/skills/review-proofread/references/typo-dictionary.md",
   "review-skills-plugin/skills/review-standard-check/SKILL.md",
   // 修复原因：仅校验 manifest 无法发现文档插件缺少技能正文或视觉评审 Agent。

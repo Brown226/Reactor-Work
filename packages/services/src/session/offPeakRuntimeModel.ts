@@ -339,7 +339,10 @@ export function createOffPeakOriginResolver(deps: {
       if (!originPromise) {
         originPromise = (async () => {
           if (!isOffPeakMockEnabled(env)) {
-            return new URL(buildRuntimeZCodeApiUrl(env, "/")).origin;
+            const origin = buildRuntimeZCodeApiUrl(env, "/");
+            // 企业版：无企业服务端时没有闲时任务能力，直接报错跳过，不回落官方 zcode.z.ai。
+            if (!origin) throw new Error("off_peak_unavailable");
+            return new URL(origin).origin;
           }
           const gateway = await startOffPeakMockGateway({
             logger: deps.logger,

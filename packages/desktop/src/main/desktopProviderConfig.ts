@@ -8,6 +8,10 @@ export function resolveZCodeBuiltinProviderConfigFilePath(options?: {
   readonly isPackaged?: boolean;
   readonly resourcesPath?: string;
 }): string {
+  // 备注（不能为空的内置配置）：config/provider/zcode-builtin*.json 中
+  // zcode-plan/off-peak/highspeed 的 baseUrl 仍指向官方 https://zcode.z.ai —— 属于官方套餐能力，
+  // 企业服务端暂无对应接口；该文件受 release schema 校验（baseUrl 不能为空）故保留，
+  // 登录后由企业服务端下发的 provider overlay 接管实际模型请求。若服务端后续提供对应网关，改这两份 JSON 即可。
   const explicitPath = (options?.env ?? process.env)["ZCODE_BUILTIN_PROVIDER_CONFIG_FILE"]?.trim();
   if (explicitPath) return explicitPath;
   if (options?.isPackaged ?? app.isPackaged) {

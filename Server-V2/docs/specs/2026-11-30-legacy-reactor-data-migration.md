@@ -2,6 +2,9 @@
 
 > 状态：实施中（2026-11-30）。范围：把本机旧服务端（`server/`，TS，PostgreSQL
 > 127.0.0.1:15432）的业务数据迁到 Server-V2（Go，PostgreSQL 127.0.0.1:15433）。
+>
+> 2026-12-15 调整：标准库清单、技能、专家不再由本工具迁移，改由部署包
+> `resources/bundle`（`cmd/load-resources`）统一加载；插件从未包含在迁移范围内。
 > 只追加：新增迁移 `000102_reactor_legacy_migration`、迁移工具
 > `backend/reactor/legacymigrate`、`backend/cmd/migrate-legacy`，并给身份模块加
 > bcrypt 兼容校验（REACTOR-PATCHES #52、#53）。

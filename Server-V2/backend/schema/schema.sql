@@ -3319,3 +3319,26 @@ CREATE TABLE IF NOT EXISTS analytics_session_binding (
     updated_at timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY (user_id, session_id)
 );
+CREATE TABLE app_notice (
+    id         BIGSERIAL   PRIMARY KEY,
+    title_zh   TEXT        NOT NULL,
+    title_en   TEXT,
+    body_zh    TEXT        NOT NULL,
+    body_en    TEXT,
+    level      TEXT        NOT NULL DEFAULT 'info',
+    display    TEXT        NOT NULL DEFAULT 'banner',
+    audience   TEXT        NOT NULL DEFAULT 'all',
+    published  BOOLEAN     NOT NULL DEFAULT false,
+    starts_at  TIMESTAMPTZ,
+    ends_at    TIMESTAMPTZ,
+    created_by TEXT,
+    updated_by TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    CONSTRAINT app_notice_level_check CHECK (level IN ('info', 'warning', 'critical')),
+    CONSTRAINT app_notice_display_check CHECK (display IN ('banner', 'dialog')),
+    CONSTRAINT app_notice_audience_check CHECK (audience IN ('all', 'desktop', 'web')),
+    CONSTRAINT app_notice_window_check CHECK (ends_at IS NULL OR starts_at IS NULL OR ends_at > starts_at),
+    CONSTRAINT app_notice_title_check CHECK (btrim(title_zh) <> ''),
+    CONSTRAINT app_notice_body_check CHECK (btrim(body_zh) <> '')
+);

@@ -1,0 +1,14 @@
+{
+  "name": "drawing-gen-dwg",
+  "version": "0.1.0",
+  "description": "Excel 清单批量生成 DWG 施工图插件：按模板目录自动发现图签块与属性，填充标题栏、拆位外部编码、按图幅与方向选模板，输出图纸、目录 Excel、生成报告与审计清单。无需 AutoCAD GUI，走 accoreconsole 无界面出图。",
+  "description_i18n": {
+    "zh-CN": "Excel 清单批量生成 DWG 施工图插件：按模板目录自动发现图签块与属性，填充标题栏、拆位外部编码、按图幅与方向选模板，输出图纸、目录 Excel、生成报告与审计清单。无需 AutoCAD GUI，走 accoreconsole 无界面出图。",
+    "en": "Excel-to-DWG plugin: discovers title-block attributes from a template folder, fills attributes, splits external codes, picks templates by sheet size and orientation, and emits drawings, a sheet index, and a run report. Runs headless via AutoCAD accoreconsole."
+  },
+  "author": {
+    "name": "Reactor Engineering"
+  },
+  "license": "UNLICENSED",
+  "skills": "skills"
+}

@@ -287,7 +287,9 @@ export function IssueRow({
               {issueCodeLabel(intl, item.code)}
             </span>
           ) : null}
-          <span className="min-w-0 truncate font-mono text-ui-sm text-foreground">{item.quoted}</span>
+          {item.quoted ? (
+            <span className="min-w-0 truncate font-mono text-ui-sm text-foreground">{item.quoted}</span>
+          ) : null}
           {meta.length > 0 ? (
             <span className="shrink-0 text-ui-xs tabular-nums text-foreground-subtlest">
               {meta.join(" · ")}
@@ -302,8 +304,9 @@ export function IssueRow({
           </span>
         ) : null}
       </button>
-      {onToggleMark ? (
+      {onToggleMark && item.quoted ? (
         // 采纳态：实心绿 = 已采纳；未采纳时只在悬停时显形，免得 27 行都在喊「点我」。
+        // 没有原文片段的条目无法按字面用 docx_patch 替换，不提供采纳入口。
         <button
           type="button"
           data-review-mark-toggle={marked ? "marked" : "unmarked"}

@@ -24,6 +24,13 @@ interface CacheEntry {
   pending?: Promise<ClientConfigSnapshot>;
 }
 
+const EMPTY_SNAPSHOT: ClientConfigSnapshot = {
+  pluginStoreOrder: null,
+  zsrcUrl: null,
+  uiPluginRecommendations: [],
+  draftModelMigration: null,
+};
+
 /** 只返回已裁剪的配置；不同请求身份不共用快照或在飞请求。 */
 export function createClientConfigService(dependencies: {
   apiClient: ApiClient;
@@ -55,6 +62,12 @@ export function createClientConfigService(dependencies: {
             redirect: "error",
             signal: controller.signal,
           });
+          if (response.status === 401 || response.status === 403 || response.status === 404) {
+            // 企业服务端未提供客户端配置能力（未实现 404 / 需要鉴权 401 / 无权限 403）：
+            // 快照项（插件市场排序、UI 插件推荐、草稿模型迁移等）均为服务端选配，缺省即空，
+            // 不应作为写入日志的失败；按空快照缓存，避免每次读取都重复请求。
+            return structuredClone(EMPTY_SNAPSHOT);
+          }
           if (!response.ok) throw new Error(`Public client config HTTP ${response.status}`);
           // 设置中的 endpoint 可能在两次 await 之间变化；不能把新地址的响应缓存到旧地址。
           if (response.url && response.url !== url.toString()) {
@@ -73,13 +86,15 @@ export function createClientConfigService(dependencies: {
     async getSnapshot(options = {}) {
       const { forceRefresh } = clientConfigReadOptionsSchema.parse(options);
       const context = await dependencies.resolveRequestContext();
+      const endpointOrigin = context.endpointOrigin?.trim();
+      // 企业版：未登录企业服务端（无端点）时不发请求，返回空快照占位。
+      if (!endpointOrigin) {
+        return structuredClone(EMPTY_SNAPSHOT);
+      }
       const authorization = await resolveOptionalZCodeAuthorization(
         dependencies.resolveZcodeJwtToken,
       );
-      const url = new URL(
-        "/api/v1/client/configs",
-        buildZCodeEndpointUrls(context.endpointOrigin).origin,
-      );
+      const url = new URL("/api/v1/client/configs", buildZCodeEndpointUrls(endpointOrigin).origin);
       url.searchParams.set("app_version", context.appVersion);
       url.searchParams.set("platform", context.platform);
       const now = Date.now();

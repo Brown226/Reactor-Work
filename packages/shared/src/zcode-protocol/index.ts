@@ -931,6 +931,8 @@ export const zcodeMcpServerStatusSnapshotSchema = z
     toolCount: z.number().int().nonnegative(),
     updatedAt: nonEmptyString,
     error: z.string().optional(),
+    // 端点/传输诊断码（agent 侧 McpServerStatus 会随快照下发），与 failureKind 分开。
+    errorCode: nonEmptyString.optional(),
     failureKind: mcpServerFailureKindSchema.optional(),
     serverRequestId: nonEmptyString.optional(),
     protocolEra: z.enum(["legacy", "modern"]).optional(),

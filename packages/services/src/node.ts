@@ -83,7 +83,6 @@ import {
   toBearerAuthorization,
   type ZCodeAgentMcpServer,
   ZCODE_CLIENT_LANGUAGE_ENV,
-  stageAtLeast,
 } from "@zcode/shared";
 
 export {
@@ -587,9 +586,10 @@ import {
   IReactorServerService,
   REACTOR_SERVER_CREDENTIAL_KEYS,
 } from "./reactor-server/reactorServer.js";
+import { SERVER_V2_CREDENTIAL_KEYS } from "./reactor-server/serverV2Contract.js";
 import type { BehaviorAuditFact, ModelCallUsageDelta } from "./reactor-server/auditEventMapping.js";
 export { REACTOR_SERVER_CREDENTIAL_KEYS } from "./reactor-server/reactorServer.js";
-export { SERVER_V2_CREDENTIAL_KEYS } from "./reactor-server/serverV2Contract.js";
+export { SERVER_V2_CREDENTIAL_KEYS };
 export {
   createServerV2Client,
   ServerV2ApiError,
@@ -1518,10 +1518,6 @@ export function createLocalServices(options: {
   const settingService = createObservableSettingService(
     options?.settingService ?? localSettings!.service,
   );
-  const resolveCurrentZCodeEndpointOrigin = async () =>
-    resolveRuntimeZCodeEndpointOrigin(process.env, {
-      overrideOrigin: (await settingService.get()).zcodeEndpointOrigin,
-    });
   let invalidateProjectTokens = () => {};
   let invalidatePluginUiAccounts: (() => void) | undefined;
   const provisioningOAuthKeys = new Set<string>(PROVIDER_PROVISIONING_OAUTH_CREDENTIAL_KEYS);
@@ -1549,6 +1545,26 @@ export function createLocalServices(options: {
       }
     },
   });
+  const resolveCurrentZCodeEndpointOrigin = async () => {
+    // 企业版运行时端点唯一真相 = 登录时填写的企业服务端地址（legacy 与 V2 凭据都读）。
+    // 未登录/服务端无此能力时回落到 env/设置；两者都没有则返回空占位，不回落官方 zcode.z.ai。
+    for (const key of [
+      SERVER_V2_CREDENTIAL_KEYS.serverUrl,
+      REACTOR_SERVER_CREDENTIAL_KEYS.serverUrl,
+    ]) {
+      const raw = (await credentialService.load(key))?.trim();
+      if (!raw) continue;
+      try {
+        const parsed = new URL(raw);
+        if (parsed.protocol === "http:" || parsed.protocol === "https:") return parsed.origin;
+      } catch {
+        // 损坏的本地凭据不能阻断其余解析路径。
+      }
+    }
+    return resolveRuntimeZCodeEndpointOrigin(process.env, {
+      overrideOrigin: (await settingService.get()).zcodeEndpointOrigin,
+    });
+  };
   const accountProviderCredentialStore = createAccountProviderCredentialStore({
     credentialService,
   });
@@ -2457,29 +2473,18 @@ export function createLocalServices(options: {
   let auditFactSourceHolder: Pick<IZCodeAgentService, "onDynamicAuditFact"> | null = null;
   const reactorServerWiringLog = createServiceLogger("reactor-server-wiring");
   /**
-   * 协议选择：env > `{数据根}/server-api.json` > 默认 `legacy`。
+   * 协议：从 1.5 起全面迁移到 Server-V2（账号密码登录走 V2 的 /auth/login 兼容面）。
    *
-   * [本地定制] 原实现只读环境变量、默认走 V2。打包给客户后用户无法设置环境变量，
-   * 于是同一安装包既连不上只有旧服务端的客户、也无法让客户自己切到新服务端。
-   * 登录页提供「旧版 / 新版」切换，选中值写进 marker；Host 启动时读它决定创建哪套实现。
-   *
-   * 为什么必须重启才生效：两套实现的服务对象不同（旧链路持有 JWT 与网关令牌，
-   * V2 持有 OAuth token 与 API Key），中途互换会让已登录会话处于半新半旧状态。
-   * 登录成功后本来就会因数据命名空间切换而重启应用，这里正好搭同一次重启。
-   *
-   * 1.6 起产品只提供 V2 登录：机器上可能残留 1.5 及以前写入的 legacy marker。
-   * 若继续按 marker 装配旧服务，登录页走 OAuth、Host 却在等账号密码，会卡死在登录页。
-   * 因此 1.6 及以上无条件装配 V2；1.5 仍保留旧/新切换。
+   * 旧版 legacy 协议不再装配：
+   * - 旧版 `/me/agents`、`/me/skills` 在 Server-V2 上不存在（404），会让专家/技能市场离线；
+   * - 旧版 getStatus 不返回 knowledgeModels，模型无法按类型分组。
+   * 同时清掉机器上以前残留的 legacy marker，避免任何路径再按旧协议装配。
    */
-  const serverV2Only = stageAtLeast("1.6");
-  const useLegacyReactorServer = !serverV2Only && getReactorServerApiMode() === "legacy";
-  if (serverV2Only && getReactorServerApiMode() !== "v2") {
-    writeReactorServerApiMode("v2");
+  const expectedServerApiMode = "v2";
+  if (getReactorServerApiMode() !== expectedServerApiMode) {
+    writeReactorServerApiMode(expectedServerApiMode);
   }
-  reactorServerWiringLog.info(
-    undefined,
-    `企业服务端协议：${useLegacyReactorServer ? "legacy（旧 JWT）" : "v2（原生 OAuth）"}`,
-  );
+  reactorServerWiringLog.info(undefined, "企业服务端协议：v2（Server-V2）");
   const reactorServerHooks = {
     onLoginSuccess: () => {
       void serverAgentSyncHolder?.sync();
@@ -2546,9 +2551,7 @@ export function createLocalServices(options: {
       return () => disposable.dispose();
     },
   };
-  const serverV2Service: IServerV2ReactorServerService | null = useLegacyReactorServer
-    ? null
-    : createServerV2Service({
+  const serverV2Service: IServerV2ReactorServerService | null = createServerV2Service({
         credentials: credentialService,
         providerSettings: providerRuntime.providerSettings,
         openExternal: options?.reactorServerOpenExternal ?? openExternalUrl,
@@ -3675,8 +3678,9 @@ export function createLocalServices(options: {
         const transport = mockScenario
           ? createHighspeedMockTransport({ scenario: mockScenario })
           : createHighspeedHttpTransport({
-              drawUrl: `${origin}/api/v1/highspeed/draw`,
-              healthyBaseUrl: `${origin}/api/v1/highspeed/`,
+              // 企业版：无企业服务端时留空占位，传输层会直接报 highspeed_unavailable，不请求官方域名。
+              drawUrl: origin ? `${origin}/api/v1/highspeed/draw` : "",
+              healthyBaseUrl: origin ? `${origin}/api/v1/highspeed/` : "",
               logger: createServiceLogger("highspeed"),
               drawHeaders: async () => {
                 const credentials = await resolveOffPeakCredentials(offPeakCredentialResolverDeps, {

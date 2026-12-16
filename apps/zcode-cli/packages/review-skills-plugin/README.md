@@ -1,7 +1,11 @@
 # review-skills（审查技能·内置插件）
 
-文件审查板块的 5 个技能，**随安装包内置**，不经企业服务端下发。用户装完即可在办公模式
+文件审查板块的 6 个技能，**随安装包内置**，不经企业服务端下发。用户装完即可在办公模式
 草稿区的「文件审查」快捷按钮里用到，离线（内网无公网）环境下同样可用。
+
+默认入口是「综合审查」：由模型通读全文、按文档体裁自定维度并出整篇评审意见；其余 5 个专项
+技能（基础校对 / 全文一致性 / 以文审文 / 合同风险审查 / 标准引用自检）保留为专项快捷入口，
+确定性工具（`ProofreadScan` / `KnowledgeCheck`）在其中承担取证职责。
 
 ## 为什么是内置插件而不是服务端技能
 
@@ -14,6 +18,7 @@
 
 ```
 .zcode-plugin/plugin.json        插件清单（skills: "skills"）
+skills/review-comprehensive/     综合审查（默认入口：模型通读全文、按体裁自定维度出评审意见）
 skills/review-proofread/         基础校对（含 references/typo-dictionary.md 218 组错词、punctuation-rules.md）
 skills/review-consistency/       全文一致性
 skills/review-compare/           以文审文
@@ -25,6 +30,8 @@ skills/review-standard-check/    标准引用自检（强制走 KnowledgeCheck �
 
 技能只固化**判定规则与输出格式**。需要真值的地方一律走端侧数据：
 
+- 基础校对的确定性扫描 → `ProofreadScan`（core 内置工具，一次解包 docx 正文/页眉页脚并扫描
+  218 组错别字、标点、单位大小写、全角字母数字；自动读 `~/.reactor/knowledge/terminology.json` 做白名单过滤）；
 - 标准编号/名称/状态 → `KnowledgeCheck`（`action=standards`），读 `~/.reactor/knowledge/standards.json`；
 - 术语白名单 → `KnowledgeCheck`（`action=terminology`）；规范库 → `action=rules`。
 

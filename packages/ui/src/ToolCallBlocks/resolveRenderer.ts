@@ -56,7 +56,7 @@ import { AskQuestionToolCallBlock } from "@/ToolCallBlocks/renderers/ask-questio
 import { KnowledgeCheckToolCallBlock } from "@/ToolCallBlocks/renderers/knowledge-check.js";
 import { KnowledgeToolCallBlock } from "@/ToolCallBlocks/renderers/knowledge.js";
 import { ReportReviewIssuesToolCallBlock } from "@/ToolCallBlocks/renderers/report-review-issues.js";
-import { isKnowledgeCheckToolCall, isReportReviewIssuesToolCall } from "@/lib/reviewToolNames.js";
+import { isKnowledgeCheckToolCall, isProofreadScanToolCall, isReportReviewIssuesToolCall } from "@/lib/reviewToolNames.js";
 import { isKnowledgeSearchToolCall } from "@/ToolCallBlocks/knowledgeSources.js";
 import { isAnalyticsCardToolCall, isEmitUiToolCall } from "@/lib/genUiToolNames.js";
 import { EmitUiTreeToolCallBlock } from "@/ToolCallBlocks/renderers/emit-ui-tree.js";
@@ -86,7 +86,11 @@ export function resolveToolCallRenderer(context: ToolCallBlockRenderContext) {
 
   // 自述型审查（校对/一致性/以文审文/合同风险）的问题清单同样要能点：结论由模型给出，
   // 但字符偏移由 `ReportReviewIssues` 确定性定位，渲染与点击链路与上一条完全一致。
-  if (isReportReviewIssuesToolCall(context.toolCallNode.toolCall)) {
+  // ProofreadScan（确定性校对扫描）输出与 ReportReviewIssues 同形，共用同一个卡片。
+  if (
+    isReportReviewIssuesToolCall(context.toolCallNode.toolCall) ||
+    isProofreadScanToolCall(context.toolCallNode.toolCall)
+  ) {
     return ReportReviewIssuesToolCallBlock;
   }
 

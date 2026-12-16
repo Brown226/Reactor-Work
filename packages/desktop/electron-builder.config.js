@@ -314,9 +314,14 @@ const PACKAGING_PRUNE_PATTERNS = [
   "!node_modules/nan/**",
 ];
 
+// 安装包文件名固定使用 ASCII 的 Reactor / Reactor Preview 前缀：交付脚本、更新清单和
+// 运维脚本按这个前缀匹配；界面与安装后的产品名仍由 productName（睿核智伴）决定。
+const desktopArtifactProductName =
+  desktopProductIdentity.flavor === "preview" ? "Reactor Preview" : "Reactor";
+
 function buildDesktopArtifactName(platformName, extension = "${ext}") {
   // 测试环境产物必须和正式安装包文件名区分，避免上传、下载或人工验收时混用。
-  return `\${productName}-\${version}-${platformName}-\${arch}${desktopArtifactEnvSuffix}.${extension}`;
+  return `${desktopArtifactProductName}-\${version}-${platformName}-\${arch}${desktopArtifactEnvSuffix}.${extension}`;
 }
 
 function runAsarCommand(args) {
@@ -663,6 +668,14 @@ export default {
   extraMetadata: {
     version: buildMetadata.appVersion,
     zcodeProductFlavor: desktopProductIdentity.flavor,
+    // 安装目录名 / 更新缓存目录名取 electron-builder 的 sanitizedName（由 package.json 的 name 派生）。
+    // desktop 包名是上游遗留的 scoped 包 @zcode/desktop，而 productName（睿核智伴）含中文，
+    // 过不了 electron-builder 的 ASCII 安装目录名校验（getWindowsInstallationDirName），
+    // 结果回落到 @zcodedesktop：安装向导默认目录变成 ...\Programs\@zcodedesktop，
+    // 用户改选目录还会被追加 \@zcodedesktop 子目录，更新缓存也变成 @zcodedesktop-updater。
+    // 这里在打包元数据里给出 ASCII 品牌名，默认安装目录即为 %LOCALAPPDATA%\Programs\Reactor Work；
+    // 源码里的包名 @zcode/desktop 不动（根 package.json 多处 --filter 依赖它）。
+    name: "Reactor Work",
     // TODO(reactor): 替换为对外发布用的真实网址与联系邮箱（deb/rpm 打包要求 email 合法）。
     homepage: "https://example.com",
     author: {

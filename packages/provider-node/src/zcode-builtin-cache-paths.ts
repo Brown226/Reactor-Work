@@ -48,9 +48,19 @@ export function createZCodeBuiltinEndpointKey(zcodeEndpointOrigin: string): stri
   return `endpoint-${digest}`;
 }
 
+/**
+ * 未配置企业服务端时的稳定占位 Endpoint（仅用于缓存路径分段，绝不作为请求目标）。
+ *
+ * 企业版没有内置官方 zcode.z.ai：登录前 `resolveEndpointOrigin()` 会返回空串。
+ * 这里曾经直接抛「不能为空」，导致 Provider 配置初始化失败、模型选择与企业服务端状态
+ * 全部报错（2026-12-16 真机启动复现）。空值改用一个固定哨兵 origin，
+ * 既保持路径稳定，也不把任何请求指向官方域名。
+ */
+export const UNCONFIGURED_ZCODE_ENDPOINT_ORIGIN = "http://unconfigured.invalid";
+
 export function normalizeZCodeBuiltinEndpointOrigin(value: string): string {
   const normalized = value.trim();
-  if (!normalized) throw new Error("ZCode Built-in Endpoint Origin 不能为空");
+  if (!normalized) return UNCONFIGURED_ZCODE_ENDPOINT_ORIGIN;
   const url = new URL(normalized);
   if (url.protocol !== "http:" && url.protocol !== "https:") {
     throw new Error("ZCode Built-in Endpoint Origin 只支持 HTTP(S)");

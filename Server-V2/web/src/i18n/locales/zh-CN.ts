@@ -2391,7 +2391,6 @@ export const zhCN = {
         previous: "上一步",
         adminPasswordHint:
           "请为每位超级管理员设置不同的初始密码，至少 12 个字符。",
-        account: "账号",
         name: "姓名",
         password: "{{account}} 的初始密码",
         passwordPlaceholder: "初始密码（至少 12 个字符）",

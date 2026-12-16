@@ -1,7 +1,11 @@
 import type { ZCodeEnv } from "./env.js";
 
-export const DEFAULT_ZCODE_ENDPOINT_ORIGIN = "https://zcode.z.ai";
-export const TEST_ZCODE_ENDPOINT_ORIGIN = "https://zcode.z.ai";
+// 企业版不内置官方 zcode.z.ai：运行时端点唯一来源是登录时填写的企业服务端地址。
+// 未登录或服务端没有对应能力时返回空串占位，由调用方跳过请求，绝不回落官方域名。
+export const DEFAULT_ZCODE_ENDPOINT_ORIGIN = "";
+export const TEST_ZCODE_ENDPOINT_ORIGIN = "";
+// 仅用于把历史遗留的官方 zcode.z.ai URL 改写到企业服务端，不是请求目标。
+const LEGACY_OFFICIAL_ZCODE_ENDPOINT_ORIGIN = "https://zcode.z.ai";
 export const CODING_PLAN_LOCAL_WEBVIEW_ORIGIN = "http://localhost:3000";
 export const DEFAULT_BIGMODEL_API_ORIGIN = "https://bigmodel.cn";
 export const TEST_BIGMODEL_API_ORIGIN = "https://bigmodel.cn";
@@ -11,7 +15,8 @@ export const DEFAULT_ZAI_BUSINESS_BASE_URL = "https://api.z.ai";
 export const TEST_ZAI_BUSINESS_BASE_URL = "https://api.z.ai";
 export const DEFAULT_ZAI_OAUTH_CLIENT_ID = "client_P8X5CMWmlaRO9gyO-KSqtg";
 export const TEST_ZAI_OAUTH_CLIENT_ID = "client_P8X5CMWmlaRO9gyO-KSqtg";
-export const DEFAULT_WEB_REMOTE_CONTROL_RELAY_WS_URL = "wss://zcode.z.ai/api/v1/remote/ws2";
+// 企业版没有官方远控中继能力：留空占位。需要远控时由登录服务端下发地址（或显式 overrideUrl）。
+export const DEFAULT_WEB_REMOTE_CONTROL_RELAY_WS_URL = "";
 export const WEB_REMOTE_CONTROL_V4_MIN_APP_VERSION = "3.4.0";
 
 export interface BuildZCodeEndpointUrlsOptions {
@@ -228,8 +233,11 @@ export function buildRuntimeZCodeEndpointUrls(
 }
 
 export function buildRuntimeZCodeApiUrl(env: RuntimeZCodeEndpointEnv = {}, path: string): string {
+  const origin = resolveRuntimeZCodeEndpointOrigin(env);
+  // 无企业服务端时留空占位，调用方按空串跳过请求，不再拼出官方域名。
+  if (!origin) return "";
   const normalizedPath = path.startsWith("/") ? path : `/${path}`;
-  return `${resolveRuntimeZCodeEndpointOrigin(env)}${normalizedPath}`;
+  return `${origin}${normalizedPath}`;
 }
 
 export function resolveWebRemoteControlRelayWsUrl(options?: {
@@ -241,9 +249,12 @@ export function resolveWebRemoteControlRelayWsUrl(options?: {
     return overrideUrl;
   }
 
-  const origin = new URL(
-    normalizeZCodeEndpointOrigin(options?.endpointOrigin?.trim() || DEFAULT_ZCODE_ENDPOINT_ORIGIN),
-  );
+  const endpointOrigin = options?.endpointOrigin?.trim();
+  // 企业版无官方远控中继：没有显式 override 且无端点时留空占位。
+  if (!endpointOrigin) {
+    return "";
+  }
+  const origin = new URL(normalizeZCodeEndpointOrigin(endpointOrigin));
   origin.protocol = origin.protocol === "https:" ? "wss:" : "ws:";
   origin.pathname = "/api/v1/remote/ws2";
   return origin.toString();
@@ -364,7 +375,23 @@ export function buildZCodeEndpointUrls(
   origin: string,
   options: BuildZCodeEndpointUrlsOptions = {},
 ): ZCodeEndpointUrls {
-  const normalizedOrigin = normalizeZCodeEndpointOrigin(origin);
+  const trimmedOrigin = origin?.trim() ?? "";
+  // 无企业服务端时所有派生地址留空占位，调用方按空值跳过请求。
+  if (!trimmedOrigin) {
+    return {
+      origin: "",
+      apiBaseUrl: "",
+      remoteUrl: "",
+      webRemoteCallbackUrl: "",
+      webShareCallbackUrl: "",
+      relayWsUrl: "",
+      zcodePlanOpenAiBaseUrl: "",
+      zcodePlanAnthropicBaseUrl: "",
+      zcodePlanBillingCurrentUrl: "",
+      zcodePlanBillingBalanceUrl: "",
+    };
+  }
+  const normalizedOrigin = normalizeZCodeEndpointOrigin(trimmedOrigin);
   const parsed = new URL(normalizedOrigin);
   const wsProtocol = parsed.protocol === "https:" ? "wss:" : "ws:";
   const wsOrigin = `${wsProtocol}//${parsed.host}`;
@@ -393,11 +420,15 @@ export function rewriteZCodeEndpointUrl(input: string | URL, endpointOrigin: str
   } catch {
     return input;
   }
-  const sourceOrigin = DEFAULT_ZCODE_ENDPOINT_ORIGIN;
+  const sourceOrigin = LEGACY_OFFICIAL_ZCODE_ENDPOINT_ORIGIN;
   if (parsed.origin !== sourceOrigin) {
     return input;
   }
 
+  // 无企业服务端时不做改写，由调用方按空端点跳过请求。
+  if (!endpointOrigin?.trim()) {
+    return input;
+  }
   const targetOrigin = normalizeZCodeEndpointOrigin(endpointOrigin);
   if (targetOrigin === sourceOrigin) {
     return input;

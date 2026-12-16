@@ -525,6 +525,14 @@ export function buildHostProcessEnv(hostProcessLocalEnv: Record<string, string>)
     ...readDefinedProcessEnv(),
   };
   const packagedDesktop = isElectronAppPackaged();
+  // 企业版正式包不接受外部 shell/继承环境注入的 ZCode 端点（可能指向官方 zcode.z.ai）：
+  // 统一清掉，运行时端点只由登录时填写的企业服务端/应用设置决定，未登录时空占位。
+  if (packagedDesktop) {
+    delete rawInheritedEnv.ZCODE_BASE_URL;
+    delete rawInheritedEnv.ZCODE_ENDPOINT_ORIGIN;
+    delete rawInheritedEnv.ZCODE_PRODUCTION_BASE_URL;
+    delete rawInheritedEnv.ZCODE_TEST_BASE_URL;
+  }
   const bundledCuaHelperAppPath =
     process.platform !== "darwin"
       ? undefined

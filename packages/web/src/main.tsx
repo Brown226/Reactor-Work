@@ -15,8 +15,11 @@ import {
   playTaskNotificationSound,
   setStreamClientId,
   type Theme,
+  installPageWatermark,
 } from "@zcode/ui";
 import "@zcode/ui/styles.css";
+// 全局页面水印：Web 端所有页面（含登录、分享页与主界面）统一叠加。
+installPageWatermark();
 import { connectViaWebSocket } from "@zcode/client";
 import { WebCallbackPage } from "./auth/WebCallbackPage.js";
 import { createWebAuthService } from "./auth/webAuthService.js";

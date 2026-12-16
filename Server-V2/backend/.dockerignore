@@ -5,3 +5,5 @@ coverage
 *.out
 *.log
 .DS_Store
+# 运行时数据（资源包上传件、引擎发行包、更新包、runtime 状态），不进构建上下文
+data

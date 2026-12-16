@@ -21,7 +21,7 @@ export interface GlobalNoticeEnvelope {
   revision: number;
 }
 
-interface PersistedGlobalNoticeState {
+export interface PersistedGlobalNoticeState {
   version: 1;
   latest: GlobalNoticeEnvelope | null;
   dismissedUntilByKey: Record<string, number>;
@@ -37,6 +37,13 @@ export interface GlobalNoticeStorage {
 export interface GlobalNoticeStore {
   publish(notice: GlobalNoticeEnvelope): void;
   dismiss(noticeId: string): void;
+  /**
+   * 撤下当前展示的通知，但保留已关闭记录。
+   *
+   * 用于“通知源已经没有这条消息了”的场景（例如服务端把公告下线）：如果只 publish 下一条，
+   * 过期/取消的公告会一直留在 latest 里直到本地过期时间。
+   */
+  clear(): void;
   getVisible(): GlobalNoticeEnvelope | null;
   getSnapshot(): PersistedGlobalNoticeState;
   subscribe(listener: () => void): () => void;
@@ -152,6 +159,11 @@ export function createGlobalNoticeStore(options: {
       if ((state.dismissedUntilByKey[latest.dedupeKey] ?? 0) > current) return null;
       if (state.requiresPublishAfterDismissalByKey[latest.dedupeKey]) return null;
       return latest;
+    },
+    clear() {
+      if (state.latest === null) return;
+      state = { ...state, latest: null };
+      persist();
     },
     getSnapshot() {
       return state;

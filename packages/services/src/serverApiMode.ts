@@ -11,8 +11,8 @@
  *
  * ## 写者唯一
  *
- * 只有 Renderer 在用户点「登录」且协议发生变化时写一次（经 IPC 落到 Host）。
- * Host 侧只读不写，避免"日志说 A、磁盘是 B"的分叉。
+ * 1.5 起客户端固定装配 Server-V2：Host 启动时若发现 marker 不是 `v2` 会直接改写成 `v2`
+ * （见 node.ts）；登录页已无协议切换入口，不再由 Renderer 写这个文件。
  */
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -40,17 +40,10 @@ export function getZCodeServerApiMarkerFilePath(): string {
 }
 
 /**
- * 当前生效的协议模式。优先级：运行时 env > marker > 构建期注入 > 默认 `legacy`。
+ * 当前生效的协议模式。优先级：运行时 env > marker > 构建期注入 > 默认 `v2`。
  *
- * 四层的理由：
- * 1. **运行时 env**：运维/自动化测试临时覆盖，最高优先级。
- * 2. **marker**（`{数据根}/server-api.json`）：用户在登录页选的那一项。安装包到客户机器后
- *    用户改不了环境变量，这条是唯一能让客户自己选协议的通道。
- * 3. **构建期注入**（`ZCODE_SERVER_API`，由 `scripts/build-time-config.mjs` 写入）：
- *    发 V1.x 产品线时把默认值锁成 `legacy`，这样客户即使从没点过切换控件也连旧服务端。
- *    没注入（空串）= 跟随代码默认。
- * 4. **代码默认 `legacy`**：存量客户全部跑旧服务端，新装用户也不该被默认值带到一个
- *    可能还不存在的新服务端上。
+ * 1.5 起客户端不再按它选择实现（Host 无条件装配 Server-V2），保留读取只为
+ * 诊断展示与把旧 marker 纠正回 `v2`。
  *
  * **不缓存**：Host 每次启动读一次即可，但测试与诊断需要在同一进程里看到写入后的新值；
  * 文件只有几十字节，读取代价可忽略。

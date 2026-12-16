@@ -8,59 +8,14 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// migrateGovernance 迁移标准清单、术语白名单、桌面策略与界面模式策略。
+// migrateGovernance 迁移术语白名单、桌面策略与界面模式策略。
+// Reactor：标准库清单改由部署包 resources 资源清单加载，不再从旧库迁移。
 func (r *Runner) migrateGovernance(ctx context.Context) (StepResult, error) {
 	result := StepResult{Name: StepGovernance}
 
-	// 标准清单：按 (standard_no, standard_name) upsert，保留旧 id 无关。
-	standards, updatedStandards := 0, 0
-	err := r.queryLegacy(ctx, `
-		SELECT standard_no, standard_name, coalesce(status,'current'), category, publish_date,
-		       implement_date, abolish_date, replace_info, ident
-		FROM standard ORDER BY id`, nil, func(rows pgx.Rows) error {
-		var no, name, status string
-		var category, replaceInfo, ident *string
-		var publish, implement, abolish any
-		if err := rows.Scan(&no, &name, &status, &category, &publish, &implement, &abolish, &replaceInfo, &ident); err != nil {
-			return err
-		}
-		if r.opts.DryRun {
-			standards++
-			return nil
-		}
-		inserted, err := r.upsert(ctx, `
-			INSERT INTO standard (standard_no, standard_name, status, category, publish_date,
-				implement_date, abolish_date, replace_info, ident)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-			ON CONFLICT (standard_no, standard_name) DO UPDATE SET
-				status = EXCLUDED.status,
-				category = EXCLUDED.category,
-				publish_date = EXCLUDED.publish_date,
-				implement_date = EXCLUDED.implement_date,
-				abolish_date = EXCLUDED.abolish_date,
-				replace_info = EXCLUDED.replace_info,
-				ident = EXCLUDED.ident,
-				updated_at = now()`,
-			no, name, normalizeStandardStatus(status), category, publish, implement, abolish, replaceInfo, ident)
-		if err != nil {
-			return err
-		}
-		if inserted {
-			standards++
-		} else {
-			updatedStandards++
-		}
-		return nil
-	})
-	if err != nil {
-		return result, fmt.Errorf("迁移标准清单: %w", err)
-	}
-	result.Migrated += standards
-	result.Updated += updatedStandards
-
 	// 术语白名单：按 (term, category) upsert。
 	terms, updatedTerms := 0, 0
-	err = r.queryLegacy(ctx, `SELECT term, coalesce(category,'自定义'), aliases, coalesce(is_builtin,false), created_by FROM terminology ORDER BY id`,
+	err := r.queryLegacy(ctx, `SELECT term, coalesce(category,'自定义'), aliases, coalesce(is_builtin,false), created_by FROM terminology ORDER BY id`,
 		nil, func(rows pgx.Rows) error {
 			var term, category string
 			var aliases, createdBy *string
@@ -157,16 +112,6 @@ func (r *Runner) migrateGovernance(ctx context.Context) (StepResult, error) {
 		countUpsert(&result, inserted)
 	}
 	return result, nil
-}
-
-// normalizeStandardStatus 收敛到新库 CHECK 允许的四态。
-func normalizeStandardStatus(status string) string {
-	switch strings.ToLower(strings.TrimSpace(status)) {
-	case "current", "upcoming", "abolished", "unknown":
-		return strings.ToLower(strings.TrimSpace(status))
-	}
-	// 旧库用中文或空值时按「现行」处理，避免整行被约束拒绝。
-	return "current"
 }
 
 // normalizeScopeKind 旧 dept 在新库叫 group。

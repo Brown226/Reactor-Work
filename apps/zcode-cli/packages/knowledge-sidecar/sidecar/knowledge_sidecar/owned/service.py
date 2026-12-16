@@ -71,6 +71,18 @@ _EMBED_FAIL_HINTS = (
     "unsupported",
 )
 
+# 明确「再怎么重试也不会成功」的格式问题。这类失败不进关键词自愈队列：
+# 旧版 Office（.doc/.ppt）没有解析器，每轮重排都必然再失败，只会变成
+# 每 30 秒一次的无效 reindex，把侧车长期占住。
+_UNSUPPORTED_FORMAT_HINTS = (
+    "不受支持",
+    "不支持",
+    "请另存为",
+    "unsupported",
+    "not supported",
+    "parseerror",
+)
+
 
 def _error_looks_like_embedding_failure(*parts: str) -> bool:
     blob = " ".join(str(p or "") for p in parts).lower()
@@ -1219,6 +1231,11 @@ def requeue_embedding_failed_as_keyword(
     Older pipelines marked hard EmbeddingError as parse failure, which kept the
     hub nagging even though keyword search could work. Re-run with
     ``skip_embedding`` so chunks + FTS publish without re-hitting a broken model.
+
+    2026-12-14：**格式不支持**的文档不参与这个自愈。旧版 Office（.doc/.ppt）
+    这类文件每次解析都必然失败，而失败后 ``vector_status`` 也是 failed，会被
+    上面的判定当成「向量失败」反复重排——实测每 30 秒重启一次 reindex，
+    永远好不了，还把侧车一直占着（这就是「知识库一直转圈」的第二个来源）。
     """
     ensure_owned_kb_worker_started()
     kids: list[str] = []
@@ -1277,6 +1294,10 @@ def requeue_embedding_failed_as_keyword(
             if not doc_id or doc_id in active:
                 continue
             scanned += 1
+            # 格式不支持 = 重试多少次都一样，直接跳过，不进自愈队列。
+            blob = f"{row['error_message'] or ''} {row['index_error'] or ''}".lower()
+            if any(hint in blob for hint in _UNSUPPORTED_FORMAT_HINTS):
+                continue
             vec = str(row["vector_status"] or "").lower()
             looks_embed = _error_looks_like_embedding_failure(
                 row["error_message"], row["index_error"]

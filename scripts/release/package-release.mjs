@@ -110,22 +110,27 @@ const delivery = resolveDeliveryRoot(version, options.out);
 /**
  * 服务端协议档校验。
  *
- * V1.x 产品线（版本号 1.x）跑的是旧服务端，桌面包必须在构建期锁 `legacy`，
- * 否则装到客户机器上默认走 Server-V2，一登录就失败。
- * 这里不替调用方决定，只在「1.x 但没声明 legacy」时把风险喊出来，
- * 因为也可能是在给新服务端做 1.x 的内部验证包。
+ * 1.5 起客户端已全面迁移到 Server-V2（`node.ts` 无条件装配 V2，不再读协议档）：
+ * V1.x 产品线（版本号 1.x）的桌面包同样只连 Server-V2。打包时请传
+ * `ZCODE_REACTOR_SERVER_API=v2`（或在构建期留空跟随默认 v2）。
+ * 这里不替调用方决定，只在「1.x 却显式声明了 legacy」时把风险喊出来，
+ * 因为那个值已经不会让客户端回到旧协议，只会让打包元数据与实际行为不一致。
  */
 const serverApi = process.env.ZCODE_REACTOR_SERVER_API?.trim().toLowerCase() ?? "";
 const isLegacyLine = /^1\./.test(version);
 if (options.targets.includes("desktop")) {
-  if (isLegacyLine && serverApi !== "legacy") {
+  if (isLegacyLine && serverApi === "legacy") {
     console.warn(
-      `\n⚠ 版本 ${version} 属于 V1.x 产品线，但 ZCODE_REACTOR_SERVER_API 未设为 legacy。\n` +
-        `  这样打出的包默认连接 Server-V2，客户旧服务端环境将无法登录。\n` +
-        `  如确属内部验证包可忽略；否则请用 ZCODE_REACTOR_SERVER_API=legacy 重新打包。\n`,
+      `\n⚠ 版本 ${version} 设置了 ZCODE_REACTOR_SERVER_API=legacy，但 1.5 起客户端已固定连接 Server-V2。\n` +
+        `  legacy 协议不再装配（旧 /me/* 接口在 Server-V2 上 404，市场会离线）。\n` +
+        `  请改用 ZCODE_REACTOR_SERVER_API=v2 重新打包。\n`,
     );
+  } else if (isLegacyLine && serverApi === "") {
+    console.log(` 服务端协议  v2（Server-V2，1.5 起固定；未显式声明，跟随默认）`);
+  } else if (isLegacyLine) {
+    console.log(` 服务端协议  v2（Server-V2，1.5 起固定）`);
   } else if (serverApi === "legacy") {
-    console.log(` 服务端协议  legacy（旧 JWT，V1.x 产品线）`);
+    console.log(` 服务端协议  legacy（旧 JWT）`);
   }
 }
 
