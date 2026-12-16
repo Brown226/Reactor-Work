@@ -1,6 +1,6 @@
 # 睿核智伴产品门户（官网 + 说明书）
 
-面向使用者与管理员的**离线静态站点**，内容源在仓库根 `portal/`，构建成 Docker 镜像（nginx:alpine）发布到内网。门户已作为 `portal` 服务写入 `server/packages/server/docker/compose.yml`，随服务端全栈 `pnpm docker:up` 一键起，与 identity 同网络、数据互通（下载面与更新日志反代）；它与服务端仍**各自独立构建**，改门户不需要重发服务端镜像。
+面向使用者与管理员的**离线静态站点**，内容源在仓库根 `portal/`，构建成 Docker 镜像（nginx:alpine）发布到内网。门户独立构建为 Docker 镜像发布到内网（老 `server/` 工作区已退役，服务端部署改由 `Server-V2/` 承担）；门户与后端各自独立构建，改门户不需要重发服务端镜像。
 
 | 入口 | 内容 |
 | --- | --- |
@@ -56,13 +56,13 @@ cd server && pnpm docker:up        # 起 pg + ldap + identity + gateway + portal
 #   导入目标机器后单跑容器，并改 nginx.conf 的 $reactor_origin 指向可达地址。
 ```
 
-镜像只包含静态文件与 nginx，**不含任何业务状态、凭据与构建工具**；升级门户 = 换镜像 tag（`docker compose -f packages/server/docker/compose.yml up -d --build portal`），服务端不重启也不受影响。
+镜像只包含静态文件与 nginx，**不含任何业务状态、凭据与构建工具**；升级门户 = 换镜像 tag 并重启门户容器，服务端不重启也不受影响。
 
 ### 首页下载入口与更新日志的部署前提
 
 官网首页的「下载睿核智伴」按钮用**同源相对路径** `/download`，`changelog.html` 从 `/api/v1/releases/changelog` 拉服务端发布说明，两者都由 `nginx.conf` 反代到服务端 identity 的更新下发面（`/download`、`/api/v1/releases/published`、`/api/v1/releases/changelog`、安装包产物）。这带来一个前提：
 
-- **门户需能访问到服务端**。门户已作为 `portal` 服务写进 `server/packages/server/docker/compose.yml`，与 identity 同处 `reactor-desktop` 默认网络，上游容器名 `identity:8791` 直接可解析——**无需任何额外配置**。
+- **门户需能访问到服务端**。门户容器要接入 Server-V2 所在网络并能解析其后端服务地址；老 `server/` 编排已退役，不再沿用其中的 `portal` 服务定义。
 - 只有**单独部署门户**（脱离服务端编排、与 identity 不同网）时，才需要改 `nginx.conf` 里 `$reactor_origin` 一行（如 `10.x.x.x:8791`）。
 - 上游解析不到或服务端未起时，**门户照常运行**：下载相关路径返回 502，更新日志页**静默保留 v1.0.0 静态基线**，均不影响官网与说明书的静态浏览。
 

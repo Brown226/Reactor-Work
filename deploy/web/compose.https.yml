@@ -11,9 +11,6 @@
 # 前置：先在 config/ 下生成证书（./gen-self-signed.sh <服务器IP>），
 #       或放入企业 CA 签发的 server.crt / server.key。
 #
-# ⚠ dev 编排（server/packages/server/docker/compose.yml）的服务名是 web，
-#   不是 reactor-web；在 dev 栈启用 HTTPS 时需要把下面的 reactor-web 改成 web。
-
 services:
   nginx:
     image: docker.1ms.run/library/nginx:alpine

@@ -7,7 +7,7 @@
  *   V<version>/
  *     desktop/   Reactor-<version>-win-x64.exe + blockmap + latest.yml
  *     web/       images/reactor-web-v<version>.tar.gz + compose + build/
- *     server/    images/{reactor-desktop-server,reactor-portal,openldap,pgvector}.tar.gz
+ *     server/    images/reactor-portal.tar.gz（历史目录名，仅门户镜像）
  *     docs/      更新说明
  *     MANIFEST.sha256
  */
@@ -47,8 +47,6 @@ export const paths = {
   repoRoot,
   desktopPackage: join(repoRoot, "packages", "desktop"),
   webDeploy: join(repoRoot, "deploy", "web"),
-  serverWorkspace: join(repoRoot, "server"),
-  serverDockerDir: join(repoRoot, "server", "packages", "server", "docker"),
   portal: join(repoRoot, "portal"),
   cliPackage: join(repoRoot, "apps", "zcode-cli", "packages", "cli"),
   corePackage: join(repoRoot, "apps", "zcode-cli", "packages", "core"),

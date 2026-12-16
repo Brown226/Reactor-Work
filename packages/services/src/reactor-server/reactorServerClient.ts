@@ -25,7 +25,7 @@ export type { ReactorUsageGroupBy, ReactorUsageSummary, ReactorUsageSummaryRow }
 /**
  * 企业服务端的 HTTP 客户端（薄封装，不做重试与状态）。
  *
- * 严守服务端契约（见 `server/packages/server/src/identity/routes.ts`）：
+ * 严守 Server-V2 服务端契约（旧 server 工作区已退役）：
  *  - 错误体是 `{ error: { code, message } }`，`code` 多为字符串化的 HTTP 状态；
  *  - access 剩余不足 5 分钟时，**任何鉴权响应**都会带 `x-new-token`，不消费它就会在 2h 后被全量 401；
  *  - 网关令牌与 access 令牌 audience 不同，**不可混用**（混用必然 401）。

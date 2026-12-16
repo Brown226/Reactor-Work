@@ -3,13 +3,13 @@ import type { AgentPermissionMode } from "./subagents-types.js";
 /**
  * 企业服务端 Agent 下发契约（P3）——客户端侧唯一的 payload shape 与 normalize。
  *
- * 事实源：`server/packages/server/src/agents/repo.ts` 的 `toAgentPayload`（`AgentDefinition`）。
+ * 事实源：Server-V2 服务端 `toAgentPayload`（`AgentDefinition`）。
  * 不在 services 里手写第二份 shape：服务端加字段/改缺省时，必须在这里显式跟随，
  * 否则两端会静默漂移（与技能契约 `skills-types.ts` 同纪律）。
  * 字段映射正本见 docs/未完成/未完成-服务端接线-方案-v1.md §4.4；实施计划 docs/已完成/已完成-服务端接线-P3-Agent下发.md。
  */
 
-/** 服务端 policyMode 词表（`server/packages/shared/src/audit.ts` 的 `AuditPolicyMode`）。 */
+/** 服务端 policyMode 词表（Server-V2 `AuditPolicyMode`）。 */
 export type ServerAgentPolicyMode = "readonly" | "balanced" | "trust" | "strict";
 
 /** 预设 sessionType（下发面带出；v1 不物化，留给「以此专家开会话」薄封装）。 */

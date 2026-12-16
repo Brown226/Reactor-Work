@@ -8,7 +8,6 @@
  * target：
  *   desktop   桌面端 Windows x64 安装包（唯一受支持的桌面平台）
  *   web       Web 端镜像 reactor-web:v<version>
- *   server    服务端镜像 reactor-desktop-server:local + openldap + pgvector
  *   portal    产品门户镜像 reactor-portal:v<version>
  *   all       以上全部
  *
@@ -17,7 +16,7 @@
  *                      也可用环境变量 REACTOR_DELIVERY_ROOT）
  *   --version <v>      覆盖版本号（默认取仓库根 package.json）
  *   --reuse-assets     复用已有 Web 能力资产（bundled-tools），不重新下载
- *   --skip-build       跳过构建，只重新导出（仅 web/server/portal 有意义）
+ *   --skip-build       跳过构建，只重新导出（仅 web/portal 有意义）
  *   --verify           结束后校验交付包 MANIFEST 全量
  *   --dry-run          只打印将要执行的步骤
  *
@@ -36,13 +35,11 @@ import { deliveryRoot as resolveDeliveryRoot, repoVersion } from "./lib/context.
 import { verifyManifest } from "./lib/manifest.mjs";
 import { packageDesktop } from "./targets/desktop.mjs";
 import { packageWeb } from "./targets/web.mjs";
-import { packageServer } from "./targets/server.mjs";
 import { packagePortal } from "./targets/portal.mjs";
 
 const TARGETS = {
   desktop: packageDesktop,
   web: packageWeb,
-  server: packageServer,
   portal: packagePortal,
 };
 
@@ -71,7 +68,7 @@ function parseArgs(argv) {
     }
   }
   if (options.targets.includes("all")) {
-    options.targets = ["desktop", "web", "server", "portal"];
+    options.targets = ["desktop", "web", "portal"];
   }
   for (const target of options.targets) {
     if (!TARGETS[target]) {
@@ -86,7 +83,7 @@ function printUsage() {
     [
       "用法：node scripts/release/package-release.mjs <target> [选项]",
       "",
-      "target: desktop | web | server | portal | all",
+      "target: desktop | web | portal | all",
       "选项：",
       "  --out <dir>     交付目录（默认 E:\\工作\\Reactor-版本更新\\V<version>）",
       "  --version <v>   覆盖版本号（默认取仓库根 package.json）",
@@ -180,7 +177,6 @@ console.log(
   [
     "",
     "⚠ 打包脚本只覆盖镜像与桌面安装包。下列文件是人工维护的，请自行确认是否需要同步：",
-    "   server/compose.yml、server/.env、server/load-and-up.sh、server/部署说明.md",
     "   web/compose.yml、web/.env、web/load-and-up.sh、web/部署说明.md",
     "   docs/更新说明-*.md、README.md",
   ].join("\n"),

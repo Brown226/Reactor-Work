@@ -1,7 +1,7 @@
 /**
  * 密码强度规则（客户端与服务端同口径的唯一出处）。
  *
- * 服务端权威实现在 `server/packages/server/src/identity/passwords.ts` 的
+ * 服务端权威实现在 Server-V2 服务端的对应密码策略模块中（旧 server 工作区已退役），其
  * `validatePasswordStrength`；这里做同一套判据，目的是**在提交前就拦住**，
  * 少一次无效请求。两边规则若需调整必须同步改——这是刻意接受的少量重复，
  * 换来的好处是 UI 不必等服务端响应才知道自己填得行不行。

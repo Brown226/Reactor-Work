@@ -37,7 +37,7 @@ const logger = createServiceLogger("serverSkillSync");
 /** 技能名先过 pattern 再当目录名（与管理端同口径）。 */
 const SKILL_NAME_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
-/** 与 server/packages/shared/src/skills.ts 的 SKILL_FILE_LIMITS 同值；客户端落盘前再验一次。 */
+/** 与 Server-V2 服务端的技能文件限制同值；客户端落盘前再验一次。 */
 const SKILL_FILE_LIMITS = {
   maxFiles: 200,
   maxFileBytes: 512 * 1024,

@@ -1,7 +1,7 @@
 /**
  * 企业服务端技能市场契约（专家·技能市场 M1）——客户端侧唯一的 payload shape 与 normalize。
  *
- * 事实源：`server/packages/shared/src/skills.ts` 的 `SkillCatalogItem`（`GET /me/skills/catalog`
+ * 事实源：Server-V2 服务端技能市场契约的 `SkillCatalogItem`（`GET /me/skills/catalog`
  * 分页条目、`GET /me/skills/featured` 精选条目、安装/收藏写操作回带的 `skill` 字段同形）。
  * 与专家侧 `server-agents-types.ts` 同纪律：服务端加字段/改缺省必须在这里显式跟随，
  * services 层不再手写第二份 shape（方案见 docs/未完成/未完成-专家技能市场-方案-v1.md §2/§4/§5.3）。
@@ -70,7 +70,7 @@ export interface ServerSkillCatalogItem {
   /** 已安装版本 ≠ 服务端版本（有更新可升级）。 */
   readonly hasUpdate: boolean;
   // 示例词类字段（starters/examples/prompts）：服务端 catalog 条目**暂无**（方案 §7-U7 已核对
-  // server/packages/shared/src/skills.ts），出现后在此显式跟进，不在客户端伪造。
+  // Server-V2 服务端契约），出现后在此显式跟进，不在客户端伪造。
 }
 
 /** `GET /me/skills/catalog` 分页响应（服务端 `SkillCatalogPage`）。 */

@@ -14,7 +14,7 @@ import { resolveServerSkillRoot } from "../src/server-skills/serverSkillsRoot.js
 /**
  * M2 市场出口（技能详情 `GET /me/skills/:name`、套件 `/me/bundles*`）的行为测试。
  * 覆盖：shared normalize 兜底口径、服务端 404 透传、套件整套安装后的落盘 reconcile。
- * 端点形状事实源：server/packages/server/src/skills/routes.ts（只读参考）。
+ * 端点形状以 Server-V2 服务端契约与现有测试为准（旧 server 工作区已退役）。
  */
 
 interface FakeServerRoute {

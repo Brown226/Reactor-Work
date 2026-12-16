@@ -7,7 +7,7 @@
  * 三边必须用同一份匹配规则，否则「同一份策略三种解释」。写入者**只有** Host 的
  * `ReactorPolicyCache`（见 docs/未完成/未完成-服务端接线-P4-用量上报与策略.md §3、§4.3）。
  *
- * 词表与服务端 `server/packages/shared/src/audit.ts` 的 `AuditPolicyMode` 相同：
+ * 词表与 Server-V2 服务端审计契约的 `AuditPolicyMode` 相同：
  * `plan | build | edit | yolo`，旧词只在读时映射（D2）。
  *
  * 注意：本模块会被**渲染层**经 `@zcode/shared` barrel 求值（vite dev 下 barrel 全量执行），
@@ -68,7 +68,7 @@ const PRODUCT_DOCS_URL_MAX_LENGTH = 500;
 
 /**
  * 归一化产品文档地址：仅接受 http/https，其余（空串 / 非法协议 / 超长 / 非字符串）→ null。
- * 与服务端 `server/packages/server/src/audit/repo.ts` 的同名函数各有一份实现
+ * 与服务端同名函数各有一份实现
  * （两个 workspace 不共享运行时），改规则必须同步。
  */
 export function normalizeProductDocsUrl(value: unknown): string | null {
@@ -96,7 +96,7 @@ export interface ReactorDesktopPolicy {
   productDocsUrl: string | null;
   /**
    * 该用户可用的界面模式（`coding` 为编程模式）。**由服务端按 viewer 计算**，
-   * 与服务端 `server/packages/shared/src/audit.ts` 的同名字段一一对应（两 workspace
+   * 与服务端 `AuditPolicy` 的同名字段一一对应（两端
    * 不共享运行时，改口径必须同步）。
    *
    * 缺省 = 白名单关闭（不含 `coding`），与产品规则一致：编程模式只对配置了受众的人开放。
@@ -136,7 +136,7 @@ export interface ReactorDesktopPolicy {
   blockedPlugins: string[];
   /**
    * 托管 MCP（治理平面 P0）：企业登记的 MCP 服务与逐工具三档策略。
-   * 与服务端 `server/packages/shared/src/audit.ts` 的 `ManagedMcpPolicy` 手工同步。
+   * 与 Server-V2 服务端的 `ManagedMcpPolicy` 手工同步。
    *
    * 红线：payload **不含凭据、不含上游地址** —— 端侧调用一律经服务端 relay；
    * 缺省 = `{ servers: [] }`（无托管），绝不因解析失败放大（见 normalize）。
@@ -147,7 +147,7 @@ export interface ReactorDesktopPolicy {
    * 策略内容寻址版本（治理吸收第二批）：策略本体或托管面任一变化即变化。
    * 端侧 `PermissionService` 据此判定会话级「不再询问」授权是否失效（版本变化即清空
    * session allow）。缺省（老服务端/未登录）= undefined = 不联动，行为与现状一致。
-   * 与服务端 `server/packages/shared/src/audit.ts` 的同名字段手工同步（两 workspace
+   * 与服务端同名字段手工同步（两端
    * 不共享运行时）。
    */
   policyVersion?: string;
