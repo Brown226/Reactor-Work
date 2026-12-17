@@ -4,6 +4,8 @@
  * 拆出来的理由是 docx 与 xlsx 必须是同一条信息口径：报告的判定状态（查了没问题 / 没查到引用 /
  * 没查成）、库快照、覆盖缺口这些字段，不能只在一种格式里有 —— 收报告的人可能只看其中一种。
  * 所以元信息由 `reportMetaRows()` 一处产出，两个渲染器各自排版。
+ *
+ * 版式对标《报告审查意见》：docx 按「审查维度」分节、每节一张三列小表；xlsx 仍是七列明细表。
  */
 import { basename, dirname, extname, join, resolve } from "node:path";
 
@@ -12,13 +14,14 @@ import type { ExportReviewReportInput, ReviewReportIssue } from "@zcode/contract
 /** 单个 Excel 单元格上限 32767，留出余量。 */
 export const EXCEL_CELL_LIMIT = 32_000;
 
+/** 旧的三级措辞，xlsx 明细表与问题统计沿用。 */
 export const SEVERITY_LABEL: Record<ReviewReportIssue["severity"], string> = {
   error: "必须修改",
   warning: "建议修改",
   info: "提示",
 };
 
-/** 问题表的列顺序与表头：docx 与 xlsx 共用，避免两种格式的列对不上。 */
+/** xlsx 问题明细表的列顺序与表头（docx 改成按维度分节的三列表，不再共用这份列定义）。 */
 export const ISSUE_TABLE_HEADERS = [
   "序号",
   "严重度",
@@ -36,6 +39,9 @@ export const CONCLUSION_LABEL: Record<ExportReviewReportInput["conclusion"], str
   partial: "仅覆盖部分范围",
   not_checked: "未完成审查",
 };
+
+/** code 里读不出中文类别前缀时归入的兜底维度。 */
+export const OTHER_DIMENSION = "其他问题";
 
 /**
  * 文本净化：去掉控制字符（保留 \t\n）、脱掉模型的 markdown 行内强调记号、并截断超长单元格。
@@ -134,8 +140,16 @@ export function basisMetaLines(input: ExportReviewReportInput): string[] {
 
 /** 库覆盖缺口免责：库里没有的体系判不出对错，必须显式告知，不能让人误读成「编号有错」。 */
 export function coverageDisclaimer(input: ExportReviewReportInput): string | null {
-  const families = input.basis?.uncoveredFamilies ?? [];
+  const families = (input.basis?.uncoveredFamilies ?? []).map((item) => item.trim()).filter(Boolean);
   if (families.length === 0) return null;
+  // 约定只填标准体系简称；若调用方仍塞进整句（如知识库不可用的说明），改用直述句，避免拼出病句。
+  const looksLikeFamilyList = families.every(
+    (item) => item.length <= 12 && !/[，。；;,.、\s]/.test(item),
+  );
+  if (!looksLikeFamilyList) {
+    const note = families.map((item) => item.replace(/[。；;]+$/u, "")).join("；");
+    return `数据边界：${note}。`;
+  }
   // 这句会直接印进 docx/xlsx：不带 markdown 记号（报告里没有渲染器，`**` 会原样显示）。
   return (
     `数据边界：本库当前未覆盖 ${families.join("、")} 等标准体系，` +
@@ -147,41 +161,138 @@ export function coverageDisclaimer(input: ExportReviewReportInput): string | nul
 export const REPORT_DISCLAIMER =
   "本报告由 Agent 依据给定依据自动生成，供复核参考；正式交付前请由专业人员确认。";
 
+/** 一条问题所属的审查维度：显式 `dimension` 优先，其次取 `code` 的中文类别前缀（`数据一致性-001` → `数据一致性`）。 */
+export function issueDimension(issue: ReviewReportIssue): string {
+  const explicit = issue.dimension?.trim();
+  if (explicit) return explicit;
+  const code = issue.code.trim();
+  const match = code.match(/^([^\-－—_:：]+)[\-－—_:：]/);
+  if (match) {
+    const prefix = match[1]!.trim();
+    if (/[\u4e00-\u9fff]/.test(prefix)) return prefix;
+  }
+  if (/[\u4e00-\u9fff]/.test(code)) return code;
+  return OTHER_DIMENSION;
+}
+
+export interface IssueDimensionGroup {
+  dimension: string;
+  issues: ReviewReportIssue[];
+}
+
+/** 按审查维度分组（保持维度首次出现的顺序，组内保持输入顺序）。 */
+export function groupIssuesByDimension(issues: ReviewReportIssue[]): IssueDimensionGroup[] {
+  const groups = new Map<string, ReviewReportIssue[]>();
+  for (const issue of issues) {
+    const dimension = issueDimension(issue);
+    const bucket = groups.get(dimension);
+    if (bucket) bucket.push(issue);
+    else groups.set(dimension, [issue]);
+  }
+  return [...groups.entries()].map(([dimension, items]) => ({ dimension, issues: items }));
+}
+
+/** 行内优先级标签：显式 `priority` 优先；文字类维度用「必改/应改」，其余用「高/中/提示」。 */
+export function issuePriorityLabel(issue: ReviewReportIssue, dimension = issueDimension(issue)): string {
+  const explicit = issue.priority?.trim();
+  if (explicit) return explicit;
+  if (/文字|错别字|标点/.test(dimension)) {
+    return issue.severity === "error" ? "必改" : issue.severity === "warning" ? "应改" : "提示";
+  }
+  return issue.severity === "error" ? "高" : issue.severity === "warning" ? "中" : "提示";
+}
+
+/** 位置文本：优先人读的 `location`，没有就退回行号。 */
+export function issueLocationText(issue: ReviewReportIssue): string {
+  const location = issue.location?.trim();
+  if (location) return location;
+  if (issue.line) return `第 ${issue.line} 行`;
+  return "";
+}
+
+/** 问题单元格里的证据句：`原文：三(三)1“…”`；没有原文片段时退回 `位置：…`。 */
+export function issueEvidenceText(issue: ReviewReportIssue): string {
+  const quoted = issue.quoted?.trim();
+  const location = issueLocationText(issue);
+  if (quoted) return `原文：${location ? `${location} ` : ""}“${quoted}”`;
+  if (location) return `位置：${location}`;
+  return "";
+}
+
+export interface DocxIssueParts {
+  index: string;
+  tag: string;
+  message: string;
+  evidence: string;
+  suggestion: string;
+}
+
+/** docx 三列表的一行内容：序号 / 问题（含原文定位）/ 处理建议。 */
+export function docxIssueParts(
+  issue: ReviewReportIssue,
+  indexInDimension: number,
+  dimension: string,
+): DocxIssueParts {
+  return {
+    index: String(indexInDimension + 1),
+    tag: `【${issuePriorityLabel(issue, dimension)}】`,
+    message: issue.message.trim(),
+    evidence: issueEvidenceText(issue),
+    suggestion: issue.suggestion?.trim() || "—",
+  };
+}
+
+/** 「问题统计」一行：`数据一致性 2 项（高 1／中 1）；……；合计 3 项（必须修改 1／建议修改 1／提示 1）`。 */
+export function problemStatsLine(issues: ReviewReportIssue[]): string {
+  if (issues.length === 0) return "0 项";
+  const segments = groupIssuesByDimension(issues).map((group) => {
+    const labelCounts = new Map<string, number>();
+    for (const issue of group.issues) {
+      const label = issuePriorityLabel(issue, group.dimension);
+      labelCounts.set(label, (labelCounts.get(label) ?? 0) + 1);
+    }
+    const detail = [...labelCounts.entries()].map(([label, count]) => `${label} ${count}`).join("／");
+    return `${group.dimension} ${group.issues.length} 项（${detail}）`;
+  });
+  const counts = countBySeverity(issues);
+  return `${segments.join("；")}；合计 ${issues.length} 项（必须修改 ${counts.error}／建议修改 ${counts.warning}／提示 ${counts.info}）`;
+}
+
+/** 报告附录（审查方法与边界）：方法说明 + 库快照 + 数据边界免责。docx 排成小字，xlsx 进摘要 sheet。 */
+export function reportAppendixLines(input: ExportReviewReportInput): string[] {
+  const lines: string[] = [];
+  const methodology = input.methodology?.trim();
+  if (methodology) lines.push(methodology);
+  lines.push(...basisMetaLines(input));
+  const disclaimer = coverageDisclaimer(input);
+  if (disclaimer) lines.push(disclaimer);
+  return lines;
+}
+
 /**
- * 元信息表 —— docx 排成两列小表，xlsx 排成「摘要」sheet，**内容完全一致**。
+ * 元信息表 —— docx 排成带表头的两列小表，xlsx 排成「摘要」sheet，**内容完全一致**。
  *
- * `conclusion` 与 `coverage.referenceCount` 必须在这里出现：报告最该被复核的就是「到底查没查成」，
- * 而 docx 版此前只在 issue 为空时才写它，等于最需要看的时候看不到。
+ * 顺序照《报告审查意见》：审查对象 / 审查范围 / 问题统计 / 审查日期，再接合规需要的结论状态与引用数。
+ * `conclusion` 与 `coverage.referenceCount` 必须在这里出现：报告最该被复核的就是「到底查没查成」。
  */
 export function reportMetaRows(
   input: ExportReviewReportInput,
   generatedAt: string,
 ): Array<[string, string]> {
-  const counts = countBySeverity(input.issues);
-  const rows: Array<[string, string]> = [["生成时间", generatedAt]];
-  if (input.sourcePath) rows.push(["被审文件", input.sourcePath]);
+  const rows: Array<[string, string]> = [];
+  rows.push(["审查对象", input.sourcePath ? basename(input.sourcePath) : input.title]);
   if (input.scope) rows.push(["审查范围", input.scope]);
-  for (const line of basisMetaLines(input)) {
-    const separator = line.indexOf("：");
-    rows.push([line.slice(0, separator), line.slice(separator + 1)]);
-  }
+  rows.push(["问题统计", problemStatsLine(input.issues)]);
+  rows.push(["审查日期", generatedAt]);
+  rows.push(["结论状态", CONCLUSION_LABEL[input.conclusion]]);
+  if (input.issues.length === 0) rows.push(["结论说明", emptyIssuesStatement(input)]);
   if (input.coverage?.referenceCount !== undefined) {
     rows.push(["核对引用数", `${input.coverage.referenceCount} 条`]);
   }
-  rows.push(["结论状态", CONCLUSION_LABEL[input.conclusion]]);
-  if (input.issues.length === 0) {
-    rows.push(["结论说明", emptyIssuesStatement(input)]);
-  }
-  rows.push([
-    "问题合计",
-    `${input.issues.length} 条（必须修改 ${counts.error}／建议修改 ${counts.warning}／提示 ${counts.info}）`,
-  ]);
-  const disclaimer = coverageDisclaimer(input);
-  if (disclaimer) rows.push(["数据边界", disclaimer]);
   return rows;
 }
 
-/** 问题行 → 表格单元格文本（两套渲染器共用的列顺序）。 */
+/** 问题行 → xlsx 明细表的单元格文本（七列）。 */
 export function issueRowValues(issue: ReviewReportIssue, index: number): string[] {
   return [
     String(index + 1),

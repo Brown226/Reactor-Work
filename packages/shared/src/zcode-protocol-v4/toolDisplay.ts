@@ -57,6 +57,9 @@ export const reviewIssuesDisplaySchema = z
             matchedOccurrence: z.number().int().nonnegative().optional(),
             matchKind: z.enum(["exact", "normalized", "not_found"]).optional(),
             located: z.boolean().optional(),
+            // 结构化位置（章节/表格/段落）。contracts 侧早就带着它，协议侧漏声明时
+            // strict 校验会把整条 display 丢弃，审查卡片因此完全消失。
+            location: z.string().max(200).nullable().optional(),
           })
           .strict(),
       )

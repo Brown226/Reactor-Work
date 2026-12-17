@@ -15,17 +15,28 @@ import {
 
 import type { ExportReviewReportInput, ReviewReportIssue } from "@zcode/contracts";
 
-import { REPORT_TABLE_COLUMNS } from "./docx-style.js";
 import {
   ISSUE_TABLE_HEADERS,
   countBySeverity,
   issueRowValues,
+  reportAppendixLines,
   reportMetaRows,
   sanitizeReportText,
 } from "./report-content.js";
 
 /** Excel 列宽单位是「字符数」。按同比例的 170 字符摊开：比 docx 宽，因为 Excel 可以横向滚动。 */
 const TOTAL_COLUMN_CHARS = 170;
+
+/** xlsx 明细表仍是七列（docx 已改成按维度分节的三列小表，不再共用这份列配比）。 */
+export const XLSX_ISSUE_COLUMNS = [
+  { key: "index", percent: 5 },
+  { key: "severity", percent: 8 },
+  { key: "code", percent: 12 },
+  { key: "location", percent: 16 },
+  { key: "quoted", percent: 18 },
+  { key: "message", percent: 23 },
+  { key: "suggestion", percent: 18 },
+] as const;
 
 const SEVERITY_ARGB: Record<ReviewReportIssue["severity"], string> = {
   error: `FF${T.color.error}`,
@@ -65,7 +76,7 @@ export async function buildXlsxReport(
   workbook.title = input.title;
 
   const sheet = workbook.addWorksheet("问题清单");
-  sheet.columns = REPORT_TABLE_COLUMNS.map((column, index) => ({
+  sheet.columns = XLSX_ISSUE_COLUMNS.map((column, index) => ({
     header: ISSUE_TABLE_HEADERS[index] ?? column.key,
     key: column.key,
     width: Math.max(6, Math.round((TOTAL_COLUMN_CHARS * column.percent) / 100)),
@@ -106,7 +117,7 @@ export async function buildXlsxReport(
   if (input.issues.length > 0) {
     sheet.autoFilter = {
       from: { row: 1, column: 1 },
-      to: { row: input.issues.length + 1, column: REPORT_TABLE_COLUMNS.length },
+      to: { row: input.issues.length + 1, column: XLSX_ISSUE_COLUMNS.length },
     };
   }
   sheet.eachRow((row) => {
@@ -123,10 +134,21 @@ export async function buildXlsxReport(
     cell.fill = HEADER_FILL;
     cell.border = HEADER_RULE;
   });
+  const appendixRows = reportAppendixLines(input).map((line): [string, string] => {
+    const separator = line.indexOf("：");
+    return separator > 0 ? [line.slice(0, separator), line.slice(separator + 1)] : ["审查方法与边界", line];
+  });
   const summaryRows: Array<[string, string]> = [
     ["报告标题", input.title],
+    ...(input.subtitle?.trim() ? ([["副标题", input.subtitle.trim()]] as Array<[string, string]>) : []),
     ...reportMetaRows(input, generatedAt),
-    // 三个计数单独成行：Excel 里要能按严重度一眼看到条数（docx 里已并入「问题合计」）。
+    ...(input.summary?.trim() ? ([["总体评价", input.summary.trim()]] as Array<[string, string]>) : []),
+    ...appendixRows,
+    ...(input.closingAdvice?.trim() ? ([["处理建议", input.closingAdvice.trim()]] as Array<[string, string]>) : []),
+    ...(input.verificationChecklist && input.verificationChecklist.length > 0
+      ? ([["数据核实清单", input.verificationChecklist.map((item) => `□ ${item}`).join("\n")]] as Array<[string, string]>)
+      : []),
+    // 三个计数单独成行：Excel 里要能按严重度一眼看到条数（docx 里已并入「问题统计」）。
     ["必须修改", String(counts.error)],
     ["建议修改", String(counts.warning)],
     ["提示", String(counts.info)],

@@ -32,10 +32,8 @@ export const DEFAULT_ENABLED_OFFICIAL_PLUGIN_IDS: ReadonlySet<string> = new Set(
   "skill-creator@zcode-plugins-official",
   "plugin-creator@zcode-plugins-official",
   "zcode-guide@zcode-plugins-official",
-  // 审查技能：文件审查板块只保留综合审查技能随包内置。
-  // 该集合必须与 official-plugin-definitions.ts 里标了 defaultEnabled 的插件逐一对应，
-  // bootstrap 的 default-enabled-ids.test.ts 机械对照两者。
-  "review-skills@zcode-plugins-official",
+  // 2026-12-17：review-skills（综合审查技能）已下线，不再默认启用、不在市场露出。
+  // 审查主干由 Agent 自身完成；标准引用核对在文档解析后自动触发 KnowledgeCheck。
   // 2026-12-09：obsidian / accounting-and-reporting / research / analytics /
   // file-tools / ocr-tools / dwg-tools / visualize / zcode-mcp-app-dev 已从内置移出，
   // 改由企业服务端 reactor-plugins 市场按需安装（管理员可下架与热更新），

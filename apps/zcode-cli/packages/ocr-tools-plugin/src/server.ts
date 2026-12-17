@@ -42,7 +42,7 @@ export function createOcrToolsMcpServer(): Server {
     {
       capabilities: { tools: {} },
       instructions:
-        "Offline image/scanned-PDF text recognition (PP-OCR via bundled office-engines Python). Use ocr_scan when Read on a PDF yields no text layer, or the user attaches a scan/photo. For electronic Office/PDF body text use parse_document (file-tools); for DWG use dwg-tools.",
+        "Offline image/scanned-PDF text recognition (PP-OCR via bundled office-engines Python). Use ocr_scan when Read on a PDF yields no text layer, or the user attaches a scan/photo; it writes a canonical text artifact and returns textPath for review tools. For electronic Office/PDF body text use parse_document (file-tools); for DWG use dwg-tools.",
     },
   );
 

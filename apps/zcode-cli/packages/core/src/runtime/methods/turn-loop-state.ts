@@ -141,6 +141,8 @@ export interface RegularTurnLoopState {
   toolCallCount: number;
   /** 当前 Turn 的 provider-local history；Turn 结束后直接释放。 */
   turnRequestState: TurnRequestState;
+  /** 本轮已自动触发过标准引用核对的 textPath，防止同一文档重复注入提醒。 */
+  autoStandardReviewTextPaths?: Set<string>;
   /** 当前 turn 不向 provider 暴露的工具名；registry 仍保留，供执行边界做纵深校验。 */
   pluginDiscoveryUi?: boolean;
   toolDisallowlist?: readonly string[];

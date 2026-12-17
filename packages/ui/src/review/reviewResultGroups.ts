@@ -305,7 +305,8 @@ export function collectReviewResults(rows: readonly AssistantWorkRow[]): ReviewR
   sectionList.sort((left, right) => right.totals.total - left.totals.total);
 
   return {
-    hasContent: sectionList.length > 0 || terminology.length > 0,
+    // 面板只承载“要处理的问题”：没有问题（包括全部通过、只有 stale/notice、术语结果）时不下发面板。
+    hasContent: totals.total > 0,
     sections: sectionList,
     terminology,
     totals,
@@ -355,13 +356,29 @@ export function filterReviewResultGathering(
       return { ...section, codeGroups, totals: countTotals(codeGroups.flatMap((group) => group.items)) };
     })
     .filter((section) => section.codeGroups.length > 0);
+  // 术语卡片不按严重度归属：严重度筛选时隐藏；搜索词可匹配词条与提示。
+  const terminology =
+    filter !== "all"
+      ? []
+      : gathering.terminology.flatMap((card) => {
+          if (!needle) return [card];
+          const matchesText = (value: string) => value.toLowerCase().includes(needle);
+          const whitelisted = card.whitelisted.filter(matchesText);
+          const remaining = card.remaining.filter(matchesText);
+          if (whitelisted.length === 0 && remaining.length === 0 && !matchesText(card.notice ?? "")) {
+            return [];
+          }
+          return [{ ...card, whitelisted, remaining }];
+        });
   const totals = countTotals(sections.flatMap((section) => section.codeGroups.flatMap((group) => group.items)));
   return {
     ...gathering,
-    hasContent: totals.total > 0 || gathering.terminology.length > 0,
+    // 筛选只影响展示哪些条，不改变“本轮原本有没有问题”：有问题的面板筛到 0 条时仍保留，便于清筛选。
+    hasContent: gathering.hasContent,
     sections,
+    terminology,
     totals,
-    passed: 0,
+    passed: gathering.passed,
   };
 }
 

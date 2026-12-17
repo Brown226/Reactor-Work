@@ -6405,6 +6405,7 @@ function toProtocolToolCallDisplay(
     case "node_repl_images":
     case "task_output":
     case "respond_to_coordinator":
+    case "review_issues":
     case "mcp_tool":
     case "create_workflow":
     // 观察类工作流工具的五个 display kind——shared 侧 toolCallDisplaySchema 已同步加

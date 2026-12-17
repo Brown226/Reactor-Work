@@ -89,6 +89,55 @@ test("采纳标记按会话 scope 隔离：切换 scope 清空上一会话标记
   useReviewMarksStore.getState().clear();
 });
 
+test("批量采纳：一次提交完成全部采纳/取消，混合状态只补未采纳项", () => {
+  const store = useReviewMarksStore.getState();
+  store.ensureScope("session-batch");
+  const a = mark({ key: "batch:a", markedAt: 0 });
+  const b = mark({ key: "batch:b", markedAt: 0 });
+  store.toggle(a as never, 50);
+  store.toggleMany([a, b] as never, 100);
+  const mixed = useReviewMarksStore.getState().marks;
+  assert.equal(mixed["batch:a"]!.markedAt, 50, "已采纳项不重复改写时间");
+  assert.equal(mixed["batch:b"]!.markedAt, 100);
+  store.toggleMany([a, b] as never, 200);
+  assert.equal(Object.keys(useReviewMarksStore.getState().marks).length, 0);
+  store.clear();
+});
+test("采纳标记按 scope 落 sessionStorage，重载后可恢复", () => {
+  const memory = new Map<string, string>();
+  const previousWindow = (globalThis as { window?: unknown }).window;
+  (globalThis as { window?: unknown }).window = {
+    sessionStorage: {
+      getItem: (key: string) => (memory.has(key) ? (memory.get(key) as string) : null),
+      setItem: (key: string, value: string) => {
+        memory.set(key, value);
+      },
+      removeItem: (key: string) => {
+        memory.delete(key);
+      },
+    },
+  };
+  try {
+    const store = useReviewMarksStore.getState();
+    store.ensureScope("session-persist");
+    store.toggle(mark({ key: "persist:a" }) as never, 10);
+    assert.equal(useReviewMarksStore.getState().marks["persist:a"]?.markedAt, 10);
+    const raw = memory.get("reactor:review-marks:session-persist");
+    assert.ok(raw && raw.includes("persist:a"));
+    useReviewMarksStore.getState().ensureScope("session-other");
+    assert.equal(Object.keys(useReviewMarksStore.getState().marks).length, 0);
+    useReviewMarksStore.getState().ensureScope("session-persist");
+    assert.equal(useReviewMarksStore.getState().marks["persist:a"]?.markedAt, 10);
+    useReviewMarksStore.getState().clear();
+    assert.equal(memory.has("reactor:review-marks:session-persist"), false);
+  } finally {
+    useReviewMarksStore.getState().clear();
+    useReviewMarksStore.getState().ensureScope("session-after-persist");
+    if (previousWindow === undefined) delete (globalThis as { window?: unknown }).window;
+    else (globalThis as { window?: unknown }).window = previousWindow;
+  }
+});
+
 test("跨文件分组；没有标记时不生成指令", () => {
   const groups = groupReviewMarksBySource([
     mark({ key: "a", sourcePath: "E:/a.docx" }),

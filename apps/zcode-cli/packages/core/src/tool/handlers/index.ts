@@ -38,7 +38,6 @@ import { globToolEntry } from "./glob.js";
 // 上游基线覆盖（2c0fc9dd5）曾丢掉这三个审查工具的注册，导致技能里的 KnowledgeCheck /
 // ReportReviewIssues / ExportReviewReport 调用全部落空；文件本身在，这里补回注册。
 import { knowledgeCheckToolEntry } from "./knowledge-check.js";
-import { proofreadScanToolEntry } from "./proofread-scan.js";
 import { reportReviewIssuesToolEntry } from "./report-review-issues.js";
 import { exportReviewReportToolEntry } from "./export-review-report.js";
 import { grepToolEntry } from "./grep.js";
@@ -173,9 +172,8 @@ export const builtInTools: ToolEntry[] = [
   // `subagent_model`。不进 WORKFLOW_CHILD_DISALLOWED_TOOLS
   // ——那条禁令的理由是 alwaysAsk 在 child 里无窗可弹，只读查询不适用。
   listModelsToolEntry,
-  // 文件审查板块的端侧工具：只读知识缓存判定 + 确定性校对扫描 + 问题定位 + 报告导出。
+  // 文件审查板块的端侧工具：只读知识缓存判定 + 问题定位 + 报告导出。
   knowledgeCheckToolEntry,
-  proofreadScanToolEntry,
   reportReviewIssuesToolEntry,
   exportReviewReportToolEntry,
   createBotToolEntry,

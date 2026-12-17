@@ -68,11 +68,13 @@ test("筛选：按严重度/未定位过滤并重算分组计数", () => {
   assert.equal(errors.totals.error, 1);
   assert.equal(errors.totals.warning, 0);
   assert.equal(errors.sections.length, 1);
-  assert.equal(errors.passed, 0);
+  assert.equal(errors.passed, 1, "筛选不应清掉标准引用的通过计数");
   const unlocated = filterReviewResultGathering(gathering, "unlocated");
   assert.equal(unlocated.totals.total, 1);
   assert.equal(unlocated.totals.unlocated, 1);
-  assert.equal(filterReviewResultGathering(gathering, "info").sections.length, 0);
+  const noMatches = filterReviewResultGathering(gathering, "info");
+  assert.equal(noMatches.sections.length, 0);
+  assert.equal(noMatches.hasContent, true, "原轮次有问题时，筛选到 0 条不能把面板藏掉");
   assert.equal(filterReviewResultGathering(gathering, "all"), gathering);
   const searched = filterReviewResultGathering(gathering, "all", "废止");
   assert.equal(searched.totals.total, 1);
@@ -175,20 +177,68 @@ test("未定位条目标记 located=false，且仍出现在面板里（只是不
   assert.equal(unlocated.textPath, "/tmp/review-text/b.md");
 });
 
-test("术语结果不占问题计数，单独成组", () => {
-  const gathering = collectReviewResults([
-    toolRow(1, "KnowledgeCheck", {
-      action: "terminology",
-      stale: false,
-      whitelisted: ["阀门"],
-      remaining: ["截止阀"],
-      notice: null,
-    }),
-  ]);
-  assert.equal(gathering.hasContent, true);
+test("术语结果不占问题计数；无实际问题时不单独触发面板", () => {
+  const terminology = {
+    action: "terminology",
+    stale: false,
+    whitelisted: ["阀门", "消火栓"],
+    remaining: ["截止阀", "水泵"],
+    notice: null,
+  };
+  const gathering = collectReviewResults([toolRow(1, "KnowledgeCheck", terminology)]);
+  assert.equal(gathering.hasContent, false);
   assert.equal(gathering.totals.total, 0);
   assert.equal(gathering.terminology.length, 1);
-  assert.deepEqual(gathering.terminology[0]!.whitelisted, ["阀门"]);
+  assert.deepEqual(gathering.terminology[0]!.whitelisted, ["阀门", "消火栓"]);
+  assert.equal(filterReviewResultGathering(gathering, "error").terminology.length, 0);
+  const searched = filterReviewResultGathering(gathering, "all", "消火栓");
+  assert.equal(searched.terminology.length, 1);
+  assert.deepEqual(searched.terminology[0]!.whitelisted, ["消火栓"]);
+  assert.deepEqual(searched.terminology[0]!.remaining, []);
+  assert.equal(filterReviewResultGathering(gathering, "all", "不存在").terminology.length, 0);
+});
+
+test("标准自检全部通过时不显示面板，通过计数仍保留在聚合结果里", () => {
+  const gathering = collectReviewResults([
+    toolRow(1, "KnowledgeCheck", {
+      ...STANDARDS_RESULT,
+      summary: { ...STANDARDS_RESULT.summary, ok: 2, abolished: 0, noVersion: 0 },
+      issues: [STANDARDS_RESULT.issues[1]],
+    }),
+  ]);
+  assert.equal(gathering.hasContent, false);
+  assert.equal(gathering.passed, 2);
+  assert.equal(gathering.totals.total, 0);
+  assert.equal(gathering.sections.length, 0);
+});
+
+test("审查完成但 0 条问题时不显示面板", () => {
+  const empty = {
+    ...ISSUES_RESULT,
+    issues: [],
+    summary: { total: 0, error: 0, warning: 0, info: 0, unlocated: 0 },
+  };
+  const gathering = collectReviewResults([toolRow(1, "ReportReviewIssues", empty)]);
+  assert.equal(gathering.hasContent, false);
+  assert.equal(gathering.totals.total, 0);
+  assert.equal(gathering.sections.length, 0);
+  const filtered = filterReviewResultGathering(gathering, "error");
+  assert.equal(filtered.hasContent, false);
+});
+
+test("只有知识库未同步提示、没有实际问题时不显示面板", () => {
+  const staleOnly = {
+    ...STANDARDS_RESULT,
+    stale: true,
+    notice: "知识库未同步，无法判定",
+    summary: { ...STANDARDS_RESULT.summary, total: 1, ok: 1, abolished: 0, noVersion: 0 },
+    issues: [STANDARDS_RESULT.issues[1]],
+  };
+  const gathering = collectReviewResults([toolRow(1, "KnowledgeCheck", staleOnly)]);
+  assert.equal(gathering.hasContent, false);
+  assert.equal(gathering.stale, true);
+  assert.deepEqual(gathering.notices, ["知识库未同步，无法判定"]);
+  assert.equal(gathering.totals.total, 0);
 });
 
 test("识别不出结果的工具行被跳过，不产生空面板", () => {

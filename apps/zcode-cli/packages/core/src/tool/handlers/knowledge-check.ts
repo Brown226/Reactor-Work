@@ -156,7 +156,7 @@ const jsonCache = new Map<string, JsonCacheEntry>();
 
 /**
  * 读取并解析缓存 JSON：同一文件未变化（mtimeNs + size 相同）时复用上次结果，
- * 避免每次 KnowledgeCheck / ProofreadScan 调用都重新解析 standards.json。
+ * 避免每次 KnowledgeCheck 调用都重新解析 standards.json。
  */
 export function readJson<T>(path: string): T | null {
   try {
@@ -576,6 +576,20 @@ export function extractReferences(
   return out;
 }
 
+/**
+ * 判断一段正文里是否出现标准引用（自动触发用）。
+ *
+ * 用和 `action=standards` 完全相同的抽取器与标识符超集，避免「自动触发说没有、手动调用却报错」
+ * 这类口径漂移；标准库缓存缺失时仍可用基础标识符超集完成检测。
+ */
+export function findStandardReferences(
+  text: string,
+  cacheDir: string = resolveKnowledgeDir(),
+): ReturnType<typeof extractReferences> {
+  const { idents } = readStandards(cacheDir);
+  return extractReferences(text, idents);
+}
+
 /* ── 工具实现 ─────────────────────────────────────────────────────── */
 
 interface CachedStandardsLibrary {
@@ -649,14 +663,14 @@ const knowledgeCheckHandler: ToolHandler = async (input, context: ToolExecutionC
     if (!inlineText && !textFile) {
       throw createCoreError(
         CoreErrorType.InvalidInput,
-        "action=standards 需要 text（短正文）或 textFile（已提取纯文本文件的绝对路径，长文档用）",
+        "action=standards 需要 text（短正文）或 textFile（parse_document 或 ocr_scan 返回的 textPath）",
         { context: { action } },
       );
     }
     if (inlineText && inlineText.length > MAX_INLINE_TEXT_CHARS) {
       throw createCoreError(
         CoreErrorType.InvalidInput,
-        `正文过长（${inlineText.length} 字符，上限 ${MAX_INLINE_TEXT_CHARS}）：请先用 Write 把提取出的纯文本落成文件，再改用 textFile 传入；不要手工切片，切片会让字符偏移失去全文基准。`,
+        `正文过长（${inlineText.length} 字符，上限 ${MAX_INLINE_TEXT_CHARS}）：请直接传 parse_document 返回的 textPath 作为 textFile；不要手工切片或改写抽取文本，否则字符偏移会失去全文基准。`,
         { context: { action, length: inlineText.length } },
       );
     }

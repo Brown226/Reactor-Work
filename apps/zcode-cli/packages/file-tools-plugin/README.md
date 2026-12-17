@@ -6,7 +6,7 @@ OCR 在 `ocr-tools-plugin`（`ocr_scan`），DWG 在 `dwg-tools-plugin`（`dwg_m
 
 | 工具 | 能力 | 引擎 |
 | --- | --- | --- |
-| `parse_document` | Office/PDF → Markdown | `@firecrawl/anydoc`（napi） |
+| `parse_document` | Office/PDF → 规范文本文件（短文档返回 Markdown，长文档返回预览 + 标题） | `@firecrawl/anydoc`（napi） |
 | `docx_patch` | 已有 .docx 的**定点文字替换**（只改命中的 `<w:t>`，格式原样；默认另存副本） | `fflate`（OOXML zip） |
 | `pdf_structure` / `pdf_citations` / `pdf_page_text` / `pdf_region_text` / `pdf_formula_candidates` | PDF 结构/引用/页文本/区域/公式候选（研读） | pdfjs + `@napi-rs/canvas` |
 

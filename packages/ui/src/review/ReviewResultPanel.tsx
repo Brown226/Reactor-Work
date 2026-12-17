@@ -17,9 +17,10 @@ import {
   ClipboardListIcon,
   FileTextIcon,
   InfoIcon,
+  LoaderCircle,
   TriangleAlertIcon,
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useDeferredValue, useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button.js";
 import { cn } from "@/components/lib/utils.js";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
@@ -30,6 +31,7 @@ import { canAdoptReviewIssue } from "@/review/reviewFixRequest.js";
 import {
   useSendReviewExportRequest,
   useSendReviewFixRequest,
+  type ReviewFixSendResult,
 } from "@/review/useSendReviewFixRequest.js";
 import { useReviewMarksStore } from "@/store/reviewMarksStore.js";
 import {
@@ -112,6 +114,21 @@ function resolveIssueTitle(
   return familyKey ? intl.formatMessage({ id: familyKey }) : family;
 }
 
+type ReviewActionFeedback = {
+  kind: "success" | "error";
+  action: "fix" | "export";
+  reason: ReviewFixSendResult["reason"] | null;
+};
+
+function feedbackMessageId(feedback: ReviewActionFeedback): string {
+  if (feedback.kind === "success") {
+    return feedback.action === "fix" ? "review.mark.applySent" : "review.export.sent";
+  }
+  if (feedback.reason === "no-session") return "review.action.noSession";
+  if (feedback.reason === "rejected") return "review.action.rejected";
+  return feedback.action === "fix" ? "review.mark.applyFailed" : "review.export.failed";
+}
+
 export function ReviewResultPanel({
   gathering,
   sessionId,
@@ -123,15 +140,26 @@ export function ReviewResultPanel({
   const { intl } = useZCodeIntl();
   const fix = useSendReviewFixRequest(sessionId ?? null);
   const exportRequest = useSendReviewExportRequest(sessionId ?? null);
-  const [sendFailed, setSendFailed] = useState(false);
-  const [exportFailed, setExportFailed] = useState(false);
+  const [feedback, setFeedback] = useState<ReviewActionFeedback | null>(null);
   const [filter, setFilter] = useState<ReviewResultFilter>("all");
   const [query, setQuery] = useState("");
+  const deferredQuery = useDeferredValue(query);
   const [exportFormat, setExportFormat] = useState<"docx" | "xlsx">("docx");
-  const visibleSections = useMemo(
-    () => filterReviewResultGathering(gathering, filter, query).sections,
-    [gathering, filter, query],
+  const [activeKey, setActiveKey] = useState<string | null>(null);
+  const filtered = useMemo(
+    () => filterReviewResultGathering(gathering, filter, deferredQuery),
+    [gathering, filter, deferredQuery],
   );
+  const visibleSections = filtered.sections;
+  const visibleTerminology = filtered.terminology;
+  const filtering = filter !== "all" || query.trim().length > 0;
+  const highlightQuery = deferredQuery.trim();
+  const expandSignal = filtering ? JSON.stringify([filter, highlightQuery]) : null;
+  useEffect(() => {
+    if (feedback?.kind !== "success") return undefined;
+    const timer = window.setTimeout(() => setFeedback(null), 4000);
+    return () => window.clearTimeout(timer);
+  }, [feedback]);
   // 采纳标记按会话/工作区隔离：切会话后旧标记不能带进新会话的「一键修改」。
   const markScopeKey =
     sessionId ?? `workspace:${(workspaceIdentity?.trim() || workspacePath || "").trim()}`;
@@ -141,7 +169,6 @@ export function ReviewResultPanel({
   // 行上的采纳态与定位卡的对号共用同一份 store：一处勾上，另一处立刻是勾上的。
   const marks = useReviewMarksStore((state) => state.marks);
   const toggleMark = useReviewMarksStore((state) => state.toggle);
-  const markedKeys = useMemo(() => new Set(Object.keys(marks)), [marks]);
 
   // 行上的对号与定位卡的对号共用同一份载荷；已采纳再点一次 = 取消采纳。
   const toggleRowMark = useCallback(
@@ -157,53 +184,41 @@ export function ReviewResultPanel({
           suggestion: item.suggestion,
           severity: item.severity === "none" ? "info" : item.severity,
           line: item.line,
+          ...(item.location ? { location: item.location } : {}),
         }),
         Date.now(),
       );
     },
     [intl, toggleMark],
   );
-  const allAdoptableItems = useMemo(
+  const visibleAdoptableItems = useMemo(
     () =>
-      gathering.sections
+      visibleSections
         .flatMap((section) => section.codeGroups.flatMap((group) => group.items))
         .filter(canAdoptReviewIssue),
-    [gathering],
+    [visibleSections],
   );
   const allAdoptableMarked =
-    allAdoptableItems.length > 0 &&
-    allAdoptableItems.every((item) => markedKeys.has(issueMarkKey(item)));
+    visibleAdoptableItems.length > 0 &&
+    visibleAdoptableItems.every((item) => Boolean(marks[issueMarkKey(item)]));
   const toggleItemsMark = useCallback(
     (items: ReviewResultItem[]) => {
       const adoptable = items.filter(canAdoptReviewIssue);
       if (adoptable.length === 0) return;
-      const state = useReviewMarksStore.getState();
-      const allMarked = adoptable.every((item) => Boolean(state.marks[issueMarkKey(item)]));
-      const base = Date.now();
-      let offset = 0;
-      for (const item of adoptable) {
-        const key = issueMarkKey(item);
-        const exists = Boolean(state.marks[key]);
-        if (allMarked && exists) {
-          state.remove(key);
-        } else if (!allMarked && !exists) {
-          const title = resolveIssueTitle(intl, item);
-          const codeLabel = issueCodeLabel(intl, item.code);
-          state.toggle(
-            buildMarkForItem(item, {
-              title,
-              ...(codeLabel !== title ? { code: codeLabel } : {}),
-              message: item.message,
-              suggestion: item.suggestion,
-              severity: item.severity === "none" ? "info" : item.severity,
-              line: item.line,
-              ...(item.location ? { location: item.location } : {}),
-            }),
-            base + offset,
-          );
-          offset += 1;
-        }
-      }
+      const targets = adoptable.map((item) => {
+        const title = resolveIssueTitle(intl, item);
+        const codeLabel = issueCodeLabel(intl, item.code);
+        return buildMarkForItem(item, {
+          title,
+          ...(codeLabel !== title ? { code: codeLabel } : {}),
+          message: item.message,
+          suggestion: item.suggestion,
+          severity: item.severity === "none" ? "info" : item.severity,
+          line: item.line,
+          ...(item.location ? { location: item.location } : {}),
+        });
+      });
+      useReviewMarksStore.getState().toggleMany(targets, Date.now());
     },
     [intl],
   );
@@ -233,6 +248,7 @@ export function ReviewResultPanel({
         ...(item.location ? { location: item.location } : {}),
       } as const;
       const mark = buildMarkForItem(item, note);
+      setActiveKey(item.key);
       const highlight = {
         quote: item.quoted,
         occurrence: item.matchedOccurrence,
@@ -335,10 +351,9 @@ export function ReviewResultPanel({
             {intl.formatMessage({ id: "review.panel.passed" }, { count: gathering.passed })}
           </span>
         ) : null}
-        <span className="ml-auto flex items-center gap-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 max-sm:w-full sm:ml-auto">
           {fix.count > 0 ? (
-            // 采纳了才出现：没标记时这个按钮点下去无事可做，占位只是噪音。
-            <>
+            <div className="flex flex-wrap items-center gap-1">
               <span className="text-ui-xs tabular-nums text-success">
                 {intl.formatMessage({ id: "review.mark.count" }, { count: fix.count })}
               </span>
@@ -348,7 +363,10 @@ export function ReviewResultPanel({
                 variant="ghost"
                 data-testid="review-clear-marks"
                 disabled={fix.sending}
-                onClick={() => useReviewMarksStore.getState().clear()}
+                onClick={() => {
+                  setFeedback(null);
+                  useReviewMarksStore.getState().clear();
+                }}
               >
                 {intl.formatMessage({ id: "review.mark.clear" })}
               </Button>
@@ -358,59 +376,121 @@ export function ReviewResultPanel({
                 variant="outline"
                 data-testid="review-apply-marks"
                 disabled={fix.sending}
+                aria-busy={fix.sending}
                 onClick={() => {
-                  void fix.send().then((result) => setSendFailed(!result.ok));
+                  setFeedback(null);
+                  void fix.send().then((result) =>
+                    setFeedback({
+                      kind: result.ok ? "success" : "error",
+                      action: "fix",
+                      reason: result.reason,
+                    }),
+                  );
                 }}
               >
-                <CheckCheckIcon className="size-3.5" />
-                {intl.formatMessage({ id: "review.mark.apply" })}
+                {fix.sending ? (
+                  <LoaderCircle aria-hidden className="size-3.5 animate-spin" />
+                ) : (
+                  <CheckCheckIcon className="size-3.5" />
+                )}
+                {intl.formatMessage({ id: fix.sending ? "review.mark.applying" : "review.mark.apply" })}
               </Button>
-            </>
+            </div>
           ) : null}
-          {allAdoptableItems.length > 0 ? (
+          {visibleAdoptableItems.length > 0 ? (
             <Button
               type="button"
               size="sm"
               variant="ghost"
               data-testid="review-mark-all"
               disabled={fix.sending}
-              onClick={() => toggleItemsMark(allAdoptableItems)}
+              onClick={() => toggleItemsMark(visibleAdoptableItems)}
             >
               {intl.formatMessage({
-                id: allAdoptableMarked ? "review.mark.allUnmark" : "review.mark.allMark",
+                id: allAdoptableMarked
+                  ? filtering
+                    ? "review.mark.allUnmarkFiltered"
+                    : "review.mark.allUnmark"
+                  : filtering
+                    ? "review.mark.allMarkFiltered"
+                    : "review.mark.allMark",
               })}
             </Button>
           ) : null}
-          <select
-            aria-label={intl.formatMessage({ id: "review.export.format" })}
-            data-testid="review-export-format"
-            value={exportFormat}
-            disabled={exportRequest.sending || !sessionId}
-            onChange={(event) => setExportFormat(event.target.value === "xlsx" ? "xlsx" : "docx")}
-            className="h-8 rounded-md border border-border/60 bg-transparent px-1.5 text-ui-xs text-foreground-subtle"
-          >
-            <option value="docx">{intl.formatMessage({ id: "review.export.formatDocx" })}</option>
-            <option value="xlsx">{intl.formatMessage({ id: "review.export.formatXlsx" })}</option>
-          </select>
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            data-testid="review-export-report"
-            disabled={exportRequest.sending || !sessionId}
-            onClick={() => {
-              void exportRequest
-                .send(exportFormat)
-                .then((result) => setExportFailed(!result.ok));
-            }}
-          >
-            {intl.formatMessage({ id: "review.export.button" })}
-          </Button>
-        </span>
+          <div className="flex items-center gap-1">
+            <div
+              className="flex items-center rounded-md border border-border/60 p-0.5"
+              role="group"
+              aria-label={intl.formatMessage({ id: "review.export.format" })}
+              data-testid="review-export-format"
+            >
+              {(["docx", "xlsx"] as const).map((format) => (
+                <button
+                  key={format}
+                  type="button"
+                  aria-pressed={exportFormat === format}
+                  disabled={exportRequest.sending || !sessionId}
+                  onClick={() => {
+                    setExportFormat(format);
+                    setFeedback(null);
+                  }}
+                  className={cn(
+                    "h-7 rounded px-1.5 text-ui-xs transition-colors disabled:opacity-40",
+                    exportFormat === format
+                      ? "bg-muted text-foreground"
+                      : "text-foreground-subtle hover:bg-surface",
+                  )}
+                >
+                  {intl.formatMessage({
+                    id: format === "xlsx" ? "review.export.formatXlsx" : "review.export.formatDocx",
+                  })}
+                </button>
+              ))}
+            </div>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              data-testid="review-export-report"
+              disabled={exportRequest.sending || !sessionId}
+              aria-busy={exportRequest.sending}
+              onClick={() => {
+                setFeedback(null);
+                void exportRequest.send(exportFormat).then((result) =>
+                  setFeedback({
+                    kind: result.ok ? "success" : "error",
+                    action: "export",
+                    reason: result.reason,
+                  }),
+                );
+              }}
+            >
+              {exportRequest.sending ? (
+                <LoaderCircle aria-hidden className="size-3.5 animate-spin" />
+              ) : null}
+              {intl.formatMessage({
+                id: exportRequest.sending ? "review.export.sending" : "review.export.button",
+              })}
+            </Button>
+          </div>
+        </div>
       </header>
-      {exportFailed ? (
-        <div className="px-1 text-ui-xs text-destructive">
-          {intl.formatMessage({ id: "review.export.failed" })}
+      {feedback ? (
+        <div
+          role={feedback.kind === "error" ? "alert" : "status"}
+          className={cn(
+            "flex items-start gap-2 rounded-lg border p-2 text-ui-sm",
+            feedback.kind === "error"
+              ? "border-destructive/40 bg-destructive/10 text-destructive"
+              : "border-success/40 bg-success/10 text-success",
+          )}
+        >
+          {feedback.kind === "error" ? (
+            <TriangleAlertIcon className="mt-0.5 size-3.5 shrink-0" />
+          ) : (
+            <CheckCheckIcon className="mt-0.5 size-3.5 shrink-0" />
+          )}
+          <span>{intl.formatMessage({ id: feedbackMessageId(feedback) })}</span>
         </div>
       ) : null}
 
@@ -454,15 +534,20 @@ export function ReviewResultPanel({
           })}
         </div>
       ) : null}
-      {(filter !== "all" || query.trim()) && visibleSections.length === 0 ? (
-        <div className="px-1 text-ui-sm text-foreground-subtle">
-          {intl.formatMessage({ id: "review.filter.empty" })}
-        </div>
-      ) : null}
-      {sendFailed ? (
-        <div className="flex items-start gap-2 rounded-lg border border-destructive/40 bg-destructive/10 p-2 text-ui-sm text-destructive">
-          <TriangleAlertIcon className="mt-0.5 size-3.5 shrink-0" />
-          <span>{intl.formatMessage({ id: "review.mark.applyFailed" })}</span>
+      {filtering && visibleSections.length === 0 && visibleTerminology.length === 0 ? (
+        <div className="flex items-center justify-between gap-2 px-1 text-ui-sm text-foreground-subtle">
+          <span>{intl.formatMessage({ id: "review.filter.empty" })}</span>
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            onClick={() => {
+              setFilter("all");
+              setQuery("");
+            }}
+          >
+            {intl.formatMessage({ id: "review.filter.clear" })}
+          </Button>
         </div>
       ) : null}
       {/* 提示分两级：`stale`（结论不可用）用警告块；其余是「读结论前该知道的边界」，
@@ -507,21 +592,23 @@ export function ReviewResultPanel({
           showTitle={showSectionTitles}
           separated={index > 0}
           defaultOpen={groupsDefaultOpen}
+          expandSignal={expandSignal}
+          activeKey={activeKey}
+          highlightQuery={highlightQuery}
           onOpenItem={openItem}
           canOpen={Boolean(onOpenCodeViewer)}
-          markedKeys={markedKeys}
           onToggleMark={toggleRowMark}
           onToggleGroupMark={toggleItemsMark}
         />
       ))}
 
       {/* 术语白名单与节同一套语言：图标 + 名称 + 计数 + 词条 chip（不折叠，它本身就是结论的一部分） */}
-      {gathering.terminology.map((card, index) => (
+      {visibleTerminology.map((card, index) => (
         <div
           key={card.key}
           className={cn(
             "flex flex-col gap-1.5",
-            (index > 0 || gathering.sections.length > 0) && "border-t border-border/60 pt-2",
+            (index > 0 || visibleSections.length > 0) && "border-t border-border/60 pt-2",
           )}
         >
           <div className="flex items-center gap-2 px-2 text-ui-base font-medium">

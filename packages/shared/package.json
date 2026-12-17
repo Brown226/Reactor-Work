@@ -8,7 +8,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./runtime-env": "./src/runtimeEnv.ts",
-    "./docxText": "./src/docxText.ts",
+    "./extracted-text": "./src/extractedTextArtifact.ts",
+    "./testing/zipEntries": "./src/testing/zipEntries.ts",
     "./test-ids": "./src/test-ids.ts",
     "./mcp": "./src/mcp.ts",
     "./runtime-tool-runtime": "./src/runtime-tool-runtime.ts",

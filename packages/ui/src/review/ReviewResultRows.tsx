@@ -9,7 +9,7 @@
  * 计数与行号一律 `tabular-nums`（数字变化时不抖）；字号只用 `text-ui-*`，不写像素值。
  */
 import { CheckIcon, ChevronRightIcon, FileTextIcon } from "lucide-react";
-import { useState } from "react";
+import { memo, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible.js";
 import { cn } from "@/components/lib/utils.js";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
@@ -23,6 +23,7 @@ import {
   type ReviewResultItem,
   type ReviewResultSection,
 } from "@/review/reviewResultGroups.js";
+import { useReviewMarksStore } from "@/store/reviewMarksStore.js";
 
 /** 严重度色条：左侧 2px，是问题行唯一的位置锚点（不再用彩色圆点，免得与族计数抢注意力）。 */
 const SEVERITY_BAR: Record<ReviewResultItem["severity"], string> = {
@@ -46,6 +47,31 @@ const INITIAL_VISIBLE_ITEMS = 50;
 
 function basename(path: string): string {
   return path.replaceAll("\\", "/").split("/").pop() ?? path;
+}
+
+function HighlightText({ text, query }: { text: string; query: string }): ReactNode {
+  const needle = query.trim();
+  if (!needle) return text;
+  const lower = text.toLowerCase();
+  const lowerNeedle = needle.toLowerCase();
+  if (!lower.includes(lowerNeedle)) return text;
+  const parts: ReactNode[] = [];
+  let cursor = 0;
+  let index = lower.indexOf(lowerNeedle);
+  let key = 0;
+  while (index >= 0) {
+    if (index > cursor) parts.push(text.slice(cursor, index));
+    parts.push(
+      <mark className="rounded-sm bg-warning/25 px-0 text-inherit" key={`hit-${key}`}>
+        {text.slice(index, index + needle.length)}
+      </mark>,
+    );
+    key += 1;
+    cursor = index + needle.length;
+    index = lower.indexOf(lowerNeedle, cursor);
+  }
+  if (cursor < text.length) parts.push(text.slice(cursor));
+  return <>{parts}</>;
 }
 
 /** 采纳标记的 key：与面板、定位卡共用同一口径（`textPath:startOffset:code`）。 */
@@ -100,14 +126,16 @@ export function TermChips({ label, terms }: { label: string; terms: readonly str
   );
 }
 
-export function Section({
+export const Section = memo(function Section({
   section,
   showTitle,
   separated,
   defaultOpen,
+  expandSignal,
+  activeKey,
+  highlightQuery,
   canOpen,
   onOpenItem,
-  markedKeys,
   onToggleMark,
   onToggleGroupMark,
 }: {
@@ -116,10 +144,12 @@ export function Section({
   /** 非首个节加一条分隔线：层次靠描边，而不是堆间距 */
   separated: boolean;
   defaultOpen: boolean;
+  /** 筛选/搜索变化时强制展开命中分组；null 表示当前没有筛选条件 */
+  expandSignal: string | null;
+  activeKey: string | null;
+  highlightQuery: string;
   canOpen: boolean;
   onOpenItem: (item: ReviewResultItem) => void;
-  /** 已采纳条目的 key 集合（与定位卡同一口径） */
-  markedKeys: ReadonlySet<string>;
   onToggleMark?: (item: ReviewResultItem) => void;
   onToggleGroupMark?: (items: ReviewResultItem[]) => void;
 }) {
@@ -148,32 +178,37 @@ export function Section({
         <CodeGroup
           key={group.key}
           group={group}
-          defaultOpen={defaultOpen}
+          defaultOpen={defaultOpen || group.totals.error > 0 || group.totals.warning > 0}
+          expandSignal={expandSignal}
+          activeKey={activeKey}
+          highlightQuery={highlightQuery}
           canOpen={canOpen}
           onOpenItem={onOpenItem}
-          markedKeys={markedKeys}
           {...(onToggleMark ? { onToggleMark } : {})}
           {...(onToggleGroupMark ? { onToggleGroupMark } : {})}
         />
       ))}
     </div>
   );
-}
-
-export function CodeGroup({
+});
+export const CodeGroup = memo(function CodeGroup({
   group,
   defaultOpen,
+  expandSignal,
+  activeKey,
+  highlightQuery,
   canOpen,
   onOpenItem,
-  markedKeys,
   onToggleMark,
   onToggleGroupMark,
 }: {
   group: ReviewResultCodeGroup;
   defaultOpen: boolean;
+  expandSignal: string | null;
+  activeKey: string | null;
+  highlightQuery: string;
   canOpen: boolean;
   onOpenItem: (item: ReviewResultItem) => void;
-  markedKeys: ReadonlySet<string>;
   onToggleMark?: (item: ReviewResultItem) => void;
   onToggleGroupMark?: (items: ReviewResultItem[]) => void;
 }) {
@@ -181,10 +216,17 @@ export function CodeGroup({
   const [open, setOpen] = useState(defaultOpen);
   const [showAll, setShowAll] = useState(false);
   const visibleItems = showAll ? group.items : group.items.slice(0, INITIAL_VISIBLE_ITEMS);
-  const adoptableItems = group.items.filter(canAdoptReviewIssue);
-  const allAdoptableMarked =
-    adoptableItems.length > 0 &&
-    adoptableItems.every((item) => markedKeys.has(issueMarkKey(item)));
+  const adoptableKeys = useMemo(
+    () => group.items.filter(canAdoptReviewIssue).map(issueMarkKey),
+    [group.items],
+  );
+  const allAdoptableMarked = useReviewMarksStore(
+    (state) => adoptableKeys.length > 0 && adoptableKeys.every((key) => Boolean(state.marks[key])),
+  );
+  // 筛选/搜索命中时必须展开，否则用户只看到折叠的组标题、看不到命中行。
+  useEffect(() => {
+    if (expandSignal) setOpen(true);
+  }, [expandSignal]);
   // 标准自检的判定码有固定译名；族名（`PUNCT` / `标点`）另有一张标签表。都没有就原样显示族名。
   const labelKey = REVIEW_ISSUE_LABEL_KEYS[group.family] ?? reviewIssueFamilyLabelKey(group.family);
   const label = labelKey ? intl.formatMessage({ id: labelKey }) : group.family;
@@ -216,7 +258,7 @@ export function CodeGroup({
         </button>
       </CollapsibleTrigger>
       <CollapsibleContent>
-        {onToggleGroupMark && adoptableItems.length > 0 ? (
+        {onToggleGroupMark && adoptableKeys.length > 0 ? (
           <div className="flex justify-end px-2 pb-0.5">
             <button
               type="button"
@@ -239,9 +281,10 @@ export function CodeGroup({
               item={item}
               showCode={showCodePerItem}
               canOpen={canOpen}
-              onOpen={() => onOpenItem(item)}
-              marked={markedKeys.has(issueMarkKey(item))}
-              {...(onToggleMark ? { onToggleMark: () => onToggleMark(item) } : {})}
+              active={activeKey === item.key}
+              highlightQuery={highlightQuery}
+              onOpenItem={onOpenItem}
+              {...(onToggleMark ? { onToggleMark } : {})}
             />
           ))}
           {group.items.length > INITIAL_VISIBLE_ITEMS ? (
@@ -261,25 +304,30 @@ export function CodeGroup({
       </CollapsibleContent>
     </Collapsible>
   );
-}
-
-export function IssueRow({
+});
+export const IssueRow = memo(function IssueRow({
   item,
   showCode,
   canOpen,
-  onOpen,
-  marked,
+  active = false,
+  highlightQuery = "",
+  onOpenItem,
   onToggleMark,
 }: {
   item: ReviewResultItem;
   /** 同族里有多个具体规则码时逐行标出来，用户才能引用准确的码 */
   showCode: boolean;
   canOpen: boolean;
-  onOpen: () => void;
-  marked?: boolean;
-  onToggleMark?: () => void;
+  active?: boolean;
+  highlightQuery?: string;
+  onOpenItem: (item: ReviewResultItem) => void;
+  onToggleMark?: (item: ReviewResultItem) => void;
 }) {
   const { intl } = useZCodeIntl();
+  const adoptable = canAdoptReviewIssue(item);
+  const marked = useReviewMarksStore((state) =>
+    adoptable ? Boolean(state.marks[issueMarkKey(item)]) : false,
+  );
   const clickable = canOpen && item.located && Boolean(item.textPath);
   const meta = [
     item.location
@@ -301,6 +349,10 @@ export function IssueRow({
   ].filter((entry): entry is string => entry !== null);
 
   const suggestionLabel = intl.formatMessage({ id: "review.card.suggestion" });
+  const suggestionPrefix = intl.formatMessage(
+    { id: "review.card.suggestionValue" },
+    { label: suggestionLabel, suggestion: "" },
+  );
 
   return (
     // 采纳按钮不能嵌在「打开」按钮里（button 不能嵌套 button）：外层负责色条与悬停底色，
@@ -309,17 +361,24 @@ export function IssueRow({
       className={cn(
         "group/issue flex items-start gap-1 rounded-md border-l-2 pr-1 transition-colors",
         SEVERITY_BAR[item.severity],
-        marked ? "bg-success/5" : clickable ? "hover:bg-surface" : "",
+        active
+          ? "bg-muted/60 ring-1 ring-input-border-focused"
+          : marked
+            ? "bg-success/5"
+            : clickable
+              ? "hover:bg-surface"
+              : "",
       )}
     >
       <button
         type="button"
         disabled={!clickable}
-        onClick={clickable ? onOpen : undefined}
+        aria-current={active ? "true" : undefined}
+        onClick={clickable ? () => onOpenItem(item) : undefined}
         title={[
           item.quoted,
           item.message,
-          item.suggestion ? `${suggestionLabel}：${item.suggestion}` : null,
+          item.suggestion ? `${suggestionPrefix}${item.suggestion}` : null,
         ]
           .filter((entry): entry is string => Boolean(entry))
           .join("\n")}
@@ -335,7 +394,9 @@ export function IssueRow({
             </span>
           ) : null}
           {item.quoted ? (
-            <span className="min-w-0 truncate font-mono text-ui-sm text-foreground">{item.quoted}</span>
+            <span className="min-w-0 truncate font-mono text-ui-sm text-foreground">
+              <HighlightText text={item.quoted} query={highlightQuery} />
+            </span>
           ) : null}
           {meta.length > 0 ? (
             <span className="shrink-0 text-ui-xs tabular-nums text-foreground-subtlest">
@@ -343,15 +404,18 @@ export function IssueRow({
             </span>
           ) : null}
         </span>
-        <span className="min-w-0 truncate text-ui-sm text-foreground-subtle">{item.message}</span>
+        <span className="min-w-0 line-clamp-2 break-words text-ui-sm text-foreground-subtle">
+          <HighlightText text={item.message} query={highlightQuery} />
+        </span>
         {item.suggestion ? (
           // 建议用 success 色：与定位卡里的绿色建议同源，一眼分得出「问题」与「改法」
-          <span className="min-w-0 truncate text-ui-sm text-success">
-            {suggestionLabel}：{item.suggestion}
+          <span className="min-w-0 line-clamp-2 break-words text-ui-sm text-success">
+            {suggestionPrefix}
+            <HighlightText text={item.suggestion} query={highlightQuery} />
           </span>
         ) : null}
       </button>
-      {onToggleMark && canAdoptReviewIssue(item) ? (
+      {onToggleMark && adoptable ? (
         // 采纳态：实心绿 = 已采纳；未采纳时只在悬停时显形，免得 27 行都在喊「点我」。
         // 只有 .docx 且有可执行建议的条目才能按字面用 docx_patch 替换。
         <button
@@ -360,7 +424,7 @@ export function IssueRow({
           aria-pressed={marked}
           title={intl.formatMessage({ id: marked ? "review.mark.unmark" : "review.mark.mark" })}
           aria-label={intl.formatMessage({ id: marked ? "review.mark.unmark" : "review.mark.mark" })}
-          onClick={onToggleMark}
+          onClick={() => onToggleMark(item)}
           className={cn(
             "mt-1.5 mr-1 shrink-0 self-start rounded-md p-0.5 transition-opacity",
             marked
@@ -373,4 +437,4 @@ export function IssueRow({
       ) : null}
     </div>
   );
-}
+});

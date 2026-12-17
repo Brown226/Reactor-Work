@@ -203,7 +203,7 @@ export const officialSeaPlugins = [
       "skills/review-comprehensive/SKILL.md",
     ],
     rootPath: join("packages", "review-skills-plugin"),
-    version: "0.4.0",
+    version: "0.4.3",
   },
   // 依赖型插件（2026-12-08）：需要外部程序或原生二进制，一律随包内置而不是服务端分发。
   {

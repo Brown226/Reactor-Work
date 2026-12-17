@@ -136,7 +136,8 @@ if (!existsSync(docPath)) {
       ok: true,
       parser: parseContent.parser,
       charCount: parseContent.charCount,
-      head: parseContent.markdown.slice(11, 200),
+      textPath: Boolean(parseContent.textPath),
+      headings: Array.isArray(parseContent.headings) ? parseContent.headings.length : 0,
     }),
   );
 }

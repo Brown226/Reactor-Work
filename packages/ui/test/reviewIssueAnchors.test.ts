@@ -22,7 +22,6 @@ import {
 import {
   isExportReviewReportToolCall,
   isKnowledgeCheckToolCall,
-  isProofreadScanToolCall,
   isReportReviewIssuesToolCall,
 } from "../src/lib/reviewToolNames.js";
 
@@ -193,9 +192,6 @@ test("工具名判定：三种 wire 写法都认，且不误伤别的工具", ()
   assert.equal(isReportReviewIssuesToolCall({ toolName: "ReportReviewIssues" }), true);
   assert.equal(isReportReviewIssuesToolCall({ raw: { toolName: "report_review_issues" } }), true);
   assert.equal(isReportReviewIssuesToolCall({ toolName: "KnowledgeCheck" }), false);
-  assert.equal(isProofreadScanToolCall({ toolName: "ProofreadScan" }), true);
-  assert.equal(isProofreadScanToolCall({ raw: { toolName: "proofread_scan" } }), true);
-  assert.equal(isProofreadScanToolCall({ toolName: "ReportReviewIssues" }), false);
 });
 
 test("结果读取：ReportReviewIssues 的结果按 issues 识别，定位元数据不丢", () => {

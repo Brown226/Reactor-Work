@@ -11,7 +11,7 @@
  */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { readZipEntries } from "@zcode/shared/docxText";
+import { readZipEntries } from "@zcode/shared/testing/zipEntries";
 import { DOCUMENT_STYLE_TOKENS, contentWidthTwips } from "@zcode/shared";
 
 import { markdownToDocx } from "../src/lib/markdownToDocx.js";

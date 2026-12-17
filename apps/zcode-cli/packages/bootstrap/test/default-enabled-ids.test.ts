@@ -18,6 +18,12 @@ test("defaultEnabled：bootstrap 与 shared 默认启用集合一致", () => {
   );
 });
 
+test("defaultEnabled：综合审查技能已下线", () => {
+  const id = "review-skills@zcode-plugins-official";
+  assert.ok(!BOOTSTRAP_IDS.has(id), `bootstrap 仍默认启用 ${id}`);
+  assert.ok(!SHARED_IDS.has(id), `shared 仍默认启用 ${id}`);
+});
+
 test("defaultEnabled：移出的插件不再默认启用", () => {
   // 2026-12-09 起这 9 个从内置移出，改由企业服务端市场按需安装。
   // 若它们又出现在默认启用集合里，说明内置清单被回滚了。

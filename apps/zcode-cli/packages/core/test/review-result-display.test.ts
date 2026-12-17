@@ -9,6 +9,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { createToolResultDisplay } from "../src/tool/executor/result-display.js";
 import { createReviewResultDisplay } from "../src/tool/executor/review-result-display.js";
 
 function standardsOutput(issueCount: number, sourcePath: string | null = "C:/docs/设计说明.docx"): unknown {
@@ -127,6 +128,23 @@ test("display：ReportReviewIssues 保留定位元数据（located / 第几次�
   assert.equal(display.summary?.["unlocated"], 1);
 });
 
+test("display：0 条问题的审查结论仍产出 review_issues 载荷（是否显示面板由前端问题数决定）", () => {
+  const display = createReviewResultDisplay("ReportReviewIssues", {
+    action: "issues",
+    stale: false,
+    textPath: "C:/tmp/extracted.txt",
+    sourcePath: "C:/docs/设计说明.docx",
+    notice: null,
+    summary: { total: 0, error: 0, warning: 0, info: 0, unlocated: 0 },
+    issues: [],
+  });
+  assert.ok(display, "空清单也是有效审查结论，不能丢 display");
+  assert.equal(display.kind, "review_issues");
+  assert.equal(display.issues.length, 0);
+  assert.equal(display.summary?.["total"], 0);
+  assert.equal(display.sourcePath, "C:/docs/设计说明.docx");
+});
+
 test("display：术语模式带白名单与剩余候选", () => {
   const display = createReviewResultDisplay("KnowledgeCheck", {
     action: "terminology",
@@ -188,41 +206,41 @@ test("display：超长文本逐字段限长（display 不走 resultBudget）", (
   assert.ok(Buffer.byteLength(display.notice ?? "", "utf8") <= 1_000);
 });
 
+test("dispatch：审查工具经 createToolResultDisplay 挂上 review_issues 载荷", () => {
+  const output = {
+    action: "issues",
+    stale: false,
+    textPath: "C:/tmp/extracted.txt",
+    sourcePath: "C:/docs/设计说明.docx",
+    notice: null,
+    summary: { total: 1, error: 1, warning: 0, info: 0, unlocated: 0 },
+    issues: [
+      {
+        code: "数据一致性-001",
+        severity: "error",
+        quoted: "116 只",
+        line: 3,
+        startOffset: 10,
+        endOffset: 14,
+        occurrences: 1,
+        matchedOccurrence: 1,
+        matchKind: "exact",
+        located: true,
+        suggestion: "改为 385 只",
+        message: "钢瓶数量与表不一致",
+        location: "5.3",
+      },
+    ],
+  };
+  const display = createToolResultDisplay("ReportReviewIssues", output);
+  assert.ok(display, "执行器必须把审查 display 挂到结果上，否则面板永远不渲染");
+  assert.equal(display.kind, "review_issues");
+  assert.equal(display.issues.length, 1);
+  assert.equal(display.issues[0]!.location, "5.3");
+  assert.equal(createToolResultDisplay("Read", output), undefined);
+});
 test("display：结构对不上的输出不产载荷（宁可不画，也不画半张卡）", () => {
   assert.equal(createReviewResultDisplay("KnowledgeCheck", { action: "standards" }), undefined);
   assert.equal(createReviewResultDisplay("ReportReviewIssues", { action: "issues" }), undefined);
   assert.equal(createReviewResultDisplay("Read", standardsOutput(1)), undefined);
-});
-
-test("display：ProofreadScan 与 ReportReviewIssues 同形输出共用 review_issues 卡片", () => {
-  const display = createReviewResultDisplay("ProofreadScan", {
-    action: "issues",
-    stale: false,
-    textPath: "C:/Users/u/.reactor/knowledge/review-text/abc.md",
-    sourcePath: "C:/docs/设计说明.docx",
-    issues: [
-      {
-        code: "错别字-001",
-        severity: "error",
-        quoted: "帐号",
-        line: 3,
-        startOffset: 12,
-        endOffset: 14,
-        occurrences: 2,
-        matchedOccurrence: 1,
-        matchKind: "exact",
-        located: true,
-        suggestion: "账号",
-        message: "错别字：按常见错别字表，「帐号」应为「账号」",
-      },
-    ],
-    summary: { total: 1, error: 1, warning: 0, info: 0, unlocated: 0 },
-    notice: "确定性规则扫描",
-  });
-  assert.ok(display, "必须产出 display，否则卡片拿不到任何数据");
-  assert.equal(display.kind, "review_issues");
-  assert.equal(display.action, "issues");
-  assert.equal(display.issues[0]!.code, "错别字-001");
-  assert.equal(display.issues[0]!.quoted, "帐号");
-  assert.equal(display.sourcePath, "C:/docs/设计说明.docx");
 });

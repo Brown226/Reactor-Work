@@ -429,30 +429,10 @@ export const OFFICIAL_PLUGIN_DEFINITIONS: readonly OfficialPluginDefinition[] = 
   // 判定标准是 3-way：「上游没动、本地动了」= 真定制，不能按「上游有没有这个文件」判断。
 
   {
-    // 审查技能：产品决策内置、默认启用。纯内容型插件（只有 skills，无 MCP / 无系统依赖）。
-    // 过去审查技能走企业服务端技能库下发，等于「管理员不导入就没有审查能力」，
-    // 而且内网离线部署时它是最容易被漏掉的一步。服务端技能库回归本位：只装企业自建技能。
-    // 2026-12-16：只保留综合审查技能，草稿区不再提供审查快捷卡片。
-    defaultEnabled: true,
-    listing: {
-      author: ZAI_AUTHOR,
-      category: "productivity",
-      displayName: "Review Skills",
-      displayName_i18n: { "zh-CN": "文件审查技能" },
-      icon: officialPluginIconUrl("documents/icon.png"),
-      description_i18n: {
-        "zh-CN":
-          "文件审查能力：综合审查由模型通读全文、按文档体裁确定评审维度并给出整篇评审意见，ProofreadScan / KnowledgeCheck 做确定性取证。",
-      },
-      examplePrompts: [
-        "Review this report comprehensively and give an overall assessment",
-        "Proofread this document and list every typo",
-        "Check the standard references cited in this document",
-      ],
-      examplePrompts_i18n: {
-        "zh-CN": ["全面审查这份报告，给出总体评价和修改意见", "帮我校对这份文件，逐条指出错别字", "检查这份文件引用的标准是否已废止"],
-      },
-    },
+    // 2026-12-17 下线：综合审查技能不再默认启用、不在插件市场露出，避免审查请求优先被技能
+    // 流程提示词接管；审查主干交给 Agent 自身，标准引用核对由文档解析后自动触发 KnowledgeCheck。
+    // 保留定义与 seed 仅用于兼容旧配置/回退，不再进入 DEFAULT_ENABLED_OFFICIAL_PLUGIN_IDS。
+    defaultEnabled: false,
     name: "review-skills",
     requiredSeedPaths: OFFICIAL_REVIEW_SKILLS_REQUIRED_SEED_PATHS,
     rootCandidates: [
@@ -461,7 +441,7 @@ export const OFFICIAL_PLUGIN_DEFINITIONS: readonly OfficialPluginDefinition[] = 
       "../../review-skills-plugin",
       "../../../review-skills-plugin",
     ],
-    version: "0.4.0",
+    version: "0.4.3",
   },
   // 第一档随包官方插件（脚本 scripts/vendor-bundled-official-plugins.mjs 生成）。
   ...VENDORED_OFFICIAL_PLUGIN_DEFINITIONS,

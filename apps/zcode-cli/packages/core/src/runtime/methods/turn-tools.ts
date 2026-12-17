@@ -23,6 +23,7 @@ import { persistToolModelStepFinish } from "./turn-step-finish.js";
 import { mcpToolPartMetadata } from "./tool-part-metadata.js";
 import { drainInlineGuideForNextRequest } from "./turn-guide-drain.js";
 import { handleToolCallAnomalyWarnings } from "./turn-tool-warnings.js";
+import { maybeInjectAutoStandardReviewReminder } from "../helpers/standard-review-trigger.js";
 import type { RegularTurnLoopState } from "./turn-loop-state.js";
 import {
   isAutomationMutationRestrictedTurn,
@@ -265,6 +266,9 @@ export async function executeToolCallsForModelStep(
     await persistToolModelStepFinish(this, state, options);
     throwIfTurnAborted(state.turnAbortSignal);
   }
+
+  // 文档刚解析完、正文含标准引用时，给下一轮请求注入一次核对提醒（同一轮同一文件不重复）。
+  maybeInjectAutoStandardReviewReminder(this, state, results);
 
   const stopTurnResult = results.find((result) => result.turnControl?.stopTurnAfterResult === true);
   if (stopTurnResult) {

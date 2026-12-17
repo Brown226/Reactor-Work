@@ -207,7 +207,7 @@ export function resolveReviewText(input: ReportReviewIssuesInput): {
     if (!existsSync(textFile)) {
       throw createCoreError(
         CoreErrorType.InvalidInput,
-        `textFile 不存在：${textFile}。请先用 parse_document 抽取正文并写成本地文本文件，再传它的绝对路径。`,
+        `textFile 不存在：${textFile}。请直接使用 parse_document 或 ocr_scan 返回的 textPath，不要手工改写或删除规范文本文件。`,
         { context: { textFile } },
       );
     }
@@ -218,14 +218,14 @@ export function resolveReviewText(input: ReportReviewIssuesInput): {
   if (text.length === 0) {
     throw createCoreError(
       CoreErrorType.InvalidInput,
-      "缺少被审正文：请传 text（短正文）或 textFile（已抽取的纯文本文件绝对路径）。",
+      "缺少被审正文：请传 text（短正文）或 textFile（parse_document / ocr_scan 返回的 textPath）。",
       { context: {} },
     );
   }
   if (text.length > MAX_INLINE_TEXT_CHARS) {
     throw createCoreError(
       CoreErrorType.InvalidInput,
-      `内联正文过长（${text.length} > ${MAX_INLINE_TEXT_CHARS} 字符）：请先落成文本文件再传 textFile，` +
+      `内联正文过长（${text.length} > ${MAX_INLINE_TEXT_CHARS} 字符）：请传 parse_document 返回的 textPath 作为 textFile，` +
         "手工切片会让字符偏移变成「合法但错的」，前端高亮会跳错位置。",
       { context: { length: text.length, limit: MAX_INLINE_TEXT_CHARS } },
     );
@@ -295,10 +295,10 @@ const reportReviewIssuesHandler: ToolHandler = async (input) => {
 const REPORT_REVIEW_ISSUES_DESCRIPTION = [
   "把审查发现的问题清单**定位到提取正文**，产出可点击的审查结果卡片。",
   "",
-  "用法（四个自述型审查技能统一走它，不要在回复里手写 JSON）：",
-  "  1. 先用 parse_document（或 ocr_scan / parse_dwg）抽取正文；长文档把纯文本落成文件，走 textFile。",
-  "  2. 每条问题给 severity / ruleCode / description / suggestion；能摘出原文时给 originalText（**一字不改的原文片段**），",
-  "     缺失型/结构型/内容型问题没有原文可摘时可省略 originalText，只给 location（章节/表格/段落）。",
+  "用法（审查统一走它，不要在回复里手写 JSON）：",
+  "  1. 先用 parse_document（或 ocr_scan / parse_dwg）抽取正文并获取规范文本文件 textPath，后续统一把它作为 textFile 传入（不要再改写抽取文本）。",
+  "  2. 每条问题给 severity / ruleCode / description / suggestion；ruleCode 用中文类别（与所属审查维度同名，可带序号）；",
+  "     能摘出原文时给 originalText（**一字不改的原文片段**），缺失型/结构型/内容型问题没有原文可摘时可省略 originalText，只给 location（章节/表格/段落）。",
   "  3. 同一片段在正文出现多次时用 occurrence 指定第几次；不确定就让它取第一处并在回复里说明。",
   "",
   "工具只做定位：判定「这算不算问题」是调用方的职责。片段在正文里找不到时返回 located=false，",

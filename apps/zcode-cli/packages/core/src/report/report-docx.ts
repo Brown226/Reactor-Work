@@ -1,5 +1,9 @@
 /**
- * 报告 `.docx` 渲染 —— 标题 + 元信息 + 总体评价 + 问题表 + 注释。
+ * 报告 `.docx` 渲染 —— 标题 + 基本信息表 + 总体评价 + 按维度分节的三列小表 + 核实清单 + 处理建议 + 审查方法与边界。
+ *
+ * 版式对标《报告审查意见》：A4 纵向、1 英寸页边距；标题 18pt 黑体居中、副标题楷体；
+ * 每个审查维度一章节一张小表（序号｜问题（含原文定位）｜处理建议），严重度用行内【高】【中】；
+ * 文末依次是「附：数据核实清单（交撰写人核对）」「处理建议」「附：审查方法与边界」。
  *
  * 三条硬规矩（`docs/已完成/已完成-文档产出-规范-v1.md`）：
  * ① 排版只走样式表，生成器不写内联字体字号 —— 否则渲染结果由读者本机 Word 决定；
@@ -27,19 +31,18 @@ import type { ExportReviewReportInput, ReviewReportIssue } from "@zcode/contract
 import {
   REPORT_CELL_VERTICAL_ALIGN,
   REPORT_HEADER_SHADE,
-  REPORT_META_BORDERS,
   REPORT_META_TABLE_WIDTHS,
   REPORT_STYLE_IDS,
-  REPORT_TABLE_COLUMNS,
   REPORT_TABLE_PROPERTIES,
   reportDocumentStyles,
   reportSectionProperties,
 } from "./docx-style.js";
 import {
-  ISSUE_TABLE_HEADERS,
   REPORT_DISCLAIMER,
+  docxIssueParts,
   emptyIssuesStatement,
-  issueRowValues,
+  groupIssuesByDimension,
+  reportAppendixLines,
   reportMetaRows,
   sanitizeReportText,
 } from "./report-content.js";
@@ -47,11 +50,42 @@ import {
 /** 单元格正文用 4000 字符上限：报告不是日志，超长的原文片段应当回去截断输入而不是撑爆版面。 */
 const CELL_TEXT_LIMIT = 4_000;
 
+/** 两张表的表头（docx 版）。 */
+const META_TABLE_HEADERS = ["项目", "内容"] as const;
+const ISSUE_TABLE_HEADERS = ["序号", "问题（含原文定位）", "处理建议"] as const;
+
 const SEVERITY_STYLE: Record<ReviewReportIssue["severity"], string> = {
   error: REPORT_STYLE_IDS.severityError,
   warning: REPORT_STYLE_IDS.severityWarning,
   info: REPORT_STYLE_IDS.severityInfo,
 };
+
+const CN_NUMERALS = [
+  "一",
+  "二",
+  "三",
+  "四",
+  "五",
+  "六",
+  "七",
+  "八",
+  "九",
+  "十",
+  "十一",
+  "十二",
+  "十三",
+  "十四",
+  "十五",
+  "十六",
+  "十七",
+  "十八",
+  "十九",
+  "二十",
+];
+
+function chineseNumeral(value: number): string {
+  return CN_NUMERALS[value - 1] ?? String(value);
+}
 
 function dxa(width: number) {
   return { size: width, type: WidthType.DXA };
@@ -64,20 +98,34 @@ function text(paragraphStyle: string, value: string, runStyle?: string): Paragra
   });
 }
 
-/** 元信息：两列无框小表。比一长串等权正文更好扫 —— 眼睛能直接落到「结论状态」这一行。 */
+/** 元信息表：带表头（项目｜内容）与全框线的两列表，照《报告审查意见》的「审查对象 / 审查范围 / 问题统计 / 审查日期」。 */
 function metaTable(input: ExportReviewReportInput, generatedAt: string): Table {
+  const widths = REPORT_META_TABLE_WIDTHS;
+  const header = new TableRow({
+    tableHeader: true,
+    cantSplit: true,
+    children: META_TABLE_HEADERS.map(
+      (label, index) =>
+        new TableCell({
+          width: dxa(widths[index] ?? 0),
+          shading: REPORT_HEADER_SHADE.shading,
+          verticalAlign: REPORT_CELL_VERTICAL_ALIGN,
+          children: [text(REPORT_STYLE_IDS.tableHeader, label)],
+        }),
+    ),
+  });
   const rows = reportMetaRows(input, generatedAt).map(
     ([label, value]) =>
       new TableRow({
         cantSplit: true,
         children: [
           new TableCell({
-            width: dxa(REPORT_META_TABLE_WIDTHS[0]!),
+            width: dxa(widths[0] ?? 0),
             verticalAlign: REPORT_CELL_VERTICAL_ALIGN,
             children: [text(REPORT_STYLE_IDS.metaLabel, label)],
           }),
           new TableCell({
-            width: dxa(REPORT_META_TABLE_WIDTHS[1]!),
+            width: dxa(widths[1] ?? 0),
             verticalAlign: REPORT_CELL_VERTICAL_ALIGN,
             children: [text(REPORT_STYLE_IDS.metaValue, value)],
           }),
@@ -85,17 +133,34 @@ function metaTable(input: ExportReviewReportInput, generatedAt: string): Table {
       }),
   );
   return new Table({
-    rows,
+    rows: [header, ...rows],
     layout: REPORT_TABLE_PROPERTIES.layout,
-    columnWidths: REPORT_META_TABLE_WIDTHS,
-    borders: REPORT_META_BORDERS,
+    columnWidths: widths,
+    borders: REPORT_TABLE_PROPERTIES.borders,
     margins: REPORT_TABLE_PROPERTIES.margins,
     width: REPORT_TABLE_PROPERTIES.width,
   });
 }
 
-/** 问题表：表头行加底纹并跨页重复，每行 `cantSplit` 保证一条问题不会被页码切开。 */
-function issuesTable(issues: ReviewReportIssue[]): Table {
+/** 问题单元格：行内优先级标签（着严重度色）+ 问题说明 + 灰色证据句（原文 / 位置）。 */
+function problemParagraph(issue: ReviewReportIssue, parts: ReturnType<typeof docxIssueParts>): Paragraph {
+  const children: TextRun[] = [
+    new TextRun({ text: sanitizeReportText(parts.tag, 50), style: SEVERITY_STYLE[issue.severity] }),
+    new TextRun({ text: sanitizeReportText(` ${parts.message}`, CELL_TEXT_LIMIT) }),
+  ];
+  if (parts.evidence) {
+    children.push(
+      new TextRun({
+        text: sanitizeReportText(` ${parts.evidence}`, CELL_TEXT_LIMIT),
+        style: REPORT_STYLE_IDS.evidence,
+      }),
+    );
+  }
+  return new Paragraph({ style: REPORT_STYLE_IDS.tableBody, children });
+}
+
+/** 单个维度的问题表：三列，表头行加底纹并跨页重复，每行 `cantSplit` 保证一条问题不会被页码切开。 */
+function issuesTable(issues: ReviewReportIssue[], dimension: string): Table {
   const widths = REPORT_TABLE_PROPERTIES.columnWidths;
   const header = new TableRow({
     tableHeader: true,
@@ -111,29 +176,26 @@ function issuesTable(issues: ReviewReportIssue[]): Table {
     ),
   });
   const rows = issues.map((issue, index) => {
-    const values = issueRowValues(issue, index);
+    const parts = docxIssueParts(issue, index, dimension);
     return new TableRow({
       cantSplit: true,
-      children: values.map((value, column) => {
-        const key = REPORT_TABLE_COLUMNS[column]?.key;
-        const paragraphStyle =
-          key === "location" || key === "index" ? REPORT_STYLE_IDS.tableMeta : REPORT_STYLE_IDS.tableBody;
-        // 颜色只表达「这条要干什么」：严重度用它自己的色，建议用绿色，编号用等宽灰。
-        // 占位的「—」不着色 —— 绿「—」会被读成「这里有建议」。
-        const runStyle =
-          key === "severity"
-            ? SEVERITY_STYLE[issue.severity]
-            : key === "suggestion" && issue.suggestion
-              ? REPORT_STYLE_IDS.suggest
-              : key === "code"
-                ? REPORT_STYLE_IDS.code
-                : undefined;
-        return new TableCell({
-          width: dxa(widths[column] ?? 0),
+      children: [
+        new TableCell({
+          width: dxa(widths[0] ?? 0),
           verticalAlign: REPORT_CELL_VERTICAL_ALIGN,
-          children: [text(paragraphStyle, value, runStyle)],
-        });
-      }),
+          children: [text(REPORT_STYLE_IDS.tableMeta, parts.index)],
+        }),
+        new TableCell({
+          width: dxa(widths[1] ?? 0),
+          verticalAlign: REPORT_CELL_VERTICAL_ALIGN,
+          children: [problemParagraph(issue, parts)],
+        }),
+        new TableCell({
+          width: dxa(widths[2] ?? 0),
+          verticalAlign: REPORT_CELL_VERTICAL_ALIGN,
+          children: [text(REPORT_STYLE_IDS.tableBody, parts.suggestion)],
+        }),
+      ],
     });
   });
   return new Table({
@@ -176,7 +238,7 @@ function footerBlock(): Footer {
   });
 }
 
-/** 总体评价支持换行分段（模型写「总体评价 + 修改路径 + 核实清单」时每行一段）。 */
+/** 多段正文（总体评价 / 处理建议）：按换行拆段，每行一段。 */
 function summaryParagraphs(value: string): Paragraph[] {
   return sanitizeReportText(value, CELL_TEXT_LIMIT)
     .split(/\r?\n/)
@@ -185,13 +247,71 @@ function summaryParagraphs(value: string): Paragraph[] {
     .map((line) => new Paragraph({ text: line }));
 }
 
-/** 生成 `.docx`：标题 + 元信息 + 总体评价 + 问题表 + 注释。 */
+/** 生成 `.docx`：标题 + 基本信息 + 总体评价 + 分维度问题表 + 核实清单 + 处理建议 + 审查方法与边界。 */
 export async function buildDocxReport(
   input: ExportReviewReportInput,
   generatedAt: string,
 ): Promise<Buffer> {
-  // 数据边界不在这里重复：它已经作为元信息的一行出现在表格里（放在结论状态旁边，
-  // 比放在文末更容易在读数前读到）；文末只留「机器生成初稿」这条免责。
+  const children: Array<Paragraph | Table> = [];
+
+  children.push(new Paragraph({ heading: HeadingLevel.TITLE, text: sanitizeReportText(input.title, 300) }));
+  if (input.subtitle?.trim()) {
+    children.push(
+      new Paragraph({
+        style: REPORT_STYLE_IDS.subtitle,
+        children: [new TextRun({ text: sanitizeReportText(input.subtitle.trim(), 300) })],
+      }),
+    );
+  }
+  children.push(metaTable(input, generatedAt));
+
+  let sectionNo = 0;
+  if (input.summary?.trim()) {
+    children.push(new Paragraph({ heading: HeadingLevel.HEADING_1, text: `${chineseNumeral(++sectionNo)}、总体评价` }));
+    children.push(...summaryParagraphs(input.summary));
+  }
+
+  if (input.issues.length === 0) {
+    children.push(new Paragraph({ heading: HeadingLevel.HEADING_1, text: `${chineseNumeral(++sectionNo)}、审查结论` }));
+    children.push(new Paragraph({ text: emptyIssuesStatement(input) }));
+  } else {
+    for (const group of groupIssuesByDimension(input.issues)) {
+      children.push(
+        new Paragraph({
+          heading: HeadingLevel.HEADING_1,
+          text: `${chineseNumeral(++sectionNo)}、${group.dimension}`,
+        }),
+      );
+      children.push(issuesTable(group.issues, group.dimension));
+    }
+  }
+
+  const checklist = input.verificationChecklist?.map((item) => item.trim()).filter((item) => item.length > 0) ?? [];
+  if (checklist.length > 0) {
+    children.push(new Paragraph({ heading: HeadingLevel.HEADING_1, text: "附：数据核实清单（交撰写人核对）" }));
+    for (const item of checklist) {
+      children.push(new Paragraph({ text: sanitizeReportText(`□ ${item}`, CELL_TEXT_LIMIT) }));
+    }
+  }
+
+  if (input.closingAdvice?.trim()) {
+    children.push(new Paragraph({ heading: HeadingLevel.HEADING_1, text: "处理建议" }));
+    children.push(...summaryParagraphs(input.closingAdvice));
+  }
+
+  const appendixLines = reportAppendixLines(input).flatMap((line) => line.split(/\r?\n/));
+  if (appendixLines.some((line) => line.trim().length > 0)) {
+    children.push(new Paragraph({ heading: HeadingLevel.HEADING_1, text: "附：审查方法与边界" }));
+    for (const line of appendixLines) {
+      const trimmed = line.trim();
+      if (trimmed.length > 0) {
+        children.push(new Paragraph({ style: REPORT_STYLE_IDS.note, text: sanitizeReportText(trimmed, CELL_TEXT_LIMIT) }));
+      }
+    }
+  }
+
+  children.push(new Paragraph({ style: REPORT_STYLE_IDS.note, text: REPORT_DISCLAIMER }));
+
   const document = new Document({
     title: input.title,
     subject: "文件审查报告",
@@ -207,21 +327,7 @@ export async function buildDocxReport(
         properties: reportSectionProperties(),
         headers: { default: headerBlock(input.title) },
         footers: { default: footerBlock() },
-        children: [
-          new Paragraph({ heading: HeadingLevel.TITLE, text: sanitizeReportText(input.title, 300) }),
-          metaTable(input, generatedAt),
-          ...(input.summary
-            ? [
-                new Paragraph({ heading: HeadingLevel.HEADING_1, text: "总体评价" }),
-                ...summaryParagraphs(input.summary),
-              ]
-            : []),
-          new Paragraph({ heading: HeadingLevel.HEADING_1, text: "问题清单" }),
-          ...(input.issues.length === 0
-            ? [new Paragraph({ text: emptyIssuesStatement(input) })]
-            : [issuesTable(input.issues)]),
-          new Paragraph({ style: REPORT_STYLE_IDS.note, text: REPORT_DISCLAIMER }),
-        ],
+        children,
       },
     ],
   });

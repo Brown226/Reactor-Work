@@ -48,7 +48,7 @@ export const KnowledgeCheckInputSchema = z
       .string()
       .optional()
       .describe(
-        "action=standards 时的大正文替代方案：已提取纯文本文件的绝对路径。工具读取该文件做匹配，并直接以它为「点击问题 → 原文高亮」的目标，**不再复制一份快照**；偏移相对该文件（多处引用/长文档用它，避免 text 复制全文）。",
+        "action=standards 时的规范正文文件：直接传 parse_document 或 ocr_scan 返回的 textPath。工具读取该文件做匹配，并直接以它为「点击问题 → 原文高亮」的目标，**不再复制一份快照**；偏移相对该文件（不要手工改写抽取文本）。",
       ),
     sourcePath: z
       .string()

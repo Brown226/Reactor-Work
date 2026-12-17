@@ -168,7 +168,7 @@ function validateReadPathSemantics(
         message:
           extension === ".dwg"
             ? "DWG drawings cannot be read as text. Use the dwg_modify tool (bundled dwg-tools MCP server, read mode) to extract layers, text entities, dimensions and standard references."
-            : `Read cannot parse ${extension} documents as text. Use the parse_document tool (bundled file-tools MCP server) to extract Markdown; for scans without a text layer use ocr_scan (bundled ocr-tools MCP server).`,
+            : `Read cannot parse ${extension} documents as text. Use the parse_document tool (bundled file-tools MCP server) to extract a canonical text file and use its textPath for review tools; for scans without a text layer use ocr_scan (bundled ocr-tools MCP server), which also returns a textPath.`,
       });
     }
     return;

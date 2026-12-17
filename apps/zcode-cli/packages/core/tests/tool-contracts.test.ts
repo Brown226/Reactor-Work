@@ -71,9 +71,8 @@ const DIRECT_BRANCH_EXPECTED_PROVIDER_TOOL_ORDER = [
   // 模型目录（docs/dynamic-workflow/launch.md）：同样不进 SORTED_PROVIDER_TOOL_NAMES，
   // 所以按注册序排在定义清单之后。
   "ListModels",
-  // 文件审查板块四个端侧工具：不在排序名单内，按注册序排在尾部。
+  // 文件审查板块三个端侧工具：不在排序名单内，按注册序排在尾部。
   "KnowledgeCheck",
-  "ProofreadScan",
   "ReportReviewIssues",
   "ExportReviewReport",
   // 既有漂移：WaitForMcpServers 早已注册在 builtInTools 尾部，期望表此前漏列。

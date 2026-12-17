@@ -30,6 +30,16 @@ export const ReviewReportIssueSchema = z
     suggestion: z.string().optional().describe("建议改成什么；无法给出时写「需人工确认」"),
     location: z.string().optional().describe("位置描述（如「第 3 页 表 2」/「§5.2」）"),
     line: z.number().int().positive().optional().describe("行号（提取文本中的行）"),
+    /** 所属审查维度：报告按维度分节成组；不填则从 `code` 的中文类别前缀推导。 */
+    dimension: z
+      .string()
+      .optional()
+      .describe("所属审查维度（如「数据一致性」「逻辑与结构」「文字硬伤」「体例与格式」「内容完善」）；不填则取 code 的中文类别前缀"),
+    /** 行内优先级标签：如「高」「中」「必改」「应改」；不填按 severity 推导（error→高、warning→中、info→提示）。 */
+    priority: z
+      .string()
+      .optional()
+      .describe("行内优先级标签（如「高」「中」「必改」「应改」）；不填时 error→高、warning→中、info→提示"),
   })
   .strict();
 
@@ -72,7 +82,10 @@ export const ReviewReportBasisSchema = z
       .optional(),
     /** 本次核对用到的已发布规范库名 */
     ruleLibraries: z.array(z.string()).optional(),
-    /** 引用了但库中几乎没有条目的标准体系（如 `["DL","NB"]`）——必须写进免责声明 */
+    /**
+     * 引用了但库中几乎没有条目的标准体系简称（如 `["DL","NB"]`），只写简称，不要写整句说明；
+     * 若知识库不可用、给不出体系名单，就不要传 `basis`，把情况写到 `methodology`。
+     */
     uncoveredFamilies: z.array(z.string()).optional(),
   })
   .strict();
@@ -111,12 +124,28 @@ export const ExportReviewReportInputSchema = z
     summary: z
       .string()
       .optional()
-      .describe("总体评价与修改路径（写在报告开头，可用换行分段）：优点、核心矛盾、一句话结论、建议的修改顺序"),
+      .describe("总体评价（报告「一、总体评价」）：优点、核心矛盾、一句话结论，可用换行分段"),
     /** 审查范围说明：报告必须能自证"查了什么"，否则读者无法判断结论边界。 */
     scope: z
       .string()
       .optional()
       .describe("审查范围说明（如「正文 + 表格；未含图纸」）"),
+    subtitle: z
+      .string()
+      .optional()
+      .describe("副标题（写在主标题下方），如「——《中核工程河北分公司世界一流企业对标报告》」"),
+    methodology: z
+      .string()
+      .optional()
+      .describe("审查方法与边界：查了哪些维度、用了哪些手段、哪些没查或查不了（写入报告附录，小字）"),
+    verificationChecklist: z
+      .array(z.string().min(1))
+      .optional()
+      .describe("数据核实清单：需要撰写人逐条核实的条目（报告以「□」列表呈现）"),
+    closingAdvice: z
+      .string()
+      .optional()
+      .describe("处理建议：按先后顺序给出修改路径（如「先核数、后改文」），写在报告末尾"),
   })
   .strict();
 

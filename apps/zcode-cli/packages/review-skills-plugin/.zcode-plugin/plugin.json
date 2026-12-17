@@ -1,7 +1,7 @@
 {
   "name": "review-skills",
-  "version": "0.4.0",
-  "description": "Built-in file review skill: a model-led comprehensive review (read the full document, choose review dimensions by document type, and produce whole-document feedback). Deterministic evidence comes from built-in ProofreadScan / KnowledgeCheck tools. Ships inside the installer and works offline; the standard catalog itself is synced from the enterprise server.",
+  "version": "0.4.3",
+  "description": "Built-in file review skill: a model-led comprehensive review (read the full document, choose review dimensions by document type, and produce whole-document feedback). Deterministic evidence comes from the built-in KnowledgeCheck tool for standard citation checks. Ships inside the installer and works offline; the standard catalog itself is synced from the enterprise server.",
   "author": { "name": "Z.ai" },
   "license": "MIT",
   "skills": "skills"

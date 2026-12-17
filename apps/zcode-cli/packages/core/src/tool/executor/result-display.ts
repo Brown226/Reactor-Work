@@ -22,6 +22,7 @@ import {
   type ToolResultDisplayPayload,
 } from "@zcode/contracts";
 import { createBashResultDisplay } from "./bash-result-display.js";
+import { createReviewResultDisplay } from "./review-result-display.js";
 import { countPatchLines } from "../diff.js";
 import { boundDisplayText } from "./display-text.js";
 import { createCreateWorkflowDisplay } from "./create-workflow-display.js";
@@ -194,6 +195,11 @@ export function createToolResultDisplay(
     });
     return parsed.success ? parsed.data : undefined;
   }
+
+  // 审查结果（KnowledgeCheck / ReportReviewIssues）的结构化载荷只走 display：
+  // 工具输出经 resultBudget 后只剩文本，这里不挂 display，前端就拿不到审查卡片。
+  const reviewDisplay = createReviewResultDisplay(toolName, output);
+  if (reviewDisplay) return reviewDisplay;
 
   const cuaToolName = readCuaToolName(toolName);
   if (cuaToolName) {

@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { writeFile } from "node:fs/promises";
-import { readZipEntries } from "@zcode/shared/docxText";
+import { readZipEntries } from "@zcode/shared/testing/zipEntries";
 
 import {
   basisMetaLines,
@@ -39,7 +39,7 @@ function zipEntryNames(buffer: Buffer | Uint8Array): string[] {
 const ISSUES: ExportReviewReportInput["issues"] = [
   {
     severity: "error",
-    code: "abolished",
+    code: "标准引用-001",
     quoted: "GB/T 9123-2010",
     message: "已废止（钢制管法兰盖）；库中现行版本：GB/T 9124.1-2019",
     suggestion: "GB/T 9124.1-2019（钢制管法兰第1部分：PN系列）",
@@ -47,12 +47,12 @@ const ISSUES: ExportReviewReportInput["issues"] = [
   },
   {
     severity: "warning",
-    code: "no_year",
+    code: "标准引用-002",
     quoted: "GB 12238",
     message: "引用未注年代号，库中同编号有 2 个条目，现行为 GB/T 12238-2008",
     line: 22,
   },
-  { severity: "info", code: "upcoming", quoted: "GB 12955-2024", message: "即将实施" },
+  { severity: "info", code: "标准引用-003", quoted: "GB 12955-2024", message: "即将实施" },
 ];
 
 const BASE: ExportReviewReportInput = {
@@ -113,6 +113,13 @@ test("依据快照：库版本与覆盖缺口必须写进报告（P1-1/P1-2）",
   assert.match(disclaimer!, /数据边界/);
   assert.match(disclaimer!, /DL/);
   assert.equal(coverageDisclaimer({ ...BASE, conclusion: "passed", basis: { uncoveredFamilies: [] } }), null);
+  // 知识库不可用时若把整句塞进 uncoveredFamilies，应输出通顺的直述句，而不是「未覆盖 … 等标准体系」病句。
+  const sentenceNote = coverageDisclaimer({
+    ...BASE,
+    conclusion: "passed",
+    basis: { uncoveredFamilies: ["标准库缓存不可用，未完成标准版本时效性核对"] },
+  });
+  assert.equal(sentenceNote, "数据边界：标准库缓存不可用，未完成标准版本时效性核对。");
   assert.equal(basisMetaLines({ ...BASE, conclusion: "passed" }).length, 0);
 
   // docx 与 xlsx 都要带上这些信息：判定的可追溯性不能只在一种格式里有。
@@ -237,7 +244,7 @@ test("工具入口：端到端写文件，输出路径与字节数一致", async
   }
 });
 
-test("docx：总体评价支持换行分段，缺失原文的条目以「—」占位", async () => {
+test("docx：总体评价支持换行分段，缺失原文的条目改用位置表述", async () => {
   const buffer = await buildDocxReport(
     {
       ...BASE,
@@ -258,5 +265,54 @@ test("docx：总体评价支持换行分段，缺失原文的条目以「—」�
   assert.ok(documentXml.includes("总体评价"), "报告标题应为总体评价");
   assert.ok(documentXml.includes("先核数"), "总体评价应完整写入");
   assert.ok(documentXml.includes("全篇缺少对标指标对照表"), "无原文片段的问题也要进问题表");
-  assert.ok(documentXml.includes("—"), "缺失原文的单元格用占位符");
+  assert.ok(documentXml.includes("位置：第三章"), "没有原文片段时要写位置");
+  assert.ok(documentXml.includes("二、逻辑结构"), "问题应按维度成节，维度取自 code 的中文前缀");
+});
+
+test("docx：按维度分节 + 行内优先级 + 问题统计（照《报告审查意见》的结构）", async () => {
+  const input: ExportReviewReportInput = {
+    ...BASE,
+    subtitle: "——《循环水处理系统工艺设计说明》",
+    summary: "结构完整、主线清晰；核心矛盾是数据口径前后打架。",
+    closingAdvice: "先核数、后改文。",
+    methodology: "通读全文并复核各表；未做标准现行性核对。",
+    verificationChecklist: ["核对 3900 万元口径", "确认 40:4 与 10:1 的比例基准"],
+    issues: [
+      { severity: "error", code: "数据一致性-001", quoted: "3900 万元", message: "正文与表格的收入口径不一致", location: "三(三)1", suggestion: "统一口径" },
+      { severity: "warning", code: "数据一致性-002", quoted: "40:4", message: "与 10:1 表述矛盾", location: "三(二)2(5)", suggestion: "核实比例基准" },
+      { severity: "error", code: "文字硬伤-001", quoted: "和和", message: "「和」字重复", location: "第 77 行", suggestion: "删去一个「和」" },
+      { severity: "info", code: "体例格式-001", message: "目录未列图表清单", location: "目录", suggestion: "补图表清单" },
+    ],
+  };
+  const buffer = await buildDocxReport(input, "2026-12-16 22:00:00");
+  const documentXml = readZipText(buffer, "word/document.xml");
+
+  // 副标题、分节编号与顺序
+  assert.ok(documentXml.includes("——《循环水处理系统工艺设计说明》"));
+  const idxOverall = documentXml.indexOf("一、总体评价");
+  const idxData = documentXml.indexOf("二、数据一致性");
+  const idxText = documentXml.indexOf("三、文字硬伤");
+  const idxFormat = documentXml.indexOf("四、体例格式");
+  assert.ok(idxOverall >= 0 && idxData > idxOverall && idxText > idxData && idxFormat > idxText, "章节应按维度依次编号");
+
+  // 行内优先级：数据类 error→高，文字类 error→必改；表头三列
+  assert.ok(documentXml.includes("【高】"));
+  assert.ok(documentXml.includes("【中】"));
+  assert.ok(documentXml.includes("【必改】"));
+  assert.ok(documentXml.includes("问题（含原文定位）"));
+  assert.ok(documentXml.includes("处理建议"));
+  assert.ok(documentXml.includes("原文：三(三)1 “3900 万元”"), "原文与定位要写在问题单元格里");
+
+  // 基本信息表的问题统计：按维度拆条数 + 合计
+  assert.ok(documentXml.includes("数据一致性 2 项（高 1／中 1）"));
+  assert.ok(documentXml.includes("文字硬伤 1 项（必改 1）"));
+  assert.ok(documentXml.includes("合计 4 项（必须修改 2／建议修改 1／提示 1）"));
+
+  // 文末三块：核实清单、处理建议、审查方法与边界
+  assert.ok(documentXml.includes("附：数据核实清单（交撰写人核对）"));
+  assert.ok(documentXml.includes("□ 核对 3900 万元口径"));
+  assert.ok(documentXml.includes("处理建议"));
+  assert.ok(documentXml.includes("先核数、后改文。"));
+  assert.ok(documentXml.includes("附：审查方法与边界"));
+  assert.ok(documentXml.includes("通读全文并复核各表"));
 });

@@ -10,11 +10,12 @@
  */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { readZipEntries } from "@zcode/shared/docxText";
+import { readZipEntries } from "@zcode/shared/testing/zipEntries";
 import { DOCUMENT_STYLE_TOKENS, contentWidthTwips } from "@zcode/shared";
 
 import { buildDocxReport, buildXlsxReport } from "../src/tool/handlers/export-review-report.js";
-import { REPORT_TABLE_COLUMNS, reportTableColumnWidths } from "../src/report/docx-style.js";
+import { REPORT_PAGE, REPORT_TABLE_COLUMNS, reportTableColumnWidths } from "../src/report/docx-style.js";
+import { XLSX_ISSUE_COLUMNS } from "../src/report/report-xlsx.js";
 import type { ExportReviewReportInput } from "@zcode/contracts";
 
 const INPUT: ExportReviewReportInput = {
@@ -119,7 +120,7 @@ test("样式表：内置标题不得保留 Word 的蓝色，必须是黑体加�
     const block = parts.styles.slice(start, parts.styles.indexOf("</w:style>", start));
     assert.ok(!block.includes("2E74B5") && !block.includes("1F4D78"), `${styleId} 仍是 Word 内置蓝色`);
     assert.match(block, /<w:b\/>/, `${styleId} 必须加粗`);
-    assert.match(block, /w:eastAsia="微软雅黑"/, `${styleId} 必须指定中文字体`);
+    assert.match(block, /w:eastAsia="黑体"/, `${styleId} 必须指定黑体（对标件标题字体）`);
   }
 });
 
@@ -130,27 +131,32 @@ test("问题表：固定布局 + 列宽之和等于版心宽度，窄列不再�
   assert.match(table, /<w:tblLayout w:type="fixed"\/>/, "必须固定布局，否则列宽由 Word 自动分配决定");
   assert.match(table, /<w:tblHeader\/>/, "表头必须跨页重复");
   assert.match(table, /<w:cantSplit\/>/, "行不得跨页断开");
-  assert.match(table, /<w:shd[^>]*w:fill="E7E6E6"/, "表头必须有底纹");
+  assert.match(table, /<w:shd[^>]*w:fill="DCE6F1"/, "表头必须有浅蓝底纹（对标件 #DCE6F1）");
 
   const grid = [...table.matchAll(/<w:gridCol w:w="(\d+)"\/>/g)].map((match) => Number(match[1]));
   const expected = reportTableColumnWidths();
   assert.equal(grid.length, REPORT_TABLE_COLUMNS.length, "列数应与列定义一致");
+  assert.equal(REPORT_TABLE_COLUMNS.length, 3, "docx 问题表是三列：序号 / 问题（含原文定位）/ 处理建议");
   assert.deepEqual(grid, expected, "gridCol 必须与样式表算出的列宽一致");
-  const contentWidth = contentWidthTwips(DOCUMENT_STYLE_TOKENS.page, true);
+  const contentWidth = contentWidthTwips(REPORT_PAGE, false);
   assert.equal(
     grid.reduce((sum, width) => sum + width, 0),
     contentWidth,
     "列宽之和必须等于版心宽度：少了会拉出正文区，多了会再挤一次",
   );
-  // 序号 / 严重度是最容易被压坏的两列：至少要放得下 3 个字（9pt ≈ 180twip/字）。
-  assert.ok(grid[0]! >= 540 && grid[1]! >= 720, `窄列过窄：${grid[0]} / ${grid[1]}`);
+  // 序号列至少要放得下 3 个字（9pt ≈ 180twip/字），问题列要给到一半以上，建议列留四成多。
+  assert.ok(grid[0]! >= 540, `序号列过窄：${grid[0]}`);
+  assert.ok(grid[1]! > contentWidth * 0.4, `问题列过窄：${grid[1]}`);
+  assert.ok(grid[2]! > contentWidth * 0.4, `建议列过窄：${grid[2]}`);
   // 每个单元格也要自带 tcW，只有 tblGrid 时 Word 仍可能按内容重算。
   assert.match(table, /<w:tcW w:type="dxa" w:w="\d+"\/>/, "单元格必须带固定宽度");
 });
 
-test("页面与页脚：横向 A4、版心按令牌，页脚是页码域", async () => {
+test("页面与页脚：纵向 A4、1 英寸页边距（25.4mm≈1440twip），页脚是页码域", async () => {
   const parts = await docxParts();
-  assert.match(parts.document, /<w:pgSz w:w="16838" w:h="11906" w:orient="landscape"\/>/);
+  assert.match(parts.document, /<w:pgSz w:w="11906" w:h="16838"/, "报告应为 A4 纵向");
+  assert.ok(!parts.document.includes('w:orient="landscape"'), "不应再是横版");
+  assert.match(parts.document, /<w:pgMar[^>]*w:top="1440"[^>]*w:right="1440"[^>]*w:bottom="1440"[^>]*w:left="1440"/);
   assert.match(parts.footer, /PAGE/);
   assert.match(parts.footer, /NUMPAGES/);
   assert.match(parts.document, /<w:footerReference[^>]*\/>/, "必须挂上页脚");
@@ -179,15 +185,15 @@ test("xlsx：列宽与字体同样来自令牌，摘要 sheet 与 docx 同口径
     index: Number(match[1]) - 1,
     width: Number(match[2]),
   }));
-  assert.ok(columns.length >= REPORT_TABLE_COLUMNS.length - 1, `列宽未写入：${JSON.stringify(columns)}`);
+  assert.ok(columns.length >= XLSX_ISSUE_COLUMNS.length - 1, `列宽未写入：${JSON.stringify(columns)}`);
   // 不变量：宽度 = 同一比例 × 共享列配比（留 1 字符的取整余量）。用百分比最大的一列当基准，
   // 它的相对误差最小；任何一列脱队都说明列宽不再来自那份配比。
   const reference = columns.reduce((widest, column) =>
-    REPORT_TABLE_COLUMNS[column.index]!.percent > REPORT_TABLE_COLUMNS[widest.index]!.percent ? column : widest,
+    XLSX_ISSUE_COLUMNS[column.index]!.percent > XLSX_ISSUE_COLUMNS[widest.index]!.percent ? column : widest,
   );
-  const unit = (reference.width * 100) / REPORT_TABLE_COLUMNS[reference.index]!.percent;
+  const unit = (reference.width * 100) / XLSX_ISSUE_COLUMNS[reference.index]!.percent;
   for (const column of columns) {
-    const expected = (unit * REPORT_TABLE_COLUMNS[column.index]!.percent) / 100;
+    const expected = (unit * XLSX_ISSUE_COLUMNS[column.index]!.percent) / 100;
     assert.ok(
       Math.abs(column.width - expected) <= 1,
       `第 ${column.index + 1} 列的宽度脱队：${column.width} 与配比推出的 ${expected.toFixed(1)} 差得太多`,

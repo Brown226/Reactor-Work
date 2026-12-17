@@ -45,8 +45,9 @@ export const ReportReviewIssuesInputSchema = z
               .string()
               .min(1)
               .describe(
-                "本条依据的规则标识，写成 `<中文类别>-<三位序号>`（如 `标点-001`、`编号-002`）；" +
-                  "不适用时写审查类型名。**用中文类别，不要用英文缩写**——面板把这个标识直接显示给用户看",
+                "本条所属的审查类别标签，用中文短语写（如 `数据一致性`、`逻辑结构`、`文字硬伤`、`体例格式`），" +
+                  "可带序号（如 `数据一致性-001`）。同一份文档保持同一套类别名——报告按这个前缀分维度成节，" +
+                  "面板也直接把它显示给用户看。**用中文，不要英文缩写**",
               ),
             originalText: z
               .string()
@@ -90,7 +91,7 @@ export const ReportReviewIssuesInputSchema = z
       .string()
       .optional()
       .describe(
-        "大正文替代方案：已提取纯文本文件的绝对路径。工具读它做匹配，并直接以它为高亮目标，不再复制快照",
+        "规范正文文件：直接传 parse_document 或 ocr_scan 返回的 textPath。工具读它做匹配，并直接以它为高亮目标，不再复制快照",
       ),
     sourcePath: z
       .string()
