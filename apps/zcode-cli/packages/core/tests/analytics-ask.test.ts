@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { stageAtLeast } from "@zcode/shared";
 
 import { analyticsAskToolEntry } from "../src/tool/handlers/analytics-ask.js";
 import { registerBuiltInTools } from "../src/tool/handlers/index.js";
@@ -32,7 +33,8 @@ describe("AnalyticsAsk tool", () => {
     expect(disabled.has("AnalyticsAsk")).toBe(false);
     const enabled = createToolRegistry();
     registerBuiltInTools(enabled, { includeAnalytics: true });
-    expect(enabled.has("AnalyticsAsk")).toBe(true);
+    // 问数工具按 stageAtLeast("1.6") 门控注册，1.5 阶段即使注入端口也不出现。
+    expect(enabled.has("AnalyticsAsk")).toBe(stageAtLeast("1.6"));
   });
 
   it("forwards the trimmed question to the port and returns the card unchanged", async () => {

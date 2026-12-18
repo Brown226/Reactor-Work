@@ -7,6 +7,7 @@ import {
   isAuxiliarySessionKind,
   isReadonlyAgentSessionKind,
   OFF_PEAK_EXECUTION_TOOL_DENYLIST,
+  stageAtLeast,
 } from "@zcode/shared";
 /* eslint-disable max-lines -- ZCode Protocol 的 session/workspace 方法共享同一个 server context 与 snapshot helpers，迁移期先集中维护。 */
 import { observeSessionDebug } from "./session-debug.js";
@@ -3911,7 +3912,8 @@ async function createRecord(
     // Bot 管理（CreateBot / MessageBot）：只读会话不装配——远端旁观者不该能建 Agent。
     // 端口本身是单例，靠每次调用的 BotAdminCallContext 区分会话与事件流。
     ...(isReadonlyAgentSessionKind(taskType) ? {} : { botAdminPort: createBotAdminPort(context) }),
-    analyticsPort: createProtocolAnalyticsPort(context),
+    // 智能问数（AnalyticsAsk）1.6 起开放；1.5 不注入协议端口，工具表里也不会出现。
+    ...(stageAtLeast("1.6") ? { analyticsPort: createProtocolAnalyticsPort(context) } : {}),
     // 能力归属每条输入，不归属创建/恢复 record 的第一个连接。延迟目录初始化，旧端及 headless 不读插件存储。
     ...(!isReadonlyAgentSessionKind(taskType)
       ? {
