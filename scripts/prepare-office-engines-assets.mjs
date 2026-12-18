@@ -427,6 +427,9 @@ const PYPI_MIRRORS = [
   'https://pypi.tuna.tsinghua.edu.cn/pypi',
   'https://pypi.org/pypi',
 ];
+const PYPI_SIMPLE_MIRRORS = [
+  { origin: 'https://pypi.tuna.tsinghua.edu.cn', index: 'https://pypi.tuna.tsinghua.edu.cn/simple' },
+];
 
 function versionFromWheelFilename(filename) {
   // PEP 427: {distribution}-{version}-{python}-{abi}-{platform}.whl
@@ -440,6 +443,23 @@ function resolvePinnedUrl(name, filename) {
     throw new Error(`无法从文件名解析版本：${filename}`);
   }
   const errors = [];
+  // 国内镜像 JSON API 路径不兼容时回退到 pypi.org，而 pypi.org 的 files.pythonhosted.org
+  // 直链在部分网络下只有几十 KB/s。优先解析清华 simple 索引里的站内直链。
+  for (const mirror of PYPI_SIMPLE_MIRRORS) {
+    const page = `${mirror.index}/${encodeURIComponent(name)}/`;
+    try {
+      const html = execCapture("curl", ["-fSL", page]);
+      for (const match of html.matchAll(/href="([^"]+)"/g)) {
+        const href = match[1].split("#")[0];
+        if (href.endsWith(`/${filename}`)) {
+          return new URL(href, page).toString();
+        }
+      }
+      errors.push(`${mirror.index}: 无 ${filename}`);
+    } catch (error) {
+      errors.push(`${mirror.index}: ${error.message?.slice(0, 80)}`);
+    }
+  }
   for (const mirror of PYPI_MIRRORS) {
     const api = `${mirror}/${encodeURIComponent(name)}/${encodeURIComponent(version)}/json`;
     try {

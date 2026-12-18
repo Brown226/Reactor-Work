@@ -427,7 +427,102 @@ export const OFFICIAL_PLUGIN_DEFINITIONS: readonly OfficialPluginDefinition[] = 
   // 定义删掉了（它们 100% 是 fork 自有，上游 b95ebaff 里根本没有这些目录），症状是
   // 图纸解析 / 扫描件识别 / 文件审查在插件市场和运行期一起消失，而编译和检查脚本都不报错。
   // 判定标准是 3-way：「上游没动、本地动了」= 真定制，不能按「上游有没有这个文件」判断。
-
+  {
+    // 产品决策：文档解析 / docx 手术刀 / PDF 研读是审查场景的地基能力，安装后开箱即用。
+    // OCR 在 ocr-tools、DWG 在 dwg-tools（docs/未完成-file-tools拆三插件方案.md）。
+    // 资产经 runtimeTopLevelPaths 随 seed 进入缓存；打包态在 resources/tools/file-tools。
+    // 改默认值时必须同步 packages/shared/src/plugin-marketplaces.ts（bootstrap 单测机械对照）。
+    defaultEnabled: true,
+    listing: {
+      author: ZAI_AUTHOR,
+      category: "productivity",
+      displayName: "File Tools",
+      displayName_i18n: { "zh-CN": "文档解析工具" },
+      icon: officialPluginIconUrl("documents/icon.png"),
+      description_i18n: {
+        "zh-CN": "解析 Office/PDF 文档正文、docx 最小改动手术刀、PDF 结构与引用研读。",
+      },
+      examplePrompts: [
+        "Parse this Word document and summarize its standard references",
+        "Patch the typo in this docx without reformatting",
+      ],
+      examplePrompts_i18n: {
+        "zh-CN": ["解析这份 Word 文档并提取引用的标准", "在不改格式的前提下修掉 docx 里的错别字"],
+      },
+    },
+    name: "file-tools",
+    requiredSeedPaths: [
+      "dist/mcp/server.js",
+      // pdfjs fake worker：随 bundle 一起拷贝（scripts/build.mjs）。
+      "dist/mcp/pdf.worker.mjs",
+    ],
+    rootCandidates: [
+      "packages/file-tools-plugin",
+      "../file-tools-plugin",
+      "../../file-tools-plugin",
+      "../../../file-tools-plugin",
+    ],
+    // anydoc + canvas 资产树：packaged 走 resources/tools/file-tools；seed 副本兜底。
+    runtimeTopLevelPaths: ["assets"],
+    version: "0.1.0",
+  },
+  {
+    // OCR（扫描件/图片识字）。推理在 office-engines Python，本插件无原生资产。
+    defaultEnabled: true,
+    listing: {
+      author: ZAI_AUTHOR,
+      category: "productivity",
+      displayName: "OCR Tools",
+      displayName_i18n: { "zh-CN": "扫描件识别工具" },
+      icon: officialPluginIconUrl("documents/icon.png"),
+      description_i18n: {
+        "zh-CN": "离线识别图片与扫描件 PDF 中的中英文文字（PP-OCR）。",
+      },
+      examplePrompts: ["Read the scanned PDF I just attached"],
+      examplePrompts_i18n: { "zh-CN": ["识别我刚上传的扫描件 PDF"] },
+    },
+    name: "ocr-tools",
+    requiredSeedPaths: ["dist/mcp/server.js"],
+    rootCandidates: [
+      "packages/ocr-tools-plugin",
+      "../ocr-tools-plugin",
+      "../../ocr-tools-plugin",
+      "../../../ocr-tools-plugin",
+    ],
+    runtimeTopLevelPaths: [],
+    version: "0.1.0",
+  },
+  {
+    // DWG 图纸解析/修改（ACadSharp sidecar）。
+    // assets/<platformKey>/dwg-sidecar/<rid>/ 由 scripts/prepare-file-tools-assets.mjs 生成：
+    // seed 侧由 runtimeTopLevelPaths 进缓存（dwg-tools 的 src/assets.ts 按插件根 assets 解析），
+    // 打包态走 resources/tools/dwg-tools。这份资产树必须非空 ——
+    // bundled-plugins.hasDeclaredAssetsButNoFiles 会把「声明了 assets 却收不到文件」的
+    // 插件整体拒绝 seed，症状是 dwg_modify / dwg_graph 在任何安装形态下都不可达。
+    defaultEnabled: true,
+    listing: {
+      author: ZAI_AUTHOR,
+      category: "productivity",
+      displayName: "DWG Tools",
+      displayName_i18n: { "zh-CN": "图纸解析工具" },
+      icon: officialPluginIconUrl("documents/icon.png"),
+      description_i18n: {
+        "zh-CN": "解析 DWG 图纸的文本、尺寸、标准引用与符号连接拓扑，并支持结构化修改。",
+      },
+      examplePrompts: ["List the standard references in this DWG drawing"],
+      examplePrompts_i18n: { "zh-CN": ["列出这张 DWG 图纸里的标准引用"] },
+    },
+    name: "dwg-tools",
+    requiredSeedPaths: ["dist/mcp/server.js"],
+    rootCandidates: [
+      "packages/dwg-tools-plugin",
+      "../dwg-tools-plugin",
+      "../../dwg-tools-plugin",
+      "../../../dwg-tools-plugin",
+    ],
+    runtimeTopLevelPaths: ["assets"],
+    version: "0.1.0",
+  },
   {
     // 2026-12-17 下线：综合审查技能不再默认启用、不在插件市场露出，避免审查请求优先被技能
     // 流程提示词接管；审查主干交给 Agent 自身，标准引用核对由文档解析后自动触发 KnowledgeCheck。

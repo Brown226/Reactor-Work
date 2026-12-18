@@ -139,10 +139,9 @@ const INVARIANTS = [
   // 判定标准是 3-way：「上游没动、本地动了」= 真定制；
   // **不能**按「上游有没有这个文件」判断，否则每次同步都会再丢一次。
   //
-  // 2026-12-09：file-tools / ocr-tools / dwg-tools / accounting-and-reporting /
-  // research / analytics / obsidian / visualize / zcode-mcp-app-dev 已从内置移出，
-  // 改由企业服务端 reactor-plugins 市场分发（管理员可下架与热更新）。
-  // 红线只守仍留在内置的那一个自建插件：review-skills。
+  // 2026-12-18：file-tools / ocr-tools / dwg-tools 因审查与识图必需，恢复随安装包内置与默认启用。
+  // 其余（accounting-and-reporting / research / analytics / obsidian / visualize / zcode-mcp-app-dev）
+  // 仍由企业服务端 reactor-plugins 市场分发。
   {
     name: "自建插件在官方插件注册表里（review-skills）",
     file: "apps/zcode-cli/packages/bootstrap/src/app/official-plugin-definitions.ts",
@@ -153,14 +152,21 @@ const INVARIANTS = [
       "草稿区审查快捷卡片按技能名硬绑定它，删掉会让卡片点了没有技能可用。",
   },
   {
+    name: "审查与识图必需工具插件保持内置注册（file-tools/ocr-tools/dwg-tools）",
+    file: "apps/zcode-cli/packages/bootstrap/src/app/official-plugin-definitions.ts",
+    test: (s) =>
+      s !== null &&
+      ["file-tools", "ocr-tools", "dwg-tools"].every((n) =>
+        new RegExp(`name:\\s*"${n}"`).test(s),
+      ),
+    hint: "恢复 file-tools / ocr-tools / dwg-tools 的官方插件定义块，审查与识图必需。",
+  },
+  {
     name: "移出的自建插件不得回到内置注册表（防回滚）",
     file: "apps/zcode-cli/packages/bootstrap/src/app/official-plugin-definitions.ts",
     test: (s) =>
       s !== null &&
       [
-        "file-tools",
-        "ocr-tools",
-        "dwg-tools",
         "accounting-and-reporting",
         "research",
         "analytics",

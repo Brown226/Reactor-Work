@@ -24,17 +24,22 @@ test("defaultEnabled：综合审查技能已下线", () => {
   assert.ok(!SHARED_IDS.has(id), `shared 仍默认启用 ${id}`);
 });
 
+test("defaultEnabled：文件审查与识图工具恢复内置默认启用", () => {
+  for (const name of ["file-tools", "ocr-tools", "dwg-tools"]) {
+    const id = `${name}@zcode-plugins-official`;
+    assert.ok(BOOTSTRAP_IDS.has(id), `bootstrap 未默认启用 ${id}`);
+    assert.ok(SHARED_IDS.has(id), `shared 未默认启用 ${id}`);
+  }
+});
+
 test("defaultEnabled：移出的插件不再默认启用", () => {
-  // 2026-12-09 起这 9 个从内置移出，改由企业服务端市场按需安装。
+  // 2026-12-09 起这 6 个从内置移出，改由企业服务端市场按需安装。
   // 若它们又出现在默认启用集合里，说明内置清单被回滚了。
   for (const name of [
     "obsidian",
     "accounting-and-reporting",
     "research",
     "analytics",
-    "file-tools",
-    "ocr-tools",
-    "dwg-tools",
     "visualize",
     "zcode-mcp-app-dev",
   ]) {

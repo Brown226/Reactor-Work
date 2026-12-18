@@ -32,10 +32,14 @@ export const DEFAULT_ENABLED_OFFICIAL_PLUGIN_IDS: ReadonlySet<string> = new Set(
   "skill-creator@zcode-plugins-official",
   "plugin-creator@zcode-plugins-official",
   "zcode-guide@zcode-plugins-official",
+  // 审查与识图必需的文件能力三件套：默认启用并随安装包内置。
+  "file-tools@zcode-plugins-official",
+  "ocr-tools@zcode-plugins-official",
+  "dwg-tools@zcode-plugins-official",
   // 2026-12-17：review-skills（综合审查技能）已下线，不再默认启用、不在市场露出。
   // 审查主干由 Agent 自身完成；标准引用核对在文档解析后自动触发 KnowledgeCheck。
   // 2026-12-09：obsidian / accounting-and-reporting / research / analytics /
-  // file-tools / ocr-tools / dwg-tools / visualize / zcode-mcp-app-dev 已从内置移出，
+  // visualize / zcode-mcp-app-dev 已从内置移出，
   // 改由企业服务端 reactor-plugins 市场按需安装（管理员可下架与热更新），
   // 故不再出现在默认启用集合里。
 ]);
