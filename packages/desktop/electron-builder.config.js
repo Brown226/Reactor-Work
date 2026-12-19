@@ -726,6 +726,20 @@ export default {
     `node_modules/node-pty/prebuilds/${targetPlatform.key}/**`,
   ],
   beforePack: async (context) => {
+    if (context.electronPlatformName === "win32") {
+      const stagedStoragePrep = join(
+        desktopPackageRoot,
+        "bundled-tools",
+        targetPlatform.key,
+        "storage-prep",
+        "reactor-storage-prep.exe",
+      );
+      if (!existsSync(stagedStoragePrep)) {
+        throw new Error(
+          `[storage-prep] 缺少打包边车 ${stagedStoragePrep}。请先运行 pnpm build:storage-prep（完整打包会经 prepare:storage-prep 自动生成）。`,
+        );
+      }
+    }
     runTimedSync("beforePack:restoreTargetNodePtyPrebuild", () =>
       restoreTargetNodePtyPrebuild({ desktopPackageRoot, targetPlatform }),
     );
@@ -819,6 +833,16 @@ export default {
       );
     }
     if (context.electronPlatformName === "win32") {
+      const packagedStoragePrep = join(
+        context.appOutDir,
+        "resources",
+        "tools",
+        "storage-prep",
+        "reactor-storage-prep.exe",
+      );
+      if (!existsSync(packagedStoragePrep)) {
+        throw new Error(`[storage-prep] 打包产物缺少快速路径边车: ${packagedStoragePrep}`);
+      }
       // 普通打包没有 APP_DIR_* 宏；makensis 前落盘按架构的 helper define（见函数注释）。
       await writeInstallerProcessHelperDefine(
         context,
@@ -862,6 +886,12 @@ export default {
           {
             from: `bundled-tools/${targetPlatform.key}/runtime-host/zcode-installer-process-helper.exe`,
             to: "tools/runtime-host/zcode-installer-process-helper.exe",
+          },
+          {
+            // 路线 0 快速路径边车：会话库已完整迁移时跳过整包 Agent Worker，
+            // 构建/清单校验见 native/storage-prep/README.md（pnpm build:storage-prep）。
+            from: `bundled-tools/${targetPlatform.key}/storage-prep/reactor-storage-prep.exe`,
+            to: "tools/storage-prep/reactor-storage-prep.exe",
           },
           {
             // 预装工具入口 shim。修复原因（2026-12-06）：aa3103cf8 引入预装工具链时，

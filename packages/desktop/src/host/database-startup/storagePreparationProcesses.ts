@@ -1,5 +1,8 @@
+import { spawn } from "node:child_process";
+import { createHash } from "node:crypto";
+import { existsSync } from "node:fs";
 import { realpath } from "node:fs/promises";
-import { resolve as resolvePath } from "node:path";
+import { dirname, join, resolve as resolvePath } from "node:path";
 import { Worker } from "node:worker_threads";
 import { createInterface } from "node:readline";
 import {
@@ -7,7 +10,11 @@ import {
   zcodeStoragePreparationFrameSchema,
   type DatabaseStartupState,
 } from "@zcode/shared";
-import { resolveDefaultZCodeAgentCommand } from "@zcode/services/storage-startup";
+import {
+  createSettingService,
+  prepareTasksIndexStorage,
+  resolveDefaultZCodeAgentCommand,
+} from "@zcode/services/storage-startup";
 
 type Phase = NonNullable<DatabaseStartupState["databasePhase"]>;
 import { workerMessageSchema } from "./contract.js";
@@ -35,6 +42,12 @@ export function prepareHostStorage(
   report: (phase: Phase, migration?: DatabaseMigrationFacts) => void,
   signal: AbortSignal,
 ): Promise<void> {
+  // 路线 0 P2：tasks-index 准备实际 SQL 仅 ~15–30 ms，其余 ~250 ms 是 Worker 线程加载 1.2 MB JS bundle 的启动成本。
+  // Host 进程已加载同一份 services，直接在进程内执行完全相同的 prepareTasksIndexStorage（迁移/修复逻辑零复制，
+  // 仅首次建库约 90 ms 同步完成）；需要回退旧 Worker 路径时设置 ZCODE_TASKS_PREP_WORKER=1。
+  if (process.env.ZCODE_TASKS_PREP_WORKER !== "1") {
+    return prepareHostStorageInProcess(path, report, signal);
+  }
   return new Promise((resolve, reject) => {
     const worker = new Worker(new URL("./tasksStorageWorker.js", import.meta.url), {
       workerData: { path },
@@ -78,6 +91,81 @@ export function prepareHostStorage(
   });
 }
 
+async function prepareHostStorageInProcess(
+  path: string,
+  report: (phase: Phase, migration?: DatabaseMigrationFacts) => void,
+  signal: AbortSignal,
+): Promise<void> {
+  if (signal.aborted) throw statusError("transport_closed");
+  const settings = await createSettingService().get();
+  if (signal.aborted) throw statusError("transport_closed");
+  await prepareTasksIndexStorage(path, report, settings);
+  if (signal.aborted) throw statusError("transport_closed");
+}
+
+const STORAGE_PREP_SIDECAR = "reactor-storage-prep.exe";
+
+function resolveStoragePrepSidecar(env: NodeJS.ProcessEnv): string | undefined {
+  if (process.platform !== "win32") return undefined;
+  const candidates: Array<string | undefined> = [env.ZCODE_STORAGE_PREP_SIDECAR?.trim()];
+  const resourcesPath = (process as NodeJS.Process & { resourcesPath?: string }).resourcesPath;
+  if (resourcesPath) candidates.push(join(resourcesPath, "tools", "storage-prep", STORAGE_PREP_SIDECAR));
+  // 开发树：从当前模块目录向上找 native/storage-prep/target/release。
+  let directory = import.meta.dirname;
+  for (let depth = 0; depth < 7; depth += 1) {
+    candidates.push(join(directory, "native", "storage-prep", "target", "release", STORAGE_PREP_SIDECAR));
+    directory = dirname(directory);
+  }
+  return candidates.find(
+    (candidate): candidate is string =>
+      typeof candidate === "string" && candidate.length > 0 && existsSync(candidate),
+  );
+}
+
+/** 只读校验已迁移的默认会话库；任何异常或非 ready 结果都返回 fallback，由原 Worker 处理。 */
+function probeStoragePrepSidecar(
+  sidecar: string,
+  options: { cwd: string; env: NodeJS.ProcessEnv },
+): Promise<{ status: "ready"; path: string } | { status: "fallback" }> {
+  return new Promise((resolve) => {
+    let settled = false;
+    let output = "";
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const finish = (result: { status: "ready"; path: string } | { status: "fallback" }) => {
+      if (settled) return;
+      settled = true;
+      if (timer) clearTimeout(timer);
+      resolve(result);
+    };
+    const child = spawn(sidecar, ["--cwd", options.cwd], {
+      env: options.env,
+      stdio: ["ignore", "pipe", "ignore"],
+      windowsHide: true,
+    });
+    timer = setTimeout(() => {
+      child.kill();
+      finish({ status: "fallback" });
+    }, 5_000);
+    child.stdout.setEncoding("utf8");
+    child.stdout.on("data", (chunk: string) => {
+      if (output.length < 16_384) output += chunk;
+    });
+    child.once("error", () => finish({ status: "fallback" }));
+    child.once("exit", (code) => {
+      if (code !== 0) return finish({ status: "fallback" });
+      try {
+        const line = output.trim().split(/\r?\n/).at(-1) ?? "";
+        const parsed = JSON.parse(line) as { status?: unknown; path?: unknown };
+        if (parsed.status === "ready" && typeof parsed.path === "string" && parsed.path.length > 0)
+          return finish({ status: "ready", path: parsed.path });
+      } catch {
+        /* 非法输出按回退处理 */
+      }
+      finish({ status: "fallback" });
+    });
+  });
+}
+
 /** 在 Host 所属 Worker 运行同一 CLI bundle 的存储入口；Host 退出不会留下持锁孤儿进程。 */
 export async function prepareSessionStorage(options: {
   cwd: string;
@@ -98,10 +186,35 @@ export async function prepareSessionStorage(options: {
   if (!command?.supportsStorageStartup || !command.storagePreparationEntry)
     throw statusError("unsupported_runtime");
   const entry = command.storagePreparationEntry;
+  const workerEnv = { ...process.env, ...options.env, ...command.env };
+  const cwd = command.cwd ?? options.cwd;
+
+  // 路线 0 快速路径：数据库已完整迁移时由 Rust 边车只读校验，不再为打开 SQLite 启动整包 Agent Worker。
+  // 缺库、待迁移、校验和不符、非 WAL、配置覆盖、超时或任何异常都回退到原 Worker。
+  const sidecar =
+    workerEnv.ZCODE_STORAGE_PREP_FASTPATH === "0" ? undefined : resolveStoragePrepSidecar(workerEnv);
+  if (sidecar) {
+    const probe = await probeStoragePrepSidecar(sidecar, { cwd, env: workerEnv });
+    if (probe.status === "ready") {
+      // 仅复用同一次准备中已成功关闭的真实库，不能按不同 cwd 误判为不同数据库。
+      const preparedPath = await realpath(probe.path).catch((error: NodeJS.ErrnoException) => {
+        if (error.code === "ENOENT") return resolvePath(probe.path);
+        throw error;
+      });
+      const reuse = options.preparedPaths?.has(preparedPath) ?? false;
+      if (!reuse) await options.observePath(probe.path);
+      const databaseId = createHash("sha256").update(probe.path).digest("hex");
+      options.report("checking", { databaseId });
+      options.report("ready", { databaseId });
+      options.preparedPaths?.add(preparedPath);
+      return;
+    }
+  }
+
   await new Promise<void>((resolve, reject) => {
     const child = new Worker(entry, {
-      argv: ["app-server", "--stdio", "--prepare-storage", "--cwd", command.cwd ?? options.cwd],
-      env: { ...process.env, ...options.env, ...command.env },
+      argv: ["app-server", "--stdio", "--prepare-storage", "--cwd", cwd],
+      env: workerEnv,
       stdin: true,
       stdout: true,
       stderr: true,

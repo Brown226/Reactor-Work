@@ -43,6 +43,7 @@
     "build:sea:prepare": "pnpm exec tsc -b packages/shared --force && pnpm --filter=\"{./apps/zcode-cli/packages/*}...\" --filter=!@zcode/cli -r build && pnpm --filter @zcode/cli build",
     "build:sea:all": "pnpm install && pnpm --dir apps/zcode-cli build:sea",
     "build:native-search": "node scripts/build-native-search-tools.mjs",
+    "build:storage-prep": "node native/storage-prep/scripts/build.mjs",
     "pack:native-search": "node scripts/package-native-search-tools.mjs",
     "ci:ensure-native-search-deps": "node scripts/ensure-native-search-deps.mjs",
     "ci:verify-electron-builder-mirror": "node scripts/verify-electron-builder-binaries-mirror.mjs",
