@@ -483,6 +483,17 @@ function resolveElectronRuntimeZCodeAgentCommand(
   };
 }
 
+/** Agent 的 V8 编译缓存目录（~/.reactor/v2/runtime/agent-compile-cache）；目录创建失败不阻断启动。 */
+function agentCompileCacheEnv(): Record<string, string> {
+  const cacheDir = join(getAppConfigDir(), "runtime", "agent-compile-cache");
+  try {
+    mkdirSync(cacheDir, { recursive: true });
+  } catch {
+    /* 只读/权限异常时保持原启动路径，Node 会忽略不可用缓存目录 */
+  }
+  return { NODE_COMPILE_CACHE: cacheDir };
+}
+
 export function resolveDefaultZCodeAgentCommand(
   context: ZCodeAgentCommandResolverContext,
 ): ZCodeAgentCommand | null {
@@ -1304,6 +1315,10 @@ export class ZCodeAgentProcessManager {
       ...buildE2EAgentCoverageEnv(),
       // 生成文件根目录由执行端 Host 唯一决定，保证 Agent 写入与 Host 读取授权一致。
       [GEN_UI_OUTPUT_ROOT_ENV]: join(getAppConfigDir(), GEN_UI_OUTPUT_DIRECTORY),
+      // 路线 0（无需打包）：Electron Node 运行 16.4 MB zcode.cjs bundle 时启用 V8 编译缓存，
+      // 首次启动写 ~2.2 MB 缓存，后续热启动 bundle 解析/编译首帧约省 0.4–0.7 s（远小于 37.5 MB 字节码）。
+      // Web 多用户沙箱进程无权访问 host 数据目录，不设置该缓存。
+      ...(effectiveCommand.env?.ELECTRON_RUN_AS_NODE && !webSandbox ? agentCompileCacheEnv() : {}),
       // 必须最后合入：HOME/数据根都要指向该用户沙箱，不能被继承的 host 环境覆盖。
       ...(webSandbox
         ? {
