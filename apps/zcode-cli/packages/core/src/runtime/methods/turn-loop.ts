@@ -36,6 +36,7 @@ import {
 } from "../../agent/message-history.js";
 import type { AgentRuntimeInternal } from "../internal.js";
 import { runModelBackedTurnStep } from "./turn-model-step.js";
+import { isMinimaxKernelEnabled, runMinimaxKernelTurn } from "./minimax-kernel.js";
 import { latestContextTokens, querySourceForTask } from "./turn-model-step-usage.js";
 import { inputRoleOf, isRealUserPrompt } from "../helpers/provider-entry-origins.js";
 import {
@@ -70,6 +71,10 @@ export async function runRegularTurnLoop(
 ): Promise<void> {
   while (true) {
     throwIfTurnAborted(state.turnAbortSignal);
+    if (isMinimaxKernelEnabled()) {
+      await runMinimaxKernelTurn.call(this, state);
+      return;
+    }
     refreshOffPeakTurnAfterTakeover(this, state);
     const outputTokenRecoveryActive = state.turnRequestState.outputTokenContinuationCount > 0;
     // guide 只允许由完整 tool result batch 设置这个一次性诊断；普通 queue 不在
