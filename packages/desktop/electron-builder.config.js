@@ -312,6 +312,18 @@ const PACKAGING_PRUNE_PATTERNS = [
   "!node_modules/node-addon-api/**",
   "!node_modules/cpu-features/**",
   "!node_modules/nan/**",
+  // 以下为 W9 asar 瘦身：均已核实主进程/preload/host/extension-host/scheduler 运行时不引用。
+  // - lucide-react / chart.js 只被 packages/ui 在 Vite 构建期打进 out/renderer（out/* 中零 import）；
+  // - TypeScript 声明文件运行时不需要（7 MB+，lucide-react 的 dynamic.d.mts 占 4.4 MB）；
+  // - node-pty 运行时只用 prebuilds/<target>（asarUnpack），third_party 为其它架构/构建期文件；
+  // - @larksuiteoapi/node-sdk 无 exports 字段，Node ESM/CJS 均解析 main=lib/index.js，es/index.js 不参与运行时。
+  "!node_modules/lucide-react/**",
+  "!node_modules/chart.js/**",
+  "!**/*.d.ts",
+  "!**/*.d.mts",
+  "!**/*.d.cts",
+  "!node_modules/node-pty/third_party/**",
+  "!node_modules/@larksuiteoapi/node-sdk/es/**",
 ];
 
 // 安装包文件名固定使用 ASCII 的 Reactor / Reactor Preview 前缀：交付脚本、更新清单和
