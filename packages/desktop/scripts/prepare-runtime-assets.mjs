@@ -39,6 +39,8 @@ const localRuntimeScripts = [
   // （entries.ts 会抛「缺少 Windows 入口 shim」）。
   ...(target.os === "win32" ? ["prepare:preinstalled-entry-shim"] : []),
   ...(target.os === "win32" ? ["prepare:windows-runtime-host"] : []),
+  // 路线 0 快速路径边车（reactor-storage-prep.exe）：清单 --check + cargo build + stage 到 bundled-tools
+  ...(target.os === "win32" ? ["prepare:storage-prep"] : []),
   ...(shouldPrepareWindowsCuaHelper ? ["prepare:windows-cua-helper"] : []),
   ...(nativeSearchReleasePlan.enabled ? ["prepare:native-search"] : []),
   ...(shouldPrepareWindowsBrowserImportHelper ? ["prepare:browser-import-helper"] : []),
