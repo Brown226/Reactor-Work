@@ -1,0 +1,284 @@
+//! Route 1 shadow-mode pilot: read-only Rust process supervisor observer.
+//!
+//! usage: reactor-kernel-shadow --pid <main-pid> [--seconds 15] [--interval-ms 1000] [--out report.jsonl]
+//!
+//! Watches the Electron app process tree (main + descendants), classifies each
+//! process into the same roles used by the W1 baseline, and emits one JSON
+//! record per tick plus a final summary. It never touches the observed
+//! processes or mutates any state; the goal is to prove that a Rust kernel
+//! process can observe/classify/supervise the app tree with the same facts as
+//! the TS Host before any module is actually taken over (route 1 step 1a).
+
+use serde::Serialize;
+use std::collections::{HashMap, HashSet};
+use std::fs::File;
+use std::io::{BufWriter, Write};
+use std::time::{Duration, Instant};
+use sysinfo::{Pid, System};
+
+#[derive(Serialize, Clone)]
+struct RoleAgg {
+    count: usize,
+    ws_mb: f64,
+    private_mb: f64,
+}
+
+#[derive(Serialize)]
+struct Tick {
+    t_ms: u64,
+    app_count: usize,
+    app_ws_mb: f64,
+    app_private_mb: f64,
+    roles: HashMap<String, RoleAgg>,
+}
+
+#[derive(Serialize)]
+struct RoleSummary {
+    samples: usize,
+    count_max: usize,
+    ws_mean_mb: f64,
+    ws_max_mb: f64,
+    private_mean_mb: f64,
+    private_max_mb: f64,
+}
+
+#[derive(Serialize)]
+struct Summary {
+    root_pid: u32,
+    tick_count: usize,
+    seconds: f64,
+    ticks: Vec<Tick>,
+    steady_roles: HashMap<String, RoleSummary>,
+    steady_app_ws_mean_mb: f64,
+    steady_app_private_mean_mb: f64,
+    steady_app_count_max: usize,
+}
+
+fn classify(pid: u32, root: u32, name: &str, cmd: &str) -> String {
+    let lower_name = name.to_lowercase();
+    let lower_cmd = cmd.to_lowercase();
+    if lower_name.contains("zcode-runtime-host") {
+        return "runtime-host".to_string();
+    }
+    if lower_cmd.contains("app-server") && lower_cmd.contains(".cjs") {
+        return "agent-app-server".to_string();
+    }
+    if pid == root {
+        return "main".to_string();
+    }
+    if lower_cmd.contains("--type=renderer") {
+        return "renderer".to_string();
+    }
+    if lower_cmd.contains("--type=gpu-process") {
+        return "gpu".to_string();
+    }
+    if lower_cmd.contains("network.mojom.networkservice") {
+        return "network".to_string();
+    }
+    if lower_cmd.contains("node.mojom.nodeservice") {
+        return "node-utility".to_string();
+    }
+    if lower_cmd.contains("--type=utility") {
+        return "utility".to_string();
+    }
+    if lower_name.ends_with(".exe") && lower_cmd.contains("reactor work") {
+        return "other-electron".to_string();
+    }
+    format!("other:{name}")
+}
+
+fn main() {
+    let args: Vec<String> = std::env::args().collect();
+    let mut root_pid: Option<u32> = None;
+    let mut seconds: f64 = 15.0;
+    let mut interval_ms: u64 = 1000;
+    let mut out_path: Option<String> = None;
+    let mut i = 1;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--pid" => {
+                i += 1;
+                root_pid = args.get(i).and_then(|v| v.parse::<u32>().ok());
+            }
+            "--seconds" => {
+                i += 1;
+                seconds = args.get(i).and_then(|v| v.parse::<f64>().ok()).unwrap_or(seconds);
+            }
+            "--interval-ms" => {
+                i += 1;
+                interval_ms = args.get(i).and_then(|v| v.parse::<u64>().ok()).unwrap_or(interval_ms);
+            }
+            "--out" => {
+                i += 1;
+                out_path = args.get(i).cloned();
+            }
+            other => {
+                eprintln!("unknown argument: {other}");
+                std::process::exit(2);
+            }
+        }
+        i += 1;
+    }
+    let root = match root_pid {
+        Some(pid) => pid,
+        None => {
+            eprintln!("usage: reactor-kernel-shadow --pid <main-pid> [--seconds 15] [--interval-ms 1000] [--out report.jsonl]");
+            std::process::exit(2);
+        }
+    };
+    let mut jsonl = out_path.as_ref().map(|p| BufWriter::new(File::create(p).expect("create out file")));
+    let mut sys = System::new_all();
+    let start = Instant::now();
+    let mut ticks: Vec<Tick> = Vec::new();
+    // Track process cmdlines once per pid (they do not change for the app tree).
+    let mut cmd_cache: HashMap<u32, (String, String)> = HashMap::new();
+    let tick_count_target = ((seconds * 1000.0) / interval_ms as f64).ceil() as usize;
+
+    while ticks.len() < tick_count_target {
+        sys.refresh_processes();
+        let procs = sys.processes();
+        // parent -> children map for this tick
+        let mut children: HashMap<u32, Vec<u32>> = HashMap::new();
+        for (pid, proc_) in procs.iter() {
+            if let Some(parent) = proc_.parent() {
+                children.entry(parent.as_u32()).or_default().push(pid.as_u32());
+            }
+        }
+        // BFS from root
+        let mut tree: Vec<u32> = Vec::new();
+        let mut stack: Vec<u32> = vec![root];
+        let mut seen: HashSet<u32> = HashSet::new();
+        while let Some(pid) = stack.pop() {
+            if !seen.insert(pid) {
+                continue;
+            }
+            if !procs.contains_key(&Pid::from_u32(pid)) {
+                continue;
+            }
+            tree.push(pid);
+            if let Some(kids) = children.get(&pid) {
+                stack.extend(kids.iter().copied());
+            }
+        }
+        let mut roles: HashMap<String, RoleAgg> = HashMap::new();
+        let mut app_count = 0usize;
+        let mut app_ws = 0f64;
+        let mut app_private = 0f64;
+        for pid in &tree {
+            let proc_ = &procs[&Pid::from_u32(*pid)];
+            let (name, cmd) = cmd_cache
+                .entry(*pid)
+                .or_insert_with(|| {
+                    (
+                        proc_.name().to_string(),
+                        proc_.cmd().iter().cloned().collect::<Vec<_>>().join(" "),
+                    )
+                })
+                .clone();
+            let role = classify(*pid, root, &name, &cmd);
+            if role.starts_with("other:") {
+                continue;
+            }
+            let ws = proc_.memory() as f64 / 1048576.0;
+            let private = proc_.virtual_memory() as f64 / 1048576.0;
+            let agg = roles.entry(role).or_insert(RoleAgg { count: 0, ws_mb: 0.0, private_mb: 0.0 });
+            agg.count += 1;
+            agg.ws_mb += ws;
+            agg.private_mb += private;
+            app_count += 1;
+            app_ws += ws;
+            app_private += private;
+        }
+        let rounded_roles: HashMap<String, RoleAgg> = roles
+            .into_iter()
+            .map(|(k, v)| {
+                (
+                    k,
+                    RoleAgg {
+                        count: v.count,
+                        ws_mb: (v.ws_mb * 10.0).round() / 10.0,
+                        private_mb: (v.private_mb * 10.0).round() / 10.0,
+                    },
+                )
+            })
+            .collect();
+        let tick = Tick {
+            t_ms: start.elapsed().as_millis() as u64,
+            app_count,
+            app_ws_mb: (app_ws * 10.0).round() / 10.0,
+            app_private_mb: (app_private * 10.0).round() / 10.0,
+            roles: rounded_roles,
+        };
+        if let Some(writer) = jsonl.as_mut() {
+            let _ = writeln!(writer, "{}", serde_json::to_string(&tick).unwrap());
+            let _ = writer.flush();
+        }
+        ticks.push(tick);
+        std::thread::sleep(Duration::from_millis(interval_ms));
+    }
+
+    // "steady" = last 10 ticks (or all if fewer)
+    let steady_start = ticks.len().saturating_sub(10);
+    let steady = &ticks[steady_start..];
+    let mut role_series: HashMap<String, (usize, f64, f64, f64, f64)> = HashMap::new();
+    for tick in steady {
+        for (role, agg) in &tick.roles {
+            let entry = role_series.entry(role.clone()).or_insert((0, 0.0, 0.0, 0.0, 0.0));
+            entry.0 = entry.0.max(agg.count);
+            entry.1 += agg.ws_mb;
+            entry.2 = entry.2.max(agg.ws_mb);
+            entry.3 += agg.private_mb;
+            entry.4 = entry.4.max(agg.private_mb);
+        }
+    }
+    let steady_roles: HashMap<String, RoleSummary> = role_series
+        .into_iter()
+        .map(|(role, (count_max, ws_sum, ws_max, priv_sum, priv_max))| {
+            let samples = steady.len() as f64;
+            (
+                role,
+                RoleSummary {
+                    samples: steady.len(),
+                    count_max,
+                    ws_mean_mb: (ws_sum / samples * 10.0).round() / 10.0,
+                    ws_max_mb: (ws_max * 10.0).round() / 10.0,
+                    private_mean_mb: (priv_sum / samples * 10.0).round() / 10.0,
+                    private_max_mb: (priv_max * 10.0).round() / 10.0,
+                },
+            )
+        })
+        .collect();
+    let n = steady.len().max(1) as f64;
+    let steady_app_ws_mean_mb = (steady.iter().map(|t| t.app_ws_mb).sum::<f64>() / n * 10.0).round() / 10.0;
+    let steady_app_private_mean_mb = (steady.iter().map(|t| t.app_private_mb).sum::<f64>() / n * 10.0).round() / 10.0;
+    let steady_app_count_max = steady.iter().map(|t| t.app_count).max().unwrap_or(0);
+    let summary = Summary {
+        root_pid: root,
+        tick_count: ticks.len(),
+        seconds: start.elapsed().as_secs_f64(),
+        ticks,
+        steady_roles,
+        steady_app_ws_mean_mb,
+        steady_app_private_mean_mb,
+        steady_app_count_max,
+    };
+    let summary_path = out_path
+        .as_ref()
+        .map(|p| p.trim_end_matches(".jsonl").to_string() + ".summary.json")
+        .unwrap_or_else(|| "kernel-shadow-summary.json".to_string());
+    std::fs::write(&summary_path, serde_json::to_string_pretty(&summary).unwrap()).expect("write summary");
+    println!(
+        "{}",
+        serde_json::to_string(&serde_json::json!({
+            "rootPid": root,
+            "ticks": summary.tick_count,
+            "seconds": (summary.seconds * 10.0).round() / 10.0,
+            "steadyAppCountMax": summary.steady_app_count_max,
+            "steadyAppWsMeanMB": summary.steady_app_ws_mean_mb,
+            "steadyAppPrivateMeanMB": summary.steady_app_private_mean_mb,
+            "steadyRoles": summary.steady_roles,
+            "summaryPath": summary_path,
+        }))
+        .unwrap()
+    );
+}
