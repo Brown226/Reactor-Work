@@ -10,7 +10,11 @@ import {
   zcodeStoragePreparationFrameSchema,
   type DatabaseStartupState,
 } from "@zcode/shared";
-import { resolveDefaultZCodeAgentCommand } from "@zcode/services/storage-startup";
+import {
+  createSettingService,
+  prepareTasksIndexStorage,
+  resolveDefaultZCodeAgentCommand,
+} from "@zcode/services/storage-startup";
 
 type Phase = NonNullable<DatabaseStartupState["databasePhase"]>;
 import { workerMessageSchema } from "./contract.js";
@@ -38,6 +42,12 @@ export function prepareHostStorage(
   report: (phase: Phase, migration?: DatabaseMigrationFacts) => void,
   signal: AbortSignal,
 ): Promise<void> {
+  // 路线 0 P2：tasks-index 准备实际 SQL 仅 ~15–30 ms，其余 ~250 ms 是 Worker 线程加载 1.2 MB JS bundle 的启动成本。
+  // Host 进程已加载同一份 services，直接在进程内执行完全相同的 prepareTasksIndexStorage（迁移/修复逻辑零复制，
+  // 仅首次建库约 90 ms 同步完成）；需要回退旧 Worker 路径时设置 ZCODE_TASKS_PREP_WORKER=1。
+  if (process.env.ZCODE_TASKS_PREP_WORKER !== "1") {
+    return prepareHostStorageInProcess(path, report, signal);
+  }
   return new Promise((resolve, reject) => {
     const worker = new Worker(new URL("./tasksStorageWorker.js", import.meta.url), {
       workerData: { path },
@@ -79,6 +89,18 @@ export function prepareHostStorage(
     });
     if (signal.aborted) abort();
   });
+}
+
+async function prepareHostStorageInProcess(
+  path: string,
+  report: (phase: Phase, migration?: DatabaseMigrationFacts) => void,
+  signal: AbortSignal,
+): Promise<void> {
+  if (signal.aborted) throw statusError("transport_closed");
+  const settings = await createSettingService().get();
+  if (signal.aborted) throw statusError("transport_closed");
+  await prepareTasksIndexStorage(path, report, settings);
+  if (signal.aborted) throw statusError("transport_closed");
 }
 
 const STORAGE_PREP_SIDECAR = "reactor-storage-prep.exe";

@@ -32,6 +32,8 @@ cargo build --release --manifest-path native/storage-prep/Cargo.toml
 
 Binary: `native/storage-prep/target/release/reactor-storage-prep.exe`；打包时由 `electron-builder.config.js` 的 `extraResources` 放到 `resources/tools/storage-prep/reactor-storage-prep.exe`（仅 win32）。
 
+> 完整打包（`node packages/desktop/scripts/bundle.mjs win x64 ...` 且未跳过 prepare/build）还需要 PATH 中可用：Rust stable MSVC 工具链（`cargo`）、Visual Studio Build Tools（含 `cmake`，`prepare:windows-runtime-host` 使用）。本次验证环境：`cargo 1.100.0` + VS 2022 BuildTools 自带 `cmake 3.31.6-msvc6`。
+
 The Host resolves the sidecar in this order:
 
 1. `ZCODE_STORAGE_PREP_SIDECAR` (explicit path)
