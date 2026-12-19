@@ -1,10 +1,13 @@
-import { useCallback, useEffect, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import type { RefObject } from "react";
 import type { PanelImperativeHandle } from "react-resizable-panels";
 import type { IServiceAccessor } from "@zcode/services";
-import { Terminal } from "@/Terminal.js";
 import { ScopedErrorBoundary } from "@/ErrorBoundary.js";
+// 终端与 @xterm/xterm 仅在终端面板首次展开时需要，按需加载，避免进入首屏 chunk。
+const Terminal = lazy(() =>
+  import("@/Terminal.js").then((module) => ({ default: module.Terminal })),
+);
 import { cn } from "@/components/lib/utils.js";
 import { ResizableHandle, ResizablePanel } from "@/components/ui/resizable.js";
 
@@ -133,17 +136,19 @@ export function AnimatedTerminalPanel({
                 variant="panel"
                 className="h-full"
               >
-                <Terminal
-                  services={services}
-                  cwd={workspaceAbsPath}
-                  workspaceIdentity={workspaceIdentity}
-                  openWorkspaceKeys={openWorkspaceKeys}
-                  isVisible={isVisible}
-                  isPanelResizing={isTerminalPanelResizing}
-                  isWindowsDesktop={isWindowsDesktop}
-                  onClose={onClose}
-                  onOpenBrowserUrl={onOpenBrowserUrl}
-                />
+                <Suspense fallback={null}>
+                  <Terminal
+                    services={services}
+                    cwd={workspaceAbsPath}
+                    workspaceIdentity={workspaceIdentity}
+                    openWorkspaceKeys={openWorkspaceKeys}
+                    isVisible={isVisible}
+                    isPanelResizing={isTerminalPanelResizing}
+                    isWindowsDesktop={isWindowsDesktop}
+                    onClose={onClose}
+                    onOpenBrowserUrl={onOpenBrowserUrl}
+                  />
+                </Suspense>
               </ScopedErrorBoundary>
             </div>
           ) : null}

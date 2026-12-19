@@ -4,7 +4,6 @@ import { logger } from "@/logger.js";
 import { useOptionalPlatform } from "@/hooks/usePlatform.js";
 import { buildExportHtml } from "@/lib/markdownExportHtml.js";
 import { buildRichClipboardContent, writeRichClipboard } from "@/lib/richClipboardHtml.js";
-import { markdownToDocx } from "@/lib/markdownToDocx.js";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 
 export type MarkdownExportFormat = "png" | "docx" | "pdf";
@@ -39,6 +38,8 @@ export function useMarkdownExport(options: UseMarkdownExportOptions) {
       try {
         let data: ArrayBuffer;
         if (format === "docx") {
+          // docx 生成库体积大且仅在导出 Word 时使用，按需加载，避免进入首屏 chunk。
+          const { markdownToDocx } = await import("@/lib/markdownToDocx.js");
           data = await markdownToDocx(content);
         } else {
           const exportRender = platform?.exportMarkdownPage;

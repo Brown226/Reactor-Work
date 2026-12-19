@@ -1,7 +1,6 @@
 import { useInterfaceModeTelemetry } from "@/lib/appTelemetry.js";
 import { ProjectDirectoryProvider } from "@/project-sidebar/ProjectDirectoryProvider.js";
-import { DataSyncDialogProvider } from "@/data-sync/index.js";
-import { RemoteProjectPicker } from "@/project-sidebar/RemoteProjectPicker.js";
+import { DataSyncDialogProvider } from "@/data-sync/ui/DataSyncDialogProvider.js";
 import {
   buildRemoteWorkspaceIdentity,
   buildServerRemoteWorkspaceIdentity,
@@ -40,8 +39,7 @@ import {
   useDynamicWorkflowAvailabilityLoader,
   useDynamicWorkflowUserModeSync,
 } from "@/hooks/useDynamicWorkflowAvailability.js";
-import { DirectoryBrowser } from "@/DirectoryBrowser.js";
-import { SpaceFolderPicker, spaceClient } from "@/my-space/index.js";
+import { spaceClient } from "@/my-space/spaceClient.js";
 import { setWorkspaceFileUploadBridge } from "@/v4/composer/workspaceFileUploadBridge.js";
 import {
   attachRemoteProjectWorkspace,
@@ -53,13 +51,10 @@ import { useTabPersistence, type WorkspacePersistenceGate } from "@/hooks/useTab
 import { useTokenRefresh } from "@/hooks/useTokenRefresh.js";
 import { useWorkspaceServices } from "@/hooks/useWorkspaceServices.js";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
-import { SSHDialog } from "@/SSHDialog.js";
-import { SettingsPage } from "@/SettingsPage.js";
 import { setPendingSettingsSectionIntent } from "@/lib/settingsNavigation.js";
 import { CodingPlanUpgradeDialogProvider } from "@/settings/CodingPlanUpgradeDialogProvider.js";
-import { EnterpriseLoginScreen, type LoginCompleteReason } from "@/EnterpriseLoginScreen.js";
+import type { LoginCompleteReason } from "@/EnterpriseLoginScreen.js";
 import { RewardsProvider } from "@/rewards/RewardsProvider.js";
-import { ForcePasswordChangeDialog } from "@/settings/account/ForcePasswordChangeDialog.js";
 import { ResourcePackRestartPrompt } from "@/settings/ResourcePackRestartPrompt.js";
 import { subscribeProviderSettingsSnapshot } from "@/lib/providerSettingsSnapshot.js";
 import { CredentialStoreRecovery } from "@/WelcomeScreen.js";
@@ -143,6 +138,37 @@ import type {
 import { DEFAULT_LUCIDE_STROKE_WIDTH } from "@/components/icons/windowIcons.js";
 import { setTrustedServerOrigin } from "@/lib/trustedServerOrigin.js";
 import { ServerNoticeHost } from "@/server-notice/ServerNoticeHost.js";
+
+// 仅条件出现的重页面/弹窗按需加载，避免设置页、登录页、远程连接、目录选择器等进入首屏 chunk。
+const SettingsPage = lazy(() =>
+  import("@/SettingsPage.js").then((module) => ({ default: module.SettingsPage })),
+);
+const EnterpriseLoginScreen = lazy(() =>
+  import("@/EnterpriseLoginScreen.js").then((module) => ({
+    default: module.EnterpriseLoginScreen,
+  })),
+);
+const SSHDialog = lazy(() =>
+  import("@/SSHDialog.js").then((module) => ({ default: module.SSHDialog })),
+);
+const RemoteProjectPicker = lazy(() =>
+  import("@/project-sidebar/RemoteProjectPicker.js").then((module) => ({
+    default: module.RemoteProjectPicker,
+  })),
+);
+const DirectoryBrowser = lazy(() =>
+  import("@/DirectoryBrowser.js").then((module) => ({ default: module.DirectoryBrowser })),
+);
+const SpaceFolderPicker = lazy(() =>
+  import("@/my-space/SpaceFolderPicker.js").then((module) => ({
+    default: module.SpaceFolderPicker,
+  })),
+);
+const ForcePasswordChangeDialog = lazy(() =>
+  import("@/settings/account/ForcePasswordChangeDialog.js").then((module) => ({
+    default: module.ForcePasswordChangeDialog,
+  })),
+);
 
 type WelcomeScreenOpenReason =
   | "startup-provider-required"
@@ -1618,23 +1644,26 @@ function RootInner({
   const remoteConnectionDialog = allowRemoteWorkspace ? (
     <>
       {remoteProjectSelection && services.projectService && services.remoteProjectService ? (
-        <RemoteProjectPicker
-          key={remoteProjectSelection.host.membershipId}
-          host={remoteProjectSelection.host}
-          initialRoots={[remoteProjectSelection.path]}
-          service={services.projectService}
-          remoteService={services.remoteProjectService}
-          onClose={() => {
-            remoteProjectIntentEpoch.current++;
-            const sessionId = remoteProjectSelection.sessionId;
-            setRemoteProjectSelection(null);
-            void handleCancelRemoteProject(sessionId).catch((error) =>
-              logger.warn("[Root] 释放项目创建 attachment 失败", error),
-            );
-          }}
-          onSaved={async () => {}}
-        />
+        <Suspense fallback={null}>
+          <RemoteProjectPicker
+            key={remoteProjectSelection.host.membershipId}
+            host={remoteProjectSelection.host}
+            initialRoots={[remoteProjectSelection.path]}
+            service={services.projectService}
+            remoteService={services.remoteProjectService}
+            onClose={() => {
+              remoteProjectIntentEpoch.current++;
+              const sessionId = remoteProjectSelection.sessionId;
+              setRemoteProjectSelection(null);
+              void handleCancelRemoteProject(sessionId).catch((error) =>
+                logger.warn("[Root] 释放项目创建 attachment 失败", error),
+              );
+            }}
+            onSaved={async () => {}}
+          />
+        </Suspense>
       ) : null}
+      <Suspense fallback={null}>
       <SSHDialog
         completion={remoteConnectionOpenPreference?.completion}
         onCancelled={(background) => {
@@ -1672,6 +1701,7 @@ function RootInner({
         preferredTarget={remoteConnectionOpenPreference?.preferredTarget}
         hideTriggerWhenClosed
       />
+      </Suspense>
     </>
   ) : null;
   const directoryBrowserDialog = directoryBrowserOpen ? (
@@ -1682,32 +1712,34 @@ function RootInner({
     >
       {/* Web 宿主（mySpaceEnabled）走空间选择器：只能选用户自己空间里的文件夹。
           桌面端仍然用 DirectoryBrowser / 原生选择器，行为不变。 */}
-      {mySpaceEnabled && spaceRootAbsPath ? (
-        <SpaceFolderPicker
-          rootAbsPath={spaceRootAbsPath}
-          {...(activeWorkspacePath ? { currentWorkspaceAbsPath: activeWorkspacePath } : {})}
-          onCancel={() => setDirectoryBrowserOpen(false)}
-          onSelect={(path) => {
-            setDirectoryBrowserOpen(false);
-            // 双保险：picker 的路径由 /api/space 返回的目录名逐级拼接，本来就出不了空间根；
-            // 这里再断言一次，防止后续改动把越权路径带进工作区切换。
-            if (path !== spaceRootAbsPath && !path.startsWith(`${spaceRootAbsPath}/`)) {
-              logger.error("[Root] 拒绝在用户空间之外打开工作区", { path, spaceRootAbsPath });
-              return;
-            }
-            void handleSelectProject(path);
-          }}
-        />
-      ) : (
-        <DirectoryBrowser
-          services={services}
-          onCancel={() => setDirectoryBrowserOpen(false)}
-          onSelect={(path) => {
-            setDirectoryBrowserOpen(false);
-            void handleSelectProject(path);
-          }}
-        />
-      )}
+      <Suspense fallback={null}>
+        {mySpaceEnabled && spaceRootAbsPath ? (
+          <SpaceFolderPicker
+            rootAbsPath={spaceRootAbsPath}
+            {...(activeWorkspacePath ? { currentWorkspaceAbsPath: activeWorkspacePath } : {})}
+            onCancel={() => setDirectoryBrowserOpen(false)}
+            onSelect={(path) => {
+              setDirectoryBrowserOpen(false);
+              // 双保险：picker 的路径由 /api/space 返回的目录名逐级拼接，本来就出不了空间根；
+              // 这里再断言一次，防止后续改动把越权路径带进工作区切换。
+              if (path !== spaceRootAbsPath && !path.startsWith(`${spaceRootAbsPath}/`)) {
+                logger.error("[Root] 拒绝在用户空间之外打开工作区", { path, spaceRootAbsPath });
+                return;
+              }
+              void handleSelectProject(path);
+            }}
+          />
+        ) : (
+          <DirectoryBrowser
+            services={services}
+            onCancel={() => setDirectoryBrowserOpen(false)}
+            onSelect={(path) => {
+              setDirectoryBrowserOpen(false);
+              void handleSelectProject(path);
+            }}
+          />
+        )}
+      </Suspense>
     </ScopedErrorBoundary>
   ) : null;
 
@@ -1759,11 +1791,13 @@ function RootInner({
         {requestSecurityBridgeNode}
         {remoteConnectionDialog}
         {directoryBrowserDialog}
-        <EnterpriseLoginScreen
-          onComplete={handleWelcomeScreenComplete}
-          showWindowControls={Boolean(isWindowsDesktop || (isDesktop && !isMacDesktop))}
-          {...(lockedServerUrl?.trim() ? { lockedServerUrl } : {})}
-        />
+        <Suspense fallback={null}>
+          <EnterpriseLoginScreen
+            onComplete={handleWelcomeScreenComplete}
+            showWindowControls={Boolean(isWindowsDesktop || (isDesktop && !isMacDesktop))}
+            {...(lockedServerUrl?.trim() ? { lockedServerUrl } : {})}
+          />
+        </Suspense>
       </RootShell>
     );
   }
@@ -1780,7 +1814,9 @@ function RootInner({
           variant="panel"
           className="h-full"
         >
-          <SettingsPage {...settingsLayerProps} />
+          <Suspense fallback={null}>
+            <SettingsPage {...settingsLayerProps} />
+          </Suspense>
         </ScopedErrorBoundary>
       </RootShell>
     );
@@ -1822,12 +1858,14 @@ function RootInner({
       {directoryBrowserDialog}
       {/* 阻断式改密门禁：置顶渲染，未改密前用户点不到底下任何东西。 */}
       {mustChangePasswordUser ? (
-        <ForcePasswordChangeDialog
-          user={mustChangePasswordUser}
-          busy={enterpriseSession.busy === "changePassword"}
-          error={enterpriseSession.error}
-          onChangePassword={enterpriseSession.changePassword}
-        />
+        <Suspense fallback={null}>
+          <ForcePasswordChangeDialog
+            user={mustChangePasswordUser}
+            busy={enterpriseSession.busy === "changePassword"}
+            error={enterpriseSession.error}
+            onChangePassword={enterpriseSession.changePassword}
+          />
+        </Suspense>
       ) : null}
       {!workspaceShellPath ? (
         isSettingsTabActive ? (
