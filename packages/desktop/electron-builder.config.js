@@ -864,6 +864,12 @@ export default {
             to: "tools/runtime-host/zcode-installer-process-helper.exe",
           },
           {
+            // 路线 0 快速路径边车：会话库已完整迁移时跳过整包 Agent Worker，
+            // 构建/清单校验见 native/storage-prep/README.md（pnpm build:storage-prep）。
+            from: `bundled-tools/${targetPlatform.key}/storage-prep/reactor-storage-prep.exe`,
+            to: "tools/storage-prep/reactor-storage-prep.exe",
+          },
+          {
             // 预装工具入口 shim。修复原因（2026-12-06）：aa3103cf8 引入预装工具链时，
             // 运行时按 resources/preinstalled-entry-shim 解析，但配置从未打包过它，
             // 安装包内缺少 shim 时 entries.ts 会抛「缺少 Windows 入口 shim」。

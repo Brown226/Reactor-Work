@@ -18,11 +18,19 @@ Route 0 (desktop performance) fast-path verifier for the session SQLite storage 
 Run from the repository root:
 
 ```powershell
-pnpm exec tsx native/storage-prep/scripts/gen-migrations-manifest.ts
+pnpm build:storage-prep
+# = 清单 --check -> cargo build --release -> 复制到 packages/desktop/bundled-tools/win32-x64/storage-prep/
+```
+
+单独运行：
+
+```powershell
+pnpm exec tsx native/storage-prep/scripts/gen-migrations-manifest.ts   # 生成清单
+pnpm exec tsx native/storage-prep/scripts/gen-migrations-manifest.ts --check
 cargo build --release --manifest-path native/storage-prep/Cargo.toml
 ```
 
-Binary: `native/storage-prep/target/release/reactor-storage-prep.exe`.
+Binary: `native/storage-prep/target/release/reactor-storage-prep.exe`；打包时由 `electron-builder.config.js` 的 `extraResources` 放到 `resources/tools/storage-prep/reactor-storage-prep.exe`（仅 win32）。
 
 The Host resolves the sidecar in this order:
 
