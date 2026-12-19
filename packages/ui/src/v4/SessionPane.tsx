@@ -70,9 +70,9 @@ import { submissionModeSchema } from "@zcode/shared/zcode-protocol-v4";
 import { logger } from "@/logger.js";
 import {
   PluginUiSessionProvider,
-  registerPluginUiPaneSession,
   useOpenPluginUi,
-} from "@/plugin-ui/index.js";
+} from "@/plugin-ui/adapters/PluginUiProviders.js";
+import { registerPluginUiPaneSession } from "@/plugin-ui/adapters/pluginUiPaneSession.js";
 import { useExtensionWorkbenchPane } from "@/extension-slots/index.js";
 import {
   getConversationShareErrorDetails,

@@ -197,6 +197,7 @@ export { createZCodeTaskServiceAdapter } from "./zcode-agent/zcodeTaskServiceAda
 export { createZCodeSessionService } from "./zcode-session/zcodeSessionService.js";
 export {
   resolveDefaultZCodeAgentCommand,
+  warmAgentCompileCacheIfMissing,
   ZCodeAgentProcessManager,
 } from "./zcode-agent/zcodeAgentProcessManager.js";
 export type {

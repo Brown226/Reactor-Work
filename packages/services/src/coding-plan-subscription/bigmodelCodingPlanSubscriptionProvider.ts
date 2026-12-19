@@ -863,10 +863,16 @@ export class BigModelCodingPlanSubscriptionProvider {
   }
 
   private async getClientConfigs(): Promise<ZCodeClientConfigEnvelope> {
+    // 企业版未配置企业服务端时没有 client/configs 能力：按空配置返回，避免启动/查询期把
+    // 预期状态当成错误并打印 warning；需要 endpoint 的购买接口仍由 resolveCodingPlanClientConfigUrl 显式报错。
+    const configuredUrl = buildRuntimeZCodeApiUrl(process.env, ZCODE_CLIENT_CONFIG_API_PREFIX);
+    if (!configuredUrl) {
+      return { code: 0, success: true, data: { configs: {} } };
+    }
     const authorization = await resolveOptionalZCodeAuthorization(() =>
       this.credentialService.load(ZCODE_JWT_TOKEN_KEY),
     );
-    const url = resolveCodingPlanClientConfigUrl(process.env);
+    const url = new URL(configuredUrl);
     url.searchParams.set("app_version", ZCODE_VERSION);
     url.searchParams.set("platform", resolveClientPlatformKey());
     const key = JSON.stringify([url.toString(), authorization]);

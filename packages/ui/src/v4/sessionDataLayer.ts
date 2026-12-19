@@ -9,6 +9,7 @@ import { shouldExposeE2EStoreBridge } from "@/lib/e2eStoreBridge.js";
 import type { SessionOpenKind } from "@/lib/sessionOpenArmsTelemetry.js";
 import { conversationTopic, type ConversationTransport } from "@/v4/transport.js";
 import { logger } from "@/logger.js";
+import { uiMemoryDiagnosticsRegistry } from "@/lib/memoryDiagnostics.js";
 import {
   PROTOCOL_V4_LIMITS,
   type CommandsQueryParams,
@@ -40,6 +41,22 @@ export const E2E_SESSION_DATA_LAYER_KEEP_WARM_MS = 1_000;
 // 已 loadOlder 的窗口可能远大于 60 行，不进入缓存，以免内存随阅读历史无限增长。
 // 从 4 提到 12：覆盖一次任务列表里常见的来回切换，让首帧直接走缓存。
 export const SESSION_SNAPSHOT_CACHE_MAX_ENTRIES = 12;
+// 引用归零后 keep-warm 的会话投影（含完整行窗口）最多保留数量；超过时立即回收最旧的 keep-warm entry，
+// 避免短时间连续点开大量会话时投影内存随阅读历史线性增长。
+export const SESSION_DATA_LAYER_MAX_KEEP_WARM_ENTRIES = 3;
+
+const liveSessionDataLayers = new Set<SessionDataLayer>();
+uiMemoryDiagnosticsRegistry.register("sessionDataLayer", () => {
+  let entries = 0;
+  let keepWarm = 0;
+  let snapshots = 0;
+  for (const layer of liveSessionDataLayers) {
+    entries += layer.size;
+    keepWarm += layer.keepWarmEntryCount;
+    snapshots += layer.snapshotCacheSize;
+  }
+  return { layers: liveSessionDataLayers.size, entries, keepWarm, snapshots };
+});
 
 export function resolveSessionDataLayerKeepWarmMs(
   e2eStoreBridgeEnabled = shouldExposeE2EStoreBridge(),
@@ -73,6 +90,7 @@ export class SessionDataLayer {
   constructor(options: SessionDataLayerOptions) {
     this.transport = options.transport;
     this.keepWarmMs = options.keepWarmMs ?? resolveSessionDataLayerKeepWarmMs();
+    liveSessionDataLayers.add(this);
     // 连接级单监听：按 topic 扇入到各 store（pane 间共享的正是这一条连接）。
     this.offFrame = this.transport.onFrame((frame, context) => {
       this.entries.get(frame.topic)?.store.handleFrame(frame, context);
@@ -99,6 +117,9 @@ export class SessionDataLayer {
         clearTimeout(entry.keepWarmTimer);
         entry.keepWarmTimer = null;
       }
+      // 访问即刷新 Map 顺序，keep-warm 超限时优先回收最久未使用的会话投影。
+      this.entries.delete(topic);
+      this.entries.set(topic, entry);
     } else {
       const cachedSnapshot = this.touchSnapshotCache(topic);
       const store = new ConversationProjectionStore(
@@ -141,6 +162,16 @@ export class SessionDataLayer {
   /** 当前活跃（含 keep-warm 中）的 session 数，测试与调试观测点。 */
   get size(): number {
     return this.entries.size;
+  }
+
+  get keepWarmEntryCount(): number {
+    let count = 0;
+    for (const entry of this.entries.values()) if (entry.keepWarmTimer !== null) count += 1;
+    return count;
+  }
+
+  get snapshotCacheSize(): number {
+    return this.snapshotCache.size;
   }
 
   /** renderer pending-command registry 的只读对账入口；仍复用本 layer 的同一 host connection。 */
@@ -193,6 +224,7 @@ export class SessionDataLayer {
     }
     // 关 pane ≠ 停 session：这里只是退订视图，session 在 CLI 里照跑。
     entry.keepWarmTimer = setTimeout(() => {
+      if (this.entries.get(topic) !== entry) return;
       this.entries.delete(topic);
       this.rememberSnapshot(topic, entry.store.getState().snapshot);
       logger.lifecycle.info("v4 session data keep-warm expired", {
@@ -204,6 +236,28 @@ export class SessionDataLayer {
       });
       void entry.store.close();
     }, this.keepWarmMs);
+    // 投影 keep-warm 上限：只回收 refCount=0 的最旧 entry，活跃 pane 永不回收。
+    while (
+      [...this.entries.values()].filter((candidate) => candidate.keepWarmTimer !== null).length >
+      SESSION_DATA_LAYER_MAX_KEEP_WARM_ENTRIES
+    ) {
+      const oldest = [...this.entries.entries()].find(
+        ([key, candidate]) => key !== topic && candidate.keepWarmTimer !== null,
+      );
+      if (!oldest) break;
+      const [oldTopic, oldEntry] = oldest;
+      if (oldEntry.keepWarmTimer !== null) clearTimeout(oldEntry.keepWarmTimer);
+      oldEntry.keepWarmTimer = null;
+      this.entries.delete(oldTopic);
+      this.rememberSnapshot(oldTopic, oldEntry.store.getState().snapshot);
+      logger.lifecycle.info("v4 session data keep-warm evicted", {
+        event: "v4.session_data.keep_warm_evicted",
+        module: "ui.v4.session_data_layer",
+        status: "completed",
+        topic: oldTopic,
+      });
+      void oldEntry.store.close();
+    }
     logger.lifecycle.info("v4 session data lease released", {
       event: "v4.session_data.release",
       keepWarmMs: this.keepWarmMs,
@@ -243,6 +297,7 @@ export class SessionDataLayer {
     }
     this.entries.clear();
     this.snapshotCache.clear();
+    liveSessionDataLayers.delete(this);
     logger.lifecycle.info("v4 session data layer dispose completed", {
       event: "v4.session_data.dispose.completed",
       module: "ui.v4.session_data_layer",

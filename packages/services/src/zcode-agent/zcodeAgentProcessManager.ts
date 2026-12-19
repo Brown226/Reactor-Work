@@ -511,7 +511,11 @@ const compileCacheWarmupScheduled = new Set<string>();
  * 走强制终止不会留下缓存。首次启动后空闲 8 s 用同一 bundle 以 `--version` 正常退出预热一次
  * （实测冷写缓存 ~1.4 s，产出 ~2.3 MB；后续热启动 ~0.95 s），下次启动的 agent 直接命中缓存。
  */
-function scheduleAgentCompileCacheWarmup(command: ZCodeAgentCommand, cacheDir: string): void {
+function scheduleAgentCompileCacheWarmup(
+  command: ZCodeAgentCommand,
+  cacheDir: string,
+  delayMs = 8_000,
+): void {
   if (!command.env?.ELECTRON_RUN_AS_NODE) return;
   const cliEntry = command.args?.[0];
   if (!cliEntry || !cliEntry.toLowerCase().endsWith(".cjs")) return;
@@ -535,8 +539,31 @@ function scheduleAgentCompileCacheWarmup(command: ZCodeAgentCommand, cacheDir: s
     } catch {
       /* 预热是旁路优化，失败不影响正常启动 */
     }
-  }, 8_000);
+  }, Math.max(delayMs, 0));
   timer.unref?.();
+}
+
+/**
+ * Host 启动早期（InitLocal 入口）预热编译缓存：在工作区 agent 真正 spawn 之前完成
+ * `--version` 正常退出写盘，使**首次启动**的 agent 也能直接命中热缓存（约省 0.4–0.6 s）。
+ * 已有缓存时零开销；非 Electron/自定义命令环境直接跳过。
+ */
+export function warmAgentCompileCacheIfMissing(delayMs = 300): void {
+  if (!process.versions.electron || process.env.ZCODE_AGENT_COMPILE_CACHE_PREWARM === "0") return;
+  const cacheDir = agentCompileCacheDir();
+  if (hasAgentCompileCache(cacheDir)) return;
+  Promise.resolve()
+    .then(() =>
+      resolveDefaultZCodeAgentCommand({
+        workspacePath: getZCodeDataRootDir(),
+        workspaceKey: "compile-cache-prewarm",
+        presentationSurface: "desktop",
+      }),
+    )
+    .then((command) => {
+      if (command) scheduleAgentCompileCacheWarmup(command, cacheDir, delayMs);
+    })
+    .catch(() => undefined);
 }
 
 export function resolveDefaultZCodeAgentCommand(

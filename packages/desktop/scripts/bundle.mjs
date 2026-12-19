@@ -116,6 +116,9 @@ const requiredRuntimeModules = [
   // 生产包必须显式校验 app.asar 中存在该 scoped 包。
   "@larksuiteoapi/node-sdk",
   // 26.17.0 的 pnpm collector 仍可能漏掉 deduped 传递依赖；最终包从 updater 入口校验完整闭包。
+  // Bugfix: preinstalled-tools worker 的 out/preinstalled-tools/process.js 静态 import "tar"；
+  // 安装目录不在仓库内时不会向上命中根 node_modules，必须显式校验 app.asar 内有完整 tar 闭包。
+  "tar",
   "electron-updater",
   // ssh2 的关键依赖链（asn1/bcrypt-pbkdf/tweetnacl）若缺失，
   // 连接远程 workspace 时会在 keyParser 阶段直接抛 MODULE_NOT_FOUND。

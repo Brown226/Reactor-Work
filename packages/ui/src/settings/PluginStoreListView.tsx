@@ -1,4 +1,4 @@
-import { useUiPluginRecommendations } from "@/plugin-ui/index.js";
+import { useUiPluginRecommendations } from "@/plugin-ui/adapters/useUiPluginRecommendations.js";
 /* eslint-disable max-lines -- 商店列表页把搜索/内置-公开-个人分段/Featured/分类折叠聚合成一个连贯浏览面，拆散反而难以维持 1:1 布局。 */
 import { useMemo, useState } from "react";
 import type { PluginStoreOrder, ZCodePluginMarketplaceSummary } from "@zcode/shared";
@@ -14,14 +14,31 @@ import {
   groupItemsByCategory,
   resolvePluginStoreSegment,
   isUiPluginItem,
+  resolveItemDescription,
   resolveItemDisplayName,
   selectFeaturedItems,
   sortPersonalMarketplaceGroups,
-  storeItemMatches,
   type PersonalMarketplaceGroup,
   type StorePluginItem,
 } from "@/settings/pluginStoreListing.js";
+import { pluginSearchMatches } from "@/settings/pluginSearch.js";
 import { resolveMarketplaceDisplayName } from "@/settings/pluginSourceLabel.js";
+
+function storeItemMatches(item: StorePluginItem, keyword: string, locale: string): boolean {
+  return pluginSearchMatches(
+    keyword,
+    [
+      item.name,
+      item.id,
+      item.marketplace,
+      resolveItemDisplayName(item, locale),
+      resolveItemDescription(item, locale) ?? "",
+      item.listing?.category ?? "",
+      item.listing?.author ?? "",
+    ],
+    [item.name, item.listing?.displayName, ...Object.values(item.listing?.displayNameI18n ?? {})],
+  );
+}
 
 // 分类/市场分组手动收起后的展示数量；默认完整展示，避免较少的插件又被自动隐藏。
 const CATEGORY_VISIBLE_LIMIT = 6;

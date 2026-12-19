@@ -172,6 +172,10 @@ const REQUIRED_ASAR_RUNTIME_MODULES = [
   "asn1",
   "bcrypt-pbkdf",
   "tweetnacl",
+  // Bugfix: preinstalled-tools 独立 worker 静态 import "tar"（out/preinstalled-tools/process.js）。
+  // 开发态 win-unpacked 在仓库内可向上解析到根 node_modules/tar，安装到用户目录后会直接
+  // ERR_MODULE_NOT_FOUND 并触发 exited before initialization；显式作为闭包根注入 app.asar。
+  "tar",
   // 26.17.0 的 pnpm collector 仍可能漏掉 deduped 传递依赖。以 updater 入口展开完整闭包，
   // 与现有 afterPack 补齐和最终产物校验共同阻止安装后才暴露 MODULE_NOT_FOUND。
   "electron-updater",
@@ -751,6 +755,16 @@ export default {
           `[storage-prep] 缺少打包边车 ${stagedStoragePrep}。请先运行 pnpm build:storage-prep（完整打包会经 prepare:storage-prep 自动生成）。`,
         );
       }
+      const stagedKernelShadow = join(
+        desktopPackageRoot,
+        "bundled-tools",
+        targetPlatform.key,
+        "kernel-shadow",
+        "reactor-kernel-shadow.exe",
+      );
+      if (!existsSync(stagedKernelShadow)) {
+        throw new Error(`[kernel-shadow] missing staged supervisor: ${stagedKernelShadow}`);
+      }
     }
     runTimedSync("beforePack:restoreTargetNodePtyPrebuild", () =>
       restoreTargetNodePtyPrebuild({ desktopPackageRoot, targetPlatform }),
@@ -855,6 +869,16 @@ export default {
       if (!existsSync(packagedStoragePrep)) {
         throw new Error(`[storage-prep] 打包产物缺少快速路径边车: ${packagedStoragePrep}`);
       }
+      const packagedKernelShadow = join(
+        context.appOutDir,
+        "resources",
+        "tools",
+        "kernel-shadow",
+        "reactor-kernel-shadow.exe",
+      );
+      if (!existsSync(packagedKernelShadow)) {
+        throw new Error(`[kernel-shadow] 打包产物缺少监管器: ${packagedKernelShadow}`);
+      }
       // 普通打包没有 APP_DIR_* 宏；makensis 前落盘按架构的 helper define（见函数注释）。
       await writeInstallerProcessHelperDefine(
         context,
@@ -904,6 +928,11 @@ export default {
             // 构建/清单校验见 native/storage-prep/README.md（pnpm build:storage-prep）。
             from: `bundled-tools/${targetPlatform.key}/storage-prep/reactor-storage-prep.exe`,
             to: "tools/storage-prep/reactor-storage-prep.exe",
+          },
+          {
+            // Route 1b pilot: Rust supervisor for storage-prep (flag-gated, fallback to direct sidecar).
+            from: `bundled-tools/${targetPlatform.key}/kernel-shadow/reactor-kernel-shadow.exe`,
+            to: "tools/kernel-shadow/reactor-kernel-shadow.exe",
           },
           {
             // 预装工具入口 shim。修复原因（2026-12-06）：aa3103cf8 引入预装工具链时，

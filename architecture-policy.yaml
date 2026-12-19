@@ -1,4 +1,4 @@
-version: 1
+﻿version: 1
 
 # 存量模块先标记为 legacy；新模块或完成迁移的模块设置 managed: true。
 modules:
@@ -1868,7 +1868,7 @@ modules:
     roots:
       - packages/desktop/src/preinstalled-tools
     managed: true
-    requires: [ desktop, services, shared, preinstalled-tools-contract ]
+    requires: [ desktop, services, shared, preinstalled-tools-contract, project-storage ]
     publicEntrypoints:
       - packages/desktop/src/preinstalled-tools/index.ts
       - packages/desktop/src/preinstalled-tools/contract.ts

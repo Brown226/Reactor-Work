@@ -33,13 +33,13 @@ import { Button } from "@/components/ui/button.js";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 import { logger } from "@/logger.js";
 import { ConversationTurnGroup } from "@/v4/ConversationTurnGroup.js";
+import { createLogicalUiInstancesSelector } from "@/plugin-ui/domain/pluginUiInstancePolicy.js";
+import type { PluginUiRowPinResolver } from "@/plugin-ui/domain/pluginUiRowPolicy.js";
 import {
-  createLogicalUiInstancesSelector,
   getPluginUiDisclosureSnapshot,
-  setPluginUiInstanceDerivation,
   subscribePluginUiDisclosure,
-  type PluginUiRowPinResolver,
-} from "@/plugin-ui/index.js";
+} from "@/plugin-ui/app/pluginUiDisclosureStore.js";
+import { setPluginUiInstanceDerivation } from "@/plugin-ui/app/pluginUiInstanceStore.js";
 import { ConversationPendingGuideList } from "@/v4/ConversationPendingGuideList.js";
 import type { AssistantFeedbackHandler, UserInputEditHandler } from "@/v4/ConversationRowView.js";
 import { ConversationTurnNavigator } from "@/v4/ConversationTurnNavigator.js";

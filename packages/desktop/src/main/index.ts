@@ -84,6 +84,7 @@ import {
   migrateApplicationStorage,
   resolveDefaultZCodeAgentCommand,
   startupStorage,
+  warmAgentCompileCacheIfMissing,
 } from "@zcode/services/node";
 import {
   desktopMenuMessageIds,
@@ -216,6 +217,7 @@ import {
   disposeHostProcessAndWait,
   listDisposingHostProcesses,
   loadWindow,
+  prewarmHostCompileCache,
   spawnHostProcess,
 } from "./desktopHostProcess.js";
 import { spawnCronScheduler, type CronSchedulerHandle } from "./desktopCronScheduler.js";
@@ -2172,6 +2174,8 @@ function openUpdateStatusWindow() {
 }
 
 function createWindowInstance(startupBootstrap: StartupWindowBootstrap = {}) {
+  // 与窗口创建并行预热 Host bundle 编译缓存；dom-ready 后 fork 的真实 Host 直接命中热缓存。
+  prewarmHostCompileCache(hostProcessLocalEnv);
   const runtimeProcessEnvPreparation = takeRuntimeProcessEnvPreparation();
   const win = createWindow({
     iconPath,
@@ -2493,6 +2497,9 @@ app.whenReady().then(async () => {
     // 读取失败不影响启动，使用默认 homedir
   }
 
+  // 首次启动在 Main 早期预热 agent 编译缓存：不等 Host InitLocal/登录，确保首次进入工作区前
+  // `--version` 正常退出写完 2.3MB 缓存；已有缓存时零开销，env 可关闭。
+  warmAgentCompileCacheIfMissing();
   // 清单只属于预装进程；异步读取不能成为 Host 或聊天的启动屏障。
   const preinstalledToolsConfiguration = loadPreinstalledToolsCatalog(logger).then((tools) => ({
     dataRoot: getZCodeDataRootDir(),

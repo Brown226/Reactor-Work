@@ -78,8 +78,20 @@ fn resolve_session_db_path(env: &dyn Fn(&str) -> Option<String>, manifest: &Mani
         }
     }
     let home = home_dir(env).ok_or_else(|| "no_home".to_string())?;
-    let user_config = home.join(".zcode").join("cli").join("config.json");
-    if user_config.exists() {
+    // 与 Host/CLI 的 resolveZCodeDataBaseDir 一致：ZCODE_DATA_BASE_DIR 优先，空值回退 homedir。
+    let data_base_dir = env("ZCODE_DATA_BASE_DIR")
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty())
+        .map(PathBuf::from)
+        .unwrap_or_else(|| home.clone());
+    // 兼容旧 .zcode/cli 与当前 .reactor/cli 两处用户配置：任一设置了 storage.sessionDbPath 都回退 Worker。
+    for user_config in [
+        home.join(".reactor").join("cli").join("config.json"),
+        home.join(".zcode").join("cli").join("config.json"),
+    ] {
+        if !user_config.exists() {
+            continue;
+        }
         let text = std::fs::read_to_string(&user_config).map_err(|_| "config_unreadable".to_string())?;
         let value: serde_json::Value = serde_json::from_str(&text).map_err(|_| "config_unparsable".to_string())?;
         let configured = value.get("storage").and_then(|storage| storage.get("sessionDbPath")).and_then(|v| v.as_str());
@@ -87,7 +99,7 @@ fn resolve_session_db_path(env: &dyn Fn(&str) -> Option<String>, manifest: &Mani
             return Err("config_override".to_string());
         }
     }
-    let mut path = home;
+    let mut path = data_base_dir;
     for part in manifest.default_db_relative_path.split('/') {
         if !part.is_empty() {
             path.push(part);
@@ -337,5 +349,47 @@ mod tests {
         assert!(!ready);
         assert_eq!(reason.as_deref(), Some("config_override"));
         let _ = std::fs::remove_dir_all(&home);
+    }
+
+    #[test]
+    fn ready_uses_zcode_data_base_dir_and_reactor_config() {
+        let manifest = manifest().unwrap();
+        let home = temp_home("datadir-home");
+        let data_base = temp_home("datadir-base");
+        let db_path = data_base.join(".reactor").join("cli").join("db").join("db.sqlite");
+        std::fs::create_dir_all(db_path.parent().unwrap()).unwrap();
+        let conn = Connection::open(&db_path).unwrap();
+        conn.pragma_update(None, "journal_mode", "WAL").unwrap();
+        conn.execute_batch(
+            "CREATE TABLE schema_migration (id TEXT PRIMARY KEY, checksum TEXT NOT NULL, app_version TEXT, time_applied INTEGER NOT NULL)",
+        )
+        .unwrap();
+        for migration in &manifest.migrations {
+            conn.execute(
+                "INSERT INTO schema_migration (id, checksum, app_version, time_applied) VALUES (?1, ?2, 'test', 0)",
+                rusqlite::params![migration.id, migration.checksum],
+            )
+            .unwrap();
+        }
+        drop(conn);
+        let home_value = home.to_string_lossy().to_string();
+        let base_value = data_base.to_string_lossy().to_string();
+        let env = move |key: &str| match key {
+            "USERPROFILE" => Some(home_value.clone()),
+            "ZCODE_DATA_BASE_DIR" => Some(base_value.clone()),
+            _ => None,
+        };
+        let (ready, path, reason) = run(&env);
+        assert!(ready, "expected ready via ZCODE_DATA_BASE_DIR, got {reason:?}");
+        assert_eq!(path.unwrap(), db_path);
+        // 当前 .reactor/cli/config.json 的 sessionDbPath 覆盖也必须回退 Worker。
+        let config_dir = home.join(".reactor").join("cli");
+        std::fs::create_dir_all(&config_dir).unwrap();
+        std::fs::write(config_dir.join("config.json"), r#"{"storage":{"sessionDbPath":"D:/custom/db.sqlite"}}"#).unwrap();
+        let (ready, _, reason) = run(&env);
+        assert!(!ready);
+        assert_eq!(reason.as_deref(), Some("config_override"));
+        let _ = std::fs::remove_dir_all(&home);
+        let _ = std::fs::remove_dir_all(&data_base);
     }
 }

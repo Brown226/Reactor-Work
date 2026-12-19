@@ -15,7 +15,11 @@ import {
 } from "@/lib/toolCallSummary.js";
 import type { CodeViewerSource } from "@/lib/codeViewer.js";
 import { resolveToolCallRenderer } from "@/ToolCallBlocks/resolveRenderer.js";
-import * as PluginUi from "@/plugin-ui/index.js";
+import { usePluginUiToolBinding } from "@/plugin-ui/adapters/PluginUiProviders.js";
+import {
+  PluginUiToolCallBlock,
+  shouldRenderPluginUi,
+} from "@/plugin-ui/PluginUiToolCallBlock.js";
 import { resolveToolCallIdentity } from "@/lib/toolIdentity.js";
 import {
   readRawToolCallFileSummaries,
@@ -157,7 +161,7 @@ function ToolCallBlockComponent({
   authoritativeAgentType?: ToolCallBlockRenderContext["authoritativeAgentType"];
 }) {
   const presentationCapabilities = useToolPresentationHostCapabilities(workspacePath);
-  const inheritedPluginUi = PluginUi.usePluginUiToolBinding(toolCallNode.toolCall.toolId);
+  const inheritedPluginUi = usePluginUiToolBinding(toolCallNode.toolCall.toolId);
   const pluginUi = providedPluginUi ?? inheritedPluginUi;
   const { toolCall, childToolCalls } = toolCallNode;
   const { intl } = useZCodeIntl();
@@ -380,7 +384,7 @@ function ToolCallBlockComponent({
     const Renderer = resolveToolCallRenderer(renderContext);
     // 插件声明与 session 绑定已由宿主校验，不能再用通用 renderer 身份截断入口。
     // 没有合法插件声明时仍保持共同注册表的专用工具优先级。
-    return PluginUi.shouldRenderPluginUi(renderContext) ? PluginUi.PluginUiToolCallBlock : Renderer;
+    return shouldRenderPluginUi(renderContext) ? PluginUiToolCallBlock : Renderer;
   }, [renderContext]);
   // early return 必须在所有 hook 之后（见上方注释说明的崩溃原因）
   if (!showTodoToolCalls && identity.family === "todo") {

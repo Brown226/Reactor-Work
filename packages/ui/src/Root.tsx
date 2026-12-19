@@ -78,7 +78,6 @@ import { TabStoreProvider, useTabStore, useTabStoreApi } from "@/store/TabStoreP
 import { isSettingsTab, isWorkspaceTab, type WorkspaceTabState } from "@/store/tabStore.js";
 import { logger } from "@/logger.js";
 import { RootShell } from "@/root/RootShell.js";
-import { RootWorkspaceContent } from "@/root/RootWorkspaceContent.js";
 import { resolveConversationWorkspaceTarget } from "@/conversation-workspace-target/index.js";
 import { resolveRootWorkspaceShellTarget } from "@/root/rootWorkspaceShellTarget.js";
 import { useRemoteWorkspaceHistory } from "@/root/useRemoteWorkspaceHistory.js";
@@ -167,6 +166,13 @@ const SpaceFolderPicker = lazy(() =>
 const ForcePasswordChangeDialog = lazy(() =>
   import("@/settings/account/ForcePasswordChangeDialog.js").then((module) => ({
     default: module.ForcePasswordChangeDialog,
+  })),
+);
+// 工作区壳（App / WorkspaceShellLayout / SessionPane / 侧栏 / 预览）只在登录后进入工作区时加载；
+// 欢迎、登录与设置入口不再为整套工作区静态图付出解析与编译。
+const RootWorkspaceContent = lazy(() =>
+  import("@/root/RootWorkspaceContent.js").then((module) => ({
+    default: module.RootWorkspaceContent,
   })),
 );
 
@@ -1889,9 +1895,14 @@ function RootInner({
               handleReconnectRemoteWorkspace
             }
           >
-            <RootWorkspaceContent
-              workspaceScopedServices={workspaceScopedServices}
-              baseFeedbackService={services.feedbackService}
+            <Suspense
+              fallback={
+                <RootStartupLoading label={intl.formatMessage({ id: "common.loading" })} />
+              }
+            >
+              <RootWorkspaceContent
+                workspaceScopedServices={workspaceScopedServices}
+                baseFeedbackService={services.feedbackService}
               workspaceShellPath={workspaceShellPath}
               workspaceIdentity={workspaceShellIdentity}
               workspaceRemoteSessionId={workspaceShellRemoteSessionId}
@@ -1932,8 +1943,9 @@ function RootInner({
               isDesktop={isDesktop}
               isMacDesktop={isMacDesktop}
               isWindowsDesktop={isWindowsDesktop}
-              supportsEmbeddedBrowser={supportsEmbeddedBrowser}
-            />
+                supportsEmbeddedBrowser={supportsEmbeddedBrowser}
+              />
+            </Suspense>
           </RemoteProjectPresentationProvider>
         </RemoteWorkspaceControllerProvider>
       )}

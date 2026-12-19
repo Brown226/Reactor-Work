@@ -24,7 +24,7 @@ import {
 } from "@zcode/shared/extension-host";
 import { Button } from "@/components/ui/button.js";
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog.js";
-import { resolvePluginUiSurfaceTitle } from "@/plugin-ui/index.js";
+import { resolvePluginUiSurfaceTitle } from "@/plugin-ui/adapters/usePluginUiSurfaces.js";
 import { ExtensionPermissionsSection } from "@/extension-slots/index.js";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 import { useOptionalPlatform } from "@/hooks/usePlatform.js";

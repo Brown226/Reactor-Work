@@ -104,12 +104,12 @@ import {
   type WorkspaceSidePaneState,
   type WorkspaceSidePaneTab,
 } from "@/lib/workspaceSidePane.js";
+import { openPluginUiSidePane } from "@/plugin-ui/sidePane/pluginUiSidePaneTab.js";
+import { usePluginUiPaneTarget } from "@/plugin-ui/adapters/pluginUiPaneSession.js";
 import {
   buildPluginUiSidePaneTabId,
-  openPluginUiSidePane,
-  usePluginUiPaneTarget,
-} from "@/plugin-ui/index.js";
-import type { OpenPluginUiSideTabRequest } from "@/plugin-ui/contract.js";
+  type OpenPluginUiSideTabRequest,
+} from "@/plugin-ui/contract.js";
 import type { ExtensionViewSidePaneTab } from "@/extension-slots/contract.js";
 import { buildFileViewerTab, useFileViewerRouter } from "@/extension-slots/index.js";
 import {

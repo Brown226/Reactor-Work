@@ -93,9 +93,10 @@ export function createElectronDesktopContextPromptConfigFetcher(options: {
   return async (signal) => {
     const { net } = await import("electron");
     const endpointOrigin = await options.resolveEndpointOrigin();
-    // 企业版：无企业服务端时没有灰度配置能力，直接失败让 rollout 回退默认值，不请求官方域名。
+    // 企业版：无企业服务端时没有灰度配置能力；按“服务端成功但未下发功能配置”返回空配置，
+    // 让 rollout 以默认关闭生效且不打印启动期错误堆栈，也不请求官方域名。
     if (!endpointOrigin?.trim()) {
-      throw new Error("desktop context prompt config endpoint unavailable");
+      return { code: 0, success: true, data: { configs: {} } };
     }
     const authorization = await resolveOptionalZCodeAuthorization(options.resolveZcodeJwtToken);
     signal.throwIfAborted();

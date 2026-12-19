@@ -170,6 +170,16 @@ declare global {
           handler: (notice: import("@zcode/shared").ResourcePackRestartNotice) => void,
         ): () => void;
       };
+      /** 预装文档工具：帮助菜单对话框读取快照/下发命令/订阅进度 */
+      getPreinstalledToolsState?(): Promise<
+        import("@zcode/shared/preinstalled-tools").PreinstalledToolsState
+      >;
+      executePreinstalledToolsCommand?(
+        command: import("@zcode/shared/preinstalled-tools").PreinstalledToolsCommand,
+      ): Promise<void>;
+      onPreinstalledToolsState?(
+        handler: (state: import("@zcode/shared/preinstalled-tools").PreinstalledToolsState) => void,
+      ): () => void;
       /** 通过系统原生另存为对话框保存文件 */
       saveFile?(
         payload: import("@zcode/shared").SaveFileRequest,

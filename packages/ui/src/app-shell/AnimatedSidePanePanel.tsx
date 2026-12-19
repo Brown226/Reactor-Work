@@ -70,13 +70,13 @@ import { SubagentDirectorySidePane } from "@/app-shell/SubagentDirectorySidePane
 import { SelectionSideChatPane } from "@/app-shell/SelectionSideChatPane.js";
 import { BackgroundBashOutputSidePane } from "@/app-shell/BackgroundBashOutputSidePane.js";
 import { PlanDetailSidePane } from "@/app-shell/PlanDetailSidePane.js";
+import { usePluginUiPaneTarget } from "@/plugin-ui/adapters/pluginUiPaneSession.js";
 import {
-  usePluginUiPaneTarget,
   PluginUiLauncherItems,
-  PluginUiSidePane,
   SidePaneLauncherRow,
-  useOpenPluginUi,
-} from "@/plugin-ui/index.js";
+} from "@/plugin-ui/components/PluginUiLauncherItems.js";
+import { PluginUiSidePane } from "@/plugin-ui/PluginUiSidePane.js";
+import { useOpenPluginUi } from "@/plugin-ui/adapters/PluginUiProviders.js";
 import {
   ExtensionLauncherSection,
   ExtensionLogsPane,

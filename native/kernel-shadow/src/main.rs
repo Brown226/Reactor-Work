@@ -11,8 +11,10 @@
 
 use serde::Serialize;
 use std::collections::{HashMap, HashSet};
-use std::fs::File;
-use std::io::{BufWriter, Write};
+use std::fs::{create_dir_all, File, OpenOptions};
+use std::io::{BufWriter, Read, Write};
+use std::path::Path;
+use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 use sysinfo::{Pid, System};
 
@@ -87,8 +89,212 @@ fn classify(pid: u32, root: u32, name: &str, cmd: &str) -> String {
     format!("other:{name}")
 }
 
+struct SupervisorArgs {
+    sidecar: String,
+    cwd: String,
+    timeout_ms: u64,
+    health_out: Option<String>,
+}
+
+fn parse_supervisor_args(args: &[String]) -> Result<SupervisorArgs, String> {
+    let mut sidecar: Option<String> = None;
+    let mut cwd: Option<String> = None;
+    let mut timeout_ms: u64 = 5_000;
+    let mut health_out: Option<String> = None;
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--sidecar" => {
+                i += 1;
+                sidecar = args.get(i).cloned();
+            }
+            "--cwd" => {
+                i += 1;
+                cwd = args.get(i).cloned();
+            }
+            "--timeout-ms" => {
+                i += 1;
+                if let Some(parsed) = args.get(i).and_then(|v| v.parse::<u64>().ok()) {
+                    timeout_ms = parsed;
+                }
+            }
+            "--health-out" => {
+                i += 1;
+                health_out = args.get(i).cloned();
+            }
+            other => return Err(format!("unknown supervisor argument: {other}")),
+        }
+        i += 1;
+    }
+    Ok(SupervisorArgs {
+        sidecar: sidecar.ok_or_else(|| "missing --sidecar".to_string())?,
+        cwd: cwd.ok_or_else(|| "missing --cwd".to_string())?,
+        timeout_ms,
+        health_out,
+    })
+}
+
+#[cfg(windows)]
+fn hide_console_window(command: &mut Command) {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    command.creation_flags(CREATE_NO_WINDOW);
+}
+
+#[cfg(not(windows))]
+fn hide_console_window(_command: &mut Command) {}
+
+/// Route 1b pilot: supervise the low-risk storage-prep sidecar lifecycle.
+/// This is the active (non-read-only) counterpart of the observer mode: it
+/// spawns the sidecar, enforces a timeout, records a health event, and prints
+/// the sidecar's last stdout line so the existing TS fast-path contract stays
+/// unchanged. Any failure exits non-zero and the caller falls back to direct
+/// spawning.
+fn run_storage_prep_supervisor(args: &[String]) -> i32 {
+    let parsed = match parse_supervisor_args(args) {
+        Ok(value) => value,
+        Err(reason) => {
+            println!(
+                "{}",
+                serde_json::json!({ "status": "fallback", "reason": reason })
+            );
+            return 2;
+        }
+    };
+    let started = Instant::now();
+    let mut command = Command::new(&parsed.sidecar);
+    command
+        .arg("--cwd")
+        .arg(&parsed.cwd)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null());
+    hide_console_window(&mut command);
+    let mut child = match command.spawn() {
+        Ok(child) => child,
+        Err(error) => {
+            println!(
+                "{}",
+                serde_json::json!({
+                    "status": "fallback",
+                    "reason": "spawn_failed",
+                    "message": error.to_string()
+                })
+            );
+            return 2;
+        }
+    };
+    let child_pid = child.id();
+    let mut stdout = match child.stdout.take() {
+        Some(pipe) => pipe,
+        None => {
+            let _ = child.kill();
+            let _ = child.wait();
+            println!(
+                "{}",
+                serde_json::json!({ "status": "fallback", "reason": "no_stdout" })
+            );
+            return 2;
+        }
+    };
+    let reader = std::thread::spawn(move || {
+        let mut buffer = Vec::new();
+        let _ = stdout.read_to_end(&mut buffer);
+        buffer
+    });
+    let deadline = started + Duration::from_millis(parsed.timeout_ms);
+    let mut timed_out = false;
+    let mut exit_code: Option<i32> = None;
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) => {
+                exit_code = status.code();
+                break;
+            }
+            Ok(None) => {
+                if Instant::now() >= deadline {
+                    timed_out = true;
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            Err(_) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                break;
+            }
+        }
+    }
+    let output = reader.join().unwrap_or_default();
+    let output_text = String::from_utf8_lossy(&output);
+    let last_line = output_text
+        .lines()
+        .rev()
+        .map(str::trim)
+        .find(|line| !line.is_empty())
+        .unwrap_or("");
+    let ready = !timed_out
+        && exit_code == Some(0)
+        && serde_json::from_str::<serde_json::Value>(last_line)
+            .ok()
+            .and_then(|value| {
+                value
+                    .get("status")
+                    .and_then(|status| status.as_str())
+                    .map(|status| status == "ready")
+            })
+            .unwrap_or(false);
+    let duration_ms = started.elapsed().as_millis() as u64;
+    if let Some(path) = parsed.health_out.as_deref() {
+        if let Some(parent) = Path::new(path).parent() {
+            let _ = create_dir_all(parent);
+        }
+        if let Ok(mut file) = OpenOptions::new().create(true).append(true).open(path) {
+            let _ = writeln!(
+                file,
+                "{}",
+                serde_json::json!({
+                    "event": "supervised_exit",
+                    "module": "storage-prep",
+                    "childPid": child_pid,
+                    "exitCode": exit_code,
+                    "timedOut": timed_out,
+                    "durationMs": duration_ms,
+                    "outputBytes": output.len(),
+                    "ready": ready
+                })
+            );
+        }
+    }
+    if timed_out {
+        println!(
+            "{}",
+            serde_json::json!({ "status": "fallback", "reason": "timeout" })
+        );
+        return 3;
+    }
+    if last_line.is_empty() {
+        println!(
+            "{}",
+            serde_json::json!({ "status": "fallback", "reason": "empty_output" })
+        );
+        return 1;
+    }
+    println!("{last_line}");
+    if ready {
+        0
+    } else {
+        1
+    }
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().collect();
+    if args.get(1).map(String::as_str) == Some("supervise-storage-prep") {
+        std::process::exit(run_storage_prep_supervisor(&args[2..]));
+    }
     let mut root_pid: Option<u32> = None;
     let mut seconds: f64 = 15.0;
     let mut interval_ms: u64 = 1000;
@@ -281,4 +487,42 @@ fn main() {
         }))
         .unwrap()
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_supervisor_args;
+
+    fn args(values: &[&str]) -> Vec<String> {
+        values.iter().map(|value| value.to_string()).collect()
+    }
+
+    #[test]
+    fn supervisor_args_parse_sidecar_cwd_timeout_and_health_log() {
+        let parsed = parse_supervisor_args(&args(&[
+            "--sidecar",
+            "reactor-storage-prep.exe",
+            "--cwd",
+            "C:\\work",
+            "--timeout-ms",
+            "1234",
+            "--health-out",
+            "health.jsonl",
+        ]))
+        .expect("valid args");
+        assert_eq!(parsed.sidecar, "reactor-storage-prep.exe");
+        assert_eq!(parsed.cwd, "C:\\work");
+        assert_eq!(parsed.timeout_ms, 1234);
+        assert_eq!(parsed.health_out.as_deref(), Some("health.jsonl"));
+    }
+
+    #[test]
+    fn supervisor_args_default_timeout_and_reject_missing_required() {
+        assert!(parse_supervisor_args(&args(&["--sidecar", "x.exe"])).is_err());
+        assert!(parse_supervisor_args(&args(&["--cwd", "c:\\work"])).is_err());
+        let parsed = parse_supervisor_args(&args(&["--sidecar", "x.exe", "--cwd", "c:\\work"]))
+            .expect("default timeout");
+        assert_eq!(parsed.timeout_ms, 5000);
+        assert!(parse_supervisor_args(&args(&["--unknown"])).is_err());
+    }
 }

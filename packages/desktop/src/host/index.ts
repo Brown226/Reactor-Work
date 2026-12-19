@@ -221,6 +221,8 @@ import {
   type RemotePromptAttachmentTransferService,
 } from "./promptAttachmentTransferService.js";
 import { startHostSelfResourceTelemetry } from "./hostSelfResourceTelemetry.js";
+// Main 并行预热 Host V8 编译缓存：所有静态 import 已在此前求值完成，正常退出触发缓存写盘。
+if (process.env.ZCODE_HOST_COMPILE_CACHE_PREWARM === "1") process.exit(0);
 type HostRemoteConnection = ServerRemoteConnection;
 interface HostRemoteConnectionCapabilities {
   promptAttachmentTransferFactory?: (

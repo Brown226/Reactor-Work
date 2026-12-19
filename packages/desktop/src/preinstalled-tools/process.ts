@@ -9,7 +9,7 @@ import {
   createHostApiNetworkTransport,
   createServiceLogger,
   setDataBaseDir,
-} from "@zcode/services/node";
+} from "@zcode/services/preinstalled-tools-runtime";
 import { createBundledArchiveLookup } from "@desktop/preinstalled-tools/bundledArchive.js";
 import { PreinstalledToolsCoordinator } from "@desktop/preinstalled-tools/coordinator.js";
 

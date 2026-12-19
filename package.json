@@ -44,6 +44,7 @@
     "build:sea:all": "pnpm install && pnpm --dir apps/zcode-cli build:sea",
     "build:native-search": "node scripts/build-native-search-tools.mjs",
     "build:storage-prep": "node native/storage-prep/scripts/build.mjs",
+    "build:kernel-shadow": "node native/kernel-shadow/scripts/build.mjs",
     "pack:native-search": "node scripts/package-native-search-tools.mjs",
     "ci:ensure-native-search-deps": "node scripts/ensure-native-search-deps.mjs",
     "ci:verify-electron-builder-mirror": "node scripts/verify-electron-builder-binaries-mirror.mjs",
