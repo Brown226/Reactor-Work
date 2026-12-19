@@ -1874,6 +1874,9 @@ export type HostResourceUsageSnapshotResultResponse = z.infer<
 
 export const hostResponseMessageSchema = z.discriminatedUnion("type", [
   hostProjectWorkspacePreparedResponseSchema,
+  // Window Host 通知 Main 的扩展宿主牵线就绪消息（extensionHostSupervisor 消费）；
+  // BroadcastHub/TaskRealtimeBus 对同一条 Host 消息流做统一 schema 校验，缺少该成员会每次启动误报 invalid host response message。
+  z.strictObject({ type: z.literal("extension-host/window-ready") }),
   z.object({ type: z.literal("network-capture-batch"), batch: networkCaptureBatchSchema }).strict(),
   z
     .object({ type: z.literal("database-startup-state"), state: databaseStartupStateSchema })

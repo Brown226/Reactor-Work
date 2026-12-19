@@ -60,6 +60,7 @@ import {
 import { randomUUID } from "node:crypto";
 import type { UtilityProcess as ElectronUtilityProcess } from "electron";
 import { spawn } from "node:child_process";
+import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { homedir, hostname } from "node:os";
 import {
@@ -1664,8 +1665,11 @@ function logWindowsBundledRuntimeIntegrityDiagnostic() {
     return;
   }
 
+  // glm 已改为随包的 JS bundle（resources/glm/zcode.cjs），不再内置原生二进制；
+  // 判定完整性时同时接受 JS bundle，避免每次启动误报 "missing providers: glm"。
+  const glmBundlePresent = existsSync(join(process.resourcesPath, "glm", "zcode.cjs"));
   const binaryPaths = {
-    glm: resolveBundledGlmBinaryPath(),
+    glm: resolveBundledGlmBinaryPath() ?? (glmBundlePresent ? join(process.resourcesPath, "glm", "zcode.cjs") : undefined),
   };
   const missingProviders = Object.entries(binaryPaths)
     .filter(([, binaryPath]) => !binaryPath)
