@@ -30,4 +30,11 @@ The Host resolves the sidecar in this order:
 2. `<resources>/tools/storage-prep/reactor-storage-prep.exe` (packaged layout, added later)
 3. `native/storage-prep/target/release/reactor-storage-prep.exe` walking up from the Host module (development tree)
 
-The manifest is generated from `SQLITE_MIGRATIONS` (`apps/zcode-cli/packages/adapters/src/storage/session-store/migrations.ts`); regenerate it whenever a session migration is added or changed.
+The manifest is generated from `SQLITE_MIGRATIONS` (`apps/zcode-cli/packages/adapters/src/storage/session-store/migrations.ts`); regenerate it whenever a session migration is added or changed:
+
+```powershell
+pnpm exec tsx native/storage-prep/scripts/gen-migrations-manifest.ts
+pnpm exec tsx native/storage-prep/scripts/gen-migrations-manifest.ts --check
+```
+
+**Invariant**: the manifest is embedded into the binary at compile time and is the only list the sidecar trusts. A stale manifest (a new TypeScript migration not yet regenerated) would make the sidecar skip that migration, so `--check` must pass before building or packaging the sidecar (wire it into the build/CI step that ships `reactor-storage-prep.exe`).
