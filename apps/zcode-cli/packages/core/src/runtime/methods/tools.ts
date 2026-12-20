@@ -90,6 +90,7 @@ export async function executeTools(
     subagentModelOverride: options?.subagentModelOverride,
     model: options?.model,
     toolSearch: options?.toolSearch,
+    codeModeToolNames: options?.codeModeToolNames,
   });
   let results: ToolExecutionResult[] = [];
 

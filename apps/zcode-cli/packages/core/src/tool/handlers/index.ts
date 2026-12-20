@@ -31,6 +31,10 @@ import { knowledgeToolEntry } from "./knowledge.js";
 import { readToolEntry } from "./read.js";
 import { writeToolEntry } from "./write.js";
 import { editToolEntry } from "./edit.js";
+import { applyPatchToolEntry } from "./apply-patch.js";
+import { runCodeToolEntry } from "./run-code.js";
+import { updateLedgerToolEntry } from "./update-ledger.js";
+import { recallMemoryToolEntry } from "./recall-memory.js";
 import { bashToolEntry, createBashToolEntry } from "./bash.js";
 import type { BashTimeoutPolicy } from "../bash-timeout-policy.js";
 import { createJsToolEntry, jsToolEntry } from "./node-repl.js";
@@ -103,7 +107,10 @@ export const builtInTools: ToolEntry[] = [
   readToolEntry,
   writeToolEntry,
   editToolEntry,
-  // applyPatchToolEntry,
+  applyPatchToolEntry,
+  runCodeToolEntry,
+  updateLedgerToolEntry,
+  recallMemoryToolEntry,
   bashToolEntry,
   globToolEntry,
   grepToolEntry,
@@ -251,6 +258,12 @@ interface RegisterBuiltInToolsOptions {
   /** browser-use 说明和 agent.browsers 注入由官方 browser-use 插件 + 宿主 browser bridge 共同启用。 */
   includeBrowserUse?: boolean;
   embeddedSearchEnabled?: boolean;
+  /** Replace Write/Edit with the single freeform ApplyPatch tool and expose Shell alias. */
+  unifiedToolSurface?: boolean;
+  /** Register the durable session decision ledger tool. */
+  decisionLedgerEnabled?: boolean;
+  /** Register the on-demand project memory retrieval tool. */
+  includeRecallMemory?: boolean;
   allowedTools?: readonly string[];
   disallowedTools?: readonly string[];
   silentDuplicateWarnings?: boolean;
@@ -284,6 +297,15 @@ export function registerBuiltInTools(
     if (
       options.embeddedSearchEnabled === true &&
       (entry.metadata.name === "Glob" || entry.metadata.name === "Grep")
+    ) {
+      continue;
+    }
+    if (entry.metadata.name === "ApplyPatch" && options.unifiedToolSurface !== true) continue;
+    if (entry.metadata.name === "UpdateLedger" && options.decisionLedgerEnabled !== true) continue;
+    if (entry.metadata.name === "RecallMemory" && options.includeRecallMemory !== true) continue;
+    if (
+      options.unifiedToolSurface === true &&
+      (entry.metadata.name === "Write" || entry.metadata.name === "Edit")
     ) {
       continue;
     }

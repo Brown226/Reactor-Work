@@ -101,7 +101,9 @@ describe("local microcompact", () => {
       keptToolCallIds: ["read-latest"],
       trigger: MicrocompactTrigger.TokenPressure,
     });
-    expect(String(result.messages[1]?.content)).toBe("[Old tool result content cleared]");
+    expect(String(result.messages[1]?.content)).toContain(
+      "[Old tool result content cleared] tool=Read originalChars=",
+    );
     expect(String(result.messages[3]?.content)).toContain("latest-read-token");
   });
 
@@ -146,7 +148,9 @@ describe("local microcompact", () => {
       keptToolCallIds: ["read-latest"],
       trigger: MicrocompactTrigger.TimeBased,
     });
-    expect(String(result.messages[1]?.content)).toBe("[Old tool result content cleared]");
+    expect(String(result.messages[1]?.content)).toContain(
+      "[Old tool result content cleared] tool=Read originalChars=",
+    );
     expect(String(result.messages[3]?.content)).toContain("latest-read-token");
   });
 
@@ -238,7 +242,9 @@ describe("local microcompact", () => {
       keptToolCallIds: ["read-latest-a", "read-latest-b"],
       trigger: MicrocompactTrigger.TokenPressure,
     });
-    expect(String(result.messages[1]?.content)).toBe("[Old tool result content cleared]");
+    expect(String(result.messages[1]?.content)).toContain(
+      "[Old tool result content cleared] tool=Read originalChars=",
+    );
     expect(String(result.messages[3]?.content)).toContain("latest-a-token");
     expect(String(result.messages[4]?.content)).toContain("latest-b-token");
   });
@@ -417,7 +423,9 @@ describe("local microcompact", () => {
         toolName: "Read",
       },
     });
-    expect(String(result.entries[2]?.message.content)).toBe("[Old tool result content cleared]");
+    expect(String(result.entries[2]?.message.content)).toContain(
+      "[Old tool result content cleared] tool=Read",
+    );
     expect(entries).toEqual(originalEntries);
     expect(result.entries[0]).toBe(entries[0]);
     expect(result.entries[1]).toBe(entries[1]);

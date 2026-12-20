@@ -215,6 +215,8 @@ export interface ToolExecuteOptions {
   traceContext?: TraceContext;
   subagentModelOverride?: SubagentRunOptions["modelOverride"];
   model?: Model;
+  /** Provider-visible tools allowed for nested run_code calls in this turn. */
+  codeModeToolNames?: readonly string[];
 }
 
 export interface ToolBatchExecuteOptions extends ToolExecuteOptions {

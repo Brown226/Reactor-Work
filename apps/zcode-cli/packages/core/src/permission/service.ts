@@ -864,7 +864,7 @@ export class PermissionService {
   }
 
   private isWriteTool(name: string): boolean {
-    return new Set(["Write", "Edit", "ApplyPatch", "Bash"]).has(name);
+    return new Set(["Write", "Edit", "ApplyPatch", "Bash", "Shell"]).has(name);
   }
 
   private isDestructiveTool(name: string): boolean {

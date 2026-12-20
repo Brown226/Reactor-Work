@@ -30,6 +30,10 @@ import {
   base64PayloadFromMcpImageData,
   normalizeMcpToolResultForModel,
 } from "./image-normalization.js";
+import {
+  compressCuaObservationResult,
+  isObservationCompressionEnabled,
+} from "../tool/observation-compression.js";
 import { toMcpToolName, toModelVisibleMcpNamePart } from "./name.js";
 
 export {
@@ -355,7 +359,7 @@ export function createMcpToolEntry(
         });
       // MCP server 会返回大 base64 图片；resultBudget 只看到图片占位文本，
       // 必须在 handler 阶段保存副本并替换模型可见内容，避免 provider 请求体被打爆。
-      return normalizeMcpToolResultForModel({
+      const normalized = await normalizeMcpToolResultForModel({
         compressOversizedImages: isHostNodeReplExecution,
         context,
         descriptor,
@@ -363,6 +367,9 @@ export function createMcpToolEntry(
         result,
         toolName: name,
       });
+      return isCuaAppObservation && isObservationCompressionEnabled()
+        ? compressCuaObservationResult(normalized)
+        : normalized;
     },
     formatModelContent: (output) => formatMcpToolResult(output),
   };

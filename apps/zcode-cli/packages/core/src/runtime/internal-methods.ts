@@ -72,7 +72,7 @@ export interface AgentRuntimeCoreMethods {
   updateConfig(
     patch: Pick<
       AgentRuntimeConfig,
-      "mode" | "planEnabled" | "language" | "outputStyle" | "knowledgeKbIds"
+      "mode" | "planEnabled" | "language" | "outputStyle" | "knowledgeKbIds" | "codeMode"
     >,
   ): void;
   initializeSessionShellEnvironmentIfNeeded(

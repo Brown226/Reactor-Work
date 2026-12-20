@@ -7,6 +7,7 @@ const hookMatcherAliasesByToolName = new Map<string, readonly string[]>([
   [AGENT_TOOL_NAME, [TASK_TOOL_NAME]],
   [TASK_TOOL_NAME, [AGENT_TOOL_NAME]],
   ["ApplyPatch", ["Write", "Edit"]],
+  ["Bash", ["Shell"]],
 ]);
 
 export function isSubagentDispatchToolName(toolName: string | undefined): boolean {

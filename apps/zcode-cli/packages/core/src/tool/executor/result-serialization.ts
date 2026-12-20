@@ -1,6 +1,8 @@
 import {
   CoreErrorType,
   createCoreError,
+  dropLeadingLowSurrogate,
+  dropTrailingHighSurrogate,
   traceContextToLogContext,
   type ModelMessageContent,
   type ModelMessageContentBlock,
@@ -10,6 +12,7 @@ import {
 import { OFFICIAL_CUA_FRAME_MODEL_CONTENT_PROTECTION } from "@zcode/zcode-cua/frame-contract";
 import type { ToolEntry, ToolResultSerialization } from "../types.js";
 import { formatGenericPersistedOutputContent } from "../result-persistence-format.js";
+import { estimateTokens } from "../../context/utils.js";
 import {
   fitContentWithSuffix,
   isEmptyModelContent,
@@ -43,7 +46,21 @@ export async function serializeOutput(
   toolCallId: string,
   signal: AbortSignal,
 ): Promise<ToolResultSerialization> {
+  const result = await serializeOutputCore(deps, output, entry, traceContext, toolCallId, signal);
+  return applyModelTokenBudget(deps, entry, result, traceContext, toolCallId, signal);
+}
+
+async function serializeOutputCore(
+  deps: ToolExecutorDeps,
+  output: unknown,
+  entry: ToolEntry,
+  traceContext: TraceContext,
+  toolCallId: string,
+  signal: AbortSignal,
+): Promise<ToolResultSerialization> {
   const effectiveBudget: ToolResultBudget = entry.resultBudget ?? DEFAULT_RESULT_BUDGET;
+  const bytePreviewDirection: "head" | "tail" =
+    effectiveBudget.preview?.direction === "tail" ? "tail" : "head";
   const modelContent = stringifyOutputForModel(output, entry);
   const content = stringifyModelContentForSerialization(modelContent);
   if (isEmptyModelContent(modelContent)) {
@@ -88,7 +105,7 @@ export async function serializeOutput(
   const referenceProjection = projectToolReferenceContent(
     modelContent,
     maxModelBytes,
-    effectiveBudget.preview?.direction ?? "head",
+    bytePreviewDirection,
   );
   if (referenceProjection) {
     return {
@@ -125,7 +142,7 @@ export async function serializeOutput(
       protectedProjection = projectOfficialCuaStructuredContent(
         modelContent,
         maxModelBytes,
-        effectiveBudget.preview?.direction ?? "head",
+        bytePreviewDirection,
       );
     } catch (error) {
       if (!(error instanceof OfficialCuaFrameContractError)) throw error;
@@ -221,7 +238,7 @@ export async function serializeOutput(
     content,
     maxModelBytes,
     suffix,
-    effectiveBudget.preview?.direction ?? "head",
+    bytePreviewDirection,
   );
 
   return {
@@ -233,6 +250,107 @@ export async function serializeOutput(
     budgetStrategy: effectiveBudget.strategy,
     artifactPath: resolvedArtifactPath,
   };
+}
+
+async function applyModelTokenBudget(
+  deps: ToolExecutorDeps,
+  entry: ToolEntry,
+  result: ToolResultSerialization,
+  traceContext: TraceContext,
+  toolCallId: string,
+  signal: AbortSignal,
+): Promise<ToolResultSerialization> {
+  const budget = entry.resultBudget;
+  const maxTokens = positiveInt(budget?.maxModelTokens);
+  if (maxTokens === undefined || typeof result.modelContent !== "string") return result;
+  const text = result.modelContent;
+  const originalTokens = estimateTokens(text);
+  if (originalTokens <= maxTokens) return result;
+  const direction = budget?.preview?.direction ?? "head";
+  let artifactPath = result.artifactPath;
+  if (!artifactPath && budget?.strategy === "artifact" && budget.artifact?.enabled === true) {
+    const artifact = await tryWriteToolArtifact(
+      deps,
+      text,
+      entry.resultArtifactContentType ?? "text/plain",
+      entry,
+      budget,
+      traceContext,
+      toolCallId,
+      signal,
+    );
+    artifactPath = artifact?.path ?? artifact?.uri;
+  }
+  const artifactHint = artifactPath ? `artifactPath=${artifactPath}, ` : "";
+  const suffix = `\n\n[Tool output truncated to fit maxModelTokens=${maxTokens}: ${artifactHint}originalTokens=${originalTokens}, originalBytes=${result.originalBytes}]`;
+  const truncated = fitContentToTokenBudget(text, maxTokens, suffix, direction);
+  return {
+    ...result,
+    content: truncated,
+    modelContent: truncated,
+    returnedBytes: Buffer.byteLength(truncated, "utf8"),
+    truncated: true,
+    artifactPath,
+  };
+}
+
+function fitContentToTokenBudget(
+  content: string,
+  maxTokens: number,
+  suffix: string,
+  direction: "head" | "tail" | "head_tail",
+): string {
+  const suffixContent = suffix;
+  const remaining = maxTokens - estimateTokens(suffixContent);
+  if (remaining <= 0) return suffixContent;
+  if (direction === "head_tail") {
+    const marker = "\n\n... [middle truncated to fit token budget] ...\n\n";
+    let low = 0;
+    let high = content.length;
+    let bestHead = 0;
+    let bestTail = 0;
+    while (low <= high) {
+      const mid = Math.floor((low + high) / 2);
+      const tailLength = Math.min(content.length - mid, Math.floor((mid * 2) / 3));
+      const headText = content.slice(0, mid);
+      const tailText = tailLength > 0 ? content.slice(content.length - tailLength) : "";
+      if (estimateTokens(`${headText}${marker}${tailText}`) <= remaining) {
+        bestHead = mid;
+        bestTail = tailLength;
+        low = mid + 1;
+      } else {
+        high = mid - 1;
+      }
+    }
+    const head = dropTrailingHighSurrogate(content.slice(0, bestHead));
+    const tail =
+      bestTail > 0 ? dropLeadingLowSurrogate(content.slice(content.length - bestTail)) : "";
+    return `${head}${marker}${tail}${suffixContent}`;
+  }
+  let low = 0;
+  let high = content.length;
+  let best = 0;
+  while (low <= high) {
+    const mid = Math.floor((low + high) / 2);
+    const piece =
+      direction === "tail" ? content.slice(content.length - mid) : content.slice(0, mid);
+    if (estimateTokens(piece) <= remaining) {
+      best = mid;
+      low = mid + 1;
+    } else {
+      high = mid - 1;
+    }
+  }
+  const kept =
+    direction === "tail"
+      ? dropLeadingLowSurrogate(content.slice(content.length - best))
+      : dropTrailingHighSurrogate(content.slice(0, best));
+  return `${kept}${suffixContent}`;
+}
+
+function positiveInt(value: number | undefined): number | undefined {
+  if (value === undefined || !Number.isFinite(value) || value <= 0) return undefined;
+  return Math.floor(value);
 }
 
 function hasImageBlock(content: ModelMessageContent): content is ModelMessageContentBlock[] {

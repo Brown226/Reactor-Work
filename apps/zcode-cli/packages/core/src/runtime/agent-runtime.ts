@@ -159,6 +159,8 @@ import type { ProjectMemoryUpdate } from "./helpers/project-memory-dream.js";
 import { projectPersistentAgentMemoryTools } from "../subagent/persistent-memory.js";
 import { RuntimeTelemetryFacade } from "../telemetry/runtime-telemetry.js";
 import type { WorkspaceHookRuntimeAdmissionPort } from "../hooks/workspace-hook-runtime-admission.js";
+import type { PrefixSnapshot } from "./helpers/prefix-stability.js";
+import type { ToolCatalogFreezeState } from "./helpers/tool-catalog-freeze.js";
 import { disposeNodeReplSession } from "../tool/handlers/node-repl.js";
 import { cloneModelSelection } from "./model-selection.js";
 
@@ -277,6 +279,8 @@ export class AgentRuntime {
   private totalTokensBudget: TotalTokensBudgetState = createTotalTokensBudgetState();
   private currentTurnFileChanges: RuntimeTurnFileChangeMap = new Map();
   private lastAssistantCompletedAtMs?: number;
+  private lastMainRequestPrefix?: PrefixSnapshot;
+  private toolCatalogFreeze?: ToolCatalogFreezeState;
   private autoCompactConsecutiveFailures = 0;
   private runtimeCommandQueue: RuntimeCommandQueue;
   private runtimeCommandDrainActive = false;
@@ -560,7 +564,7 @@ export interface AgentRuntime {
   updateConfig(
     patch: Pick<
       AgentRuntimeConfig,
-      "mode" | "planEnabled" | "language" | "outputStyle" | "knowledgeKbIds"
+      "mode" | "planEnabled" | "language" | "outputStyle" | "knowledgeKbIds" | "codeMode"
     >,
   ): void;
   initializeSessionShellEnvironmentIfNeeded(

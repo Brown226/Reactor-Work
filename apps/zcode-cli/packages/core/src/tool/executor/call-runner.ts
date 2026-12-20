@@ -587,6 +587,13 @@ async function executeToolCallImpl(
         providerVisibleToolNames: deps.registry
           .list()
           .filter((name) => deps.registry.getMetadata(name)?.providerVisible !== false),
+        codeModeToolNames: options?.codeModeToolNames,
+        executeNestedTool: (nestedCall, nestedOptions) =>
+          executeToolCall(deps, backgroundTasks, nestedCall, {
+            ...options,
+            signal: nestedOptions?.signal ?? options?.signal,
+            traceContext,
+          }),
         sessionId: deps.sessionId,
         turnId,
         ...(inputAdjustments === undefined ? {} : { inputAdjustments }),

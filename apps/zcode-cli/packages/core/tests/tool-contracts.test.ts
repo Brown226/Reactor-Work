@@ -47,6 +47,7 @@ const DIRECT_BRANCH_EXPECTED_PROVIDER_TOOL_ORDER = [
   "WebSearch",
   "Write",
   "DeferredToolCall",
+  "run_code",
   // Knowledge 工具按 stageAtLeast("1.6") 门控注册，1.5 阶段不出现。
   ...(stageAtLeast("1.6") ? ["Knowledge"] : []),
   "ReadTopicResource",

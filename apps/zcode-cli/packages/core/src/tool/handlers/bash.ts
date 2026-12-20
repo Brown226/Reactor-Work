@@ -566,6 +566,7 @@ function createExecutionRequest(
 
 export const bashToolEntry: ToolEntry = {
   capability: "Execute platform shell commands through the execution adapter",
+  aliases: ["Shell"],
   metadata: {
     name: "Bash",
     description: BASH_PROVIDER_DESCRIPTION,
@@ -603,10 +604,11 @@ export const bashToolEntry: ToolEntry = {
   resultBudget: {
     maxInlineBytes: MAX_INLINE_OUTPUT_BYTES,
     maxModelBytes: 30_000,
+    maxModelTokens: 10_000,
     strategy: "artifact",
     preview: {
       maxBytes: 30_000,
-      direction: "tail",
+      direction: "head_tail",
     },
     artifact: {
       enabled: true,

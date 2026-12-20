@@ -802,6 +802,12 @@ async function runModelBackedTurnStepImpl(
     status: "completed",
     totalTokens: state.tokenCount,
     toolCallCount: toolCalls.length,
+    inputTokens: result.usage?.inputTokens ?? 0,
+    outputTokens: result.usage?.outputTokens ?? 0,
+    cacheReadTokens: result.usage?.cacheReadTokens ?? 0,
+    cacheWriteTokens: result.usage?.cacheWriteTokens ?? 0,
+    cacheHitRate: cacheHit?.latestHitRate ?? null,
+    prefixHash: this.lastMainRequestPrefix?.hash ?? null,
   });
 
   const executableToolCalls = toolCalls

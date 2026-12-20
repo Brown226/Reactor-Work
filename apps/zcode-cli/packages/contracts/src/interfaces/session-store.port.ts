@@ -914,6 +914,8 @@ export const SESSION_ENTRY_DYNAMIC_WORKFLOW_ACTIVATION =
 export const SESSION_ENTRY_SESSION_FEATURES = "runtime/session_features" as const;
 /** 主会话发出的 system 与它对应的模型；不含工具定义（docs/design/v2/loop/prompt-snapshot.md）。 */
 export const SESSION_ENTRY_PROMPT_SNAPSHOT = "runtime/prompt_snapshot" as const;
+/** Durable coordinator/worker constraint and decision ledger (compact across turns/compaction). */
+export const SESSION_ENTRY_DECISION_LEDGER = "runtime/decision_ledger" as const;
 
 export const SESSION_ENTRY_TYPES = [
   SESSION_ENTRY_TARGET_COMPLETION_VERIFICATION,
@@ -926,6 +928,7 @@ export const SESSION_ENTRY_TYPES = [
   SESSION_ENTRY_DYNAMIC_WORKFLOW_ACTIVATION,
   SESSION_ENTRY_SESSION_FEATURES,
   SESSION_ENTRY_PROMPT_SNAPSHOT,
+  SESSION_ENTRY_DECISION_LEDGER,
 ] as const;
 
 export type SessionEntryType = (typeof SESSION_ENTRY_TYPES)[number];

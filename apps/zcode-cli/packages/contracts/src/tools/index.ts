@@ -76,3 +76,6 @@ export * from "./tool-search.js";
 // bootstrap 的 actor 禁用名单读走，漏掉这行那几处会静默失效。
 export * from "./wait-for-mcp-servers.js";
 export * from "./deferred-tool-call.js";
+export * from "./run-code.js";
+export * from "./decision-ledger.js";
+export * from "./recall-memory.js";

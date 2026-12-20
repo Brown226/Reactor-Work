@@ -124,11 +124,13 @@ export interface ToolResultBudget {
    * artifact persistence; the successful <persisted-output> preview uses its own preview budget.
    */
   maxModelBytes: number;
+  /** Optional provider-visible token ceiling (estimated); applied before raw bytes if tighter. */
+  maxModelTokens?: number;
   strategy: ToolResultBudgetStrategy;
   preview?: {
     maxBytes?: number;
     maxLines?: number;
-    direction?: "head" | "tail";
+    direction?: "head" | "tail" | "head_tail";
   };
   artifact?: {
     enabled: boolean;

@@ -241,6 +241,13 @@ export interface ToolExecutionContext {
   memoryRoot?: string;
   runtimeScope?: ToolRuntimeScope;
   providerVisibleToolNames?: readonly string[];
+  /** Tools allowed for nested calls inside run_code (already filtered for this turn). */
+  codeModeToolNames?: readonly string[];
+  /** Full executor re-entry for nested code-mode tool calls. */
+  executeNestedTool?: (
+    toolCall: ExecutableToolCall,
+    options?: { signal?: AbortSignal },
+  ) => Promise<ToolExecutionResult>;
   sessionId: SessionId;
   turnId?: TurnId;
   /**

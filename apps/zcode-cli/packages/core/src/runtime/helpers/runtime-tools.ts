@@ -94,6 +94,9 @@ function registerRuntimeBuiltInTools(runtime: AgentRuntimeInternal, deps: AgentR
     includeNodeRepl: nodeReplEnabled,
     includeBrowserUse: browserUseEnabled,
     embeddedSearchEnabled: resolveRuntimeEmbeddedSearchEnabled(runtime),
+    unifiedToolSurface: runtime.config.toolSurface?.unified === true,
+    decisionLedgerEnabled: runtime.config.decisionLedger?.enabled === true,
+    includeRecallMemory: runtime.config.memory?.retrieval === "on_demand",
     allowedTools: resolveBuiltInToolAllowlist(runtime.config),
     // workflow_child 的结构性禁用（CreateWorkflow/SaveWorkflow 因 alwaysAsk 隐形挂起；
     // ResumeWorkflowRun 已免确认但因「child 内不得再编排」仍在列）在 helper

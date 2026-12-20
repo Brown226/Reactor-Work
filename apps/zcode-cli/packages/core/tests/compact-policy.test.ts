@@ -208,6 +208,26 @@ describe("auto compact policy", () => {
     ).toBe(166_000);
   });
 
+  it("supports an explicit threshold ratio of the effective window", () => {
+    const config = {
+      contextWindow: 200_000,
+      maxOutputTokens: 32_000,
+      thresholdRatio: 0.7,
+    };
+    expect(getAutoCompactThreshold(config)).toBe(125_299);
+    const decision = shouldAutoCompact({
+      config,
+      messages: ENOUGH_MESSAGES,
+      tokenOverride: { source: "provider_usage", tokenCount: 125_299 },
+    });
+    expect(decision).toMatchObject({
+      threshold: 125_299,
+      thresholdPercent: 70,
+      reason: "above_threshold",
+      shouldCompact: true,
+    });
+  });
+
   it("surfaces provider context usage as the token count truth source", () => {
     const decision = shouldAutoCompact({
       config: {

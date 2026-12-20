@@ -115,6 +115,13 @@ import type {
 // memo 组件参数中的 `pendingGuides = []` 会在每次调用时创建新引用，
 // 让未传该属性的渲染绕过稳定引用边界；共享只读空数组可保持默认值恒定。
 const EMPTY_PENDING_GUIDES: readonly QueueItem[] = [];
+const EMPTY_OPTIMISTIC_USER_INPUTS: readonly OptimisticTimelineUserInput[] = [];
+
+export interface OptimisticTimelineUserInput {
+  commandId: string;
+  text: string;
+  attachmentCount?: number;
+}
 
 // Bug 根因：虚拟单元是一整轮长正文，前后各 8 轮会在搜索跳转时同步挂载大量屏外 Markdown。
 // 保留两轮滚动缓冲，避免把小行列表的 overscan 放大为数十屏布局工作。
@@ -274,6 +281,8 @@ export interface ConversationTimelineProps {
   compactForRemoteControl?: boolean;
   /** CLI 权威 queue 中等待 model-step 注入的 guide；只改变 renderer 落位。 */
   pendingGuides?: readonly QueueItem[];
+  /** Optimistic user bubble shown immediately after send until the authority projection confirms it. */
+  optimisticUserInputs?: readonly OptimisticTimelineUserInput[];
   /** runtime memory 状态，只交给当前 live turn，不进入历史虚拟列表。 */
   apiRetry?: ApiRetryState | null;
   /** 投影全序行数（rows.totalCount；窗口截断后大于 rows.length，仅用于滚动条估计/诊断）。 */
@@ -384,6 +393,7 @@ function ConversationTimelineImpl({
   rows,
   compactForRemoteControl = false,
   pendingGuides = EMPTY_PENDING_GUIDES,
+  optimisticUserInputs = EMPTY_OPTIMISTIC_USER_INPUTS,
   apiRetry = null,
   totalCount,
   sessionKey,
@@ -2072,7 +2082,7 @@ function ConversationTimelineImpl({
           // V4 已自管 prepend、吸底和记忆锚点；和其它虚拟列表一致，应从内容子树禁用锚点候选。
           style={{ overflowAnchor: "none" }}
         >
-          {renderUnitCount === 0 && !headerSlot ? (
+          {renderUnitCount === 0 && !headerSlot && optimisticUserInputs.length === 0 ? (
             <div
               className={cn(
                 centeredEmptyLayout
@@ -2185,6 +2195,41 @@ function ConversationTimelineImpl({
                   />
                 </div>
               ) : null}
+              {optimisticUserInputs.map((input) => (
+                <div
+                  key={input.commandId}
+                  data-testid={`v4-optimistic-user-${input.commandId}`}
+                  data-optimistic-user-input="true"
+                  data-v4-timeline-content-column="true"
+                  className={cn(
+                    "relative mx-auto w-full shrink-0",
+                    contentWidthClassName,
+                    summaryPanelInlineOffsetClassName,
+                  )}
+                >
+                  <div className="px-4 py-2">
+                    <div className="ml-auto w-fit max-w-[85%] rounded-2xl bg-secondary px-3.5 py-2.5 text-ui-base text-foreground">
+                      <div className="whitespace-pre-wrap break-words">{input.text}</div>
+                      {input.attachmentCount ? (
+                        <div className="mt-1 text-ui-xs text-foreground-subtle">
+                          {input.attachmentCount} attachments
+                        </div>
+                      ) : null}
+                    </div>
+                    <div
+                      className="mt-1.5 flex items-center justify-end gap-1.5 text-ui-xs text-foreground-subtle"
+                      aria-live="polite"
+                    >
+                      <span className="inline-flex gap-0.5" aria-hidden="true">
+                        <span className="size-1 animate-pulse rounded-full bg-current" />
+                        <span className="size-1 animate-pulse rounded-full bg-current [animation-delay:120ms]" />
+                        <span className="size-1 animate-pulse rounded-full bg-current [animation-delay:240ms]" />
+                      </span>
+                      <span>{intl.formatMessage({ id: "chat.toolCall.sendMessage.sending" })}</span>
+                    </div>
+                  </div>
+                </div>
+              ))}
               {pendingGuides.length > 0 ? (
                 <div
                   data-v4-timeline-content-column="true"

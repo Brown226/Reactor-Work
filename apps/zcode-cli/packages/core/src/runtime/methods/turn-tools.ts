@@ -31,6 +31,7 @@ import {
   recordCompletedToolBatch,
 } from "./turn-loop-state.js";
 import type { ToolCallInput } from "../../agent/message-history.js";
+import { getCodeModeToolNames } from "./turn-tool-visibility.js";
 import { settleToolResults, type ToolResultPart } from "./tool-result-settlement.js";
 import { withUserStoppedToolResultContent } from "./interrupt-marker.js";
 
@@ -178,6 +179,7 @@ export async function executeToolCallsForModelStep(
       subagentModelOverride: state.subagentModelOverride,
       model: state.model,
       toolSearch: options.toolSearch,
+      codeModeToolNames: getCodeModeToolNames(this, state),
       onBatchStart: async (toolCallIds) => {
         // 已取消的 batch 仍由 executor 返回 cancelled results，但不能把从未进入
         // handler 的 tool parts 误标记为 running。

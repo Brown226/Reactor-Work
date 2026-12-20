@@ -8,6 +8,7 @@
     "record:prompt": "tsx src/cli.ts record-prompt",
     "derive": "tsx src/cli.ts derive",
     "model-io": "tsx src/cli.ts model-io",
+    "replay": "tsx src/cli.ts replay",
     "run:testcases": "node scripts/run-testcases.mjs",
     "typecheck": "tsc --noEmit",
     "lint": "oxlint src tests scripts"

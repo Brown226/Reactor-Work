@@ -300,10 +300,12 @@ import {
 } from "@/v4/workflowRunDirectoryModel.js";
 import {
   getConversationRowsPartition,
+  hasAcceptedInputProjection,
   hasOlderRows,
   requiresAcceptedInputProjection,
   shouldAutoLoadIncompleteLeadingTurn,
 } from "@/v4/conversationProjectionStore.js";
+import { optimisticCommandDisplay } from "@/v4/optimisticCommandDisplay.js";
 import type {
   ConversationFileChangesRequestOptions,
   ConversationRowRenderContext,
@@ -2431,10 +2433,12 @@ export function SessionPane({
         targetSessionId && type !== "createSession" ? layer.acquire(targetSessionId) : null;
       try {
         if (commandLease) {
+          const display = optimisticCommandDisplay(type, payload, submittedDraftText);
           commandLease.store.markCommandPending({
             commandId: envelope.commandId,
             type: envelope.type,
             issuedAt: envelope.issuedAt,
+            ...(display ? { display } : {}),
           });
         }
         let ack: CommandAck;
@@ -5643,6 +5647,22 @@ export function SessionPane({
   const timelineRows = timelineSnapshot
     ? (state.editPresentation?.rows ?? timelineSnapshot.rows)
     : null;
+  const optimisticUserInputs = useMemo(
+    () =>
+      state.optimisticCommands.flatMap((command) => {
+        const display = command.display;
+        if (!display) return [];
+        if (hasAcceptedInputProjection(timelineSnapshot ?? snapshot, command.commandId)) return [];
+        return [
+          {
+            commandId: command.commandId,
+            text: display.text,
+            ...(display.attachmentCount ? { attachmentCount: display.attachmentCount } : {}),
+          },
+        ];
+      }),
+    [snapshot, state.optimisticCommands, timelineSnapshot],
+  );
   // worktree 创建视图盖在本会话上，直到时间线出现内容或订阅出错（docs/git/worktree.md §3.3）。
   const finishWorktreeHandoff = useZCodeSessionStore((store) => store.finishWorktreeHandoff);
   const timelineHasRows = (timelineRows?.totalCount ?? 0) > 0;
@@ -7012,6 +7032,7 @@ export function SessionPane({
                     scrollToQueryActionRef={timelineScrollToQueryRef}
                     selectionPanelLayoutContainerRef={conversationLayoutContainerRef}
                     rows={timelineRows?.window ?? []}
+                    optimisticUserInputs={optimisticUserInputs}
                     pendingGuides={timelineSnapshot ? pendingGuideProjection?.pendingGuides : []}
                     apiRetry={timelineSnapshot?.control.apiRetry ?? null}
                     totalCount={timelineRows?.totalCount ?? 0}
