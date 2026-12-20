@@ -2,7 +2,7 @@ import { existsSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, parse, resolve } from "node:path";
 import { config as loadDotenv } from "dotenv";
-import { USER_DATA_DIR_NAME } from "@zcode/shared";
+import { USER_DATA_DIR_NAME } from "@zcode/shared/user-data-dir";
 import {
   ZCODE_RUNTIME_ENV_KEY,
   buildZCodeToolEnvPassthroughEnv,

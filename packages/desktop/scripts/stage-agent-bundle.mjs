@@ -13,6 +13,8 @@ import { copyFileSync, cpSync, existsSync, mkdirSync, rmSync, writeFileSync } fr
 import { resolve } from "node:path";
 
 export const AGENT_BUNDLE_SOURCE_RELATIVE = "apps/zcode-cli/packages/cli/dist/zcode.cjs";
+export const AGENT_PLUGIN_HOST_BUNDLE_SOURCE_RELATIVE =
+  "apps/zcode-cli/packages/cli/dist/zcode-plugin-host.cjs";
 
 /**
  * 修复原因（2026-10-24 真机）：node_repl MCP server（含内联的 CUA agent runtime）
@@ -62,6 +64,11 @@ export async function stageAgentBundle({ repoRoot, platformKey, log = console.lo
   rmSync(glmDir, { recursive: true, force: true });
   mkdirSync(glmDir, { recursive: true });
   copyFileSync(cliBundlePath, stagedBundlePath);
+  // 官方插件宿主使用独立小包，避免每个插件进程加载完整 CLI bundle。
+  const cliPluginHostBundlePath = resolve(repoRoot, AGENT_PLUGIN_HOST_BUNDLE_SOURCE_RELATIVE);
+  if (existsSync(cliPluginHostBundlePath)) {
+    copyFileSync(cliPluginHostBundlePath, resolve(glmDir, "zcode-plugin-host.cjs"));
+  }
   const meta = {
     runtime: "electron-node",
     entry: "zcode.cjs",

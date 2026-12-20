@@ -169,6 +169,9 @@ export const buildCli = async ({
   const cliVersion = await version;
   const outfile = resolve(cliDirectory, "dist/zcode.cjs");
   const sourcemapFile = `${outfile}.map`;
+  const pluginHostOutfile = resolve(cliDirectory, "dist/zcode-plugin-host.cjs");
+  const pluginHostSourcemapFile = `${pluginHostOutfile}.map`;
+  const expectedV4Version = await readZodBuildVersion();
 
   await stageBuiltinProviderConfig({
     root: resolve(rootDirectory, "../.."),
@@ -176,7 +179,7 @@ export const buildCli = async ({
     env,
   });
 
-  await build({
+  const buildOptions = (entryPoint, output) => ({
     banner: {
       js: "#!/usr/bin/env node",
     },
@@ -184,7 +187,7 @@ export const buildCli = async ({
     define: {
       __CLI_VERSION__: JSON.stringify(cliVersion),
     },
-    entryPoints: [resolve(cliDirectory, "src/main.ts")],
+    entryPoints: [entryPoint],
     // Ink 7 and yoga-layout use top-level await, so the CJS CLI bundle loads the TUI
     // through Node's native dynamic import path instead of forcing esbuild to lower it.
     // playwright-core 依赖运行时 package assets 与 require.resolve，相比内联 bundle 必须保持外置。
@@ -202,8 +205,8 @@ export const buildCli = async ({
     logLevel: "info",
     minify,
     metafile: true,
-    plugins: [createZodDedupePlugin({ expectedV4Version: await readZodBuildVersion() })],
-    outfile,
+    plugins: [createZodDedupePlugin({ expectedV4Version })],
+    outfile: output,
     platform: "node",
     sourcemap,
     // target 取所有承载运行时里最低的 Node 版本：桌面用 Electron 内置 Node 24，
@@ -213,11 +216,20 @@ export const buildCli = async ({
     alias: resolveBuildAliases({ cliDirectory, rootDirectory }),
   });
 
+  await build(buildOptions(resolve(cliDirectory, "src/main.ts"), outfile));
+  // 官方插件 MCP 宿主只需要 env 清理 + plugin-host bridge；独立小包避免每个插件进程
+  // 为完整 CLI bundle 常驻数十 MiB 的无关运行时代码。
+  await build(
+    buildOptions(resolve(cliDirectory, "src/plugin-host-main.ts"), pluginHostOutfile),
+  );
+
   if (!sourcemap) {
     await rm(sourcemapFile, { force: true });
+    await rm(pluginHostSourcemapFile, { force: true });
   }
 
   await chmod(outfile, executableFileMode);
+  await chmod(pluginHostOutfile, executableFileMode);
   // zcode.cjs 内联了第三方代码；dist 旁的伴随声明供发行 CLI 与统一分发包（build-zcode）复制。
   await stageThirdPartyNotices(resolve(cliDirectory, "dist"), resolve(rootDirectory, "../.."));
 };

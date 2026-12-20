@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import {
@@ -122,7 +123,13 @@ export function officialPluginHostPrefixArgs(): string[] | undefined {
   const entrypoint = process.argv[1];
   if (!entrypoint) return undefined;
 
-  return [...process.execArgv, resolve(entrypoint), ZCODE_PLUGIN_HOST_COMMAND];
+  const resolvedEntrypoint = resolve(entrypoint);
+  // 独立 plugin-host bundle 与 zcode.cjs 同目录发布；旧布局/临时测试环境缺失时退回完整 CLI。
+  const pluginHostEntrypoint = resolve(dirname(resolvedEntrypoint), "zcode-plugin-host.cjs");
+  const hostEntrypoint = existsSync(pluginHostEntrypoint)
+    ? pluginHostEntrypoint
+    : resolvedEntrypoint;
+  return [...process.execArgv, hostEntrypoint, ZCODE_PLUGIN_HOST_COMMAND];
 }
 
 function isSeaRuntime(): boolean {
