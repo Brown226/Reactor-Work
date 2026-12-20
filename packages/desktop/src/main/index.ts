@@ -2215,7 +2215,9 @@ function createWindowInstance(startupBootstrap: StartupWindowBootstrap = {}) {
       if (host) extensionHostSupervisor?.trackWindowHost(host);
     },
     awaitFirstHostSpawnDecision,
-    spawnHostProcess: (win, label, initMessage) =>
+    // 首轮 Host 与 renderer 加载并行，初始 ServicePort 由生命周期暂存到 dom-ready；可用环境变量回退旧串行路径。
+    preSpawnHostBeforeDomReady: process.env.ZCODE_HOST_PRE_SPAWN !== "0",
+    spawnHostProcess: (win, label, initMessage, spawnOptions) =>
       spawnHostProcess(
         win,
         label,
@@ -2284,6 +2286,9 @@ function createWindowInstance(startupBootstrap: StartupWindowBootstrap = {}) {
               windowTaskRealtimeHostIdMap.set(win.id, hostId);
             },
           },
+          ...(spawnOptions?.onInitialPortReady
+            ? { onPortReady: spawnOptions.onInitialPortReady }
+            : {}),
         },
       ),
     disposeHostProcess: (child, label, forceKillDelayMs) =>

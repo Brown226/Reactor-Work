@@ -2,7 +2,7 @@ import { getDatabaseStartupPortPayload } from "./databaseStartupRelay.js";
 import { randomUUID } from "node:crypto";
 import { release as readPlatformRelease } from "node:os";
 import { app, BrowserWindow, Menu, MessageChannelMain, nativeImage } from "electron";
-import type { UtilityProcess as ElectronUtilityProcess } from "electron";
+import type { MessagePortMain, UtilityProcess as ElectronUtilityProcess } from "electron";
 import { HostMessageTypes, InternalChannels, PlatformChannels, type Locale } from "@zcode/shared";
 import { scheduleArmsBrowserPerfLoadNudge } from "./armsBrowserPerfLoadNudge.js";
 import { createBrowserWindow } from "./desktopWindowChrome.js";
@@ -39,6 +39,10 @@ export function createWindow(options: {
     // Main 在包装层统一注入 zcodeBuiltinProviderConfigFilePath（Electron 安装布局只有 Main 知道），
     // 窗口生命周期只负责组装其余 InitLocal 字段。
     initMessage: Omit<HostInitMessage, "zcodeBuiltinProviderConfigFilePath">,
+    spawnOptions?: {
+      /** 首轮 Host 提前到 dom-ready 前启动时，先由生命周期持有初始 ServicePort。 */
+      onInitialPortReady?: (port: MessagePortMain) => void;
+    },
   ) => ElectronUtilityProcess;
   disposeHostProcess: (
     child: ElectronUtilityProcess,
@@ -76,6 +80,12 @@ export function createWindow(options: {
    * 避免冷启动快照 { enabled:false } 被烤进首 Host env 后无法被异步成功结果覆盖。
    */
   awaitFirstHostSpawnDecision?: () => Promise<void>;
+  /**
+   * 首轮 Local Host 在创建窗口后即提前启动，把 Host 初始化与 renderer 加载重叠；
+   * 初始 ServicePort 由生命周期暂存到首次 dom-ready 再交给 renderer。
+   * 默认关闭，保证既有调用方/测试生命周期不变；desktop main 显式开启。
+   */
+  preSpawnHostBeforeDomReady?: boolean;
   /** Local Host map insertion completed; presentation facts can now be replayed safely. */
   onHostProcessReady?: (windowKey: number) => void;
   resolveBrowserViewOwner?: Parameters<typeof createBrowserWindow>[0]["resolveBrowserViewOwner"];
@@ -132,6 +142,109 @@ export function createWindow(options: {
   registerMainApplicationWindow(wcId);
   let domReadyGeneration = 0;
   let cancelRuntimeProcessEnvWait: (() => void) | null = null;
+  let windowClosed = false;
+  type PreSpawnedHost = {
+    child: ElectronUtilityProcess | null;
+    port: MessagePortMain | null;
+  };
+  let preSpawnedHost: PreSpawnedHost | null = null;
+  let preSpawnPromise: Promise<void> | null = null;
+
+  const buildHostInitMessage = (
+    runtimeProcessEnvPatch: Record<string, string>,
+  ): Omit<HostInitMessage, "zcodeBuiltinProviderConfigFilePath"> => {
+    const primaryWarmupTarget = options.agentWarmupTargets?.[0];
+    return {
+      type: HostMessageTypes.InitLocal,
+      deviceMid: options.deviceMid,
+      workspacePath: primaryWarmupTarget?.workspacePath,
+      workspaceIdentity: primaryWarmupTarget?.workspaceIdentity,
+      ...(options.agentWarmupTargets && options.agentWarmupTargets.length > 0
+        ? { agentWarmupTargets: [...options.agentWarmupTargets] }
+        : {}),
+      runtimeProcessEnvPatch,
+      // 同一窗口会后台索引所有已恢复 workspace，不只索引启动时的 active workspace。
+      // fallback 必须跟随 local Host 生命周期常驻，否则非 active 历史目录被删除后会用失效 cwd 反复 spawn。
+      agentSpawnFallbackCwd: options.agentSpawnFallbackCwd,
+      remoteAssets: options.remoteAssets,
+      // Host 的 X-Client-Language 以 Main 的实时界面语言为准；与后续变更消息同端口按序到达。
+      ...(options.currentApplicationLocale ? { locale: options.currentApplicationLocale() } : {}),
+      // 回复语言同理：InitLocal 先于 Host 创建服务与 spawn CLI，CLI 不会读到"尚未加载"。
+      replyLanguage: options.currentReplyLanguage(),
+    };
+  };
+
+  const waitForRuntimeProcessEnvPatch = (phase: string) =>
+    new Promise<Record<string, string>>((resolve) => {
+      if (!options.runtimeProcessEnvPatchPromise) {
+        resolve(options.runtimeProcessEnvFallbackPatch);
+        return;
+      }
+      const waitTimeoutMs =
+        options.runtimeProcessEnvWaitTimeoutMs ?? DEFAULT_RUNTIME_PROCESS_ENV_WAIT_TIMEOUT_MS;
+      let settled = false;
+      const timer = setTimeout(() => {
+        if (settled) return;
+        settled = true;
+        options.logger.warn(
+          `[createWindow] runtime env prewarm exceeded ${waitTimeoutMs}ms ${phase} (${label}), using shell-free fallback`,
+        );
+        resolve(options.runtimeProcessEnvFallbackPatch);
+      }, waitTimeoutMs);
+      const finish = (patch: Record<string, string>) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        resolve(patch);
+      };
+      void options.runtimeProcessEnvPatchPromise.then(finish, (error) => {
+        options.logger.warn(
+          `[createWindow] runtime env prewarm failed (${label}), using shell-free fallback:`,
+          error,
+        );
+        // 旧 rejection 分支传 undefined，Host 随后又同步执行同一个 login shell，
+        // 可能把 Main 的白屏转移成 Host 卡死。Main 路径始终传入预计算 fallback patch。
+        finish(options.runtimeProcessEnvFallbackPatch);
+      });
+    });
+
+  const startPreSpawnHost = () => {
+    if (!options.preSpawnHostBeforeDomReady || preSpawnPromise || windowClosed) return;
+    const startedAt = Date.now();
+    preSpawnPromise = (async () => {
+      if (options.awaitFirstHostSpawnDecision) {
+        await options.awaitFirstHostSpawnDecision();
+      }
+      if (windowClosed || win.isDestroyed()) return;
+      const runtimeProcessEnvPatch = await waitForRuntimeProcessEnvPatch("before dom-ready");
+      if (windowClosed || win.isDestroyed()) return;
+      const entry: PreSpawnedHost = { child: null, port: null };
+      const child = options.spawnHostProcess(win, label, buildHostInitMessage(runtimeProcessEnvPatch), {
+        onInitialPortReady: (port) => {
+          entry.port = port;
+        },
+      });
+      entry.child = child;
+      if (windowClosed || win.isDestroyed()) {
+        entry.port?.close();
+        options.disposeHostProcess(child, `${label}:pre-spawn-window-closed`);
+        return;
+      }
+      preSpawnedHost = entry;
+      options.windowHostProcessMap.set(wcId, child);
+      options.onHostProcessReady?.(wcId);
+      options.logger.info(
+        `[createWindow] pre-spawned Local Host before dom-ready (${label}), pid=${child.pid ?? "unknown"}, elapsed=${Date.now() - startedAt}ms`,
+      );
+    })().catch((error) => {
+      options.logger.warn(
+        `[createWindow] pre-spawn Local Host failed (${label}), falling back at dom-ready:`,
+        error,
+      );
+      preSpawnedHost = null;
+    });
+  };
+
   scheduleArmsBrowserPerfLoadNudge(win.webContents);
   win.webContents.on("dom-ready", async () => {
     cancelRuntimeProcessEnvWait?.();
@@ -144,7 +257,43 @@ export function createWindow(options: {
       win.focus();
     }
 
+    if (preSpawnPromise && !preSpawnedHost && !options.windowHostProcessMap.has(wcId)) {
+      await preSpawnPromise;
+      if (currentDomReadyGeneration !== domReadyGeneration || win.isDestroyed()) return;
+    }
     const oldChild = options.windowHostProcessMap.get(wcId);
+    if (oldChild && preSpawnedHost?.child === oldChild) {
+      const heldPort = preSpawnedHost.port;
+      const startupPayload = getDatabaseStartupPortPayload(oldChild);
+      if (heldPort && startupPayload && oldChild.pid !== undefined) {
+        try {
+          win.webContents.postMessage(InternalChannels.ServicePort, startupPayload, [heldPort]);
+          preSpawnedHost.port = null;
+          preSpawnedHost = null;
+          options.logger.info(
+            `[createWindow] attached pre-spawned host at dom-ready (${label}), pid=${oldChild.pid}`,
+          );
+          options.syncAutoUpdaterStateToWindow(win);
+          options.syncReadyUpdateToWindow(win);
+          options.syncPostUpdateReleaseNotesToWindow(win);
+          options.reattachRemoteWorkspaceSessionsForWindow(win, `${label}:renderer-ready`);
+          return;
+        } catch (error) {
+          try {
+            heldPort.close();
+          } catch {
+            /* ignore */
+          }
+          options.logger.warn(
+            `[createWindow] attach pre-spawned host port failed (${label}), falling back to reattach:`,
+            error,
+          );
+        }
+      } else {
+        heldPort?.close();
+      }
+      preSpawnedHost = null;
+    }
     // renderer 刷新（reload）
     // 曾经无条件杀掉旧 host 进程再重建——host 连带 CLI agent 一起死，运行中的会话直接消失，
     // 这正是「会话身份易失」病根。host/CLI 的生命周期属于窗口而非
@@ -200,25 +349,7 @@ export function createWindow(options: {
       if (currentDomReadyGeneration !== domReadyGeneration || win.isDestroyed()) {
         return;
       }
-      const primaryWarmupTarget = options.agentWarmupTargets?.[0];
-      const child = options.spawnHostProcess(win, label, {
-        type: HostMessageTypes.InitLocal,
-        deviceMid: options.deviceMid,
-        workspacePath: primaryWarmupTarget?.workspacePath,
-        workspaceIdentity: primaryWarmupTarget?.workspaceIdentity,
-        ...(options.agentWarmupTargets && options.agentWarmupTargets.length > 0
-          ? { agentWarmupTargets: [...options.agentWarmupTargets] }
-          : {}),
-        runtimeProcessEnvPatch,
-        // 同一窗口会后台索引所有已恢复 workspace，不只索引启动时的 active workspace。
-        // fallback 必须跟随 local Host 生命周期常驻，否则非 active 历史目录被删除后会用失效 cwd 反复 spawn。
-        agentSpawnFallbackCwd: options.agentSpawnFallbackCwd,
-        remoteAssets: options.remoteAssets,
-        // Host 的 X-Client-Language 以 Main 的实时界面语言为准；与后续变更消息同端口按序到达。
-        ...(options.currentApplicationLocale ? { locale: options.currentApplicationLocale() } : {}),
-        // 回复语言同理：InitLocal 先于 Host 创建服务与 spawn CLI，CLI 不会读到"尚未加载"。
-        replyLanguage: options.currentReplyLanguage(),
-      });
+      const child = options.spawnHostProcess(win, label, buildHostInitMessage(runtimeProcessEnvPatch));
       options.windowHostProcessMap.set(wcId, child);
       options.onHostProcessReady?.(wcId);
       options.syncAutoUpdaterStateToWindow(win);
@@ -276,9 +407,14 @@ export function createWindow(options: {
   });
 
   win.on("closed", () => {
+    windowClosed = true;
     unregisterMainApplicationWindow(wcId);
     cancelRuntimeProcessEnvWait?.();
     cancelRuntimeProcessEnvWait = null;
+    if (preSpawnedHost) {
+      preSpawnedHost.port?.close();
+      preSpawnedHost = null;
+    }
     options.logger.info(`[createWindow] window closed, killing host process (${label})`);
     const child = options.windowHostProcessMap.get(wcId);
     if (child) {
@@ -289,6 +425,7 @@ export function createWindow(options: {
     options.disposeRemoteWorkspaceSessionsForWindow(wcId, `${label}:window-closed`);
   });
 
+  startPreSpawnHost();
   return win;
 }
 
