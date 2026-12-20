@@ -86,7 +86,7 @@ it("runs all eight session tools in a standalone CLI process and reopens its SQL
   const directory = await mkdtemp(join(tmpdir(), "zcode-session-control-e2e-"));
   const workspace = join(directory, "workspace");
   const database = join(directory, "sessions.sqlite");
-  const configDirectory = join(directory, ".zcode", "cli");
+  const configDirectory = join(directory, ".reactor", "cli");
   await Promise.all([mkdir(workspace), mkdir(configDirectory, { recursive: true })]);
   const firstStarted = Promise.withResolvers<void>();
   const releaseFirst = Promise.withResolvers<void>();
@@ -635,7 +635,7 @@ async function writeConfig(directory: string, baseUrl: string) {
       }),
     ),
     writeFile(
-      join(directory, ".zcode", "cli", "config.json"),
+      join(directory, ".reactor", "cli", "config.json"),
       JSON.stringify({
         features: { memory: false, mcp: false, subagent: false, skill: false },
         plugins: { enabled: false },

@@ -201,7 +201,7 @@ describe(`${CASE_MARKER}: 迁移入口移到数据同步页`, () => {
     await $('[data-testid="onboarding-page"]').waitForExist({ reverse: true, timeout: 15_000 });
   });
 
-  it("DSYNC-16-02 没有打开的项目时从「迁移」导入用户级技能：完成页显示已导入，文件写入本机 ~/.zcode/skills", async function () {
+  it("DSYNC-16-02 没有打开的项目时从「迁移」导入用户级技能：完成页显示已导入，文件写入本机 ~/.reactor/skills", async function () {
     this.timeout(5 * 60_000);
     const { homeDir } = getE2EAppDataPaths();
     const sourceDir = join(homeDir, ".claude", "skills", SKILL_NAME);
@@ -274,7 +274,7 @@ describe(`${CASE_MARKER}: 迁移入口移到数据同步页`, () => {
     });
     expect(settingsSummary).toEqual({ imported: "1", failed: "0", workspaceRequired: false });
     expect(
-      await readFile(join(homeDir, ".zcode", "skills", SKILL_NAME, "SKILL.md"), "utf-8"),
+      await readFile(join(homeDir, ".reactor", "skills", SKILL_NAME, "SKILL.md"), "utf-8"),
     ).toContain("DSYNC-16-02 migration");
     // 整个流程中没有项目被重新打开。
     expect(await readWorkspaceTabState()).toEqual({

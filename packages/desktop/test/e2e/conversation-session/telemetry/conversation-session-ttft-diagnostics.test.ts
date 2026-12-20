@@ -127,7 +127,7 @@ async function setInteractionBehavior(behavior: "queue" | "guide") {
 }
 
 describe("TTFT02 真实发送诊断到最终 OTLP", () => {
-  const configPath = join(dirname(DEFAULT_WORKSPACE), ".zcode", "cli", "config.json");
+  const configPath = join(dirname(DEFAULT_WORKSPACE), ".reactor", "cli", "config.json");
   let originalConfig: string | undefined;
   const runtimeEvidence: unknown[] = [];
   beforeEach(async () => {

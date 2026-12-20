@@ -46,21 +46,21 @@ MCP 仅用于用户明确发起的密封深扫；日常写入保护与普通审�
 
 3. 前置依赖：
    - `node`（hook 与 MCP server 运行时，需在 PATH 上）
-   - `semgrep`（检测层）：可运行 `node ~/.zcode/mimosa-zcode/dist/cli.js semgrep install --accept-license` 将未修改的固定版本 Semgrep CE 安装到 `~/.zcode/mimosa-runtime/`，或继续使用已有的 Semgrep 路径
+   - `semgrep`（检测层）：可运行 `node ~/.reactor/mimosa-zcode/dist/cli.js semgrep install --accept-license` 将未修改的固定版本 Semgrep CE 安装到 `~/.reactor/mimosa-runtime/`，或继续使用已有的 Semgrep 路径
 
 一键安装只在用户显式触发时联网，不修改系统 Python，不使用 `sudo`。当前固定下载
 `semgrep==1.136.0`（LGPL-2.1-only）及其运行依赖；引擎本身保持未修改，Mimosa
 不下载或分发 Semgrep 官方规则集，只加载插件内的第一方离线规则。可用
-`node ~/.zcode/mimosa-zcode/dist/cli.js semgrep status --json` 查看安装状态。
+`node ~/.reactor/mimosa-zcode/dist/cli.js semgrep status --json` 查看安装状态。
 
 默认安装不会向每轮编码对话注册 Mimosa MCP 工具。普通项目静态审计可直接用本机 CLI；仅在需要密封深扫时显式启用 MCP。写入前 Hook、Stop 增量复查和 Git 门不受影响。
 
 需要语义深审时可显式切换，命令只改变 ZCode 的 Mimosa MCP 开关，不影响静态 Hook：
 
 ```bash
-node ~/.zcode/mimosa-zcode/dist/cli.js mcp status
-node ~/.zcode/mimosa-zcode/dist/cli.js mcp enable   # 启用后重启 ZCode
-node ~/.zcode/mimosa-zcode/dist/cli.js mcp disable  # 深审结束后关闭并重启 ZCode
+node ~/.reactor/mimosa-zcode/dist/cli.js mcp status
+node ~/.reactor/mimosa-zcode/dist/cli.js mcp enable   # 启用后重启 ZCode
+node ~/.reactor/mimosa-zcode/dist/cli.js mcp disable  # 深审结束后关闭并重启 ZCode
 ```
 
 若 `mimosa` CLI 已在 `PATH` 中，上述命令可简写为 `mimosa mcp ...`。

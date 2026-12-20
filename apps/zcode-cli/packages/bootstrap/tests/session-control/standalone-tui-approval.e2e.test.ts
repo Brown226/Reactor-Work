@@ -86,7 +86,7 @@ it("answers a background session approval from the real TUI keyboard (SCT08)", a
   const database = join(directory, "sessions.sqlite");
   await Promise.all([
     mkdir(workspace),
-    mkdir(join(directory, ".zcode", "cli"), { recursive: true }),
+    mkdir(join(directory, ".reactor", "cli"), { recursive: true }),
   ]);
   const files: Record<Kind, string> = {
     allow: join(workspace, "sct08-allow.txt"),
@@ -366,7 +366,7 @@ it("denies a background session approval immediately in headless mode (SCT08)", 
   const database = join(directory, "sessions.sqlite");
   await Promise.all([
     mkdir(workspace),
-    mkdir(join(directory, ".zcode", "cli"), { recursive: true }),
+    mkdir(join(directory, ".reactor", "cli"), { recursive: true }),
   ]);
   const file = join(workspace, "sct08-headless.txt");
   const backgroundResult = Promise.withResolvers<string>();
@@ -599,7 +599,7 @@ async function writeConfig(directory: string, baseUrl: string) {
       }),
     ),
     writeFile(
-      join(directory, ".zcode", "cli", "config.json"),
+      join(directory, ".reactor", "cli", "config.json"),
       JSON.stringify({
         features: { memory: false, mcp: false, subagent: false, skill: false },
         plugins: { enabled: false },

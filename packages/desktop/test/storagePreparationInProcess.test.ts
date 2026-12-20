@@ -78,10 +78,10 @@ describe("in-process session storage probe", () => {
       probeSessionStorageInProcess({ USERPROFILE: home, ZCODE_SESSION_DB_PATH: "custom.sqlite" }),
     ).toEqual({ status: "fallback", reason: "env_override" });
 
-    const legacyConfigDir = join(home, ".zcode", "cli");
-    mkdirSync(legacyConfigDir, { recursive: true });
+    const configDir = join(home, ".reactor", "cli");
+    mkdirSync(configDir, { recursive: true });
     writeFileSync(
-      join(legacyConfigDir, "config.json"),
+      join(configDir, "config.json"),
       JSON.stringify({ storage: { sessionDbPath: "custom.sqlite" } }),
     );
     expect(probeSessionStorageInProcess({ USERPROFILE: home })).toEqual({

@@ -48,7 +48,7 @@ describe(`${MARKER}: crash-loop-stopped 时连接错误带出现有 Supervisor �
           `HOME=${DEV.home}`,
           "sh",
           "-c",
-          '"$HOME/.zcode/server/bin/zcode" stop --wait --server-root "$HOME/.zcode/server" --json',
+          '"$HOME/.reactor/server/bin/zcode" stop --wait --server-root "$HOME/.reactor/server" --json',
         ],
         { user: DEV.user },
       ).catch(() => undefined);

@@ -180,7 +180,7 @@ async function readSessionEntry(workspacePath: string) {
 describe(`${MARKER}: 迁移的密码 SSH 项目首次安装`, () => {
   const facts: Record<string, unknown> = {};
   const { credentialsFile, homeDir } = getE2EAppDataPaths();
-  const tasksIndexFile = join(homeDir, ".zcode/v2/tasks-index.sqlite");
+  const tasksIndexFile = join(homeDir, ".reactor/v2/tasks-index.sqlite");
   let config: SSHConnectionConfig;
   let container: string;
   let workspacePath: string;
@@ -229,7 +229,7 @@ describe(`${MARKER}: 迁移的密码 SSH 项目首次安装`, () => {
       await execInRemoteContainer(container, [
         "sh",
         "-c",
-        `test -e /home/${config.username}/.zcode/server/bin/zcode && echo installed || echo absent`,
+        `test -e /home/${config.username}/.reactor/server/bin/zcode && echo installed || echo absent`,
       ])
     ).stdout.trim();
   }
@@ -286,7 +286,7 @@ describe(`${MARKER}: 迁移的密码 SSH 项目首次安装`, () => {
           [
             "sh",
             "-c",
-            `pkill -9 -u ${config.username} -f '.zcode/server' || true; rm -rf /home/${config.username}/.zcode/server`,
+            `pkill -9 -u ${config.username} -f '.reactor/server' || true; rm -rf /home/${config.username}/.reactor/server`,
           ],
           { user: "0" },
         );

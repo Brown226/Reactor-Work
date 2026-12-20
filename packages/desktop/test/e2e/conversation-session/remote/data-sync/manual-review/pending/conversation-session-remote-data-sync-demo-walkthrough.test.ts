@@ -72,7 +72,7 @@ const BEAT_MS = 2_200;
 const LONG_BEAT_MS = 3_200;
 const CLICK_LEAD_MS = 700;
 const REMOTE_HOME = "/home/dev";
-const REMOTE_CLI_CONFIG = `${REMOTE_HOME}/.zcode/cli/config.json`;
+const REMOTE_CLI_CONFIG = `${REMOTE_HOME}/.reactor/cli/config.json`;
 const SCOPE_TRIGGER = '[data-plugin-scope-trigger="true"]';
 const DIALOG = '[data-testid="remote-sync-dialog"]';
 const DIALOG_CLOSE = `${DIALOG} [data-slot="dialog-close"]`;
@@ -768,7 +768,7 @@ async function readJson(path: string): Promise<Record<string, unknown>> {
 
 /** 本机六类内容：每类都有「推送」项，另配「更新 / 差异 / 已同步 / 不能同步」所需的对照项。 */
 async function writeLocalContent(home: string): Promise<void> {
-  const zcode = join(home, ".zcode");
+  const zcode = join(home, ".reactor");
   const skills = join(zcode, "skills");
   await writeText(
     join(skills, SKILL.push, "SKILL.md"),
@@ -885,35 +885,35 @@ async function seedRemote(container: string): Promise<void> {
   const write = (path: string, content: string) =>
     writeRemoteContainerFile(container, `${REMOTE_HOME}/${path}`, content);
   await write(
-    `.zcode/skills/${SKILL.update}/SKILL.md`,
+    `.reactor/skills/${SKILL.update}/SKILL.md`,
     skillMarkdown(SKILL.update, "API design rules", "Use nouns for resources. v1.1"),
   );
-  await write(`.zcode/skills/${SKILL.update}/_meta.json`, '{ "version": "1.1.0" }\n');
+  await write(`.reactor/skills/${SKILL.update}/_meta.json`, '{ "version": "1.1.0" }\n');
   await write(
-    `.zcode/skills/${SKILL.older}/SKILL.md`,
+    `.reactor/skills/${SKILL.older}/SKILL.md`,
     skillMarkdown(SKILL.older, "Legacy migration tips", "Newer tips on the remote."),
   );
-  await write(`.zcode/skills/${SKILL.older}/_meta.json`, '{ "version": "2.0.0" }\n');
+  await write(`.reactor/skills/${SKILL.older}/_meta.json`, '{ "version": "2.0.0" }\n');
   await write(
-    `.zcode/skills/${SKILL.differs}/SKILL.md`,
+    `.reactor/skills/${SKILL.differs}/SKILL.md`,
     skillMarkdown(SKILL.differs, "Release notes format", "Remote release notes format."),
   );
-  await write(`.zcode/skills/${SKILL.synced}/SKILL.md`, STYLE_GUIDE);
+  await write(`.reactor/skills/${SKILL.synced}/SKILL.md`, STYLE_GUIDE);
   await write(
-    `.zcode/skills/${SKILL.remoteOnly}/SKILL.md`,
+    `.reactor/skills/${SKILL.remoteOnly}/SKILL.md`,
     skillMarkdown(SKILL.remoteOnly, "Notes that only exist on the remote", "Remote only."),
   );
-  await write(`.zcode/agents/${AGENT.synced}.md`, PLANNER);
-  await write(".zcode/commands/demo-standup.md", STANDUP);
+  await write(`.reactor/agents/${AGENT.synced}.md`, PLANNER);
+  await write(".reactor/commands/demo-standup.md", STANDUP);
   const remotePluginDirs: string[] = [];
   for (const [name, version] of [
     [PLUGIN.update, "1.0.0"],
     [PLUGIN.older, "2.0.0"],
   ] as const) {
     await write(`.zcode/plugins/${name}/.zcode-plugin/plugin.json`, pluginManifest(name, version));
-    await write(`.zcode/plugins/${name}/README.md`, `${name} ${version}\n`);
-    await write(`.zcode/plugins/${name}/data/state.json`, '{ "remote": true }\n');
-    remotePluginDirs.push(`${REMOTE_HOME}/.zcode/plugins/${name}`);
+    await write(`.reactor/plugins/${name}/README.md`, `${name} ${version}\n`);
+    await write(`.reactor/plugins/${name}/data/state.json`, '{ "remote": true }\n');
+    remotePluginDirs.push(`${REMOTE_HOME}/.reactor/plugins/${name}`);
   }
   const config = (await remoteContainerPathExists(container, REMOTE_CLI_CONFIG))
     ? (JSON.parse(await readRemoteContainerFile(container, REMOTE_CLI_CONFIG)) as Record<
@@ -1044,7 +1044,7 @@ describe(`${MARKER}: 数据同步功能演示走查`, () => {
     if (offlineTarget)
       await bringRemoteDeviceOnline(container, offlineTarget).catch(() => undefined);
     if (providerDirLocked)
-      await chmodRemoteContainerPath(container, "u+w", `${REMOTE_HOME}/.zcode/v2`).catch(
+      await chmodRemoteContainerPath(container, "u+w", `${REMOTE_HOME}/.reactor/v2`).catch(
         () => undefined,
       );
     await browser.electron.restoreAllMocks();
@@ -1208,7 +1208,7 @@ describe(`${MARKER}: 数据同步功能演示走查`, () => {
         await point(rowSelector(SKILL.push), "绿色「推送」：只在本机，默认勾选");
         await point(
           rowSelector(SKILL.agentsDir),
-          "兼容目录 ~/.agents/skills 的技能也会同步，统一写入远端 ~/.zcode/skills",
+          "兼容目录 ~/.agents/skills 的技能也会同步，统一写入远端 ~/.reactor/skills",
         );
         await point(
           rowSelector(SKILL.update),
@@ -1299,7 +1299,7 @@ describe(`${MARKER}: 数据同步功能演示走查`, () => {
         await point(rowSelector(COMMAND.nested), "命令按相对路径对齐，子目录结构保持不变");
         await point(
           rowSelector(COMMAND.agentsDir),
-          "兼容目录 ~/.agents/commands 的命令统一写入远端 ~/.zcode/commands",
+          "兼容目录 ~/.agents/commands 的命令统一写入远端 ~/.reactor/commands",
         );
         await openTab("hooks", "切到「钩子」");
         await browser.waitUntil(async () => await spotlight(ANY_ROW, HOOK.push), {
@@ -1385,7 +1385,7 @@ describe(`${MARKER}: 数据同步功能演示走查`, () => {
       ],
       setup: async () => {
         await writeText(
-          join(homeDir, ".zcode", "skills", SKILL.conflict, "SKILL.md"),
+          join(homeDir, ".reactor", "skills", SKILL.conflict, "SKILL.md"),
           skillMarkdown(SKILL.conflict, "Skill created on this machine", "Local version."),
         );
         await closeDataSyncDialog();
@@ -1399,7 +1399,7 @@ describe(`${MARKER}: 数据同步功能演示走查`, () => {
         await caption("列表加载之后，远端另一处也写入了同名技能");
         await writeRemoteContainerFile(
           container,
-          `${REMOTE_HOME}/.zcode/skills/${SKILL.conflict}/SKILL.md`,
+          `${REMOTE_HOME}/.reactor/skills/${SKILL.conflict}/SKILL.md`,
           skillMarkdown(SKILL.conflict, "Skill created on the remote", "Remote version."),
         );
         await beat();
@@ -1452,7 +1452,7 @@ describe(`${MARKER}: 数据同步功能演示走查`, () => {
       ],
       setup: async () => {
         // 远端模型配置目录只读：本机新增提供商后自动下发失败（与 DSYNC-13 相同的故障注入）。
-        await chmodRemoteContainerPath(container, "a-w", `${REMOTE_HOME}/.zcode/v2`);
+        await chmodRemoteContainerPath(container, "a-w", `${REMOTE_HOME}/.reactor/v2`);
         providerDirLocked = true;
         await openSettingsSection("modelProvider");
         await createAndConfigurePersonalProvider(SECOND_PROVIDER);
@@ -1487,7 +1487,7 @@ describe(`${MARKER}: 数据同步功能演示走查`, () => {
           "显示上次自动同步的时间和失败原因，并提供「重试」",
           { ms: LONG_BEAT_MS },
         );
-        await chmodRemoteContainerPath(container, "u+w", `${REMOTE_HOME}/.zcode/v2`);
+        await chmodRemoteContainerPath(container, "u+w", `${REMOTE_HOME}/.reactor/v2`);
         providerDirLocked = false;
         await caption("远端恢复可写后点「重试」");
         await demoClick(tid("remote-sync-providers-retry"));
@@ -1506,7 +1506,7 @@ describe(`${MARKER}: 数据同步功能演示走查`, () => {
       },
       cleanup: async () => {
         if (providerDirLocked) {
-          await chmodRemoteContainerPath(container, "u+w", `${REMOTE_HOME}/.zcode/v2`);
+          await chmodRemoteContainerPath(container, "u+w", `${REMOTE_HOME}/.reactor/v2`);
           providerDirLocked = false;
         }
       },
@@ -1602,7 +1602,7 @@ describe(`${MARKER}: 数据同步功能演示走查`, () => {
       bullets: [
         "「本机」下是用户和本机项目；每台在线远端设备下是用户和该设备的项目",
         "触发器显示「设备 · 用户」或「设备 · 项目」",
-        "不打开远程项目也能直接编辑远端 ~/.zcode；插件、MCP、技能、子智能体、命令、钩子同一规则",
+        "不打开远程项目也能直接编辑远端 ~/.reactor；插件、MCP、技能、子智能体、命令、钩子同一规则",
       ],
       setup: async () => {
         await openSettingsSection("skill");
@@ -1624,7 +1624,7 @@ describe(`${MARKER}: 数据同步功能演示走查`, () => {
         await browser.keys("Escape");
         await point(
           "*",
-          "列表就是远端 ~/.zcode/skills：远端独有的 remote-only-notes 仍在，推送从不删除远端条目",
+          "列表就是远端 ~/.reactor/skills：远端独有的 remote-only-notes 仍在，推送从不删除远端条目",
           { match: SKILL.remoteOnly, ms: LONG_BEAT_MS },
         );
         await caption("切到「本机 · 用户」");

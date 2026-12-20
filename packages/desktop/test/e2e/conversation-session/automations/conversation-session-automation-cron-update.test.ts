@@ -181,7 +181,7 @@ interface AutomationRecord {
 }
 
 function automationDatabasePath(): string {
-  return join(homedir(), ".zcode", "v2", "tasks-index.sqlite");
+  return join(homedir(), ".reactor", "v2", "tasks-index.sqlite");
 }
 
 function readAutomationRecordById(automationId: string): AutomationRecord | null {

@@ -42,10 +42,10 @@ ZCode discovers skills in these directories (highest priority first):
 
 - `<project>/.zcode/skills/<name>/SKILL.md`
 - `<project>/.agents/skills/<name>/SKILL.md`
-- `~/.zcode/skills/<name>/SKILL.md`
+- `~/.reactor/skills/<name>/SKILL.md`
 - `~/.agents/skills/<name>/SKILL.md`
 
-**Default to creating new skills under `.agents/skills/`** — it's the standard, cross-tool location for new skills. Note that `.zcode/skills` still takes priority during discovery: if the same skill name exists in both, the `.zcode/skills` copy wins, so `.zcode/skills` is the place to *override* a skill. Pick the `<project>` path for skills that only make sense in this repo; pick the `~/` (user) path for personal skills you want everywhere.
+**Default to creating new skills under `.agents/skills/`** — it's the standard, cross-tool location for new skills. Note that the native zcode skills directory (`.reactor/skills` at user scope, `.zcode/skills` at workspace scope) still takes priority during discovery: if the same skill name exists in both, the native zcode copy wins, so that is the place to *override* a skill. Pick the `<project>` path for skills that only make sense in this repo; pick the `~/` (user) path for personal skills you want everywhere.
 
 ### Write the SKILL.md
 

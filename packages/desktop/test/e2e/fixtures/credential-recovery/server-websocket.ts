@@ -24,7 +24,7 @@ const { exposeWindowHostAttachmentServices } =
 const { ServiceCollection, ICredentialService } = await import("@zcode/services");
 const { createCredentialService } = await import("@zcode/services/node");
 const { connectViaProtocol } = await import("@zcode/client");
-const file = join(home, ".zcode", "v2", "credentials.json");
+const file = join(home, ".reactor", "v2", "credentials.json");
 const raw = Buffer.from('{"unfinished":');
 const token = "synthetic-ingress-token";
 
@@ -38,12 +38,12 @@ if (childMode) {
   await server.stop();
   process.exit(0);
 }
-await mkdir(join(home, ".zcode", "v2"), { recursive: true });
+await mkdir(join(home, ".reactor", "v2"), { recursive: true });
 
 async function snapshot() {
   return {
     bytes: (await readFile(file)).toString("base64"),
-    files: await readdir(join(home, ".zcode", "v2")),
+    files: await readdir(join(home, ".reactor", "v2")),
     generation: await readFile(`${file}.recovery-generation`, "utf8").catch(() => null),
   };
 }

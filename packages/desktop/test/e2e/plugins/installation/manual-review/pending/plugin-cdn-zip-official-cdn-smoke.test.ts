@@ -50,7 +50,7 @@ describe("PLM-LC-007b Desktop real official CDN ZIP smoke", () => {
 
     const cacheRoot = join(
       getE2EAppDataPaths().homeDir,
-      ".zcode",
+      ".reactor",
       "cli",
       "plugins",
       "cache",
@@ -61,7 +61,7 @@ describe("PLM-LC-007b Desktop real official CDN ZIP smoke", () => {
     expect(existsSync(join(cacheRoot, ".claude-plugin", "plugin.json"))).toBe(true);
     const installedState = JSON.parse(
       readFileSync(
-        join(getE2EAppDataPaths().homeDir, ".zcode", "cli", "plugins", "installed_plugins.json"),
+        join(getE2EAppDataPaths().homeDir, ".reactor", "cli", "plugins", "installed_plugins.json"),
         "utf-8",
       ),
     ) as {

@@ -118,7 +118,7 @@ const { Server: SSHServer } = ssh2;
 // RDUX-11-09：Linux x64、未安装的环境探测输出；改正密码后连接停在安装确认，证明认证已通过。
 const NOT_INSTALLED_PROBE_OUTPUT =
   "__ZCODE_PROBE_PLATFORM__\nLinux\n__ZCODE_PROBE_ARCH__\nx86_64\n" +
-  "__ZCODE_PROBE_ROOT__\n/home/dev/.zcode/server\n__ZCODE_PROBE_KERNEL__\nLinux\n" +
+  "__ZCODE_PROBE_ROOT__\n/home/dev/.reactor/server\n__ZCODE_PROBE_KERNEL__\nLinux\n" +
   "__ZCODE_PROBE_LIBC__\nglibc 2.35\n__ZCODE_PROBE_INSTALLED__\n0\n" +
   "__ZCODE_PROBE_VERSION__\n\n__ZCODE_PROBE_STATUS__\n\n__ZCODE_PROBE_END__\n";
 

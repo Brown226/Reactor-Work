@@ -1,6 +1,6 @@
 // PLM-EXT-P2E：扩展日志控制台（docs/plugins/extension-host.md §16.8、§16.10 第 5 步）。
 // 隔离 HOME：两个纯 JS fixture 插件（test/e2e/fixtures/fs/plugins/plugin-extension-logs/）复制到 E2E HOME，
-// 经 ~/.zcode/cli/config.json 的 plugins.dirs 加载：
+// 经 ~/.reactor/cli/config.json 的 plugins.dirs 加载：
 // - e2e-ext-logs：激活时 info / warn / error 各一行、一行超过 4KB 的长日志、console.log 与 console.warn 各一行；
 //   composer.status 条目执行命令 emit，每次再写三个级别各一行。
 // - e2e-ext-logs-peer：激活时写一行，用来验证按插件过滤。

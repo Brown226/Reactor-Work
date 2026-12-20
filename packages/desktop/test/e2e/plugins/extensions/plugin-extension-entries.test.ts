@@ -1,6 +1,6 @@
 // PLM-EXT-P2B：插件入口——主导航 nav.primary 与文件查看器 file.viewer（docs/plugins/extension-host.md §16.3–§16.5）。
 // 隔离 HOME：两个纯 JS fixture 插件（test/e2e/fixtures/fs/plugins/plugin-extension-entries/）复制到 E2E HOME，
-// 经 ~/.zcode/cli/config.json 的 plugins.dirs 加载：
+// 经 ~/.reactor/cli/config.json 的 plugins.dirs 加载：
 // - e2e-ext-entries（扩展）：nav.primary 的 view 条目，file.viewer 为 .E2EVIEW（大写，验证大小写不敏感）打开视图。
 // - e2e-mcp-viewer（只有 MCP App）：nav.primary 的 surface 条目，file.viewer 为 .e2edoc 打开页面并调 open_document。
 // 正式会话用 replay 创建：提示词带 upstream-e2e-ok，命中 plugin-extension-entries.json 的 plugin-extension-entries-1。

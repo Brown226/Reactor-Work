@@ -62,7 +62,7 @@ function projectDir() {
 }
 
 function globalDir() {
-  return join(home, ".zcode", "workflows");
+  return join(home, ".reactor", "workflows");
 }
 
 async function seed(dir: string, name: string, script: string, description = "已有") {

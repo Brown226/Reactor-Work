@@ -8871,7 +8871,7 @@ describe("Desktop Hook invocation projection", () => {
   const descriptor = {
     clientVisible: true as const,
     sourceKind: "user" as const,
-    sourcePath: "/Users/example/.zcode/cli/config.json",
+    sourcePath: "/Users/example/.reactor/cli/config.json",
     executionType: "process" as const,
     executionMode: "foreground" as const,
     commandDisplay: "node hooks/check.mjs",
@@ -10660,7 +10660,7 @@ describe("workflow-direct-launch 启动轮投影", () => {
     toolCallId: "launch-abc",
     name: "deep-research",
     scope: "global" as const,
-    path: "/home/u/.zcode/workflows/deep-research.ts",
+    path: "/home/u/.reactor/workflows/deep-research.ts",
     args: { topic: "adaptive concurrency" },
     description: "Deep-dive a topic",
   };

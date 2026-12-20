@@ -67,7 +67,7 @@ fn home_dir(env: &dyn Fn(&str) -> Option<String>) -> Option<PathBuf> {
 /// Any configuration source that could change `storage.sessionDbPath` makes the
 /// fast path bail out so the TypeScript worker keeps owning those cases:
 /// - `ZCODE_SESSION_DB_PATH` / `ZCODE_SESSION_DB` environment overrides
-/// - the user config file (`~/.zcode/cli/config.json`) setting `storage.sessionDbPath`
+/// - the user config file (`~/.reactor/cli/config.json`) setting `storage.sessionDbPath`
 ///
 /// Project config files are not loaded by the `--prepare-storage` entrypoint
 /// (`createConfig({ env })` is called without a working directory).
@@ -84,14 +84,9 @@ fn resolve_session_db_path(env: &dyn Fn(&str) -> Option<String>, manifest: &Mani
         .filter(|value| !value.is_empty())
         .map(PathBuf::from)
         .unwrap_or_else(|| home.clone());
-    // 兼容旧 .zcode/cli 与当前 .reactor/cli 两处用户配置：任一设置了 storage.sessionDbPath 都回退 Worker。
-    for user_config in [
-        home.join(".reactor").join("cli").join("config.json"),
-        home.join(".zcode").join("cli").join("config.json"),
-    ] {
-        if !user_config.exists() {
-            continue;
-        }
+    // 用户配置固定读取 ~/.reactor/cli/config.json：设置了 storage.sessionDbPath 就回退 Worker。
+    let user_config = home.join(".reactor").join("cli").join("config.json");
+    if user_config.exists() {
         let text = std::fs::read_to_string(&user_config).map_err(|_| "config_unreadable".to_string())?;
         let value: serde_json::Value = serde_json::from_str(&text).map_err(|_| "config_unparsable".to_string())?;
         let configured = value.get("storage").and_then(|storage| storage.get("sessionDbPath")).and_then(|v| v.as_str());
@@ -341,7 +336,7 @@ mod tests {
         let manifest = manifest().unwrap();
         let home = temp_home("config");
         create_migrated_db(&home, &manifest);
-        let config_dir = home.join(".zcode").join("cli");
+        let config_dir = home.join(".reactor").join("cli");
         std::fs::create_dir_all(&config_dir).unwrap();
         std::fs::write(config_dir.join("config.json"), r#"{"storage":{"sessionDbPath":"D:/custom/db.sqlite"}}"#).unwrap();
         let env = env_with_home(&home);

@@ -2,6 +2,7 @@ import { readFile, stat } from "node:fs/promises";
 import type { Stats } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { USER_DATA_DIR_NAME } from "@zcode/shared";
 import { z } from "zod";
 
 export type BrowserStateFileErrorCode =
@@ -48,7 +49,7 @@ export interface LoadBrowserStorageStateOptions {
   nowMs?: () => number;
 }
 
-const DEFAULT_BROWSER_STATE_PATH_SEGMENTS = [".zcode", "cli", "browser-state.json"] as const;
+const DEFAULT_BROWSER_STATE_PATH_SEGMENTS = [USER_DATA_DIR_NAME, "cli", "browser-state.json"] as const;
 const UTF8_BOM = "﻿";
 const SESSION_COOKIE_EXPIRES = -1;
 const MAX_COOKIE_EXPIRES_SECONDS = 253402300799;

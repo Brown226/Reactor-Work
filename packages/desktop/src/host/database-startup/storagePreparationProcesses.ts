@@ -11,6 +11,7 @@ import {
   type DatabaseMigrationFacts,
   zcodeStoragePreparationFrameSchema,
   type DatabaseStartupState,
+  USER_DATA_DIR_NAME,
 } from "@zcode/shared";
 import {
   createSettingService,
@@ -271,19 +272,8 @@ export function probeSessionStorageInProcess(
         ? `${env.HOMEDRIVE.trim()}${env.HOMEPATH.trim()}`
         : "");
     if (!home) return { status: "fallback", reason: "no_home" };
-    const userConfig = join(home, ".reactor", "cli", "config.json");
-    if (!existsSync(userConfig)) {
-      const legacyConfig = join(home, ".zcode", "cli", "config.json");
-      if (existsSync(legacyConfig)) {
-        const parsed = JSON.parse(readFileSync(legacyConfig, "utf8")) as {
-          storage?: { sessionDbPath?: unknown };
-        };
-        const configured = parsed?.storage?.sessionDbPath;
-        if (typeof configured === "string" && configured.trim()) {
-          return { status: "fallback", reason: "config_override" };
-        }
-      }
-    } else {
+    const userConfig = join(home, USER_DATA_DIR_NAME, "cli", "config.json");
+    if (existsSync(userConfig)) {
       const parsed = JSON.parse(readFileSync(userConfig, "utf8")) as {
         storage?: { sessionDbPath?: unknown };
       };

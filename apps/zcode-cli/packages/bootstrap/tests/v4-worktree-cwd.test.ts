@@ -124,7 +124,7 @@ async function git(cwd: string, ...args: string[]): Promise<string> {
 async function fixture(root: string) {
   const source = join(root, "projects", REPO);
   const dataBaseDir = join(root, "data");
-  const worktree = join(dataBaseDir, ".zcode", "worktrees", BUCKET, REPO);
+  const worktree = join(dataBaseDir, ".reactor", "worktrees", BUCKET, REPO);
   const plain = join(root, "plain");
   await mkdir(source, { recursive: true });
   await mkdir(plain, { recursive: true });
@@ -132,7 +132,7 @@ async function fixture(root: string) {
   await git(source, "init", "-q");
   await git(source, "add", ".");
   await git(source, "commit", "-qm", "init");
-  await mkdir(join(dataBaseDir, ".zcode", "worktrees", BUCKET), { recursive: true });
+  await mkdir(join(dataBaseDir, ".reactor", "worktrees", BUCKET), { recursive: true });
   await git(source, "worktree", "add", "--detach", worktree, "HEAD");
   const sha = await git(worktree, "rev-parse", "HEAD");
   return { source, dataBaseDir, worktree, plain, sha };

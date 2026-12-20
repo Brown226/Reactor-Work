@@ -124,7 +124,7 @@ it("reloads for a direct child directory event and ignores nested and filtered p
 it("anchors a missing directory inside its bound and moves to the directory once created", async () => {
   const base = join(root, "home", ".agents");
   const skills = join(base, "skills");
-  const outside = join(root, "home", ".zcode", "skills");
+  const outside = join(root, "home", ".reactor", "skills");
   await mkdir(base, { recursive: true });
   const load = loaderOf(() => ({
     files: new Set<string>(),
@@ -132,7 +132,7 @@ it("anchors a missing directory inside its bound and moves to the directory once
   }));
   const entry = await createWatchedEntry({
     load,
-    bounds: [base, join(root, "home", ".zcode")],
+    bounds: [base, join(root, "home", ".reactor")],
     childName: () => true,
     label: "Skill catalog",
   });

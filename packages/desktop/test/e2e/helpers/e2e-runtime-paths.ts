@@ -38,8 +38,8 @@ export function isIsolatedE2EHomeDir(home: string | undefined): home is string {
 
 export function resolveE2EStorageRoot(e2eHomeDir = resolveE2EHomeDir()): string {
   // Bug 根因：回滚 storage profile 时删除了仍被 E2E 用例依赖的路径 helper。
-  // E2E 继续隔离 HOME，但 CLI 根固定使用历史目录 .zcode，不再区分 dev/stable profile。
-  return join(e2eHomeDir, ".zcode");
+  // E2E 继续隔离 HOME，CLI 根固定使用与生产一致的用户级数据目录 .reactor。
+  return join(e2eHomeDir, ".reactor");
 }
 
 export function resolveE2ERuntimeRoot(e2eHomeDir = resolveE2EHomeDir()): string {

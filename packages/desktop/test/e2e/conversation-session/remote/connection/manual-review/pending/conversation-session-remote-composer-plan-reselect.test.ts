@@ -53,7 +53,7 @@ const artifactDir = resolve(
 );
 const APP_DATA_PATHS = getE2EAppDataPaths();
 const SETTINGS_FILE = join(APP_DATA_PATHS.appDataDir, "setting.json");
-const REMOTE_DATA_DIR = "/home/dev/.zcode/v2";
+const REMOTE_DATA_DIR = "/home/dev/.reactor/v2";
 const REMOTE_SETTINGS_FILE = `${REMOTE_DATA_DIR}/setting.json`;
 const INDIVIDUAL_PROVIDER_ID = BUILTIN_MODEL_PROVIDER_IDS.bigmodelIndividualCodingPlan;
 const BIGMODEL_ACCOUNT_NAV_KEY = `preset:${BUILTIN_MODEL_PROVIDER_IDS.bigmodelStartPlan}`;
@@ -262,10 +262,10 @@ async function collectRemoteDiagnostics(container: string) {
       `exec 3<>/dev/tcp/127.0.0.1/${mockPort} && printf 'GET /__e2e/coding-plan/requests HTTP/1.0\\r\\n\\r\\n' >&3 && head -c 300 <&3`,
     ),
     logFiles: await run(
-      "find /home/dev/.zcode -maxdepth 5 -type f \\( -name '*.log' -o -name '*.jsonl' \\) | head -40",
+      "find /home/dev/.reactor -maxdepth 5 -type f \\( -name '*.log' -o -name '*.jsonl' \\) | head -40",
     ),
     accountLines: await run(
-      "find /home/dev/.zcode -maxdepth 5 -type f \\( -name '*.log' -o -name '*.jsonl' \\) -print0 | xargs -0 grep -h -E 'coding-plan-availability|billing/balance|account-provider|provider-provisioning|entitle' 2>/dev/null | tail -40 | cut -c1-400",
+      "find /home/dev/.reactor -maxdepth 5 -type f \\( -name '*.log' -o -name '*.jsonl' \\) -print0 | xargs -0 grep -h -E 'coding-plan-availability|billing/balance|account-provider|provider-provisioning|entitle' 2>/dev/null | tail -40 | cut -c1-400",
     ),
   };
 }

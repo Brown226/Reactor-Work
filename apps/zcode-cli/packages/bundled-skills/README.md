@@ -20,7 +20,7 @@ or the composer's `$` skill picker. The runtime discovers its `skills/` director
   use) and read in place; nothing is copied.
 - **SEA binaries**: `scripts/sea-bundled-skill-assets.mjs` embeds `skills/**` under the
   `zcode-bundled-skills/` asset prefix. On start the CLI extracts them once into
-  `~/.zcode/cli/bundled-skills/<content-hash>/` and reads from there.
+  `~/.reactor/cli/bundled-skills/<content-hash>/` and reads from there.
 - **Remote hosts**: `scripts/prepare-prebuilds.mjs` stages the directory next to the remote
   `zcode.cjs`, like the official plugin packages.
 

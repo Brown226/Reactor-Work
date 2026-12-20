@@ -903,7 +903,7 @@ describe("Node file and context adapters", () => {
     }
   });
 
-  it("falls back to ~/.zcode/AGENTS.md when workspace AGENTS.md is absent", async () => {
+  it("falls back to ~/.reactor/AGENTS.md when workspace AGENTS.md is absent", async () => {
     const home = await mkdtemp(join(tmpdir(), "zcode-context-home-"));
     const workspace = join(home, "workspace");
     const nestedCwd = join(workspace, "packages", "app");

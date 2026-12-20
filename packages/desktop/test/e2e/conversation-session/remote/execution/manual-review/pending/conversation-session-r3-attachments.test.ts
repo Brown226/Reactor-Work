@@ -136,7 +136,7 @@ describe(`${CASE_MARKER}: 远端 workspace 附件上传、远端工具读取与 
     facts.composerAttachments = statuses;
     const stagedNative = await runSSHCommand(
       prepared.config,
-      `find "$HOME/.zcode/tmp/prompt-attachments" -type f -name '*${NATIVE_FILE}' -exec cat {} +`,
+      `find "$HOME/.reactor/tmp/prompt-attachments" -type f -name '*${NATIVE_FILE}' -exec cat {} +`,
     );
     expect(stagedNative.code).toBe(0);
     expect(stagedNative.stdout).toContain(NATIVE_MARKER);
@@ -180,7 +180,7 @@ describe(`${CASE_MARKER}: 远端 workspace 附件上传、远端工具读取与 
     for (const { kind, bytes } of sourceFiles) {
       const path = requestText.match(new RegExp(`\\[${kind}: source: ([^\\]]+)\\]`, "u"))?.[1];
       // 模型不支持媒体时仍必须给出真实远端缓存引用；不能只记录文件名或目录扫描结果。
-      expect(path).toMatch(/^\/home\/dev\/\.zcode\/cli\/(?:pdf|image)-cache\/[A-Za-z0-9_./-]+$/u);
+      expect(path).toMatch(/^\/home\/dev\/\.reactor\/cli\/(?:pdf|image)-cache\/[A-Za-z0-9_./-]+$/u);
       const contentHash = await runSSHCommand(prepared.config, `sha256sum -- '${path}'`);
       expect(contentHash.code).toBe(0);
       expect(contentHash.stdout.split(/\s/u)[0]).toBe(

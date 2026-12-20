@@ -58,7 +58,7 @@ async function startWorkspaceDraft() {
 async function seedDisabledPlugin() {
   const { homeDir, workspace } = getE2EAppDataPaths();
   const paths = [
-    join(homeDir, ".zcode", "cli", "config.json"),
+    join(homeDir, ".reactor", "cli", "config.json"),
     join(workspace, ".zcode", "config.json"),
     join(homeDir, "other-workspace", ".zcode", "config.json"),
   ];

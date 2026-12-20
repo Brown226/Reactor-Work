@@ -2,6 +2,7 @@ import { stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import type { CustomCommandRoot, CustomCommandSource } from "@zcode/contracts";
+import { USER_DATA_DIR_NAME } from "@zcode/shared";
 
 const COMMANDS_DIR = "commands";
 const GIT_MARKER = ".git";
@@ -109,10 +110,12 @@ function commandRootsForBase(
   scope: CustomCommandRoot["scope"],
   nextPriority: () => number,
 ): CustomCommandRoot[] {
-  // 合并而不是 fallback：兼容 `.agents` 命令和原生 `.zcode` 命令需要同时可见。
-  // 同一级别 `.zcode` 先扫描，命令同名时仍按“先到先赢”处理。
+  // 合并而不是 fallback：兼容 `.agents` 命令和 zcode 来源命令需要同时可见。
+  // 用户级 zcode 来源位于 USER_DATA_DIR_NAME，工作区级保持项目配置语义 `.zcode`。
+  // 同一级别 zcode 来源先扫描，命令同名时仍按“先到先赢”处理。
+  const zcodeDir = scope === "user" ? USER_DATA_DIR_NAME : ZCODE_DIR;
   return [
-    root(join(baseDirectory, ZCODE_DIR, COMMANDS_DIR), scope, "zcode", nextPriority()),
+    root(join(baseDirectory, zcodeDir, COMMANDS_DIR), scope, "zcode", nextPriority()),
     root(join(baseDirectory, AGENTS_DIR, COMMANDS_DIR), scope, "agents", nextPriority()),
   ];
 }

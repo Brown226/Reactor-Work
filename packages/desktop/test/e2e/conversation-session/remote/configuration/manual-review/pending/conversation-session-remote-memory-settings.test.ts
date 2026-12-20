@@ -34,7 +34,7 @@ import { prepareV4ConversationE2E } from "#e2e/helpers/v4-conversation";
 
 const CASE_MARKER = "E2E_REMOTE_MEMORY_SETTINGS";
 const DEVICE_TRIGGER = "settings-memory-device-trigger";
-const REMOTE_SETTINGS_DIR = "/home/dev/.zcode/v2";
+const REMOTE_SETTINGS_DIR = "/home/dev/.reactor/v2";
 const REMOTE_SETTINGS = `${REMOTE_SETTINGS_DIR}/setting.json`;
 
 async function openSection(section: string): Promise<void> {

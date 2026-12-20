@@ -63,17 +63,17 @@ try {
     [
       "mkdir -p /tmp/zcode-bootstrap",
       "tar -xzf /tmp/zcode-server.tar.gz -C /tmp/zcode-bootstrap --strip-components=1",
-      "/tmp/zcode-bootstrap/bin/zcode update --from-archive /tmp/zcode-server.tar.gz --server-root /root/.zcode/server --json",
-      "ZCODE_SERVER_SKIP_SERVICE_REGISTRATION=1 /root/.zcode/server/bin/zcode serve --daemon --server-root /root/.zcode/server --json",
+      "/tmp/zcode-bootstrap/bin/zcode update --from-archive /tmp/zcode-server.tar.gz --server-root /root/.reactor/server --json",
+      "ZCODE_SERVER_SKIP_SERVICE_REGISTRATION=1 /root/.reactor/server/bin/zcode serve --daemon --server-root /root/.reactor/server --json",
     ].join(" && "),
   ]);
   const statusResult = await run("docker", [
     "exec",
     containerName,
-    "/root/.zcode/server/bin/zcode",
+    "/root/.reactor/server/bin/zcode",
     "status",
     "--server-root",
-    "/root/.zcode/server",
+    "/root/.reactor/server",
     "--json",
   ]);
   const status = JSON.parse(statusResult.stdout.toString("utf8").trim().split("\n").pop());
@@ -82,7 +82,7 @@ try {
     "exec",
     containerName,
     "cat",
-    "/root/.zcode/server/run/ingress-token",
+    "/root/.reactor/server/run/ingress-token",
   ]);
   const token = tokenResult.stdout.toString("utf8").trim();
   assert(token.length >= 32, "ingress token exists");
@@ -109,11 +109,11 @@ try {
       "exec",
       "-i",
       containerName,
-      "/root/.zcode/server/bin/zcode",
+      "/root/.reactor/server/bin/zcode",
       "server",
       "proxy-stdio",
       "--server-root",
-      "/root/.zcode/server",
+      "/root/.reactor/server",
     ],
     { input: request },
   );
