@@ -469,6 +469,7 @@ async function executeToolCallImpl(
       startTime,
       createMcpToolDisplay(entry.metadata.mcpPresentation),
       resolveToolCallCapabilityFlags(deps, entry, executionInput),
+      options?.parentToolCallId,
     );
 
     deps.logger?.info("Tool call started", {
@@ -591,6 +592,7 @@ async function executeToolCallImpl(
         executeNestedTool: (nestedCall, nestedOptions) =>
           executeToolCall(deps, backgroundTasks, nestedCall, {
             ...options,
+            parentToolCallId: canonicalToolCall.id,
             signal: nestedOptions?.signal ?? options?.signal,
             traceContext,
           }),
@@ -726,6 +728,7 @@ async function executeToolCallImpl(
         perf,
         skillTelemetryMetadata,
         pluginId,
+        options?.parentToolCallId,
       );
 
       await backgroundTasks.trackBackgroundTask(canonicalToolCall, output, traceContext, turnId);
@@ -796,6 +799,7 @@ async function executeToolCallImpl(
         result.error,
         skillTelemetryMetadata,
         pluginId,
+        options?.parentToolCallId,
       );
 
       deps.logger?.error(

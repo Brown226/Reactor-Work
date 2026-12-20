@@ -115,6 +115,7 @@ import type {
   SubagentRow,
   TimelineMarkerPayload,
   TimelineMarkerRow,
+  ToolCallChildRow,
   ToolCallDisplay,
   ToolCallRow,
   TurnHeaderRow,
@@ -3629,9 +3630,48 @@ export class ProductProjection {
       String(payload.toolCallId),
       this.ms(event),
     );
+    if (payload.parentToolCallId) return this.onChildToolCallStarted(event, payload);
     const row = this.findToolRow(String(payload.toolCallId));
     if (!row) return [];
     return projectToolActivity(event, row);
+  }
+
+  private onChildToolCallStarted(
+    event: SessionEvent,
+    payload: ToolCallStartedPayload,
+  ): ConversationDelta[] {
+    const parent = this.findToolRow(String(payload.parentToolCallId));
+    if (!parent) return [];
+    const at = this.ms(event);
+    return this.upsertChildCall(parent, String(payload.toolCallId), (child) => ({
+      ...child,
+      toolName: payload.toolName ?? child.toolName,
+      status: "running",
+      startedAt: child.startedAt ?? at,
+    }));
+  }
+
+  private upsertChildCall(
+    parent: ToolCallRow,
+    childId: string,
+    update: (child: ToolCallChildRow) => ToolCallChildRow,
+  ): ConversationDelta[] {
+    const existing = parent.childCalls ?? [];
+    const index = existing.findIndex((child) => child.toolCallId === childId);
+    const base: ToolCallChildRow =
+      index >= 0
+        ? existing[index]!
+        : { toolCallId: childId, toolName: "", status: "running" };
+    const nextChild = update(base);
+    const nextChildren = (
+      index >= 0 ? existing.map((child, i) => (i === index ? nextChild : child)) : [...existing, nextChild]
+    ).slice(-64);
+    return [
+      {
+        op: "row.upserted",
+        row: { ...parent, childCalls: nextChildren },
+      },
+    ];
   }
 
   /**
@@ -3686,6 +3726,25 @@ export class ProductProjection {
       this.ms(event),
       payload.duration,
     );
+    if (payload.parentToolCallId) {
+      const parent = this.findToolRow(String(payload.parentToolCallId));
+      if (!parent) return [];
+      const success = payload.result.success;
+      return this.upsertChildCall(parent, toolCallId, (child) => ({
+        ...child,
+        status: success ? "success" : "error",
+        output: buildToolOutput(payload.result, toolCallId),
+        ...(success
+          ? {}
+          : {
+              error: {
+                code: payload.result.error?.type ?? "fault.runtime.toolFailed",
+                message: payload.result.error?.message ?? "Tool execution failed.",
+              },
+            }),
+        endedAt: this.ms(event),
+      }));
+    }
     const row = this.findToolRow(toolCallId);
     if (!row) return [];
     const success = payload.result.success;
@@ -3772,6 +3831,21 @@ export class ProductProjection {
     if (this.isMirroredSubagentToolEvent(event) || !this.isRunning()) return [];
     const payload = event.payload as ToolCallErrorPayload;
     this.recordHighspeedToolEnded(this.turnIdOf(event), String(payload.toolCallId), this.ms(event));
+    if (payload.parentToolCallId) {
+      const parent = this.findToolRow(String(payload.parentToolCallId));
+      if (!parent) return [];
+      const cancelled =
+        payload.error.type === CoreErrorType.ToolCancelled ||
+        payload.error.code === "TOOL_CANCELLED";
+      return this.upsertChildCall(parent, String(payload.toolCallId), (child) => ({
+        ...child,
+        status: cancelled ? "cancelled" : "error",
+        ...(cancelled
+          ? {}
+          : { error: { code: payload.error.type, message: payload.error.message } }),
+        endedAt: this.ms(event),
+      }));
+    }
     const row = this.findToolRow(String(payload.toolCallId));
     if (!row) return [];
     const cancelled =

@@ -217,6 +217,8 @@ export interface ToolExecuteOptions {
   model?: Model;
   /** Provider-visible tools allowed for nested run_code calls in this turn. */
   codeModeToolNames?: readonly string[];
+  /** Parent tool call id for nested tool execution (used to group child UI rows). */
+  parentToolCallId?: string;
 }
 
 export interface ToolBatchExecuteOptions extends ToolExecuteOptions {

@@ -38,6 +38,7 @@ import {
 } from "@/ToolCallBlocks/renderers/dwg-modify.js";
 import { GoalToolCallBlock } from "@/ToolCallBlocks/renderers/goal.js";
 import { NodeReplToolCallBlock } from "@/ToolCallBlocks/renderers/node-repl.js";
+import { RunCodeToolCallBlock } from "@/ToolCallBlocks/renderers/run-code.js";
 import { McpToolCallBlock, readMcpToolPresentation } from "@/ToolCallBlocks/renderers/mcp.js";
 import { PlanGuidanceToolCallBlock } from "@/ToolCallBlocks/renderers/plan-guidance.js";
 import { ReadToolCallBlock } from "@/ToolCallBlocks/renderers/read.js";
@@ -105,6 +106,8 @@ export function resolveToolCallRenderer(context: ToolCallBlockRenderContext) {
   // 工具目录查询只复用搜索卡片；不改 search family，避免被聚合为 Explore 内容搜索。
   const toolCall = context.toolCallNode.toolCall;
   const toolName = toolCall.toolName ?? toolCall.kind;
+  // Code Mode wrapper: show source, grouped child tool calls and parent result in one card.
+  if (toolName === "run_code") return RunCodeToolCallBlock;
   if (isSessionToolName(toolName)) return SessionToolCallBlock;
   // 参数生成和中途停止尚未经过执行归一化，必须让 Local 名称也复用同一卡片与文案。
   if (toolName === "ToolSearch" || toolName === "LocalToolSearch") {

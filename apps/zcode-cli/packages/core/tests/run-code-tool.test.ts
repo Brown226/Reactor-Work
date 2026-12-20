@@ -90,16 +90,31 @@ describe("run_code tool (code mode)", () => {
     expect(output.childCalls).toHaveLength(2);
     expect(output.childCalls.every((call) => call.tool === "Read" && call.success)).toBe(true);
     const events = await eventStore.getEvents(sessionId);
-    const childStarted = events.filter(
+    const parentStarted = events.find(
       (event) =>
         event.type === SessionEventType.ToolCallStarted &&
         String((event.payload as { toolCallId?: string }).toolCallId).includes(
-          "run-code-child-events:rc:",
-        ),
+          "run-code-child-events",
+        ) &&
+        !(event.payload as { parentToolCallId?: string }).parentToolCallId,
+    );
+    const parentToolCallId = (parentStarted?.payload as { toolCallId?: string } | undefined)
+      ?.toolCallId;
+    expect(parentToolCallId).toBeDefined();
+    const childStarted = events.filter(
+      (event) =>
+        event.type === SessionEventType.ToolCallStarted &&
+        (event.payload as { parentToolCallId?: string }).parentToolCallId === parentToolCallId,
     );
     expect(
       childStarted.map((event) => (event.payload as { toolName?: string }).toolName),
     ).toEqual(["Read", "Read"]);
+    const childResults = events.filter(
+      (event) =>
+        event.type === SessionEventType.ToolCallResult &&
+        (event.payload as { parentToolCallId?: string }).parentToolCallId === parentToolCallId,
+    );
+    expect(childResults).toHaveLength(2);
   });
 
   it("reuses nested permission checks: Write is denied in plan mode but reads still work", async () => {

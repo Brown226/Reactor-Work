@@ -127,6 +127,40 @@ export function toolCallRowToLegacyNode(row: ToolCallRow): TaskChatToolCallTreeN
     },
     // subagent 不内嵌 child rows；v4 工具行没有子树，嵌套工具在旧形态里也
     // 由独立 row（subagent/toolCall）表达。
+    childToolCalls: (row.childCalls ?? []).map((child) =>
+      childCallRowToLegacyNode(row.toolCallId, child),
+    ),
+  };
+}
+
+function childCallRowToLegacyNode(
+  parentToolCallId: string,
+  child: NonNullable<ToolCallRow["childCalls"]>[number],
+): TaskChatToolCallTreeNode {
+  const legacyStatus = STATUS_MAP[child.status];
+  return {
+    toolCall: {
+      toolId: child.toolCallId,
+      parentToolUseId: parentToolCallId,
+      toolName: child.toolName,
+      kind: child.toolName,
+      input: child.input,
+      status: legacyStatus,
+      output: child.output?.text,
+      error: child.error?.message,
+      raw: {
+        error: child.error,
+        rawOutput: child.output?.text,
+        outputTruncated: child.output?.truncated,
+        status: legacyStatus,
+        toolCallId: child.toolCallId,
+        toolName: child.toolName,
+        v4Status: child.status,
+        parentToolUseId: parentToolCallId,
+        ...(child.output?.display ? { display: child.output.display } : {}),
+      },
+      startedAt: typeof child.startedAt === "number" ? child.startedAt : undefined,
+    },
     childToolCalls: [],
   };
 }

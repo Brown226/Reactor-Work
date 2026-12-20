@@ -960,6 +960,8 @@ export interface ToolCallScheduledPayload {
 export interface ToolCallStartedPayload {
   toolCallId: ToolCallId;
   toolName?: string;
+  /** Parent tool call id when this call was executed inside another tool (e.g. run_code). */
+  parentToolCallId?: ToolCallId;
   startedAt: Date;
   display?: ToolResultDisplayPayload;
   /**
@@ -990,6 +992,8 @@ export interface ToolCallProgressPayload {
 
 export interface ToolCallResultPayload {
   toolCallId: ToolCallId;
+  /** Parent tool call id when this call was executed inside another tool (e.g. run_code). */
+  parentToolCallId?: ToolCallId;
   result: ToolResultPayload;
   duration: number;
   /** Skill metadata 仅用于 telemetry，不进入模型可见的 result.content。 */
@@ -1000,6 +1004,8 @@ export interface ToolCallResultPayload {
 
 export interface ToolCallErrorPayload {
   toolCallId: ToolCallId;
+  /** Parent tool call id when this call was executed inside another tool (e.g. run_code). */
+  parentToolCallId?: ToolCallId;
   error: ErrorPayload;
   /** Skill metadata 仅用于 telemetry，不进入模型可见的错误正文。 */
   skillMetadata?: SkillTelemetryMetadata;
