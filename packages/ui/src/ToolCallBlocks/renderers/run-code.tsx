@@ -44,7 +44,7 @@ export function RunCodeToolCallBlock(context: ToolCallBlockRenderContext) {
       >
         {code.length > 0 ? (
           <DetailSection
-            label={intl.formatMessage({ id: "chat.toolCall.fallback.parameters" })}
+            label={intl.formatMessage({ id: "chat.toolCall.mcp.parameters" })}
             value={code}
           >
             <pre
@@ -63,7 +63,7 @@ export function RunCodeToolCallBlock(context: ToolCallBlockRenderContext) {
         {result !== undefined ? (
           <DetailSection
             label={intl.formatMessage({
-              id: failed ? "chat.toolCall.fallback.error" : "chat.toolCall.fallback.result",
+              id: failed ? "chat.toolCall.fallback.error" : "chat.toolCall.result",
             })}
             value={displayValue(result)}
           >

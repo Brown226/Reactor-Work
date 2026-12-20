@@ -1,4 +1,4 @@
-import { memo, type ReactNode, useContext, useEffect, useMemo, useState } from "react";
+import { memo, useContext, useEffect, useMemo, useState } from "react";
 import { SummaryIconOnlyContext } from "@/v4/conversationRowContext.js";
 import { useToolPresentationHostCapabilities } from "@/hooks/useToolPresentationHostCapabilities.js";
 import { ToolPresentationCapabilitiesProvider } from "@/ToolCallBlocks/presentationCapabilities.js";
@@ -248,6 +248,7 @@ function ToolCallBlockComponent({
   // 这里恢复透传，保持历史交互；是否做“避免双预览”应改为更细粒度开关，而不是一刀切禁用。
   const toolPreviewCodeViewer: ToolCallBlockRenderContext["onOpenCodeViewer"] = onOpenCodeViewer;
 
+  const suppressChildSourceLabel = suppressSourceLabel || toolCall.toolName === "run_code";
   const childToolList = useMemo(
     () =>
       childToolCalls.length > 0 ? (
@@ -268,7 +269,7 @@ function ToolCallBlockComponent({
               onOpenPlanDetail={onOpenPlanDetail}
               onOpenWorkflowRun={onOpenWorkflowRun}
               onLoadFullToolCallFields={onLoadFullToolCallFields}
-              suppressSourceLabel={suppressSourceLabel}
+              suppressSourceLabel={suppressChildSourceLabel}
               showTodoToolCalls={showTodoToolCalls}
               disableSummaryContentAnimation={disableSummaryContentAnimation}
               animateDiffCountOnMount={animateDiffCountOnMount}
@@ -279,14 +280,17 @@ function ToolCallBlockComponent({
     [
       childToolCalls,
       depth,
+      disableSummaryContentAnimation,
+      animateDiffCountOnMount,
       onLoadFullToolCallFields,
       onOpenAutomationsMain,
       onOpenBrowserUrl,
       onOpenPlanDetail,
+      onOpenWorkflowRun,
       onOpenFileLink,
       showIcon,
       showTodoToolCalls,
-      suppressSourceLabel,
+      suppressChildSourceLabel,
       theme,
       codePreviewSettings,
       toolPreviewCodeViewer,
@@ -367,7 +371,6 @@ function ToolCallBlockComponent({
       showTodoToolCalls,
       sourceLabel,
       statusLabel,
-      suppressSourceLabel,
       theme,
       toolCallNode,
       toolPreviewCodeViewer,
