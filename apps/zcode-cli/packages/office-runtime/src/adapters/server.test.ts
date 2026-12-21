@@ -4,7 +4,7 @@ import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { afterEach, expect, it } from "vitest";
 import { createDocumentOwner } from "#office/app/documents.ts";
 import { createWorkspaceFiles } from "#office/adapters/files.ts";
-import { PARSERS } from "#office/adapters/parsers.ts";
+import { loadParser } from "#office/adapters/parsers.ts";
 import { createOfficeServer, sessionOf } from "#office/adapters/server.ts";
 import { OfficeError } from "#office/contract.ts";
 
@@ -18,7 +18,7 @@ async function connect() {
   const owner = createDocumentOwner({
     files: createWorkspaceFiles(fixtures),
     async parse(file) {
-      const parse = PARSERS[file.kind];
+      const parse = await loadParser(file.kind);
       if (!parse) throw new OfficeError("unsupported_type", file.path);
       return parse(file.bytes, file.path, { cMapUrl: "", standardFontDataUrl: "" });
     },

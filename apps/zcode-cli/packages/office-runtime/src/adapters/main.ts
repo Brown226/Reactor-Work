@@ -5,7 +5,7 @@ import { OfficeError } from "#office/contract.ts";
 import { createDocumentOwner } from "#office/app/documents.ts";
 import { createWorkspaceFiles, createDocumentImporter } from "#office/adapters/files.ts";
 import { createOfficeServer } from "#office/adapters/server.ts";
-import { PARSERS } from "#office/adapters/parsers.ts";
+import { loadParser } from "#office/adapters/parsers.ts";
 
 // 官方插件宿主通过导出的 main 启动；导入时直接连接会被宿主判定为无效入口。
 export async function main(): Promise<void> {
@@ -20,7 +20,7 @@ export async function main(): Promise<void> {
   const owner = createDocumentOwner({
     files: createWorkspaceFiles(workspace),
     async parse(file) {
-      const parse = PARSERS[file.kind];
+      const parse = await loadParser(file.kind);
       if (!parse) throw new OfficeError("unsupported_type", `Unsupported file: ${file.path}`);
       return parse(file.bytes, file.path, pdfAssets);
     },
