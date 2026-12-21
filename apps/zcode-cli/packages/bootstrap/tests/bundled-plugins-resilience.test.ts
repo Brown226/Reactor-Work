@@ -39,6 +39,17 @@ vi.mock("node:fs/promises", async (importOriginal) => {
       await actual.writeFile(...args);
       faults.afterWriteFile?.(String(args[0]));
     },
+    async copyFile(...args: Parameters<typeof actual.copyFile>) {
+      const source = String(args[0]);
+      if (
+        faults.watchedSourceRoot &&
+        source.startsWith(faults.watchedSourceRoot + sep) &&
+        !source.endsWith(join(".zcode-plugin", "plugin.json"))
+      )
+        faults.sourcePayloadReads.push(source);
+      await actual.copyFile(...args);
+      faults.afterWriteFile?.(String(args[1]));
+    },
     async rm(...args: Parameters<typeof actual.rm>) {
       if (String(args[0]) === faults.failTemporaryRemoveOnce) {
         faults.failTemporaryRemoveOnce = undefined;

@@ -1,7 +1,8 @@
 import { createPluginStartupBudget } from "../plugin-startup-budget/index.js";
 import { setTimeout as delay } from "node:timers/promises";
 import { createHash } from "node:crypto";
-import { chmod, mkdir, readdir, realpath, readFile, writeFile } from "node:fs/promises";
+import { constants as fsConstants } from "node:fs";
+import { chmod, copyFile, mkdir, readdir, realpath, readFile, writeFile } from "node:fs/promises";
 import { dirname, join, resolve, sep } from "node:path";
 import {
   ensureDefaultPluginMarketplaces,
@@ -383,20 +384,26 @@ async function prepareBundledOfficialPlugins(
             }
             for (const file of files) {
               signal?.throwIfAborted();
-              const bytes = await readSeedFileBytes(source, plugin, file, signal);
-              signal?.throwIfAborted();
-              if (source.kind === "sea" && hashBytes(bytes) !== file.sha256) {
-                throw Object.assign(
-                  new Error(
-                    `Bundled plugin asset hash mismatch: ${plugin.definition.name}/${file.path}`,
-                  ),
-                  { code: "ZCODE_PLUGIN_SOURCES_CHANGED" },
-                );
-              }
               const outputPath = join(temporaryRoot, ...file.path.split("/"));
               await mkdir(dirname(outputPath), { recursive: true });
               signal?.throwIfAborted();
-              await writeFile(outputPath, bytes, { signal });
+              if (source.kind === "filesystem" && file.sourcePath) {
+                // 打包资源直接从磁盘复制，避免把几百 MB 的插件资产整份读进 Node 内存；
+                // FICLONE 在不支持的卷（如普通 NTFS）会自动退化为普通复制。
+                await copyFile(file.sourcePath, outputPath, fsConstants.COPYFILE_FICLONE);
+              } else {
+                const bytes = await readSeedFileBytes(source, plugin, file, signal);
+                signal?.throwIfAborted();
+                if (source.kind === "sea" && hashBytes(bytes) !== file.sha256) {
+                  throw Object.assign(
+                    new Error(
+                      `Bundled plugin asset hash mismatch: ${plugin.definition.name}/${file.path}`,
+                    ),
+                    { code: "ZCODE_PLUGIN_SOURCES_CHANGED" },
+                  );
+                }
+                await writeFile(outputPath, bytes, { signal });
+              }
               signal?.throwIfAborted();
               await chmod(outputPath, modeForSeedFile(file.path, file.mode));
             }
