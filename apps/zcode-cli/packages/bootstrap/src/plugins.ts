@@ -94,6 +94,8 @@ export interface ResolveZCodePluginsOptions {
   skipUserConfig?: boolean;
   userConfigPath?: string;
   workingDirectory?: string;
+  /** 内部复用：调用方刚完成插件发现时直接复用结果，避免 overview/reference 重复全量扫描。 */
+  resolvedOutcome?: PluginLoadOutcome;
 }
 
 /** 所有写入入口（包括独立 CLI）共用此边界。组合操作显式传递当次锁，避免递归等待。 */
@@ -375,11 +377,13 @@ export async function getZCodePluginsOverview(
       options.abortSignal ?? options.pluginPreparation?.signal,
     );
   }
-  const outcome = await resolveZCodePlugins({
-    ...options,
-    configResult,
-    pluginStorageRoot,
-  });
+  const outcome =
+    options.resolvedOutcome ??
+    (await resolveZCodePlugins({
+      ...options,
+      configResult,
+      pluginStorageRoot,
+    }));
   const known = loadKnownMarketplacesSync(pluginStorageRoot);
   const effectiveMarketplaces = resolveEffectiveMarketplaceRecords({
     configResult,

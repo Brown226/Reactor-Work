@@ -62,6 +62,7 @@ export async function getPluginReferenceCatalog(
     workingDirectory: params.workspace.workspacePath,
     pluginPreparation: context.deps?.pluginPreparation,
     pluginDiscovery: context.deps?.pluginDiscovery,
+    resolvedOutcome: outcome,
   });
   return {
     authority: "workspace",
