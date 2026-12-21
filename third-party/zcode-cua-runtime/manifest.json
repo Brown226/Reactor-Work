@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "source": "official-zcode-desktop-install",
+  "platform": "win32",
+  "arch": "x64",
+  "electronVersion": "44.7.0",
+  "components": {
+    "nodeReplHost": {
+      "packageVersion": "0.7.2",
+      "bundle": "node-repl-host/dist/mcp/server.js",
+      "preferredBuildIdentity": "node-repl-host/dist/build-identity.json",
+      "cuaHelperBuildId": "pipeline-372686-87f28184",
+      "sha256": {
+        "bundle": "27aa89b463770059a0f3e2cd131748fd019d4f1bc369d4c015b26346fd8aefef"
+      }
+    },
+    "zcodeCuaPlugin": {
+      "pluginVersion": "0.6.6",
+      "path": "zcode-cua-plugin",
+      "sha256": {
+        "scripts/computer-use-client.mjs": "04bb14eafa876aefea3733641283181d181a9d33a1adf1c693accc1fa9f62aa1"
+      }
+    },
+    "windowsCuaHelper": {
+      "packageVersion": "0.6.6",
+      "path": "win32-x64/cua-helper",
+      "manifest": "win32-x64/cua-helper/runtime-manifest.json",
+      "sha256": {
+        "entry": "48365d2208d43c5bb91be18375320193954362187b4addafe72edf8672a4bead",
+        "addon": "0eb34667ceed4e995bb3ae1769bc81cf7f95b82ee70afa51fd6d59bb55f7f249"
+      }
+    }
+  }
+}

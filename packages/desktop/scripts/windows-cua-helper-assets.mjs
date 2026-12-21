@@ -453,8 +453,9 @@ async function verifyPackagedRuntimeDependencyClosure({
 /**
  * electron-builder 完成资源复制后，按发布 manifest 重新验证最终安装目录。
  */
-async function inspectPackagedWindowsCuaHelper({
-  resourcesDir,
+async function inspectWindowsCuaHelperTree({
+  root,
+  containmentRoot,
   targetPlatform,
   electronVersion,
   verifyHashes,
@@ -465,8 +466,8 @@ async function inspectPackagedWindowsCuaHelper({
   if (targetPlatform?.os !== "win32") {
     return { status: "skipped", reason: "unsupported-platform" };
   }
-  if (!isAbsolute(resourcesDir)) {
-    throw new Error("[windows-cua-helper-assets] resourcesDir must be absolute");
+  if (!isAbsolute(root) || !isAbsolute(containmentRoot)) {
+    throw new Error("[windows-cua-helper-assets] root and containmentRoot must be absolute");
   }
   const expectedMachine = PE_MACHINE_BY_ARCH[targetPlatform.arch];
   if (!expectedMachine) {
@@ -479,7 +480,6 @@ async function inspectPackagedWindowsCuaHelper({
     throw new Error("[windows-cua-helper-assets] electronVersion is required");
   }
 
-  const root = resolve(resourcesDir, "tools", "cua-helper");
   let rootStats;
   try {
     rootStats = await lstatOperation(root);
@@ -493,12 +493,12 @@ async function inspectPackagedWindowsCuaHelper({
       `[windows-cua-helper-assets] packaged root must be a regular directory: ${root}`,
     );
   }
-  const [physicalResourcesDir, physicalRoot] = await Promise.all([
-    realpathOperation(resourcesDir),
+  const [physicalContainmentRoot, physicalRoot] = await Promise.all([
+    realpathOperation(containmentRoot),
     realpathOperation(root),
   ]);
   // 根因：root 自身不是链接并不能排除父级 tools 是 junction；整棵 Helper 树仍可能落到 resources 外。
-  assertPhysicalContainment(physicalResourcesDir, physicalRoot, "packaged root");
+  assertPhysicalContainment(physicalContainmentRoot, physicalRoot, "packaged root");
 
   const manifestPath = resolve(root, RUNTIME_MANIFEST);
   const manifestBytes = await readRegularFileSnapshot(manifestPath, RUNTIME_MANIFEST, {
@@ -665,6 +665,33 @@ async function inspectPackagedWindowsCuaHelper({
   };
 }
 
+async function inspectPackagedWindowsCuaHelper({
+  resourcesDir,
+  targetPlatform,
+  electronVersion,
+  verifyHashes,
+  lstatOperation = lstat,
+  realpathOperation = realpath,
+  readFileOperation = readFile,
+}) {
+  if (targetPlatform?.os !== "win32") {
+    return { status: "skipped", reason: "unsupported-platform" };
+  }
+  if (!isAbsolute(resourcesDir)) {
+    throw new Error("[windows-cua-helper-assets] resourcesDir must be absolute");
+  }
+  return inspectWindowsCuaHelperTree({
+    root: resolve(resourcesDir, "tools", "cua-helper"),
+    containmentRoot: resourcesDir,
+    targetPlatform,
+    electronVersion,
+    verifyHashes,
+    lstatOperation,
+    realpathOperation,
+    readFileOperation,
+  });
+}
+
 function toPackagedVerificationResult(inspection) {
   if (inspection.status === "skipped") return inspection;
   return {
@@ -714,6 +741,58 @@ export async function finalizePackagedWindowsCuaHelper({
     "utf8",
   );
   return verifyPackagedWindowsCuaHelper(options);
+}
+
+/**
+ * 从已发布/已校验的 Helper 运行时目录 staging 到 bundled-tools。
+ * 用于开源导出树没有闭源 producer 源码、但 vendored 了官方 cua-helper 产物的场景。
+ */
+export async function stagePackagedWindowsCuaHelperAssets({
+  sourceRoot,
+  outputRoot,
+  targetPlatform,
+  electronVersion,
+}) {
+  if (targetPlatform?.os !== "win32") {
+    return { status: "skipped", reason: "unsupported-platform" };
+  }
+  if (!isAbsolute(sourceRoot) || !isAbsolute(outputRoot)) {
+    throw new Error("[windows-cua-helper-assets] sourceRoot and outputRoot must be absolute");
+  }
+  const inspection = await inspectWindowsCuaHelperTree({
+    root: sourceRoot,
+    containmentRoot: dirname(sourceRoot),
+    targetPlatform,
+    electronVersion,
+    verifyHashes: true,
+  });
+  if (inspection.status === "skipped") return inspection;
+
+  const outputDir = resolve(outputRoot, `win32-${targetPlatform.arch}`, "cua-helper");
+  const outputParent = dirname(outputDir);
+  await mkdir(outputParent, { recursive: true });
+  const stagedTempRoot = resolve(outputParent, `.cua-helper.tmp-${randomUUID()}`);
+  try {
+    await cp(sourceRoot, stagedTempRoot, { recursive: true, dereference: true });
+    // 复制后再次校验，防止复制过程损坏或落盘了与被验证快照不同的字节。
+    await inspectWindowsCuaHelperTree({
+      root: stagedTempRoot,
+      containmentRoot: outputParent,
+      targetPlatform,
+      electronVersion,
+      verifyHashes: true,
+    });
+    await atomicallyReplaceDirectory(stagedTempRoot, outputDir);
+    return {
+      status: "staged",
+      outputDir,
+      manifest: inspection.manifest,
+      peMachine: inspection.peMachine,
+    };
+  } catch (error) {
+    await rm(stagedTempRoot, REMOVE_DIRECTORY_OPTIONS);
+    throw error;
+  }
 }
 
 export async function resolveWindowsCuaHelperSourceRoot({

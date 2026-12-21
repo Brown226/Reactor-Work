@@ -29,6 +29,7 @@ import {
   verifyStagedSharp,
 } from "./scripts/sharp-package-assets.mjs";
 import { isRealComputerUseProducerInstalled } from "./scripts/computer-use-producer.mjs";
+import { hasVendoredWindowsCuaHelper } from "./scripts/zcode-cua-runtime-vendor.mjs";
 import {
   MAC_ELECTRON_LANGUAGES,
   findMissingMacElectronLocales,
@@ -93,8 +94,18 @@ const shouldEnableMacSigning =
   process.env.ZCODE_ENABLE_MAC_SIGN === "1" && Boolean(macSigningIdentity);
 const workspaceRoot = resolve(import.meta.dirname, "../..");
 const desktopPackageRoot = import.meta.dirname;
-// Computer Use Helper（macOS .app、Windows runtime）只随真实 producer 打包；开源占位包下跳过随包资源与校验。
-const shouldPackageComputerUseHelper = isRealComputerUseProducerInstalled({ desktopPackageRoot });
+// Computer Use Helper（macOS .app、Windows runtime）随真实 producer 或 vendored 官方 Windows
+// 运行时打包；开源占位包且无 vendored 资产时跳过随包资源与校验。
+const hasRealComputerUseProducer = isRealComputerUseProducerInstalled({ desktopPackageRoot });
+const hasVendoredWindowsCuaHelperAssets =
+  targetPlatform.os === "win32" &&
+  hasVendoredWindowsCuaHelper({ repoRoot: workspaceRoot, arch: targetPlatform.arch });
+const shouldPackageComputerUseHelper =
+  hasRealComputerUseProducer || hasVendoredWindowsCuaHelperAssets;
+// sharp 原本只由闭源 producer 的 manifest 声明；有 vendored 官方 Helper 时同样需要
+// 暂存并校验 node_repl / CUA 插件目录下的 sharp 原生闭包。
+const shouldVerifyPackagedCuaSharp =
+  isSharpRequiredByComputerUse({ desktopPackageRoot }) || hasVendoredWindowsCuaHelperAssets;
 const HELPER_FILENAME = "zcode-browser-import-helper.exe";
 const runtimeModuleLookupRoots = [
   desktopPackageRoot,
@@ -556,8 +567,16 @@ function assertPackagedNodePtyPrebuild(context) {
 }
 
 function assertPackagedCuaSharp(context) {
-  if (!isSharpRequiredByComputerUse({ desktopPackageRoot })) return;
+  if (!shouldVerifyPackagedCuaSharp) return;
   const problems = [
+    [
+      "packages/node-repl-host",
+      verifyStagedSharp({
+        resourcesDir: resolvePackagedResourcesDir(context),
+        targetPlatform,
+        pluginRelativePath: "packages/node-repl-host",
+      }),
+    ],
     [
       "packages/browser-use-plugin",
       verifyStagedSharp({

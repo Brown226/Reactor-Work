@@ -177,7 +177,12 @@ export function isSharpRequiredByComputerUse({ desktopPackageRoot }) {
   }
 }
 
-export function stageSharpIntoBundledAgents({ desktopPackageRoot, glmDir, targetPlatform }) {
+export function stageSharpIntoBundledAgents({
+  desktopPackageRoot,
+  glmDir,
+  targetPlatform,
+  sourceNodeModulesRoot,
+}) {
   if (!desktopPackageRoot) {
     throw new Error("[sharp-package-assets] desktopPackageRoot is required");
   }
@@ -197,7 +202,14 @@ export function stageSharpIntoBundledAgents({ desktopPackageRoot, glmDir, target
 
   const staged = [];
   for (const packageName of runtimePackageNames) {
-    const sourceRoot = resolvePackageRoot(packageName, desktopPackageRoot);
+    const sourceRoot = sourceNodeModulesRoot
+      ? resolve(sourceNodeModulesRoot, ...packageName.split("/"))
+      : resolvePackageRoot(packageName, desktopPackageRoot);
+    if (sourceNodeModulesRoot && !existsSync(sourceRoot)) {
+      throw new Error(
+        `[sharp-package-assets] source package missing under ${sourceNodeModulesRoot}: ${packageName}`,
+      );
+    }
     const targetRoot = resolve(stagedNodeModulesDir, packageName);
     copyRuntimePackage(sourceRoot, targetRoot);
     staged.push({ name: packageName, sourceRoot, targetRoot });

@@ -108,3 +108,8 @@ packages/desktop/test/tmp-*.test.ts
 # 本地开发服务日志（2026-12-13）
 /.dev-*.log*
 
+# 固化第三方运行资产需要入库；其内部路径含 dist/、node_modules/、build/Release/*.node，
+# 抵消通用产物忽略规则，避免干净 checkout 缺资产打包失败（2026-12-21）。
+!third-party/zcode-cua-runtime/
+!third-party/zcode-cua-runtime/**
+

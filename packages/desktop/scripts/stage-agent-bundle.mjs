@@ -11,6 +11,11 @@
 import { stageCredentialKeyring } from "../../../scripts/stage-credential-keyring.mjs";
 import { copyFileSync, cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
+import {
+  hasVendoredNodeReplHostRuntime,
+  resolveVendoredNodeReplHostBuildIdentityPath,
+  resolveVendoredNodeReplHostBundlePath,
+} from "./zcode-cua-runtime-vendor.mjs";
 
 export const AGENT_BUNDLE_SOURCE_RELATIVE = "apps/zcode-cli/packages/cli/dist/zcode.cjs";
 export const AGENT_PLUGIN_HOST_BUNDLE_SOURCE_RELATIVE =
@@ -88,6 +93,22 @@ export async function stageAgentBundle({ repoRoot, platformKey, log = console.lo
       if (existsSync(sourcePath)) {
         cpSync(sourcePath, resolve(nodeReplHostTarget, entry), { recursive: true });
       }
+    }
+    // 开源导出树里 node-repl-host 的本地 build 是占位实现；有 vendored 官方 bundle 时
+    // 必须用它覆盖暂存目录，保证 dev / 安装包拿到的都是真实 CUA 运行时。
+    if (hasVendoredNodeReplHostRuntime(repoRoot)) {
+      const vendoredBundlePath = resolveVendoredNodeReplHostBundlePath(repoRoot);
+      const stagedServerPath = resolve(nodeReplHostTarget, "dist", "mcp", "server.js");
+      mkdirSync(resolve(nodeReplHostTarget, "dist", "mcp"), { recursive: true });
+      copyFileSync(vendoredBundlePath, stagedServerPath);
+      const vendoredIdentityPath = resolveVendoredNodeReplHostBuildIdentityPath(repoRoot);
+      if (existsSync(vendoredIdentityPath)) {
+        copyFileSync(
+          vendoredIdentityPath,
+          resolve(nodeReplHostTarget, "dist", "build-identity.json"),
+        );
+      }
+      log(`[stage:agent-bundle] overlaid vendored official node-repl-host runtime`);
     }
     log(`[stage:agent-bundle] staged node-repl-host runtime for dev self-seed`);
   }

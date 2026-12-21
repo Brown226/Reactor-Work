@@ -66,6 +66,8 @@ type PasteOptions = { format?: "text" | "md" | "html" };
 type PressKeyOptions = { holdSeconds?: number; strategy?: Strategy };
 type ScrollOptions = { strategy?: Strategy };
 type DragOptions = { modifiers?: string; strategy?: Strategy };
+type SetValueOptions = { strategy?: Strategy };
+type TypeTextOptions = { strategy?: Strategy };
 
 type AXElement = {
   index: number;
@@ -88,8 +90,8 @@ interface Target {
   scroll(target: number | Vec2, direction: Direction, pages?: number,
          options?: ScrollOptions): Promise<void>;
   selectText(elementIndex: number, text: string, options?: SelectTextOptions): Promise<void>;
-  setValue(elementIndex: number, value: string): Promise<void>;
-  typeText(text: string): Promise<void>;
+  setValue(elementIndex: number, value: string, options?: SetValueOptions): Promise<void>;
+  typeText(text: string, options?: TypeTextOptions): Promise<void>;
   performSecondaryAction(elementIndex: number, action: string): Promise<void>;
 }
 
@@ -195,9 +197,14 @@ stop_computer_control({reason?})
   clamped to 0–100.
 - `text_range` — `[start, length]` into the element's current value. `select_text`
   without it selects the whole value.
-- `strategy` — `auto | a11y | event`. `auto` prefers accessibility and falls back
-  to synthetic events; the other two force one path. `event` sends global input and
-  requires the target app (and `window_id`, when given) to be frontmost already —
+- `strategy` — `auto | a11y | event`. `auto` prefers accessibility; it drops to a
+  synthetic event only for a click or scroll whose accessibility path was refused
+  before anything was sent (the element has no press action, or the platform has
+  no element scroll). A value set or typed through accessibility is never re-sent
+  as keystrokes, even when the app ignores it — check the result, and pass `event`
+  yourself when a field needs real key events. `a11y` and `event` force one path.
+  `event` sends global input and requires the target app (and `window_id`, when
+  given) to be frontmost already —
   it never activates anything, so on a background app it is refused with
   `FOREGROUND_REQUIRED` and nothing is sent. Target an element instead.
 - `return_state` — `compact | full | none` (default `none`). Returns the app state
@@ -212,17 +219,16 @@ stop_computer_control({reason?})
 ## Tool results
 
 The bound API returns typed values. `computer.*` instead hands back what the tool
-itself produced, after one unwrapping step, so a call resolves to one of three
-shapes:
+itself produced after unwrapping. A separate JSON block that mirrors the producer's
+compact structured metadata is ignored for this step. The metadata remains in the
+host output. A call resolves to one of three shapes.
 
 - **The parsed payload.** A result carrying exactly one text block is
   `JSON.parse`d for you, so you get the tool's own shape with no `content` to
   walk. `list_apps` and `list_windows` land here.
 - **A plain string.** The same single-text-block result, when its text is not
   JSON. `get_app_state` without a screenshot lands here, so you get the rendered
-  tree and nothing else: the `structuredContent` that carried `state_id` and the
-  element rows does not survive the unwrap. Use a bound app's `elements()` for
-  that table.
+  tree. Use a bound app's `elements()` to access the element table.
 - **The raw MCP envelope,** `{ content: [...] }`. Returned unchanged for anything
   else, most often because `include_screenshot: true` added an image block. Read
   the blocks out of `content`; there is no parsed payload, and the envelope also
@@ -441,6 +447,28 @@ technology after an access refusal.
 - `pressKey` accepts xdotool-style keysyms as well as short names: `"a"`,
   `"Return"`, `"Tab"`, `"Control_L+a"`, `"super+c"`, `"Up"`. macOS uses `cmd`;
   Linux and Windows use `ctrl`. `{ holdSeconds }` holds the key or chord.
+  Key names, joined with `+`: `a`–`z`, `0`–`9`, `f1`–`f16`, `enter`, `tab`,
+  `space`, `backspace`, `delete`, `forwarddelete`, `esc`, `up`, `down`, `left`,
+  `right`, `home`, `end`, `pageup`, `pagedown`, `capslock`, `help`, the modifiers
+  `command` (`cmd`), `ctrl`, `alt` (`option`), `shift`, and `` = * - ] [ ' ; \ , / . ` ``.
+  Case does not matter; common spellings such as `Return`, `Escape`, `Page_Down`
+  and `ArrowDown` are mapped onto these. Any other name is refused before
+  anything is sent.
+- Web page fields (browsers, web apps inside Feishu, Electron or a WebView): the
+  tree and screenshot show the field's displayed text, not what the page's form
+  will submit. On macOS, when `setValue` hits web content the cell output carries
+  a `[setValue(i) not verified]` note; on other platforms there is no note, but the
+  same rule applies. Before saving or submitting, confirm each
+  value through something the page computes from it (a total, a validation
+  message, a preview) and check the saved record afterwards.
+  - The field shows your value but the page did not take it: the field commits
+    only on focus loss or Enter, which a background app does not receive, and
+    typing in the background does not help. Use `{ strategy: "event" }` on
+    `setValue` / `typeText` when the app is already frontmost; otherwise ask the
+    user to bring the app to the front or to enter the value.
+  - The field still shows its old text: click the field, select the text with
+    `selectText` and `typeText` the value. Do not use `cmd+a` on a background
+    app; it is unreliable for web content.
 - Use `paste` for rich text, or for a target `setValue` cannot set; for plain text
   into a settable element `setValue` is the better path. It borrows the system
   pasteboard and restores the user's clipboard afterwards. A paste no app reads

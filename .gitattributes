@@ -34,3 +34,7 @@ apps/zcode-cli/packages/design-plugin/hooks/run-hook.cmd text eol=lf
 apps/zcode-cli/packages/design-plugin/skills/design/SKILL.md text eol=lf
 apps/zcode-cli/packages/design-plugin/skills/design/references/** text eol=lf
 apps/zcode-cli/packages/design-plugin/skills/design/scripts/** text eol=lf
+
+# 固化第三方运行资产按原字节校验 SHA-256，禁止换行转换（deskdive exe 与 CUA runtime 闭包）。
+third-party/deskdive/** -text
+third-party/zcode-cua-runtime/** -text -whitespace
