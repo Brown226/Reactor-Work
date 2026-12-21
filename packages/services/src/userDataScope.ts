@@ -14,11 +14,13 @@ import {
   cpSync,
   existsSync,
   mkdirSync,
+  readFileSync,
   renameSync,
   rmSync,
   statSync,
   writeFileSync,
 } from "node:fs";
+import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { stringifyZCodeDataScopeMarkerFile, sanitizeZCodeDataScope } from "@zcode/shared";
 import {
@@ -57,10 +59,14 @@ export function writeZCodeDataScopeMarker(scope: string, uid?: string): void {
  * 启动时把它复制到 scoped 路径兜底，避免用户刚升级后新产生的记录再次“消失”。
  * 只补缺失项：已存在的 scoped 数据永不覆盖，全局原文件也永不删除。
  */
+const require = createRequire(import.meta.url);
+type NodeSqliteModule = typeof import("node:sqlite");
+
 export function rescueUnscopedDataForCurrentScope(): void {
   const scopedRoot = getZCodeUserScopedDataRootDir();
   if (!scopedRoot) return;
   const globalRoot = getZCodeDataRootDir();
+  const hadScopedTasksIndex = existsSync(join(scopedRoot, "v2", "tasks-index.sqlite"));
   const rescue = (operation: () => void) => {
     try {
       operation();
@@ -97,6 +103,80 @@ export function rescueUnscopedDataForCurrentScope(): void {
       join(scopedRoot, "git-checkpoint-index"),
     ),
   );
+  if (hadScopedTasksIndex) {
+    rescue(() => mergeLegacyTasksIndexIntoScoped(globalRoot, scopedRoot));
+  }
+}
+
+/**
+ * 两边都存在任务索引时，把全局旧库缺失的任务行合并进 scoped 库（INSERT OR IGNORE）。
+ * 合并前先备份 scoped 库；按全局库 size/mtime 生成完成标记，相同内容不会每次启动重复合并。
+ * 会话语料库结构复杂且有触发器/FTS，不做自动 SQL 合并，保留原文件供手工导入。
+ */
+function mergeLegacyTasksIndexIntoScoped(globalRoot: string, scopedRoot: string): void {
+  const source = join(globalRoot, "v2", "tasks-index.sqlite");
+  const target = join(scopedRoot, "v2", "tasks-index.sqlite");
+  if (!existsSync(source) || !existsSync(target)) return;
+  const sourceStat = statSync(source);
+  if (sourceStat.size <= 0) return;
+  const signature = `${source}:${sourceStat.size}:${sourceStat.mtimeMs}`;
+  const markerPath = join(scopedRoot, "v2", "tasks-index-legacy-merge.json");
+  try {
+    const marker = JSON.parse(readFileSync(markerPath, "utf8")) as {
+      sourceSignature?: unknown;
+      mergedRows?: unknown;
+    };
+    if (marker.sourceSignature === signature) return;
+  } catch {
+    // 无标记或标记损坏：继续执行幂等合并。
+  }
+  const backupPath = `${target}.pre-legacy-merge.bak`;
+  if (!existsSync(backupPath)) copyFileSync(target, backupPath);
+  const { DatabaseSync } = require("node:sqlite") as NodeSqliteModule;
+  const db = new DatabaseSync(target);
+  try {
+    db.exec("PRAGMA busy_timeout = 3000");
+    db.prepare("ATTACH DATABASE ? AS legacy_tasks").run(source);
+    try {
+      const targetColumns = db
+        .prepare("PRAGMA main.table_info(tasks)")
+        .all()
+        .map((row) => String((row as { name: unknown }).name));
+      const sourceColumns = new Set(
+        db
+          .prepare("PRAGMA legacy_tasks.table_info(tasks)")
+          .all()
+          .map((row) => String((row as { name: unknown }).name)),
+      );
+      const commonColumns = targetColumns.filter((column) => sourceColumns.has(column));
+      let mergedRows = 0;
+      if (commonColumns.length > 0) {
+        const columns = commonColumns.map((column) => `"${column.replaceAll('"', '""')}"`).join(", ");
+        db.exec("BEGIN IMMEDIATE");
+        try {
+          const result = db
+            .prepare(
+              `INSERT OR IGNORE INTO main.tasks (${columns}) SELECT ${columns} FROM legacy_tasks.tasks`,
+            )
+            .run();
+          mergedRows = Number(result.changes ?? 0);
+          db.exec("COMMIT");
+        } catch (error) {
+          db.exec("ROLLBACK");
+          throw error;
+        }
+      }
+      writeFileSync(
+        markerPath,
+        JSON.stringify({ sourceSignature: signature, mergedRows, mergedAt: new Date().toISOString() }),
+        "utf8",
+      );
+    } finally {
+      db.exec("DETACH DATABASE legacy_tasks");
+    }
+  } finally {
+    db.close();
+  }
 }
 
 /** 复制到同目录临时文件再改名，避免进程中途退出留下半个 SQLite 文件。 */

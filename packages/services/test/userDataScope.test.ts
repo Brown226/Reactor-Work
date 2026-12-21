@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -201,6 +203,73 @@ test("升级兜底：scoped 数据缺失时复制全局任务库/会话库，已
     await writeFile(globalTaskPath, "changed-global-tasks", "utf8");
     rescueUnscopedDataForCurrentScope();
     assert.equal(await readFile(scopedTaskPath, "utf8"), "scoped-tasks");
+  } finally {
+    if (previousScopeEnv === undefined) delete process.env[ZCODE_DATA_SCOPE_ENV_KEY];
+    else process.env[ZCODE_DATA_SCOPE_ENV_KEY] = previousScopeEnv;
+    resetZCodeDataScopeCache();
+    setDataBaseDir(null);
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("升级合并：两边都有 tasks-index 时先备份 scoped 再合并全局任务行", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "data-scope-merge-"));
+  try {
+    setDataBaseDir(dir);
+    process.env[ZCODE_DATA_SCOPE_ENV_KEY] = "tiankd";
+    resetZCodeDataScopeCache();
+    const globalTaskPath = join(dir, ".reactor", "v2", "tasks-index.sqlite");
+    const scopedTaskPath = join(
+      dir,
+      ".reactor",
+      ZCODE_USER_SCOPED_DATA_DIR_NAME,
+      "tiankd",
+      "v2",
+      "tasks-index.sqlite",
+    );
+    await mkdir(join(dir, ".reactor", "v2"), { recursive: true });
+    await mkdir(join(dir, ".reactor", ZCODE_USER_SCOPED_DATA_DIR_NAME, "tiankd", "v2"), {
+      recursive: true,
+    });
+    const { DatabaseSync } = createRequire(import.meta.url)("node:sqlite") as typeof import("node:sqlite");
+    const seed = (path: string, rows: Array<[string, string, string]>) => {
+      const db = new DatabaseSync(path);
+      try {
+        db.exec(
+          "CREATE TABLE tasks (workspace_key TEXT NOT NULL, task_id TEXT NOT NULL, title TEXT, PRIMARY KEY (workspace_key, task_id))",
+        );
+        const insert = db.prepare("INSERT INTO tasks VALUES (?, ?, ?)");
+        for (const row of rows) insert.run(...row);
+      } finally {
+        db.close();
+      }
+    };
+    seed(globalTaskPath, [
+      ["w", "global-only", "来自全局"],
+      ["w", "shared", "全局版本"],
+    ]);
+    seed(scopedTaskPath, [
+      ["w", "scoped-only", "来自 scoped"],
+      ["w", "shared", "scoped 版本"],
+    ]);
+
+    rescueUnscopedDataForCurrentScope();
+
+    const db = new DatabaseSync(scopedTaskPath);
+    try {
+      const rows = db.prepare("SELECT task_id, title FROM tasks ORDER BY task_id").all();
+      assert.deepEqual(
+        rows.map((row) => [row.task_id, row.title]),
+        [
+          ["global-only", "来自全局"],
+          ["scoped-only", "来自 scoped"],
+          ["shared", "scoped 版本"],
+        ],
+      );
+    } finally {
+      db.close();
+    }
+    assert.ok(existsSync(`${scopedTaskPath}.pre-legacy-merge.bak`), "合并前必须备份 scoped 库");
   } finally {
     if (previousScopeEnv === undefined) delete process.env[ZCODE_DATA_SCOPE_ENV_KEY];
     else process.env[ZCODE_DATA_SCOPE_ENV_KEY] = previousScopeEnv;
