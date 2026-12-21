@@ -52,6 +52,7 @@ import {
 import {
   OFFICIAL_MCP_AUTH_META_KEY,
   ZCODE_OFFICIAL_MCP_AUTH_TYPE,
+  ZCODE_PLUGIN_ID_ENV_KEY,
   type McpServerFailureKind,
   type OfficialMcpAuthFailureKind,
 } from "@zcode/shared";
@@ -66,6 +67,7 @@ import {
 import { normalizeMcpToolDescriptor } from "./descriptor.js";
 import {
   buildMcpStdioEnv,
+  checkMcpHttpEndpointAllowed,
   createMcpTransportFetch,
   type NetworkEgressEnvPolicy,
 } from "./network.js";
@@ -124,6 +126,31 @@ const MCP_RECOVERY_INITIAL_DELAY_MS = 1_000;
 const MCP_BUILTIN_RESTART_LIMIT = 5;
 const MCP_BUILTIN_RESTART_WINDOW_MS = 10 * 60_000;
 const DEFAULT_MCP_TIMEOUT_MS = 30_000;
+/** 官方文档类插件宿主加载重、启动慢：等核心 MCP 就绪后再逐个后台预热。 */
+const MCP_BACKGROUND_PREWARM_PLUGIN_IDS: ReadonlySet<string> = new Set([
+  "documents@zcode-plugins-official",
+  "pdf@zcode-plugins-official",
+  "presentations@zcode-plugins-official",
+  "spreadsheets@zcode-plugins-official",
+]);
+
+export function partitionMcpServerEntriesForStartup(
+  entries: ReadonlyArray<readonly [string, McpServerConfig]>,
+): {
+  eager: Array<readonly [string, McpServerConfig]>;
+  background: Array<readonly [string, McpServerConfig]>;
+} {
+  const eager: Array<readonly [string, McpServerConfig]> = [];
+  const background: Array<readonly [string, McpServerConfig]> = [];
+  for (const entry of entries) {
+    const config = entry[1];
+    const pluginId =
+      config.type === "stdio" ? config.env?.[ZCODE_PLUGIN_ID_ENV_KEY]?.trim().toLowerCase() : "";
+    if (pluginId && MCP_BACKGROUND_PREWARM_PLUGIN_IDS.has(pluginId)) background.push(entry);
+    else eager.push(entry);
+  }
+  return { eager, background };
+}
 /** 工具调用重试前等待重连的上限；实际等待还受调用剩余预算限制。 */
 const MCP_RECONNECT_WAIT_MS = 30_000;
 const MCP_TOOLS_REFRESH_ATTEMPTS = 3;
@@ -428,10 +455,18 @@ class NodeMcpAdapter implements McpPort {
     const disconnecting = Array.from(this.records.keys())
       .filter((name) => !configuredNames.has(name))
       .map((name) => this.disconnectServer(name));
-    const connecting = Object.entries(servers).map(([name, config]) =>
-      this.connectServer(name, config, options),
-    );
-    await Promise.all([...disconnecting, ...connecting]);
+    const { eager, background } = partitionMcpServerEntriesForStartup(Object.entries(servers));
+    const connecting = eager.map(([name, config]) => this.connectServer(name, config, options));
+    // 文档类重插件按顺序在后台预热：核心 MCP 先就绪，避免四个重插件宿主同时抢占
+    // CPU/磁盘/杀毒扫描导致全部连接超过 30 秒；每连接完成一个就发布一份工具目录。
+    const backgroundConnecting = (async () => {
+      await Promise.all(connecting.map((pending) => pending.catch(() => undefined)));
+      for (const [name, config] of background) {
+        if (options.signal?.aborted || this.closed) return;
+        await this.connectServer(name, config, options).catch(() => undefined);
+      }
+    })();
+    await Promise.all([...disconnecting, ...connecting, backgroundConnecting]);
 
     const statuses = await this.status();
     const tools = await this.listTools();
@@ -1813,6 +1848,22 @@ class NodeMcpAdapter implements McpPort {
     } = input;
     const signal = abortController.signal;
     const startedAt = Date.now();
+    if (config.type === "http" || config.type === "sse") {
+      const allowed = checkMcpHttpEndpointAllowed(config.url, this.env ?? process.env);
+      if (!allowed.allowed) {
+        this.logger?.warn("MCP server endpoint blocked by intranet policy", {
+          event: "mcp.server.endpoint_blocked",
+          mcpServerName: name,
+          reason: allowed.reason,
+          status: "failed",
+        });
+        return this.createStatus(config, "failed", {
+          error: allowed.reason,
+          errorCode: "MCP_ENDPOINT_BLOCKED_OFFLINE",
+          failureKind: "network_unreachable",
+        });
+      }
+    }
     if (input.oauthTrigger && config.type !== "stdio") {
       const oauthConfig = resolveAuthorizationCodeOAuthConfig(config);
       if (oauthConfig)

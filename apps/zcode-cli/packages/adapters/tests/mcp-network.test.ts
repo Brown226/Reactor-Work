@@ -4,7 +4,9 @@ import { dirname, delimiter, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   buildMcpStdioEnv,
+  checkMcpHttpEndpointAllowed,
   MCP_OFFLINE_NPM_ENV,
+  MCP_PUBLIC_ENDPOINTS_OVERRIDE_ENV,
   prependRunningNodeDirectory,
 } from "../src/mcp/network.js";
 
@@ -68,5 +70,42 @@ describe("MCP stdio environment", () => {
 
     expect(env["NPM_CONFIG_OFFLINE"]).toBe("false");
     expect(env.npm_config_offline).toBeUndefined();
+  });
+});
+
+describe("MCP HTTP endpoint intranet policy", () => {
+  it("allows loopback, private, link-local and intranet hostnames", () => {
+    for (const url of [
+      "http://127.0.0.1:23119/mcp",
+      "http://localhost:8000/mcp",
+      "http://10.0.0.8:9000/mcp",
+      "http://172.16.3.4/mcp",
+      "http://192.168.1.10/mcp",
+      "http://169.254.10.1/mcp",
+      "http://mcp-server:9000/mcp",
+      "http://reactor.corp/mcp",
+      "http://tools.internal/mcp",
+      "http://[::1]:9000/mcp",
+      "http://[fd00::1]:9000/mcp",
+    ]) {
+      expect(checkMcpHttpEndpointAllowed(url, {}), url).toEqual({ allowed: true });
+    }
+  });
+
+  it("blocks public internet endpoints fast unless explicitly overridden", () => {
+    for (const url of [
+      "https://api.hyper3d.com/api/mcp",
+      "https://api.tripo3d.ai/mcp",
+      "https://8.8.8.8/mcp",
+      "https://reactor.example.com/mcp",
+    ]) {
+      const verdict = checkMcpHttpEndpointAllowed(url, {});
+      expect(verdict.allowed, url).toBe(false);
+    }
+    expect(
+      checkMcpHttpEndpointAllowed("https://api.hyper3d.com/api/mcp", {
+        [MCP_PUBLIC_ENDPOINTS_OVERRIDE_ENV]: "1",
+      }),
+    ).toEqual({ allowed: true });
   });
 });

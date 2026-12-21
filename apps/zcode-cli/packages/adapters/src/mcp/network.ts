@@ -55,6 +55,58 @@ export function createMcpTransportFetch(options: {
   return (input, init) => withoutNetworkCapture(() => fetch(input, init));
 }
 
+export const MCP_PUBLIC_ENDPOINTS_OVERRIDE_ENV = "ZCODE_MCP_ALLOW_PUBLIC_ENDPOINTS";
+
+/**
+ * 内网隔离环境下的 HTTP/SSE MCP 地址准入：
+ * 只允许本机回环、私网 IP、单段内网主机名与常见内网域名后缀；公网地址直接快速失败，
+ * 避免内网机器卡 30 秒等待外网连接/OAuth discovery。确有需要时显式设置
+ * `ZCODE_MCP_ALLOW_PUBLIC_ENDPOINTS=1` 放开。
+ */
+export function checkMcpHttpEndpointAllowed(
+  urlString: string,
+  env: Record<string, string | undefined> = process.env,
+): { allowed: true } | { allowed: false; reason: string } {
+  if (env[MCP_PUBLIC_ENDPOINTS_OVERRIDE_ENV] === "1") return { allowed: true };
+  let url: URL;
+  try {
+    url = new URL(urlString);
+  } catch {
+    return { allowed: false, reason: `MCP endpoint is not a valid URL: ${urlString}` };
+  }
+  const hostname = url.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  if (
+    hostname === "localhost" ||
+    hostname.endsWith(".localhost") ||
+    hostname === "::1" ||
+    /^127\./.test(hostname)
+  ) {
+    return { allowed: true };
+  }
+  if (
+    /^10\./.test(hostname) ||
+    /^192\.168\./.test(hostname) ||
+    /^172\.(1[6-9]|2\d|3[01])\./.test(hostname) ||
+    /^169\.254\./.test(hostname) ||
+    /^f[cd][0-9a-f]{2}:/i.test(hostname) ||
+    /^fe80:/i.test(hostname)
+  ) {
+    return { allowed: true };
+  }
+  if (
+    !hostname.includes(".") ||
+    /\.(local|lan|internal|corp|intranet|localdomain)$/.test(hostname)
+  ) {
+    return { allowed: true };
+  }
+  return {
+    allowed: false,
+    reason:
+      `MCP endpoint blocked in intranet/offline mode: ${hostname}. ` +
+      `Set ${MCP_PUBLIC_ENDPOINTS_OVERRIDE_ENV}=1 to allow public endpoints explicitly.`,
+  };
+}
+
 function filterStringEnv(env: NodeJS.ProcessEnv): Record<string, string> {
   const result: Record<string, string> = {};
   for (const [key, value] of Object.entries(env)) {
