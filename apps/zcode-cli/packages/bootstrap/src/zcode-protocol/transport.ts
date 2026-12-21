@@ -45,6 +45,10 @@ const PLUGIN_READ_IMMEDIATE_METHODS = new Set<string>([
   zcodeProtocolMethods.pluginsDescribe,
   zcodeProtocolMethods.pluginsList,
   zcodeProtocolMethods.pluginsOverview,
+  // 插件引用目录是只读 Picker 投影；公司盘/EDR 环境下扫描插件目录可能耗时几十秒，
+  // 若排入串行队列会连带堵住 provider/refreshRegistry，发送消息要等到目录扫描完成。
+  zcodeProtocolMethods.pluginsReferenceCatalog,
+  zcodeProtocolMethods.pluginsReferenceCatalogWithCategory,
   // 扩展 settings.get 的只读查询；排在安装之后会让扩展激活等待整个安装。
   zcodeProtocolMethods.pluginsReadUserOptions,
   // `@` 面板候选项按键触发、只读；排队会让候选项落后于输入。

@@ -246,6 +246,54 @@ describe("MCP tool bridge", () => {
     ).toBeDefined();
   });
 
+  it("continues turn startup with connected MCP tools after the startup wait budget", async () => {
+    const sessionId = createSessionId("mcp-startup-budget");
+    const traceContext = createRootTraceContext({ sessionId });
+    const connect = Promise.withResolvers<
+      Awaited<ReturnType<McpPort["connectConfiguredServers"]>>
+    >();
+    const mcpPort = createMockMcpPort({
+      connectConfiguredServers: () => connect.promise,
+      listTools: async () => [
+        {
+          description: "Read documents",
+          serverName: "documents",
+          toolName: "lookup",
+        },
+      ],
+      toolListRevision: () => 1,
+    });
+    const runtime = createTestAgentRuntime(
+      sessionId,
+      {
+        mcp: {
+          servers: {
+            documents: { type: "stdio", command: "documents" },
+          },
+        },
+      },
+      {
+        eventStore: createTestSessionEventStore(),
+        mcpPort,
+        traceContext,
+      },
+    );
+    vi.useFakeTimers();
+    try {
+      const initialization = (
+        runtime as unknown as {
+          initializeMcp(trace: typeof traceContext): Promise<void>;
+        }
+      ).initializeMcp(traceContext);
+      await vi.advanceTimersByTimeAsync(2_000);
+      await initialization;
+      expect(runtime.getToolRegistry().get("mcp__documents__lookup")).toBeDefined();
+    } finally {
+      vi.useRealTimers();
+      connect.resolve({ statuses: {}, tools: [] });
+    }
+  });
+
   it("classifies the reserved node_repl js tool as high-risk system execution", () => {
     const registry = createToolRegistry();
     registerMcpTools(registry, createMockMcpPort(), [

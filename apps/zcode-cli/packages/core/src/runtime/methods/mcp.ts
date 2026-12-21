@@ -18,6 +18,8 @@ import type { McpServerWaitPort } from "../../tool/types.js";
 
 /** session 启动等待 OAuth 授权的上限；授权事务本身继续存活。agent-runtime 构造 McpSession 也用它。 */
 export const MCP_SESSION_OAUTH_AUTHORIZATION_TIMEOUT_MS = 15_000;
+/** 回合开始最多等待 MCP 启动多久；超时先用已连接工具继续，未完成连接在后续回合刷新。 */
+export const MCP_TURN_STARTUP_WAIT_MS = 2_000;
 
 export async function refreshWorkspaceTrustAdmission(
   runtime: AgentRuntimeInternal,
@@ -174,9 +176,13 @@ export async function initializeMcp(
 
   try {
     await refreshWorkspaceTrustAdmission(this, traceContext);
-    const snapshot = await startup;
+    // 工具版本号在等待前捕获，避免“启动刚好完成”与 listTools 之间漏掉刷新。
+    const revisionBeforeWait = mcpPort.toolListRevision?.();
+    const snapshot = await waitForMcpStartupWithinBudget(startup, MCP_TURN_STARTUP_WAIT_MS);
     this.shutdownSignal.throwIfAborted();
-    const registered = registerMcpTools(this.registry, mcpPort, snapshot.tools, {
+    const startupPending = snapshot === null;
+    const descriptors = snapshot ? snapshot.tools : await mcpPort.listTools();
+    const registered = registerMcpTools(this.registry, mcpPort, descriptors, {
       allowedTools: this.config.toolAllowlist,
       disallowedTools: this.config.toolDisallowlist,
       officialCuaServerNames: computeOfficialCuaServerNames(
@@ -191,8 +197,20 @@ export async function initializeMcp(
     }
     // A7：记住注册集合与签名，回合边界 refreshMcpToolsIfChanged 据此判断是否重注册。
     this.registeredMcpToolNames = registered;
-    this.mcpToolsSignature = mcpToolsSignature(snapshot.tools);
-    this.mcpToolListRevision = mcpPort.toolListRevision?.();
+    this.mcpToolsSignature = mcpToolsSignature(descriptors);
+    // 超时继续时记录等待前的版本号：后台启动完成后版本号会递增，下一回合可补齐工具。
+    this.mcpToolListRevision = revisionBeforeWait;
+    if (startupPending) {
+      this.logger?.warn("MCP startup wait budget exceeded; continuing with available tools", {
+        ...traceContextToLogContext(traceContext),
+        event: "mcp.startup.wait_budget_exceeded",
+        module: "core.runtime",
+        registeredToolCount: registered.length,
+        serverCount,
+        status: "waiting",
+        waitMs: MCP_TURN_STARTUP_WAIT_MS,
+      });
+    }
     this.logger?.info("MCP tools registered", {
       ...traceContextToLogContext(traceContext),
       event: "mcp.tools.registered",
@@ -200,6 +218,7 @@ export async function initializeMcp(
       registeredToolCount: registered.length,
       serverCount,
       status: "completed",
+      ...(startupPending ? { startupPending: true } : {}),
     });
   } catch (error) {
     this.mcpToolsRegistered = true;
@@ -212,6 +231,23 @@ export async function initializeMcp(
     });
   }
   this.mcpToolsRegistered = true;
+}
+
+async function waitForMcpStartupWithinBudget(
+  startup: Promise<McpConnectionSnapshot>,
+  waitMs: number,
+): Promise<McpConnectionSnapshot | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      startup,
+      new Promise<null>((resolve) => {
+        timer = setTimeout(() => resolve(null), waitMs);
+      }),
+    ]);
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
 }
 
 /**

@@ -927,6 +927,50 @@ describe("workspace presentation admission", () => {
     },
   );
 
+  it("does not let a slow plugin reference catalog block provider registry refresh", async () => {
+    const input = new PassThrough();
+    const output = new PassThrough();
+    const catalogGate = Promise.withResolvers<void>();
+    const entered: string[] = [];
+    const replies: string[] = [];
+    output.on("data", (chunk: Buffer) => replies.push(JSON.parse(chunk.toString()).id));
+    const connection = new ZCodeProtocolNdjsonConnection({
+      input,
+      output,
+      handleMessage: async (message) => {
+        if (!("id" in message) || !("method" in message)) return;
+        entered.push(message.method);
+        if (message.method === zcodeProtocolMethods.pluginsReferenceCatalogWithCategory) {
+          await catalogGate.promise;
+        }
+        return { id: message.id, result: {} };
+      },
+    });
+    connection.start();
+    try {
+      input.write(
+        [
+          frame({
+            id: "catalog",
+            method: zcodeProtocolMethods.pluginsReferenceCatalogWithCategory,
+          }),
+          frame({ id: "refresh", method: zcodeProtocolMethods.providerRefreshRegistry }),
+        ].join(""),
+      );
+      await vi.waitFor(() => expect(replies).toContain("refresh"));
+      expect(entered).toEqual([
+        zcodeProtocolMethods.pluginsReferenceCatalogWithCategory,
+        zcodeProtocolMethods.providerRefreshRegistry,
+      ]);
+      expect(replies).not.toContain("catalog");
+    } finally {
+      catalogGate.resolve();
+      input.end();
+      await connection.waitForClose();
+    }
+    expect(replies).toContain("catalog");
+  });
+
   it("drains every admitted catalog response after EOF", async () => {
     const input = new PassThrough();
     const output = new PassThrough();
