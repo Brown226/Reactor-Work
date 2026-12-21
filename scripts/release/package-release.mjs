@@ -25,7 +25,7 @@
  *   node scripts/release/package-release.mjs web --reuse-assets
  *   node scripts/release/package-release.mjs desktop web --out "E:\工作\Reactor-版本更新\V1.1.1"
  *
- * 设计约束（都是踩过的坑，见 docs/交付打包流程.md）：
+ * 设计约束（都是踩过的坑，见 docs/桌面端打包与交付.md）：
  * - 打包路径**不允许**卡在模型调用上：截图要静态拿，拿不到就留占位；
  * - 内容批量改完再一次性 build/save，别改一次建一次；
  * - save 之后不做冗余 `docker load` 验证，MANIFEST + sha256 才是门禁。

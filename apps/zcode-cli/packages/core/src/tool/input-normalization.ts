@@ -98,7 +98,7 @@ function readRuntimeValidationIssues(error: unknown): ToolInputValidationIssue[]
   const issues = (error as { issues?: unknown }).issues;
   if (!Array.isArray(issues)) return [];
   // 只保留可读 issue（带 path 数组、字符串 code 与 message）：首次输入校验按“有可读 issues”提前返回并原样输出
-  // （docs/model-tool-call-validation.md），其余 issue 留下会让模型收到 `InputValidationError: []`。
+  // （docs/04-Agent与对话/model-tool-call-validation.md），其余 issue 留下会让模型收到 `InputValidationError: []`。
   // 内置工具的 runtime schema 都是 zod 4，它的 issue 就是目标结构。
   return issues.filter(isReadableIssue);
 }

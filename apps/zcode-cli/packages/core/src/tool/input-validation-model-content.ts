@@ -10,7 +10,7 @@ const MAX_OTHER_ISSUE_LINES = 20;
 /** other 类 issue 的 message 最多保留的码元数。 */
 const MAX_OTHER_ISSUE_MESSAGE_LENGTH = 500;
 
-/** 工具入参不是合法 JSON 时给模型的文字（docs/model-tool-call-validation.md「Malformed tool input JSON」）。 */
+/** 工具入参不是合法 JSON 时给模型的文字（docs/04-Agent与对话/model-tool-call-validation.md「Malformed tool input JSON」）。 */
 export function createUnparsedToolInputModelContent(
   toolName: string,
   unparsed: UnparsedToolInput,
@@ -34,7 +34,7 @@ export function createInitialInputValidationModelContent(
 }
 
 /**
- * runtime parse 失败时给模型的 issues，规则见 docs/model-tool-call-validation.md。runtime issues（zod 4 的目标
+ * runtime parse 失败时给模型的 issues，规则见 docs/04-Agent与对话/model-tool-call-validation.md。runtime issues（zod 4 的目标
  * 结构与顺序）原样保留；provider schema 比 runtime schema 严格的地方由 JSON Schema issues 补上：
  * - runtime 在某个位置报 union 失败、JSON Schema 在同一位置没有报 union 失败时，换成 JSON Schema 在这个位置之下的 issues；
  * - 多余参数，以及 provider 要求、没有默认值、runtime 没报的缺参，追加在后面。

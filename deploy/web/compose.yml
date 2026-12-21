@@ -1,11 +1,12 @@
 services:
   reactor-web:
-    image: reactor-web:v1.1.1
+    image: reactor-web:v1.5.0
     container_name: reactor-web
     restart: unless-stopped
     ports:
       - "3030:3030"
     environment:
+      REACTOR_RELEASE_STAGE: ${REACTOR_RELEASE_STAGE:-1.5}
       # 每浏览器企业登录会话；不再下发部署级共享令牌。
       # 未登录访问只看到登录页，/api 与 /ws 一律 401。
       REACTOR_WEB_SESSION_AUTH: "1"

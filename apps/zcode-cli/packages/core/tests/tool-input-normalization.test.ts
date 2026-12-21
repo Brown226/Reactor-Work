@@ -289,7 +289,7 @@ describe("tool execution input normalization", () => {
     );
   });
 
-  // 规则见根目录 docs/model-tool-call-validation.md：JSON Schema 通过、runtime schema 失败时，
+  // 规则见根目录 docs/04-Agent与对话/model-tool-call-validation.md：JSON Schema 通过、runtime schema 失败时，
   // 在 validateInput、hook 与权限之前返回 InputValidationError。
   it("rejects a runtime-only parser issue before validateInput, hooks, and the handler", async () => {
     const sessionId = createSessionId("tool-input-runtime-only-issue");

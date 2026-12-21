@@ -7,7 +7,7 @@
  *
  * 用法（须在插件目录下执行，脚本按 cwd 解析 dist/mcp/server.js）：
  *   node scripts/smoke-stdio.mjs [drawing.dwg]
- * 省略参数时用仓库内 fixture（docs/审查板块原始数据/标准库测试文档）；
+ * 省略参数时用仓库内 fixture（docs/09-资料与数据/审查板块原始数据/标准库测试文档）；
  * sidecar 未发布（未跑 dotnet publish / scripts/prepare-file-tools-assets.mjs）或 fixture
  * 缺失时，该次调用按 SMOKE-SKIP 显式跳过并打印所缺项，不静默通过。
  * 退出码：0 通过；1 失败；2 有跳过的调用（未完整验证）。
@@ -33,7 +33,7 @@ const SIDECAR_MISSING_PATTERN = /DWG sidecar|sidecar 可执行文件|dwg-tools �
 
 // 仓库根：scripts → dwg-tools-plugin → packages → zcode-cli → apps → repoRoot
 const repoRoot = resolve(import.meta.dirname, "..", "..", "..", "..", "..");
-const fixtureRoot = resolve(repoRoot, "docs", "审查板块原始数据", "标准库测试文档");
+const fixtureRoot = resolve(repoRoot, "docs", "09-资料与数据", "审查板块原始数据", "标准库测试文档");
 const [, , dwgArg] = process.argv;
 const dwgPath = dwgArg ?? resolve(fixtureRoot, "FZ9HX011101B25A43SDACFC (15169HX-JPS01-001).dwg");
 

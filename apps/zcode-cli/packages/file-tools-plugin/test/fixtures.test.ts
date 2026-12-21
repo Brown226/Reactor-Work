@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { rasterizePdfPages } from "../src/raster.js";
 
 const REPO_ROOT = fileURLToPath(new URL("../../../../..", import.meta.url));
-const FIXTURE_DIR = join(REPO_ROOT, "docs", "审查板块原始数据", "标准库测试文档");
+const FIXTURE_DIR = join(REPO_ROOT, "docs", "09-资料与数据", "审查板块原始数据", "标准库测试文档");
 
 function fixture(name: string): string | null {
   const path = join(FIXTURE_DIR, name);

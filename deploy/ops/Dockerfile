@@ -8,7 +8,7 @@
 #
 # 构建：docker build -t reactor-ops:v<version> deploy/ops
 # 基础镜像默认 reactor-web:v<version>，可用 --build-arg BASE_IMAGE=... 覆盖。
-ARG BASE_IMAGE=reactor-web:v1.1.1
+ARG BASE_IMAGE=reactor-web:v1.5.0
 FROM ${BASE_IMAGE}
 
 USER root
@@ -29,3 +29,21 @@ ENV ZCODE_SERVER_WORKSPACE=/host \
     PORT=3040
 
 EXPOSE 3040
+# 首次启动且没有旧凭据数据时，自动生成运维台 root 工作区的 credential-secret；
+# 特权模式（REACTOR_WEB_PRIVILEGED=1）不经过普通用户沙箱初始化，缺这个文件会导致登录 502。
+RUN printf '%s\n' \
+      '#!/bin/sh' \
+      'set -e' \
+      'CRED_DIR="${ZCODE_DATA_BASE_DIR:-/data}/.reactor/v2"' \
+      'mkdir -p "$CRED_DIR"' \
+      'if [ ! -s "$CRED_DIR/credential-secret" ] && [ ! -s "$CRED_DIR/credentials.json" ]; then' \
+      '  umask 077' \
+      '  head -c 32 /dev/urandom > "$CRED_DIR/credential-secret"' \
+      '  chmod 600 "$CRED_DIR/credential-secret"' \
+      'fi' \
+      'exec "$@"' \
+      > /usr/local/bin/reactor-ops-entrypoint.sh \
+    && chmod +x /usr/local/bin/reactor-ops-entrypoint.sh
+
+ENTRYPOINT ["/usr/local/bin/reactor-ops-entrypoint.sh"]
+CMD ["node", "/app/server-dist/entry-http.js"]

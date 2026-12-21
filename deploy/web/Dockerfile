@@ -9,6 +9,8 @@
 ARG BASE_IMAGE=docker.1ms.run/library/node:24-bookworm-slim
 FROM ${BASE_IMAGE}
 
+ARG REACTOR_RELEASE_STAGE=1.5
+
 ARG NPM_REGISTRY=https://registry.npmmirror.com
 
 WORKDIR /app
@@ -98,6 +100,7 @@ RUN apt-get update \
 # 用符号链接落到持久卷：容器重建后会话仍在；同时不改 HOME，v1 凭据密文的
 # 环境推导键（platform + homedir + user）保持不变，否则旧凭据会解密失败。
 ENV NODE_ENV=production \
+    REACTOR_RELEASE_STAGE=${REACTOR_RELEASE_STAGE} \
     PORT=3030 \
     HOST=0.0.0.0 \
     ZCODE_WEB_STATIC_ROOT=/app/web-dist \

@@ -17,6 +17,7 @@ const REPO_ROOT = fileURLToPath(new URL("../../../../..", import.meta.url));
 const FIXTURE = join(
   REPO_ROOT,
   "docs",
+  "09-资料与数据",
   "审查板块原始数据",
   "标准库测试文档",
   "FZ9HX011101B25A43SDACFC (15169HX-JPS01-001)-审查报告-20260923-1133.docx",

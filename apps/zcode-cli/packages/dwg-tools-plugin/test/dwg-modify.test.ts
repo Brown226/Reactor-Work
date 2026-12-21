@@ -8,7 +8,7 @@ import test from "node:test";
 import { dwgModify, dwgModifyInputSchema } from "../src/tools/dwg-modify.js";
 
 const REPO_ROOT = fileURLToPath(new URL("../../../../..", import.meta.url));
-const FIXTURE_DIR = join(REPO_ROOT, "docs", "审查板块原始数据", "标准库测试文档");
+const FIXTURE_DIR = join(REPO_ROOT, "docs", "09-资料与数据", "审查板块原始数据", "标准库测试文档");
 const FIXTURE_DWG = join(FIXTURE_DIR, "FZ9HX011101B25A43SDACFC (15169HX-JPS01-001).dwg");
 
 /** sidecar 可执行文件（bin/Release 或 dotnet publish 输出）；没有则跳过端到端用例。 */

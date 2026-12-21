@@ -43,7 +43,7 @@ export function normalizeModelToolInput(
     // 会把参数错误错误地升级为整个模型请求失败。
     // 修复原因：原来降成普通的 {}，有必填参数的工具报“缺少参数”，没有必填参数的工具直接用空输入执行。
     // 现在返回带标记的 {}，executor 据此返回无法解析 JSON 的错误、不执行工具；标记不进 JSON，
-    // provider 历史与持久化仍是 {}（docs/model-tool-call-validation.md「Malformed tool input JSON」）。
+    // provider 历史与持久化仍是 {}（docs/04-Agent与对话/model-tool-call-validation.md「Malformed tool input JSON」）。
     return markUnparsedToolInput(input);
   }
   if (normalizedInput === null) {

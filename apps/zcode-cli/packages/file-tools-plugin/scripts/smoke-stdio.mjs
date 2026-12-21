@@ -7,7 +7,7 @@
  *
  * 用法（须在插件目录下执行，脚本按 cwd 解析 dist/mcp/server.js）：
  *   node scripts/smoke-stdio.mjs [office 文档] [pdf]
- * 省略参数时用仓库内 fixture（docs/审查板块原始数据/标准库测试文档）；fixture 不存在时
+ * 省略参数时用仓库内 fixture（docs/09-资料与数据/审查板块原始数据/标准库测试文档）；fixture 不存在时
  * 该次调用按 SMOKE-SKIP 显式跳过并打印原因，不会静默通过。
  * 退出码：0 通过；1 失败；2 有跳过的调用（未完整验证）。
  */
@@ -29,7 +29,7 @@ const MOVED_AWAY_TOOLS = ["ocr_scan", "dwg_modify", "dwg_graph"];
 
 // 仓库根：scripts → file-tools-plugin → packages → zcode-cli → apps → repoRoot
 const repoRoot = resolve(import.meta.dirname, "..", "..", "..", "..", "..");
-const fixtureRoot = resolve(repoRoot, "docs", "审查板块原始数据", "标准库测试文档");
+const fixtureRoot = resolve(repoRoot, "docs", "09-资料与数据", "审查板块原始数据", "标准库测试文档");
 const [, , docArg, pdfArg] = process.argv;
 const docPath = docArg ?? resolve(fixtureRoot, "智能辅助设计平台-软件说明书.docx");
 const pdfPath = pdfArg ?? resolve(fixtureRoot, "2.pdf");

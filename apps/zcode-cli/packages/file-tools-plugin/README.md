@@ -24,7 +24,7 @@ pnpm --filter @zcode/file-tools-plugin build
 pnpm --filter @zcode/file-tools-plugin typecheck
 pnpm --filter @zcode/file-tools-plugin lint
 
-# 测试（真实 fixture：docs/审查板块原始数据/标准库测试文档）
+# 测试（真实 fixture：docs/09-资料与数据/审查板块原始数据/标准库测试文档）
 pnpm --dir apps/zcode-cli/packages/file-tools-plugin exec tsx --test "test/*.test.ts"
 
 # MCP stdio 冒烟（spawn dist server；须在插件目录下执行，脚本按 cwd 解析 dist/mcp/server.js）

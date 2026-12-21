@@ -16,7 +16,7 @@
 # 启动：sh load-and-up.sh（或 docker compose -p reactor-ops -f compose.yml up -d）
 services:
   reactor-ops:
-    image: reactor-ops:v1.1.1
+    image: reactor-ops:v1.5.0
     container_name: reactor-ops
     restart: unless-stopped
     # 最高权限：宿主内核能力、宿主 PID 空间、宿主网络
@@ -24,6 +24,7 @@ services:
     pid: host
     network_mode: host
     environment:
+      REACTOR_RELEASE_STAGE: ${REACTOR_RELEASE_STAGE:-1.5}
       PORT: "3040"
       HOST: 0.0.0.0
       # 每浏览器企业登录；只允许 platform_admin

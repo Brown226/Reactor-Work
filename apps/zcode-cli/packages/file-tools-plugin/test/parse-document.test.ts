@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 import { parseDocument, parseDocumentInputSchema } from "../src/tools/parse-document.js";
 
 const REPO_ROOT = fileURLToPath(new URL("../../../../..", import.meta.url));
-const FIXTURE_DIR = join(REPO_ROOT, "docs", "审查板块原始数据", "标准库测试文档");
+const FIXTURE_DIR = join(REPO_ROOT, "docs", "09-资料与数据", "审查板块原始数据", "标准库测试文档");
 
 async function writeTempFile(name: string, content: string): Promise<string> {
   const dir = await mkdtemp(join(tmpdir(), "file-tools-test-"));

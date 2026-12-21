@@ -14,7 +14,7 @@ import {
 } from "../src/tools/pdf-research.js";
 
 const REPO_ROOT = fileURLToPath(new URL("../../../../..", import.meta.url));
-const FIXTURE_DIR = join(REPO_ROOT, "docs", "审查板块原始数据", "标准库测试文档");
+const FIXTURE_DIR = join(REPO_ROOT, "docs", "09-资料与数据", "审查板块原始数据", "标准库测试文档");
 
 /** 把对象列表拼成最小 PDF（连续对象号 + 手写 xref），避免测试依赖生成库。 */
 function assemblePdf(objects: string[], trailerExtra = ""): Buffer {

@@ -2,7 +2,7 @@
 // 无法解析的工具 JSON 标记
 // ============================================================
 // 模型发出的工具入参不是合法 JSON 时，adapter 把它换成带这个标记的 `{}`，executor 据此返回
-// 「无法解析的 JSON」错误，不执行工具（docs/model-tool-call-validation.md「Malformed tool input JSON」）。
+// 「无法解析的 JSON」错误，不执行工具（docs/04-Agent与对话/model-tool-call-validation.md「Malformed tool input JSON」）。
 //
 // 为什么是 symbol 键而不是原始字符串或 ModelToolCall 上的字段：tool_use 的 input 会进入 provider 历史与
 // 持久化 tool part，字符串在部分协议下不是合法的 tool_use input，冷恢复时也会变成

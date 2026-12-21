@@ -241,7 +241,7 @@ async function executeToolCallImpl(
     });
     let executionInput = preparedInitialInput.input;
     // 入参不是合法 JSON 时先返回这个错误，不再按 {} 做 schema 校验
-    // （docs/model-tool-call-validation.md「Malformed tool input JSON」）。必须看模型原始 input：
+    // （docs/04-Agent与对话/model-tool-call-validation.md「Malformed tool input JSON」）。必须看模型原始 input：
     // runtime schema 解析后会得到新对象，标记就没有了。
     const initialInputValidation =
       createUnparsedToolInputError(canonicalToolCall.name, canonicalToolCall.input) ??

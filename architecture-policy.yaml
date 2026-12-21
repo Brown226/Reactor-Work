@@ -2160,7 +2160,7 @@ exceptions:
   - id: unparsed-tool-input-unmanaged-file
     rule: unmanaged-new-file
     paths: [ apps/zcode-cli/packages/contracts/src/model/unparsed-tool-input.ts ]
-    reason: 按上游 v4 对齐的纯类型与标记模块（零 import）：用 Symbol.for 键标记「模型发出的工具入参不是合法 JSON」，让 executor 拒绝执行而不是带空输入跑（docs/model-tool-call-validation.md）。与同目录既有 model 契约文件同属未受管的 zcode-cli contracts，接管该目录需要单独的模块边界整理。
+    reason: 按上游 v4 对齐的纯类型与标记模块（零 import）：用 Symbol.for 键标记「模型发出的工具入参不是合法 JSON」，让 executor 拒绝执行而不是带空输入跑（docs/04-Agent与对话/model-tool-call-validation.md）。与同目录既有 model 契约文件同属未受管的 zcode-cli contracts，接管该目录需要单独的模块边界整理。
   - id: knowledge-weknora-connector-unmanaged-files
     rule: unmanaged-new-file
     paths:

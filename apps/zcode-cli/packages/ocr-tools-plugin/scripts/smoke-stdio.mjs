@@ -7,7 +7,7 @@
  *
  * 用法（须在插件目录下执行，脚本按 cwd 解析 dist/mcp/server.js）：
  *   node scripts/smoke-stdio.mjs [图片或 PDF]
- * 省略参数时用仓库内 fixture（docs/审查板块原始数据/标准库测试文档/2.pdf）。
+ * 省略参数时用仓库内 fixture（docs/09-资料与数据/审查板块原始数据/标准库测试文档/2.pdf）。
  * 开发态未显式设置 ZCODE_SKILL_ENGINE_ROOT 时，脚本按 officeEnginesEnv 的 dev 候选
  * （packages/desktop/bundled-tools/<platformKey>/office-engines）注入，便于本机冒烟；
  * 引擎缺失或 fixture 缺失时按 SMOKE-SKIP 显式跳过并打印原因，不静默通过。
@@ -35,7 +35,7 @@ const ENGINE_MISSING_PATTERN = /ENGINE_UNAVAILABLE|office-engines|office_skill_l
 
 // 仓库根：scripts → ocr-tools-plugin → packages → zcode-cli → apps → repoRoot
 const repoRoot = resolve(import.meta.dirname, "..", "..", "..", "..", "..");
-const fixtureRoot = resolve(repoRoot, "docs", "审查板块原始数据", "标准库测试文档");
+const fixtureRoot = resolve(repoRoot, "docs", "09-资料与数据", "审查板块原始数据", "标准库测试文档");
 const [, , fileArg] = process.argv;
 const targetPath = fileArg ?? resolve(fixtureRoot, "2.pdf");
 

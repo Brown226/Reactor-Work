@@ -81,7 +81,7 @@ export function validateInput(input: unknown, entry: ToolEntry): Error | undefin
 }
 
 /**
- * 模型发出的入参不是合法 JSON（adapter 留下的标记，docs/model-tool-call-validation.md「Malformed tool input JSON」）
+ * 模型发出的入参不是合法 JSON（adapter 留下的标记，docs/04-Agent与对话/model-tool-call-validation.md「Malformed tool input JSON」）
  * 时返回错误：在 schema 校验、validateInput、hook 与权限之前，工具不执行。必须看模型原始的 input 对象：
  * runtime schema 解析后会得到新对象，标记就没有了。
  */
@@ -139,7 +139,7 @@ export function validateInitialModelToolInput(
   const validation = validateJsonSchemaValue(input, entry.inputSchema);
   // 修复原因：JSON Schema 查不了 URL / regex 格式、exclusiveMinimum、去空白长度和 refine。原来这里只看
   // JSON Schema，这些输入一路通过 validateInput、hook 和权限（有的还弹确认窗），到 handler 才抛出原始
-  // ZodError JSON。runtime parser 报了可读 issues 时在这里返回，规则见 docs/model-tool-call-validation.md。
+  // ZodError JSON。runtime parser 报了可读 issues 时在这里返回，规则见 docs/04-Agent与对话/model-tool-call-validation.md。
   if (runtimeValidationIssues && runtimeValidationIssues.length > 0) {
     const issues = selectRuntimeFailureIssues(
       entry.inputSchema,

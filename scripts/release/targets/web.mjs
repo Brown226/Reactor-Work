@@ -135,6 +135,7 @@ function copyFileInto(source, target) {
 /** Web 端完整打包。 */
 export async function packageWeb(options) {
   const { version, deliveryRoot } = options;
+  process.env.REACTOR_RELEASE_STAGE = process.env.REACTOR_RELEASE_STAGE?.trim() || version.split(".").slice(0, 2).join(".");
   buildServerDist();
   buildWebDist();
   buildCliBundle();

@@ -123,6 +123,9 @@ export default defineConfig(({ mode, command }) => {
       },
     },
     define: {
+      __REACTOR_RELEASE_STAGE__: JSON.stringify(
+        process.env.REACTOR_RELEASE_STAGE?.trim() || "latest",
+      ),
       __ZCODE_VERSION__: JSON.stringify(
         resolveRemoteFrontendVersion(version, process.env.WEB_REMOTE_FRONTEND_VERSION),
       ),
