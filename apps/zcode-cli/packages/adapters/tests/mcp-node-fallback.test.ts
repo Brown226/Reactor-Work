@@ -78,6 +78,8 @@ describe("renderNodeFallbackShims", () => {
     expect(npx.content).toContain(NODE_FALLBACK_NPM_ROOT_ENV_KEY);
     expect(npx.content).toContain("/bin/npx-cli.js");
     expect(npx.content).toContain("npm_config_update_notifier");
+    expect(npx.content).toContain("npm_config_offline:=true");
+    expect(npx.content).toContain("npm_config_fetch_retries:=0");
     const node = shims.find((shim) => shim.name === "node")!;
     expect(node.content).not.toContain(NODE_FALLBACK_NPM_ROOT_ENV_KEY);
   });
@@ -96,6 +98,8 @@ describe("renderNodeFallbackShims", () => {
     }
     const npm = shims.find((shim) => shim.name === "npm.cmd")!;
     expect(npm.content).toContain(`"%${NODE_FALLBACK_NPM_ROOT_ENV_KEY}%\\bin\\npm-cli.js" %*`);
+    expect(npm.content).toContain('npm_config_offline=true');
+    expect(npm.content).toContain('npm_config_fetch_retries=0');
   });
 });
 
@@ -297,7 +301,7 @@ describe("createMcpNodeFallbackProvider", () => {
 
     expect(second).toBe(first);
     expect(first).toEqual({
-      binDir: join(root, "storage", "node-fallback", "v1"),
+      binDir: join(root, "storage", "node-fallback", "v2"),
       env: {
         [NODE_FALLBACK_EXEC_PATH_ENV_KEY]: fakeElectronExecPath,
         [NODE_FALLBACK_NPM_ROOT_ENV_KEY]: npmRoot,
@@ -321,7 +325,7 @@ describe("createMcpNodeFallbackProvider", () => {
     });
 
     await expect(provider.resolve()).resolves.toEqual({
-      binDir: join(root, "node-fallback", "v1"),
+      binDir: join(root, "node-fallback", "v2"),
       env: { [NODE_FALLBACK_EXEC_PATH_ENV_KEY]: fakeElectronExecPath },
     });
   });

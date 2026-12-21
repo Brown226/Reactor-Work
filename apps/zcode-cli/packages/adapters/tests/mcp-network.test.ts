@@ -4,6 +4,7 @@ import { dirname, delimiter, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   buildMcpStdioEnv,
+  MCP_OFFLINE_NPM_ENV,
   prependRunningNodeDirectory,
 } from "../src/mcp/network.js";
 
@@ -46,5 +47,26 @@ describe("MCP stdio environment", () => {
     );
 
     expect(env).toEqual({ Path: "C:\\ZCode\\Node;C:\\Windows\\System32" });
+  });
+
+  it("defaults npm/npx child processes to offline mode for internet-isolated machines", () => {
+    const env = buildMcpStdioEnv({ env: { PATH: "/usr/bin" } });
+
+    expect(env.npm_config_offline).toBe("true");
+    expect(env.npm_config_prefer_offline).toBe("true");
+    expect(env.npm_config_audit).toBe("false");
+    expect(env.npm_config_fund).toBe("false");
+    expect(env.npm_config_update_notifier).toBe("false");
+    expect(env.npm_config_fetch_retries).toBe("0");
+    expect(Object.keys(MCP_OFFLINE_NPM_ENV).every((key) => env[key] === MCP_OFFLINE_NPM_ENV[key])).toBe(
+      true,
+    );
+  });
+
+  it("preserves an explicit offline override from the process environment", () => {
+    const env = buildMcpStdioEnv({ env: { PATH: "/usr/bin", NPM_CONFIG_OFFLINE: "false" } });
+
+    expect(env["NPM_CONFIG_OFFLINE"]).toBe("false");
+    expect(env.npm_config_offline).toBeUndefined();
   });
 });

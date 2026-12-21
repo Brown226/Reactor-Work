@@ -7,13 +7,35 @@ import { applyNetworkEgressEnv, type NetworkEgressEnvPolicy } from "../network/s
 
 export type { NetworkEgressEnvPolicy };
 
+/**
+ * MCP 子进程的 npm/npx 默认离线策略：企业内网与互联网隔离，任何默认配置都不应主动联网
+ * 拉包、检查更新或重试请求；缺包时立刻失败，交给本地内置插件/资产兜底，而不是卡到超时。
+ * 仅作为默认值，server 自己的 env 可以在确实需要时显式覆盖。
+ */
+export const MCP_OFFLINE_NPM_ENV: Readonly<Record<string, string>> = {
+  npm_config_offline: "true",
+  npm_config_prefer_offline: "true",
+  npm_config_audit: "false",
+  npm_config_fund: "false",
+  npm_config_update_notifier: "false",
+  npm_config_fetch_retries: "0",
+  npm_config_fetch_timeout: "3000",
+};
+
 export function buildMcpStdioEnv(options: {
   env?: NodeJS.ProcessEnv;
   network?: NetworkEgressEnvPolicy;
 }): Record<string, string> {
   const sourceEnv = options.env ?? process.env;
+  const sanitized = sanitizeZCodeRuntimeEnv(filterStringEnv(sourceEnv));
+  for (const [key, value] of Object.entries(MCP_OFFLINE_NPM_ENV)) {
+    const exists = Object.keys(sanitized).some(
+      (candidate) => candidate.toLowerCase() === key.toLowerCase(),
+    );
+    if (!exists) sanitized[key] = value;
+  }
   return prependRunningNodeDirectory(
-    applyNetworkEgressEnv(sanitizeZCodeRuntimeEnv(filterStringEnv(sourceEnv)), {
+    applyNetworkEgressEnv(sanitized, {
       network: options.network,
       sourceEnv,
     }),

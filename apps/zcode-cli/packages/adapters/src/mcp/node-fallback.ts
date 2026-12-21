@@ -15,13 +15,23 @@ export const NODE_FALLBACK_EXEC_PATH_ENV_KEY = "ZCODE_NODE_FALLBACK_EXEC_PATH";
 export const NODE_FALLBACK_NPM_ROOT_ENV_KEY = "ZCODE_NODE_FALLBACK_NPM_ROOT";
 const NODE_FALLBACK_DIRECTORY_NAME = "node-fallback";
 /** shim 布局版本：shim 内容变化必须升级，保证正在执行的 shim 不会被改写成新内容。 */
-const NODE_FALLBACK_SHIM_LAYOUT = "v1";
+const NODE_FALLBACK_SHIM_LAYOUT = "v2";
 const NPM_CLI_ENTRY = "npm-cli.js";
 const NPX_CLI_ENTRY = "npx-cli.js";
 const SHIM_EXECUTABLE_MODE = 0o755;
 const EXECUTABLE_BITS = 0o111;
 const MISSING_ENV_EXIT_CODE = 127;
 const PATH_ENV_KEY = "PATH";
+/** 与 MCP_OFFLINE_NPM_ENV 同源：随包 npm/npx 默认离线，避免隔离网环境启动时尝试联网。 */
+const NPM_OFFLINE_SHIM_ENV: readonly (readonly [string, string])[] = [
+  ["npm_config_update_notifier", "false"],
+  ["npm_config_offline", "true"],
+  ["npm_config_prefer_offline", "true"],
+  ["npm_config_audit", "false"],
+  ["npm_config_fund", "false"],
+  ["npm_config_fetch_retries", "0"],
+  ["npm_config_fetch_timeout", "3000"],
+];
 
 export interface McpNodeFallback {
   /** 追加到 stdio MCP 子进程 PATH 末尾的 shim 目录。 */
@@ -84,8 +94,8 @@ function renderPosixShim(target: ShimTarget): string {
   if (target.npmEntry) {
     // 随包 npm 不是用户的全局 npm，不能提示用户去升级它；用户显式设置时保持原值。
     lines.push(
-      ': "${npm_config_update_notifier:=false}"',
-      "export npm_config_update_notifier",
+      ...NPM_OFFLINE_SHIM_ENV.map(([key, value]) => `: "\${${key}:=${value}}"`),
+      ...NPM_OFFLINE_SHIM_ENV.map(([key]) => `export ${key}`),
       `exec "$${NODE_FALLBACK_EXEC_PATH_ENV_KEY}" "$${NODE_FALLBACK_NPM_ROOT_ENV_KEY}/bin/${target.npmEntry}" "$@"`,
     );
   } else {
@@ -114,7 +124,9 @@ function renderWindowsShim(target: ShimTarget): string {
   ];
   if (target.npmEntry) {
     lines.push(
-      'if not defined npm_config_update_notifier set "npm_config_update_notifier=false"',
+      ...NPM_OFFLINE_SHIM_ENV.map(
+        ([key, value]) => `if not defined ${key} set "${key}=${value}"`,
+      ),
       `"%${NODE_FALLBACK_EXEC_PATH_ENV_KEY}%" "%${NODE_FALLBACK_NPM_ROOT_ENV_KEY}%\\bin\\${target.npmEntry}" %*`,
     );
   } else {
@@ -159,6 +171,8 @@ async function ensureShimFile(binDir: string, shim: NodeFallbackShimFile): Promi
     await rename(temporaryPath, shimPath);
   } catch (error) {
     await rm(temporaryPath, { force: true });
+    // 并发进程已写入同一份 shim 时 Windows rename 可能报 EPERM/EEXIST；目标内容一致即成功。
+    if (await isShimCurrent(shimPath, shim)) return;
     throw error;
   }
 }

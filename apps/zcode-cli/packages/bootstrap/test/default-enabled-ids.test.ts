@@ -4,7 +4,10 @@
  * packages/shared/src/plugin-marketplaces.ts 与 official-plugin-definitions.ts 注释）。
  */
 import assert from "node:assert/strict";
+import { existsSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 import { DEFAULT_ENABLED_OFFICIAL_PLUGIN_IDS as SHARED_IDS } from "@zcode/shared";
 import { DEFAULT_ENABLED_OFFICIAL_PLUGIN_IDS as BOOTSTRAP_IDS } from "../src/app/official-plugin-definitions.js";
 
@@ -46,5 +49,35 @@ test("defaultEnabled：移出的插件不再默认启用", () => {
     const id = `${name}@zcode-plugins-official`;
     assert.ok(!BOOTSTRAP_IDS.has(id), `bootstrap 仍默认启用 ${id}`);
     assert.ok(!SHARED_IDS.has(id), `shared 仍默认启用 ${id}`);
+  }
+});
+
+test("defaultEnabled：默认启用的官方插件 MCP 只用本地内置入口，不依赖 online 拉包或远端 URL", () => {
+  const packagesRoot = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
+  for (const id of BOOTSTRAP_IDS) {
+    if (!id.endsWith("@zcode-plugins-official")) continue;
+    const name = id.split("@")[0]!;
+    const manifestPath = join(packagesRoot, `${name}-plugin`, ".zcode-plugin", "plugin.json");
+    if (!existsSync(manifestPath)) continue;
+    const manifest = JSON.parse(readFileSync(manifestPath, "utf8")) as {
+      mcpServers?: Record<string, { type?: string; command?: string; args?: string[]; url?: string }>;
+    };
+    for (const [serverName, server] of Object.entries(manifest.mcpServers ?? {})) {
+      assert.ok(
+        server.type === undefined || server.type === "stdio",
+        `默认插件 ${id} 的 MCP ${serverName} 不是本地 stdio：${server.type}`,
+      );
+      assert.equal(server.url, undefined, `默认插件 ${id} 的 MCP ${serverName} 不应配置远端 URL`);
+      const command = (server.command ?? "").toLowerCase();
+      assert.ok(
+        !/^(npx|npm|pnpm|yarn|uvx|pip|pip3)(\.cmd|\.exe)?$/.test(command),
+        `默认插件 ${id} 的 MCP ${serverName} 不应通过包管理器在线拉取：${command}`,
+      );
+      const argsText = (server.args ?? []).join(" ");
+      assert.ok(
+        !/https?:\/\//i.test(argsText),
+        `默认插件 ${id} 的 MCP ${serverName} 参数不应包含远端地址：${argsText}`,
+      );
+    }
   }
 });
