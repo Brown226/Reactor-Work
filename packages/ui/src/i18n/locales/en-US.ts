@@ -9064,6 +9064,15 @@ const enUS: Record<string, string> = {
   "settings.computerUse.composerEntry.requiresEnabled":
     "Turn on Computer Use first to show this button in the composer.",
   "settings.computerUse.composerEntry.saveFailed": "Failed to save: {error}",
+  "settings.computerUse.engine.label": "Desktop control engine",
+  "settings.computerUse.engine.description":
+    "Auto prefers DeskDive and keeps Reactor native computer use as a fallback when DeskDive is paused or terminated. DeskDive only turns native off; Reactor native only skips DeskDive. Takes effect after restarting the app.",
+  "settings.computerUse.engine.requiresPlugin":
+    "Reactor native only requires the Computer Use switch above to be on.",
+  "settings.computerUse.engine.option.auto": "Auto (prefer DeskDive)",
+  "settings.computerUse.engine.option.deskdive": "DeskDive only",
+  "settings.computerUse.engine.option.native": "Reactor native only",
+  "settings.computerUse.engine.saveFailed": "Failed to save: {error}",
   "settings.computerUse.pluginDisabledHint":
     "The Computer Use plugin is not enabled. Enable it in Plugins to use Computer Use.",
   "settings.computerUse.unsupported.title": "Computer Use is unavailable here",

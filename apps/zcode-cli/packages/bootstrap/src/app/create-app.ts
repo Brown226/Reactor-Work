@@ -132,6 +132,14 @@ import {
 } from "./node-repl-browser-broker.js";
 import { resolveBuiltInNodeReplMcpServers } from "./built-in-node-repl.js";
 import {
+  DESKDIVE_MCP_SERVER_NAME,
+  REACTOR_DESKTOP_CONTROL_ENGINE_ENV,
+  ensureDeskDiveDaemon,
+  resolveDesktopControlEngine,
+  resolveDeskDiveRuntime,
+  shouldExposeNativeComputerUse,
+} from "./deskdive-runtime.js";
+import {
   ENGINEERING_MCP_SERVER_NAME,
   resolveEngineeringRuntime,
 } from "./engineering-runtime.js";
@@ -326,13 +334,42 @@ export async function createZCodeApp(options: ZCodeAppOptions): Promise<ZCodeApp
             },
             pluginTemplates,
           ).profiles;
+    const desktopPolicySnapshot = desktopPolicy.current();
     const pluginRuntimeFeatures = applyDesktopPolicyToRuntimeFeatures(
       resolvePluginRuntimeFeatures(pluginOutcome),
-      desktopPolicy.current(),
+      desktopPolicySnapshot,
     );
     // 工程能力随 CLI 内置，与 node_repl 同属 builtInMcpServers（见 docs/design/v2/engineering-mcp.md）。
     // 产物缺失时不注册，其他能力不受影响。
     const engineeringRuntime = resolveEngineeringRuntime({ logger });
+    // 桌面控制引擎：DeskDive 单二进制旁挂为内置 MCP server（stdio，`deskdive mcp`），
+    // 与官方 computer-use 共用同一道组织策略门（policy 为 null 的本地独立态不限制）。
+    // 引擎由设置页「桌面控制引擎」决定（Host 以 REACTOR_DESKTOP_CONTROL_ENGINE 注入 spawn env）：
+    // - auto（默认）：优先 DeskDive，同时保留 node_repl 原生 computer-use 作兜底（DeskDive 会话
+    //   paused/terminated 时 MCP 侧无法恢复，原生仍在，桌面能力不归零）；
+    // - deskdive：只注册 DeskDive，原生 computer-use 关闭（与接入初版行为一致）；
+    // - native：resolveDeskDiveRuntime 已按引擎返回 undefined，只走原生。
+    const desktopControlEnv = options.env ?? process.env;
+    const desktopControlEngine = resolveDesktopControlEngine(
+      desktopControlEnv[REACTOR_DESKTOP_CONTROL_ENGINE_ENV],
+    );
+    const deskDiveRuntime = resolveDeskDiveRuntime({
+      logger,
+      env: desktopControlEnv,
+      policy: desktopPolicySnapshot,
+    });
+    if (deskDiveRuntime) {
+      // 稳定调用前提：DeskDive 是单实例（runtime.lock），没有 daemon 时每个会话各自 spawn 的
+      // `deskdive.exe mcp` 会在多会话并发/残留进程时互相抢锁。先确保常驻 daemon 在运行，
+      // 各 mcp 客户端经本地 IPC 共享同一会话；失败只记 debug，不阻塞会话创建（单会话仍可直连）。
+      await ensureDeskDiveDaemon(deskDiveRuntime.executablePath, {
+        logger,
+        env: desktopControlEnv,
+      });
+    }
+    const nativeComputerUseEnabled =
+      pluginRuntimeFeatures.computerUse === true &&
+      shouldExposeNativeComputerUse(desktopControlEngine);
     const builtInMcpServers = {
       // node_repl 是两能力共用的宿主：策略否决某一侧时只摘掉那一侧的 root/env，
       // 两侧都被否决时返回 {}，宿主整体不注册。
@@ -341,14 +378,18 @@ export async function createZCodeApp(options: ZCodeAppOptions): Promise<ZCodeApp
         workingDirectory,
         capabilities: {
           browserUse: pluginRuntimeFeatures.browserUse === true,
-          computerUse: pluginRuntimeFeatures.computerUse === true,
+          computerUse: nativeComputerUseEnabled,
         },
       }),
       ...(engineeringRuntime
         ? { [ENGINEERING_MCP_SERVER_NAME]: engineeringRuntime.mcpServer }
         : {}),
+      ...(deskDiveRuntime ? { [DESKDIVE_MCP_SERVER_NAME]: deskDiveRuntime.mcpServer } : {}),
     };
-    const engineeringSkillRoots = engineeringRuntime ? [engineeringRuntime.skillRoot] : [];
+    const engineeringSkillRoots = [
+      ...(engineeringRuntime ? [engineeringRuntime.skillRoot] : []),
+      ...(deskDiveRuntime?.skillRoot ? [deskDiveRuntime.skillRoot] : []),
+    ];
     // MCP 配置变更源：接上后改 MCP 配置不需要重启会话（文件 watcher 订阅 .zcode/mcp.json 等）。
     // 创建失败只降级为「本会话读启动时的配置」，不能拖住会话创建。
     const mcpConfigurationSourcePending =

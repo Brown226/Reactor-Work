@@ -44,6 +44,9 @@ const localRuntimeScripts = [
   // （entries.ts 会抛「缺少 Windows 入口 shim」）。
   ...(target.os === "win32" ? ["prepare:preinstalled-entry-shim"] : []),
   ...(target.os === "win32" ? ["prepare:windows-runtime-host"] : []),
+  // DeskDive 桌面控制引擎（Windows x64 单二进制）：暂存到 bundled-tools/win32-x64/deskdive，
+  // 由 electron-builder 打进 resources/tools/deskdive；缺失时让打包失败，不产出缺引擎的安装包。
+  ...(target.os === "win32" && target.arch === "x64" ? ["prepare:deskdive"] : []),
   // 路线 0 快速路径边车（reactor-storage-prep.exe）：清单 --check + cargo build + stage 到 bundled-tools
   ...(target.os === "win32" ? ["prepare:storage-prep"] : []),
   // 路线 1b 影子监管试点（reactor-kernel-shadow.exe）：storage-prep 监督模式由独立 flag 启用

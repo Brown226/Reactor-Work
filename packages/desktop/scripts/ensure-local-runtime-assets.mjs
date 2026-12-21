@@ -80,6 +80,15 @@ const REQUIRED_LOCAL_RUNTIME_ASSETS = [
         },
       ]
     : []),
+  ...(target.os === "win32" && target.arch === "x64"
+    ? [
+        {
+          label: "DeskDive desktop engine",
+          script: "prepare:deskdive",
+          isReady: () => existsSync(join(bundledToolsRoot, "deskdive", "deskdive.exe")),
+        },
+      ]
+    : []),
   ...(nativeSearchReleasePlan.enabled
     ? [
         {

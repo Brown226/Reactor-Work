@@ -277,6 +277,21 @@ function assertPackagedCuaHelper(context) {
     throw new Error(`Packaged ZCode is missing bundled Computer Use Helper: ${appPath}`);
   }
 }
+
+function assertPackagedDeskDive(context) {
+  if (targetPlatform.os !== "win32" || targetPlatform.arch !== "x64") return;
+  const executablePath = join(
+    resolvePackagedResourcesDir(context),
+    "tools",
+    "deskdive",
+    "deskdive.exe",
+  );
+  if (!existsSync(executablePath)) {
+    throw new Error(
+      `[deskdive] 打包产物缺少内置桌面控制引擎（应来自 bundled-tools 的 tools/deskdive）: ${executablePath}`,
+    );
+  }
+}
 const shouldEnableWindowsVsign =
   process.platform === "win32" && process.env.ZCODE_ENABLE_WINDOWS_SIGN === "1";
 const commandStdoutMaxBuffer = 64 * 1024 * 1024;
@@ -862,6 +877,7 @@ export default {
     runTimedSync("afterPack:assertPackagedCuaSharp", () => assertPackagedCuaSharp(context));
     runTimedSync("afterPack:assertPackagedCuaKoffi", () => assertPackagedCuaKoffi(context));
     runTimedSync("afterPack:assertPackagedCuaHelper", () => assertPackagedCuaHelper(context));
+    runTimedSync("afterPack:assertPackagedDeskDive", () => assertPackagedDeskDive(context));
     runTimedSync("afterPack:assertPackagedMacElectronLocales", () =>
       assertPackagedMacElectronLocales(context),
     );
@@ -961,6 +977,17 @@ export default {
             to: "preinstalled-entry-shim",
             filter: ["**/*"],
           },
+          // DeskDive 桌面控制引擎（内置 stdio MCP server）。exe 与许可文件由 prepare:deskdive
+          // 从 third-party/deskdive/win32-x64 校验并暂存，避免安装包只带技能和注册逻辑却缺引擎本体。
+          ...(targetPlatform.arch === "x64"
+            ? [
+                {
+                  from: `bundled-tools/${targetPlatform.key}/deskdive`,
+                  to: "tools/deskdive",
+                  filter: ["**/*"],
+                },
+              ]
+            : []),
         ]
       : []),
     { from: resolve(workspaceRoot, noticesFileName), to: noticesFileName },

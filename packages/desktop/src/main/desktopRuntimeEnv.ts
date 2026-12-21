@@ -437,6 +437,10 @@ function resolveBundledLarkCliBinaryPath(): string | undefined {
   return resolveBundledRuntimeToolBinaryPath("lark-cli", "lark-cli");
 }
 
+function resolveBundledDeskDiveBinaryPath(): string | undefined {
+  return resolveBundledRuntimeToolBinaryPath("deskdive", "deskdive");
+}
+
 export function resolveBundledGlmBinaryPath(): string | undefined {
   return resolveBundledZCodeAgentBinaryPath();
 }
@@ -509,6 +513,7 @@ export function resolveDynamicWorkflowModeHostEnv(options: {
 export function buildHostProcessEnv(hostProcessLocalEnv: Record<string, string>) {
   const glmBinaryPath = resolveBundledGlmBinaryPath();
   const larkCliBinaryPath = resolveBundledLarkCliBinaryPath();
+  const deskDiveBinaryPath = resolveBundledDeskDiveBinaryPath();
   const resolvedGlmBinaryPath = resolveHostProcessBinaryEnv(
     "GLM_BINARY_PATH",
     hostProcessLocalEnv,
@@ -518,6 +523,11 @@ export function buildHostProcessEnv(hostProcessLocalEnv: Record<string, string>)
     "ZCODE_LARK_CLI_BINARY",
     hostProcessLocalEnv,
     larkCliBinaryPath,
+  );
+  const resolvedDeskDiveBinaryPath = resolveHostProcessBinaryEnv(
+    "REACTOR_DESKDIVE_PATH",
+    hostProcessLocalEnv,
+    deskDiveBinaryPath,
   );
   const dataBaseDir = getDataBaseDir();
   const rawInheritedEnv = {
@@ -616,6 +626,7 @@ export function buildHostProcessEnv(hostProcessLocalEnv: Record<string, string>)
       : {}),
     ...(resolvedGlmBinaryPath ? { GLM_BINARY_PATH: resolvedGlmBinaryPath } : {}),
     ...(resolvedLarkCliBinaryPath ? { ZCODE_LARK_CLI_BINARY: resolvedLarkCliBinaryPath } : {}),
+    ...(resolvedDeskDiveBinaryPath ? { REACTOR_DESKDIVE_PATH: resolvedDeskDiveBinaryPath } : {}),
   };
 }
 

@@ -106,10 +106,13 @@ export {
   appSettingsOccupationEnum,
   appSettingsPatchSchema,
   appSettingsSchema,
+  DESKTOP_CONTROL_ENGINE_MODES,
+  desktopControlEngineSchema,
   localeSchema,
   postUpdateReleaseNotesPayloadSchema,
   REPLY_LANGUAGE_MAX_LENGTH,
 } from "./validationAppSettings.js";
+export type { DesktopControlEngine } from "./validationAppSettings.js";
 export { isValidWslUser, WSL_USER_MAX_LENGTH, wslUserSchema } from "./wslUserValidation.js";
 export { zcodeTaskModeSchema } from "./zcode-task-mode-schema.js";
 

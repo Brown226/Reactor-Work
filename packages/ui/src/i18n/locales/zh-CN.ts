@@ -8583,6 +8583,15 @@ const zhCN: Record<string, string> = {
   "settings.computerUse.composerEntry.requiresEnabled":
     "需先开启电脑控制，才能在输入框显示该按钮。",
   "settings.computerUse.composerEntry.saveFailed": "保存失败：{error}",
+  "settings.computerUse.engine.label": "桌面控制引擎",
+  "settings.computerUse.engine.description":
+    "“自动”优先用 DeskDive，并保留 Reactor 原生电脑控制作为 DeskDive 暂停或终止时的兜底；“仅 DeskDive”关闭原生；“仅 Reactor 原生”不启用 DeskDive。重启应用后生效。",
+  "settings.computerUse.engine.requiresPlugin":
+    "选择“仅 Reactor 原生”时需同时开启上方的电脑控制开关。",
+  "settings.computerUse.engine.option.auto": "自动（DeskDive 优先）",
+  "settings.computerUse.engine.option.deskdive": "仅 DeskDive",
+  "settings.computerUse.engine.option.native": "仅 Reactor 原生",
+  "settings.computerUse.engine.saveFailed": "保存失败：{error}",
   "settings.computerUse.pluginDisabledHint": "电脑控制插件未启用。前往插件开启后即可使用电脑控制。",
   "settings.computerUse.unsupported.title": "当前环境暂不支持电脑控制",
   "settings.computerUse.unsupported.remoteDescription":

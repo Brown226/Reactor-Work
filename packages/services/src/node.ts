@@ -784,6 +784,7 @@ import {
   isZCodeCuaInternalFeatureEnabled,
   isCuaDevModeRequested,
   ZCODE_CUA_PLUGIN_AUTHORITY_ENV_KEY,
+  REACTOR_DESKTOP_CONTROL_ENGINE_ENV,
   type ZCodeAutomation,
   type ZCodeAutomationRun,
   getCapturedZCodeAgentTelemetryEnv,
@@ -3095,6 +3096,10 @@ export function createLocalServices(options: {
           noProxy: agentNetwork.noProxy,
           caCertPath: settings.httpProxyCaCertPath,
         }),
+        // 桌面控制引擎选择（设置页「桌面控制引擎」）：auto | deskdive | native。
+        // CLI bootstrap 在会话创建时读取，决定注册 DeskDive MCP / 原生 computer-use / 两者并行。
+        // 与 HTTP 代理同口径：spawn 时读取，改动后下次启动 Agent（重启应用）生效。
+        [REACTOR_DESKTOP_CONTROL_ENGINE_ENV]: settings.desktopControlEngine ?? "auto",
         // 把 host 解析出的权威 origin（含 settings 覆盖）下发给 agent，否则 agent 侧只按
         // env 推导，test env + 自定义端点时两侧信任判定的输入分叉、官方 MCP 整体 fail closed。
         ...buildAgentEndpointOriginEnv(await resolveCurrentZCodeEndpointOrigin()),

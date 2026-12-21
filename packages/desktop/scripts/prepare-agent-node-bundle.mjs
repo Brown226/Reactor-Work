@@ -359,6 +359,15 @@ const bundledSkillPack = {
   stagedPath: "packages/bundled-skills",
   topLevelPaths: ["README.md", "skills"],
 };
+// DeskDive 桌面引擎内置技能（deskdive-skills）：bootstrap 的 deskdive-runtime 按与 bundled-skills
+// 同款的候选目录在 zcode.cjs 旁找 packages/deskdive-skills。漏 stage 它，模型只拿到 MCP 工具、
+// 没有 observe→act / envelope / HUD 确认的使用说明。
+const deskDiveSkillPack = {
+  relativePath: "apps/zcode-cli/packages/bootstrap/deskdive-skills",
+  requiredPaths: ["deskdive/SKILL.md"],
+  stagedPath: "packages/deskdive-skills",
+  topLevelPaths: ["deskdive"],
+};
 const includedOfficialPluginTopLevelPaths = new Set([
   ".mcp.json",
   ".zcode-plugin",
@@ -566,6 +575,29 @@ function stageBundledSkillPack() {
   console.log(`[prepare:agent-bundle] staged bundled skill pack ${bundledSkillPack.stagedPath}`);
 }
 
+function stageDeskDiveSkillPack() {
+  const sourceRoot = resolve(repoRoot, deskDiveSkillPack.relativePath);
+  const targetRoot = resolve(glmDir, deskDiveSkillPack.stagedPath);
+  mkdirSync(targetRoot, { recursive: true });
+  for (const entryName of deskDiveSkillPack.topLevelPaths) {
+    const sourcePath = resolve(sourceRoot, entryName);
+    if (!existsSync(sourcePath)) continue;
+    cpSync(sourcePath, resolve(targetRoot, entryName), {
+      recursive: true,
+      filter: shouldCopyOfficialPluginAsset,
+    });
+  }
+  for (const relativePath of deskDiveSkillPack.requiredPaths) {
+    const stagedAssetPath = resolve(targetRoot, ...relativePath.split("/"));
+    if (!existsSync(stagedAssetPath)) {
+      throw new Error(
+        `[prepare:agent-bundle] missing staged deskdive skill asset: ${stagedAssetPath}`,
+      );
+    }
+  }
+  console.log(`[prepare:agent-bundle] staged deskdive skill pack ${deskDiveSkillPack.stagedPath}`);
+}
+
 // 工程能力（packages/services/src/engineering）：MCP server 入口 + 22 份技能正文。
 // bootstrap 的 resolveEngineeringRuntime 沿 glm 资源树找 packages/engineering，
 // 因此这里必须与 stageOfficialPlugins 同层落盘，不能塞进某个插件的子目录。
@@ -705,6 +737,7 @@ await stageBundle();
 stageOfficialPlugins();
 if (engineeringIncluded) stageEngineeringRuntime();
 stageBundledSkillPack();
+stageDeskDiveSkillPack();
 await stageBundledNpmRuntime();
 stageKoffiForCuaPlugin();
 stageSharpForNodeReplPlugin();

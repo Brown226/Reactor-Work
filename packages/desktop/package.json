@@ -21,6 +21,7 @@
     "prepare:preinstalled-entry-shim": "node scripts/build-windows-preinstalled-entry-shim.mjs",
     "prepare:glm": "node ../../scripts/download-glm.mjs",
     "prepare:agent-bundle": "node scripts/prepare-agent-node-bundle.mjs",
+    "prepare:deskdive": "node scripts/prepare-deskdive.mjs",
     "prepare:windows-cua-helper": "node scripts/prepare-windows-cua-helper.mjs",
     "prepare:windows-runtime-host": "node ../../scripts/build-windows-runtime-host.mjs",
     "prepare:native-search": "node ../../scripts/prepare-native-search-tools.mjs",

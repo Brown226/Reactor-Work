@@ -117,6 +117,23 @@ export async function stageAgentBundle({ repoRoot, platformKey, log = console.lo
     targetRoot: glmDir,
     platformKey,
   });
+  // DeskDive 桌面控制引擎的内置技能：bootstrap 的 deskdive-runtime 在 zcode.cjs 旁的
+  // glm/packages/deskdive-skills 找它。dev 链只走这里（不跑 prepare-agent-node-bundle），
+  // 不暂存的话 dev agent 只有 MCP 工具、没有 observe→act/envelope/HUD 用法技能。
+  const deskDiveSkillsSource = resolve(
+    repoRoot,
+    "apps",
+    "zcode-cli",
+    "packages",
+    "bootstrap",
+    "deskdive-skills",
+  );
+  if (existsSync(deskDiveSkillsSource)) {
+    cpSync(deskDiveSkillsSource, resolve(glmDir, "packages", "deskdive-skills"), {
+      recursive: true,
+    });
+    log(`[stage:agent-bundle] staged deskdive skills for dev self-seed`);
+  }
   log(`[stage:agent-bundle] staged ${stagedBundlePath}`);
   return { stagedBundlePath, stagedMetaPath };
 }

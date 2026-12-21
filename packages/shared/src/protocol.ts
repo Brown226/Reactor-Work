@@ -304,6 +304,11 @@ export interface AppSettings {
    * 关闭后按钮不再渲染，且不因重启或版本更新自愈，仅能在设置页重新开启。
    */
   computerUseComposerEntryHidden?: boolean;
+  /**
+   * 桌面控制引擎：auto（默认，优先 DeskDive + 原生兜底）| deskdive（仅 DeskDive）| native（仅 Reactor 原生）。
+   * 由 Host 在 spawn Agent 时注入 env REACTOR_DESKTOP_CONTROL_ENGINE，下次启动 Agent 生效。
+   */
+  desktopControlEngine?: "auto" | "deskdive" | "native";
   /** 自动归档旧会话的总开关 */
   taskAutoArchiveEnabled?: boolean;
   /** 自动归档修复后的一次性关闭标记；只用于设置迁移，不参与归档判断。 */
