@@ -1,7 +1,9 @@
 export {
+  applyDataScopeToDefaultSessionDbPath,
   createSqliteSessionStore,
   getDefaultSessionDbPath,
   openStartupSqliteSessionStore,
+  prepareScopedSessionDbPath,
   SqliteSessionStore,
 } from "./session-store/sqlite-session-store.js";
 export { createDwfJournalStore } from "./session-store/repositories/dwf-journal.js";

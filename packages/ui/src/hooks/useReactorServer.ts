@@ -179,11 +179,11 @@ export function useReactorServer(): UseReactorServerResult {
           window.location.reload();
           return true;
         }
-        // 身份切换即数据切换：**只有 host 判定必须换进程**时才重启。
+        // 身份切换即数据切换：**由 host 判定是否必须换进程**。
         //
-        // 判定在 host 侧（`requiresDataScopeSwitch`）：仅当本进程已按另一个企业 uid
-        // 解析过数据命名空间时才为 true。单人单机、或本进程仍是 local 态时一律不重启——
-        // 任务/会话索引固定在 ~/.reactor/v2，与登录身份无关，没有重启的理由。
+        // 判定在 host 侧（`requiresDataScopeSwitch`）：当前 scope 与登录 uid 不一致
+        // （含首次从 local 登录企业账号）时返回 true，必须重启让 Host/Agent 换数据根；
+        // 同账号重登 scope 未变则不重启。任务索引、会话库与记忆/审计都按 scope 分目录。
         // 登出同样不重启：原地把界面交回登录页。
         //
         // 重启必须排在状态刷新**之前**：刷新走 host 的登录态查询，过期会话的令牌刷新

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { homedir } from "node:os";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import {
@@ -10,6 +11,7 @@ import {
 import {
   applyDataScopeToDefaultSessionDbPath,
   getDefaultSessionDbPath,
+  prepareScopedSessionDbPath,
 } from "../src/storage/session-store/paths.js";
 
 /**
@@ -58,4 +60,39 @@ test("默认形态才改写：显式配置的 storage.sessionDbPath 原样保留
 test("本地态不改写任何默认路径", () => {
   delete process.env[ZCODE_DATA_SCOPE_ENV_KEY];
   assert.equal(applyDataScopeToDefaultSessionDbPath(defaultDbPath), defaultDbPath);
+});
+
+test("升级兜底：scoped 库缺失时复制全局旧库及其 WAL，不覆盖已有 scoped 库", () => {
+  const home = mkdtempSync(join(tmpdir(), "scoped-session-rescue-"));
+  try {
+    process.env[ZCODE_DATA_SCOPE_ENV_KEY] = "tiankd";
+    const legacyDir = join(home, USER_DATA_DIR_NAME, "cli", "db");
+    mkdirSync(legacyDir, { recursive: true });
+    const legacyDb = join(legacyDir, "db.sqlite");
+    writeFileSync(legacyDb, "legacy-messages", "utf8");
+    writeFileSync(`${legacyDb}-wal`, "legacy-wal", "utf8");
+
+    const scopedDb = join(
+      home,
+      USER_DATA_DIR_NAME,
+      ZCODE_USER_SCOPED_DATA_DIR_NAME,
+      "tiankd",
+      "cli",
+      "db",
+      "db.sqlite",
+    );
+    prepareScopedSessionDbPath(scopedDb, home);
+    assert.equal(readFileSync(scopedDb, "utf8"), "legacy-messages");
+    assert.equal(readFileSync(`${scopedDb}-wal`, "utf8"), "legacy-wal");
+
+    // 已有 scoped 库时，即使全局库还有别的数据也不覆盖。
+    writeFileSync(scopedDb, "scoped-messages", "utf8");
+    writeFileSync(legacyDb, "new-legacy-messages", "utf8");
+    prepareScopedSessionDbPath(scopedDb, home);
+    assert.equal(readFileSync(scopedDb, "utf8"), "scoped-messages");
+  } finally {
+    if (previous === undefined) delete process.env[ZCODE_DATA_SCOPE_ENV_KEY];
+    else process.env[ZCODE_DATA_SCOPE_ENV_KEY] = previous;
+    rmSync(home, { recursive: true, force: true });
+  }
 });

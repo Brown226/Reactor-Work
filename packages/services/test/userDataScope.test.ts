@@ -18,6 +18,7 @@ import {
   resetZCodeDataScopeCache,
   setDataBaseDir,
 } from "../src/paths.js";
+import { rescueUnscopedDataForCurrentScope } from "../src/userDataScope.js";
 
 /**
  * 用户数据隔离的纯契约（docs/已完成/已完成-用户数据隔离-命名空间与切换.md）。
@@ -150,6 +151,56 @@ test("注入的 local 优先于 marker：Host 不得回头读 marker 与 agent �
         "tasks-index.sqlite",
       ),
     );
+  } finally {
+    if (previousScopeEnv === undefined) delete process.env[ZCODE_DATA_SCOPE_ENV_KEY];
+    else process.env[ZCODE_DATA_SCOPE_ENV_KEY] = previousScopeEnv;
+    resetZCodeDataScopeCache();
+    setDataBaseDir(null);
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("升级兜底：scoped 数据缺失时复制全局任务库/会话库，已有 scoped 数据不覆盖", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "data-scope-rescue-"));
+  try {
+    setDataBaseDir(dir);
+    process.env[ZCODE_DATA_SCOPE_ENV_KEY] = "tiankd";
+    resetZCodeDataScopeCache();
+
+    const globalTaskPath = join(dir, ".reactor", "v2", "tasks-index.sqlite");
+    const globalDbPath = join(dir, ".reactor", "cli", "db", "db.sqlite");
+    await mkdir(join(dir, ".reactor", "v2"), { recursive: true });
+    await mkdir(join(dir, ".reactor", "cli", "db"), { recursive: true });
+    await writeFile(globalTaskPath, "legacy-tasks", "utf8");
+    await writeFile(globalDbPath, "legacy-messages", "utf8");
+
+    rescueUnscopedDataForCurrentScope();
+
+    const scopedTaskPath = join(
+      dir,
+      ".reactor",
+      ZCODE_USER_SCOPED_DATA_DIR_NAME,
+      "tiankd",
+      "v2",
+      "tasks-index.sqlite",
+    );
+    const scopedDbPath = join(
+      dir,
+      ".reactor",
+      ZCODE_USER_SCOPED_DATA_DIR_NAME,
+      "tiankd",
+      "cli",
+      "db",
+      "db.sqlite",
+    );
+    assert.equal(await readFile(scopedTaskPath, "utf8"), "legacy-tasks");
+    assert.equal(await readFile(scopedDbPath, "utf8"), "legacy-messages");
+
+    // 已有 scoped 数据优先，绝不能被全局路径反过来覆盖。
+    await writeFile(scopedTaskPath, "scoped-tasks", "utf8");
+    await writeFile(globalTaskPath, "changed-global-tasks", "utf8");
+    rescueUnscopedDataForCurrentScope();
+    assert.equal(await readFile(scopedTaskPath, "utf8"), "scoped-tasks");
   } finally {
     if (previousScopeEnv === undefined) delete process.env[ZCODE_DATA_SCOPE_ENV_KEY];
     else process.env[ZCODE_DATA_SCOPE_ENV_KEY] = previousScopeEnv;

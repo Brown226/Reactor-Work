@@ -34,8 +34,9 @@ export function resolveDesktopDataScope(env: Record<string, string | undefined> 
   if (cachedDataScope !== null) {
     return cachedDataScope;
   }
-  const override = sanitizeZCodeDataScope(env[ZCODE_DATA_SCOPE_ENV_KEY]);
-  cachedDataScope = override !== ZCODE_LOCAL_DATA_SCOPE ? override : readDataScopeMarker();
+  // 注入值（含显式 local）原样信任；变量不存在（手工启动）才回落 marker。
+  const injected = env[ZCODE_DATA_SCOPE_ENV_KEY]?.trim();
+  cachedDataScope = injected ? sanitizeZCodeDataScope(injected) : readDataScopeMarker();
   return cachedDataScope;
 }
 

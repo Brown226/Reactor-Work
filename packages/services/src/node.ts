@@ -53,6 +53,7 @@ import { createGenUiService } from "./gen-ui/node.js";
 /* eslint-disable max-lines -- host process 服务注册和启动装配需要集中维护，拆散后会更难追踪依赖注入顺序 */
 // Node.js service implementations — NOT safe to import in browser code
 import { createHash, randomBytes } from "node:crypto";
+import { rescueUnscopedDataForCurrentScope } from "#src/userDataScope.js";
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -1498,6 +1499,8 @@ export function createLocalServices(options: {
   // 导致 bun 这类只在 shell profile 里追加的命令在 ZCode Agent/终端里不可见。
   // 这里在所有本地服务启动前统一修正运行时环境，并顺带把内置 rg 注入 PATH，
   // 让 ZCode Agent、终端、认证 runtime 共用同一套命令解析结果。
+  // 恢复 1.5.0 丢失用户作用域后误写到全局目录的数据：仅补 scoped 缺失项，不覆盖不删除。
+  rescueUnscopedDataForCurrentScope();
   initializeRuntimeProcessEnv(options?.runtimeProcessEnvPatch);
 
   const desktopContextPromptEnabledRaw =

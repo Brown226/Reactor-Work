@@ -1,7 +1,6 @@
 import {
   isReactorServerManagedApiKey,
   sanitizeZCodeDataScope,
-  ZCODE_LOCAL_DATA_SCOPE,
   type ApiClient,
 } from "@zcode/shared";
 import type { ModelId, ProviderConfigObject, ProviderId } from "@zcode/provider";
@@ -1169,18 +1168,10 @@ export function createReactorServerService(
   /**
    * 本次登录是否必须重启应用才生效。
    *
-   * 判定只看一件事：本进程是否已按**另一个企业 uid** 解析过数据命名空间。
-   *
-   * 为什么只需要这一个条件：
-   *   - `getZCodeDataScope()` 有进程级缓存（paths.ts），本进程一旦按 uid A 起来就改不掉，
-   *     而记忆 / 审计的数据根按 scope 拼接，换人时必须换进程；
-   *   - 任务与会话索引固定在 `~/.reactor/v2/tasks-index.sqlite`，与登录身份无关，
-   *     所以「换账号后任务列表会串」不成立，不需要为它重启；
-   *   - 本进程仍是 `local`（单人单机最常见的形态）时没有旧 uid 的数据根要切，
-   *     直接进工作区即可 —— 2026-12-11 起不再重启。
-   *
-   * 保守方向：只有能确证「当前 scope 是别的 uid」才要求重启；读不到 scope 一律按不需要处理，
-   * 避免把单人场景又拖回 30 秒的重启等待。
+   * 任务索引、会话快照、Git 检查点与 CLI 会话库（消息正文）全部按 scope 分命名空间，
+   * 而 `getZCodeDataScope()` 有进程级缓存（paths.ts）：本进程启动时是 local 或别的 uid，
+   * 登录后都必须换进程才能让 Host / Agent 一起按新 scope 拉起，否则当前进程仍读写旧数据根，
+   * 新聊天会写进全局库、下次冷启动又“消失”。当前 scope 与目标 uid 相同（同账号重登）则不重启。
    */
   function requiresDataScopeSwitch(nextUid: string): boolean {
     let currentScope: string;
@@ -1189,7 +1180,6 @@ export function createReactorServerService(
     } catch {
       return false;
     }
-    if (currentScope === ZCODE_LOCAL_DATA_SCOPE) return false;
     return currentScope !== sanitizeZCodeDataScope(nextUid);
   }
 
@@ -1220,11 +1210,8 @@ export function createReactorServerService(
       REACTOR_SERVER_CREDENTIAL_KEYS.user,
       JSON.stringify(toUserInfo(result.user)),
     );
-    // 数据命名空间切换：只有本进程已按**别的 uid** 解析过 scope 时才需要。
-    //
-    // 原实现无条件写 marker 并让 Renderer 重启，单人单机场景每次登录都要等 30 秒以上
-    // （窗口先销毁、新进程再起）。而 tasks-index 与会话索引并不按 scope 分目录，
-    // 换账号本来就不会串任务，那次重启没有收益。现在只在真·多人换号时重启。
+    // 数据命名空间切换：当前 scope（含 local）与目标 uid 不同就必须重启，
+    // 任务索引与 CLI 会话库都按 scope 分目录，否则本进程写错库、下次启动“丢记录”。
     const dataScopeSwitchRequired = requiresDataScopeSwitch(result.user.uid);
     // marker 始终指向新 uid：下一次冷启动按新身份拉起记忆 / 审计的数据根。
     // 本进程不重启时这一行没有副作用（cachedDataScope 在启动时已固定）。

@@ -5,10 +5,16 @@
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 
-import { REACTOR_DESKTOP_POLICY_FILE_NAME, REACTOR_SERVER_API_KEY_SENTINEL } from "@zcode/shared";
+import {
+  REACTOR_DESKTOP_POLICY_FILE_NAME,
+  REACTOR_SERVER_API_KEY_SENTINEL,
+  sanitizeZCodeDataScope,
+  ZCODE_LOCAL_DATA_SCOPE,
+} from "@zcode/shared";
 
 import { createServiceLogger } from "../logger/serviceLogger.js";
-import { getZCodeDataRootDir } from "../paths.js";
+import { getZCodeDataRootDir, getZCodeDataScope } from "../paths.js";
+import { writeZCodeDataScopeMarker } from "../userDataScope.js";
 import { getReactorServerApiMode, writeReactorServerApiMode } from "../serverApiMode.js";
 import type { AuditBatchRequest, AuditBatchResponse } from "./auditContract.js";
 import { createReactorPolicyCache } from "./reactorPolicyCache.js";
@@ -147,6 +153,7 @@ export function createServerV2Service(
   let knowledgeCatalogWrite: Promise<void> = Promise.resolve();
   let policyInFlight: Promise<ReactorServerPolicyView> | null = null;
   let lastError: string | null = null;
+  let pendingDataScopeSwitchRequired = false;
   const managedMcp = createManagedMcpAccessor({
     credentials,
     credentialKey: SERVER_V2_CREDENTIAL_KEYS.mcpApiKey,
@@ -948,7 +955,7 @@ export function createServerV2Service(
         lastError: null,
         apiMode: "v2",
         apiModePending: getReactorServerApiMode(),
-        dataScopeSwitchRequired: false,
+        dataScopeSwitchRequired: pendingDataScopeSwitchRequired,
       };
     }
     let loggedIn = false;
@@ -991,11 +998,19 @@ export function createServerV2Service(
       lastError,
       apiMode: "v2",
       apiModePending: getReactorServerApiMode(),
-      // v2 协议不写数据命名空间 marker（`writeZCodeDataScopeMarker` 只存在于 legacy 服务），
-      // 记忆 / 审计的数据根因此不会按 uid 分目录，登录后不存在「本进程 scope 与身份不符」
-      // 的窗口 —— 恒为 false，登录成功直接进工作区。
-      dataScopeSwitchRequired: false,
+      dataScopeSwitchRequired: pendingDataScopeSwitchRequired,
     };
+  }
+
+  /** 登录身份对应的数据命名空间与当前进程不同（含 local → uid）时必须重启才能切换数据根。 */
+  function requiresDataScopeSwitch(nextUid: string): boolean {
+    let currentScope: string;
+    try {
+      currentScope = getZCodeDataScope();
+    } catch {
+      return false;
+    }
+    return currentScope !== sanitizeZCodeDataScope(nextUid);
   }
 
 
@@ -1084,6 +1099,10 @@ export function createServerV2Service(
         }
       : toUserInfo(profile);
     await saveUser(user);
+    // 与 legacy 登录一致：marker 在返回前同步落盘，Renderer 收到 dataScopeSwitchRequired 后重启，
+    // 新进程由 Main 按新 scope 拉起；任务索引、会话库与记忆/审计随之切到该用户命名空间。
+    pendingDataScopeSwitchRequired = requiresDataScopeSwitch(user.uid);
+    writeZCodeDataScopeMarker(user.uid, user.uid);
     if (user.mustChangePassword) {
       // 同 OAuth 分支：保留会话并返回已登录状态，交给强制改密弹窗处理。
       return getStatus();
@@ -1147,6 +1166,9 @@ export function createServerV2Service(
     await clearLocalSession(true);
     await policyCache.clear();
     lastError = null;
+    // 与 legacy 登出一致：数据命名空间回本地态，避免下一个登录账号读到上一个账号的会话。
+    pendingDataScopeSwitchRequired = false;
+    writeZCodeDataScopeMarker(ZCODE_LOCAL_DATA_SCOPE);
     if (options.onLogout) {
       await Promise.resolve(options.onLogout()).catch((error: unknown) => {
         logger.warn(undefined, "登出后钩子失败（本地会话已清理）", {

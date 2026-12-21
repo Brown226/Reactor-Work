@@ -58,9 +58,12 @@ export function getZCodeDataRootDir(): string {
   return join(getDataBaseDir(), USER_DATA_DIR_NAME);
 }
 
-/** 非项目对话共享的真实工作目录；默认 ~/.reactor/workspace/default。 */
+/** 非项目对话共享的真实工作目录；默认 {用户数据根}/workspace/default，企业用户走 users/{scope}/workspace/default。 */
 export function getConversationWorkspaceDir(): string {
-  return join(getZCodeDataRootDir(), "workspace", "default");
+  const scoped = getZCodeUserScopedDataRootDir();
+  return scoped
+    ? join(scoped, "workspace", "default")
+    : join(getZCodeDataRootDir(), "workspace", "default");
 }
 
 /** {dataBaseDir}/.reactor/v2 */
@@ -219,12 +222,13 @@ export function getFeedbackLogArchiveDir(): string {
 }
 
 export function getGitCheckpointIndexRootDir(): string {
-  return join(getZCodeDataRootDir(), "git-checkpoint-index");
+  const scoped = getZCodeUserScopedDataRootDir();
+  return join(scoped ?? getZCodeDataRootDir(), "git-checkpoint-index");
 }
 
-/** ~/.reactor/v2/tasks-index.sqlite */
+/** ~/.reactor/v2/tasks-index.sqlite（本地态）或 ~/.reactor/users/{scope}/v2/tasks-index.sqlite */
 export function getTasksIndexDatabasePath(): string {
-  return join(getAppConfigDir(), "tasks-index.sqlite");
+  return join(getUserScopedAppConfigDir(), "tasks-index.sqlite");
 }
 
 /** workspace 级身份键：远程优先使用 workspaceIdentity，本地回退 workspacePath。 */
@@ -240,9 +244,13 @@ export function getWorkspaceHash(workspacePath: string, workspaceIdentity?: stri
     .slice(0, 12);
 }
 
-/** ~/.reactor/v2/sessions/{workspaceHash} */
+/** ~/.reactor/v2/sessions/{workspaceHash}（本地态）或 users/{scope}/v2/sessions/{workspaceHash} */
 function getTaskSessionDir(workspacePath: string, workspaceIdentity?: string): string {
-  return join(getAppConfigDir(), "sessions", getWorkspaceHash(workspacePath, workspaceIdentity));
+  return join(
+    getUserScopedAppConfigDir(),
+    "sessions",
+    getWorkspaceHash(workspacePath, workspaceIdentity),
+  );
 }
 
 /** ~/.reactor/v2/sessions/{workspaceHash}/{taskId}.json */
