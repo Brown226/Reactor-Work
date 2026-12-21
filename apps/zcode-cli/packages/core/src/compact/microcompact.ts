@@ -11,7 +11,7 @@ import { estimateMessageTokens } from "./manual.js";
 
 export const MICROCOMPACT_CLEARED_TOOL_RESULT_PREFIX = "[Old tool result content cleared]";
 export const MICROCOMPACT_CLEARED_TOOL_RESULT_MESSAGE = "[Old tool result content cleared]";
-export const DEFAULT_MICROCOMPACT_KEEP_RECENT_TOOL_RESULTS = 5;
+export const DEFAULT_MICROCOMPACT_KEEP_RECENT_TOOL_RESULTS = 3;
 export const DEFAULT_MICROCOMPACT_IDLE_THRESHOLD_MINUTES = 60;
 export const DEFAULT_MICROCOMPACT_MIN_TOKEN_SAVINGS = 256;
 export const DEFAULT_MICROCOMPACT_THRESHOLD_RATIO = 0.9;
@@ -72,6 +72,9 @@ export interface LocalMicrocompactResult<T extends LocalMicrocompactMessage> {
 interface ToolResultCandidate {
   index: number;
   toolCallId: string;
+  toolName: string;
+  originalChars: number;
+  artifactPath?: string;
 }
 
 export function buildDefaultMicrocompactThreshold(autoCompactThreshold: number): number {
@@ -143,7 +146,7 @@ export function maybeLocalMicrocompactMessages<T extends LocalMicrocompactMessag
     if (!message) continue;
     messages[candidate.index] = {
       ...message,
-      content: buildClearedToolResultContent(),
+      content: buildClearedToolResultContent(candidate),
     };
   }
 
@@ -235,24 +238,51 @@ function collectCompactableToolResultGroups<T extends LocalMicrocompactMessage>(
     if (isMicrocompactClearedToolResultContent(message.content)) return;
     if (hasMediaToolResultContent(message.content)) return;
 
+    const text = modelMessageContentToText(message.content);
+    const candidate: ToolResultCandidate = {
+      index,
+      toolCallId: message.toolCallId,
+      toolName,
+      originalChars: text.length,
+      ...(extractArtifactPath(text) ? { artifactPath: extractArtifactPath(text) } : {}),
+    };
     if (!currentGroup) {
-      groups.push([{ index, toolCallId: message.toolCallId }]);
+      groups.push([candidate]);
       return;
     }
 
-    currentGroup.push({ index, toolCallId: message.toolCallId });
+    currentGroup.push(candidate);
   });
 
   flushCurrentGroup();
   return groups;
 }
 
-function buildClearedToolResultContent(): ModelMessageContent {
-  return MICROCOMPACT_CLEARED_TOOL_RESULT_MESSAGE;
+function buildClearedToolResultContent(candidate?: {
+  toolName?: string;
+  originalChars?: number;
+  artifactPath?: string;
+}): ModelMessageContent {
+  if (!candidate?.toolName) return MICROCOMPACT_CLEARED_TOOL_RESULT_MESSAGE;
+  const details = [`tool=${candidate.toolName}`, `originalChars=${candidate.originalChars ?? 0}`];
+  if (candidate.artifactPath) details.push(`artifact=${candidate.artifactPath}`);
+  return `${MICROCOMPACT_CLEARED_TOOL_RESULT_PREFIX} ${details.join(" ")}`;
+}
+
+function extractArtifactPath(text: string): string | undefined {
+  const persisted = text.match(/Full output saved to:\s*([^\r\n]+)/);
+  if (persisted?.[1]?.trim()) return persisted[1].trim();
+  const inline = text.match(/artifact(?:Path)?[=:]\s*([^\s,)\]]+)/i);
+  if (inline?.[1]?.trim()) return inline[1].trim().replace(/[,.;]+$/, "");
+  return undefined;
 }
 
 function isMicrocompactClearedToolResultContent(content: ModelMessageContent): boolean {
-  return modelMessageContentToText(content) === MICROCOMPACT_CLEARED_TOOL_RESULT_MESSAGE;
+  const text = modelMessageContentToText(content);
+  return (
+    text === MICROCOMPACT_CLEARED_TOOL_RESULT_MESSAGE ||
+    text.startsWith(MICROCOMPACT_CLEARED_TOOL_RESULT_PREFIX)
+  );
 }
 
 function hasMediaToolResultContent(content: ModelMessageContent): boolean {

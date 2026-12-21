@@ -80,13 +80,13 @@ describe(`${MARKER}: 同名同路径设备上的设置隔离`, () => {
           file,
           `---\nname: ${name}\ndescription: GUIDE_SKILL_${actor}\n---\n\nReturn GUIDE_SKILL_${actor}.\n`,
         );
-        expect((await runSSHCommand(target, `mkdir -p "$HOME/.zcode/skills/${name}"`)).code).toBe(
+        expect((await runSSHCommand(target, `mkdir -p "$HOME/.reactor/skills/${name}"`)).code).toBe(
           0,
         );
         await uploadSSHFixtureFile(
           target,
           file,
-          `/home/${target.username}/.zcode/skills/${name}/SKILL.md`,
+          `/home/${target.username}/.reactor/skills/${name}/SKILL.md`,
         );
       }
     }
@@ -149,10 +149,10 @@ describe(`${MARKER}: 同名同路径设备上的设置隔离`, () => {
       );
       await browser.waitUntil(
         async () =>
-          (await runSSHCommand(a, `test ! -e "$HOME/.zcode/skills/${name}/SKILL.md"`)).code === 0,
+          (await runSSHCommand(a, `test ! -e "$HOME/.reactor/skills/${name}/SKILL.md"`)).code === 0,
       );
       expect(
-        (await runSSHCommand(b, `cat "$HOME/.zcode/skills/${name}/SKILL.md"`)).stdout,
+        (await runSSHCommand(b, `cat "$HOME/.reactor/skills/${name}/SKILL.md"`)).stdout,
       ).toContain("GUIDE_SKILL_B");
       facts.deletedOnlyTargetSkill = true;
     } else {
@@ -176,7 +176,7 @@ describe(`${MARKER}: 同名同路径设备上的设置隔离`, () => {
         ).toBe(0);
         await uploadSSHFixtureFile(a, file, remoteFile);
         const installed = JSON.parse(
-          (await runSSHCommand(a, 'cat "$HOME/.zcode/server/current.json"')).stdout,
+          (await runSSHCommand(a, 'cat "$HOME/.reactor/server/current.json"')).stdout,
         );
         await $('input[placeholder="my-mcp-server"]').setValue(name);
         await $('input[placeholder="npx"]').setValue(`${installed.releaseDir}/runtime/node`);
@@ -189,7 +189,7 @@ describe(`${MARKER}: 同名同路径设备上的设置隔离`, () => {
       }
       await clickLabel("保存");
       let paths = "";
-      const lookup = `find "$HOME/.zcode" '${config.workspacePath}/.zcode' -type f \\( -name '*.json' -o -name '*.md' \\) -exec grep -lF '${name}' {} \\; 2>/dev/null || true`;
+      const lookup = `find "$HOME/.reactor" '${config.workspacePath}/.zcode' -type f \\( -name '*.json' -o -name '*.md' \\) -exec grep -lF '${name}' {} \\; 2>/dev/null || true`;
       await browser.waitUntil(
         async () => {
           paths = (await runSSHCommand(a, lookup)).stdout.trim();

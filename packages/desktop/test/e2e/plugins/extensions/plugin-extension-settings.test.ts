@@ -63,7 +63,7 @@ const evidence: Record<string, unknown> = {};
 const log = createExtensionLog();
 
 function cliPath(...segments: string[]): string {
-  return join(getE2EAppDataPaths().homeDir, ".zcode", "cli", ...segments);
+  return join(getE2EAppDataPaths().homeDir, ".reactor", "cli", ...segments);
 }
 
 async function seedFixtures(): Promise<void> {
@@ -82,14 +82,14 @@ async function readJson(path: string): Promise<Record<string, unknown>> {
   return JSON.parse(await readFile(path, "utf8").catch(() => "{}")) as Record<string, unknown>;
 }
 
-/** `~/.zcode/cli/config.json` 里本插件 user 层的选项。 */
+/** `~/.reactor/cli/config.json` 里本插件 user 层的选项。 */
 async function readConfigOptions(): Promise<Record<string, unknown>> {
   const config = await readJson(cliPath("config.json"));
   const plugins = (config.plugins ?? {}) as { options?: Record<string, Record<string, unknown>> };
   return plugins.options?.[PLUGIN_ID] ?? {};
 }
 
-/** `~/.zcode/cli/plugin-secrets.json` 里本插件 user 层的敏感值。 */
+/** `~/.reactor/cli/plugin-secrets.json` 里本插件 user 层的敏感值。 */
 async function readSecretOptions(): Promise<Record<string, unknown>> {
   const secrets = (await readJson(cliPath("plugin-secrets.json"))) as {
     user?: Record<string, Record<string, unknown>>;
@@ -221,7 +221,7 @@ async function scanLeaks(needle: string): Promise<{ roots: string[]; hits: strin
   return { roots, hits: [...new Set(hits)] };
 }
 
-/** `~/.zcode/cli/config.json` 里另一个插件 user 层的选项。 */
+/** `~/.reactor/cli/config.json` 里另一个插件 user 层的选项。 */
 async function readOtherConfigOptions(): Promise<Record<string, unknown>> {
   const config = await readJson(cliPath("config.json"));
   const plugins = (config.plugins ?? {}) as { options?: Record<string, Record<string, unknown>> };

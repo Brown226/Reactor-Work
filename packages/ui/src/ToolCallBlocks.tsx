@@ -1,4 +1,4 @@
-import { memo, type ReactNode, useContext, useEffect, useMemo, useState } from "react";
+import { memo, useContext, useEffect, useMemo, useState } from "react";
 import { SummaryIconOnlyContext } from "@/v4/conversationRowContext.js";
 import { useToolPresentationHostCapabilities } from "@/hooks/useToolPresentationHostCapabilities.js";
 import { ToolPresentationCapabilitiesProvider } from "@/ToolCallBlocks/presentationCapabilities.js";
@@ -15,7 +15,11 @@ import {
 } from "@/lib/toolCallSummary.js";
 import type { CodeViewerSource } from "@/lib/codeViewer.js";
 import { resolveToolCallRenderer } from "@/ToolCallBlocks/resolveRenderer.js";
-import * as PluginUi from "@/plugin-ui/index.js";
+import { usePluginUiToolBinding } from "@/plugin-ui/adapters/PluginUiProviders.js";
+import {
+  PluginUiToolCallBlock,
+  shouldRenderPluginUi,
+} from "@/plugin-ui/PluginUiToolCallBlock.js";
 import { resolveToolCallIdentity } from "@/lib/toolIdentity.js";
 import {
   readRawToolCallFileSummaries,
@@ -157,7 +161,7 @@ function ToolCallBlockComponent({
   authoritativeAgentType?: ToolCallBlockRenderContext["authoritativeAgentType"];
 }) {
   const presentationCapabilities = useToolPresentationHostCapabilities(workspacePath);
-  const inheritedPluginUi = PluginUi.usePluginUiToolBinding(toolCallNode.toolCall.toolId);
+  const inheritedPluginUi = usePluginUiToolBinding(toolCallNode.toolCall.toolId);
   const pluginUi = providedPluginUi ?? inheritedPluginUi;
   const { toolCall, childToolCalls } = toolCallNode;
   const { intl } = useZCodeIntl();
@@ -244,6 +248,7 @@ function ToolCallBlockComponent({
   // 这里恢复透传，保持历史交互；是否做“避免双预览”应改为更细粒度开关，而不是一刀切禁用。
   const toolPreviewCodeViewer: ToolCallBlockRenderContext["onOpenCodeViewer"] = onOpenCodeViewer;
 
+  const suppressChildSourceLabel = suppressSourceLabel || toolCall.toolName === "run_code";
   const childToolList = useMemo(
     () =>
       childToolCalls.length > 0 ? (
@@ -264,7 +269,7 @@ function ToolCallBlockComponent({
               onOpenPlanDetail={onOpenPlanDetail}
               onOpenWorkflowRun={onOpenWorkflowRun}
               onLoadFullToolCallFields={onLoadFullToolCallFields}
-              suppressSourceLabel={suppressSourceLabel}
+              suppressSourceLabel={suppressChildSourceLabel}
               showTodoToolCalls={showTodoToolCalls}
               disableSummaryContentAnimation={disableSummaryContentAnimation}
               animateDiffCountOnMount={animateDiffCountOnMount}
@@ -275,14 +280,17 @@ function ToolCallBlockComponent({
     [
       childToolCalls,
       depth,
+      disableSummaryContentAnimation,
+      animateDiffCountOnMount,
       onLoadFullToolCallFields,
       onOpenAutomationsMain,
       onOpenBrowserUrl,
       onOpenPlanDetail,
+      onOpenWorkflowRun,
       onOpenFileLink,
       showIcon,
       showTodoToolCalls,
-      suppressSourceLabel,
+      suppressChildSourceLabel,
       theme,
       codePreviewSettings,
       toolPreviewCodeViewer,
@@ -363,7 +371,6 @@ function ToolCallBlockComponent({
       showTodoToolCalls,
       sourceLabel,
       statusLabel,
-      suppressSourceLabel,
       theme,
       toolCallNode,
       toolPreviewCodeViewer,
@@ -380,7 +387,7 @@ function ToolCallBlockComponent({
     const Renderer = resolveToolCallRenderer(renderContext);
     // 插件声明与 session 绑定已由宿主校验，不能再用通用 renderer 身份截断入口。
     // 没有合法插件声明时仍保持共同注册表的专用工具优先级。
-    return PluginUi.shouldRenderPluginUi(renderContext) ? PluginUi.PluginUiToolCallBlock : Renderer;
+    return shouldRenderPluginUi(renderContext) ? PluginUiToolCallBlock : Renderer;
   }, [renderContext]);
   // early return 必须在所有 hook 之后（见上方注释说明的崩溃原因）
   if (!showTodoToolCalls && identity.family === "todo") {

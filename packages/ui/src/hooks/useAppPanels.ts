@@ -21,7 +21,12 @@ import type { EmbeddedBrowserOpenUrlRequest, IPlatformService } from "@zcode/sha
 import type { CodeViewerSource } from "@/lib/codeViewer.js";
 // 保活：side pane terminal 跨 workspace 会话上移到模块级 registry。
 // 关闭 terminal tab 时必须显式 release，杀掉 PTY，避免常驻 registry 造成孤儿进程。
-import { sidePaneTerminalSessionRegistry } from "@/terminal/sidePaneTerminalSessionRegistry.js";
+// 按需加载注册表，避免首屏为关闭路径静态引入 TerminalSession/@xterm/xterm。
+function releaseSidePaneTerminal(tabId: string) {
+  void import("@/terminal/sidePaneTerminalSessionRegistry.js")
+    .then((module) => module.sidePaneTerminalSessionRegistry.release(tabId))
+    .catch(() => undefined);
+}
 import {
   buildTaskSidePaneMemoryKey,
   getSidePaneCollapsedPreference,
@@ -99,12 +104,12 @@ import {
   type WorkspaceSidePaneState,
   type WorkspaceSidePaneTab,
 } from "@/lib/workspaceSidePane.js";
+import { openPluginUiSidePane } from "@/plugin-ui/sidePane/pluginUiSidePaneTab.js";
+import { usePluginUiPaneTarget } from "@/plugin-ui/adapters/pluginUiPaneSession.js";
 import {
   buildPluginUiSidePaneTabId,
-  openPluginUiSidePane,
-  usePluginUiPaneTarget,
-} from "@/plugin-ui/index.js";
-import type { OpenPluginUiSideTabRequest } from "@/plugin-ui/contract.js";
+  type OpenPluginUiSideTabRequest,
+} from "@/plugin-ui/contract.js";
 import type { ExtensionViewSidePaneTab } from "@/extension-slots/contract.js";
 import { buildFileViewerTab, useFileViewerRouter } from "@/extension-slots/index.js";
 import {
@@ -1766,7 +1771,7 @@ export function useAppPanels(options: {
             if (tab.type === "selection-side-chat") {
               closeSelectionSideChatRuntime(tab, signalSessionService);
             }
-            if (tab.type === "terminal") sidePaneTerminalSessionRegistry.release(tab.id);
+            if (tab.type === "terminal") releaseSidePaneTerminal(tab.id);
           }
         };
         for (const taskId of signal.taskIds) {
@@ -1987,7 +1992,7 @@ export function useAppPanels(options: {
       if (!(await closeBrowserTabsWithAuthority(closingTabs))) return;
       for (const tab of closingTabs) {
         if (tab.type === "selection-side-chat") closeSelectionSideChatRuntime(tab);
-        if (tab.type === "terminal") sidePaneTerminalSessionRegistry.release(tab.id);
+        if (tab.type === "terminal") releaseSidePaneTerminal(tab.id);
       }
       rememberClosedSidePaneTabs(closingTabs);
       const closingIds = closingTabs.map((tab) => tab.id);

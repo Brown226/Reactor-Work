@@ -10,6 +10,11 @@ export const ZCODE_AGENT_CA_CERT_ENV_KEY = "ZCODE_AGENT_CA_CERT";
 export const ZCODE_TOOL_ENV_PASSTHROUGH_ENV_KEY = "ZCODE_TOOL_ENV_PASSTHROUGH_JSON";
 /** Desktop Main 将服务端裁决的单功能灰度结果传给 Local/Remote Host。 */
 export const ZCODE_DESKTOP_CONTEXT_PROMPT_ENABLED_ENV = "ZCODE_DESKTOP_CONTEXT_PROMPT_ENABLED";
+/**
+ * 桌面控制引擎选择（Host 从 app 设置 desktopControlEngine 注入 Agent spawn env）：
+ * auto | deskdive | native；缺省 / 非法值按 auto 处理。见 docs/cua/deskdive-integration.md。
+ */
+export const REACTOR_DESKTOP_CONTROL_ENGINE_ENV = "REACTOR_DESKTOP_CONTROL_ENGINE";
 export const ZCODE_CUA_PRODUCT_HELPER_ENV_KEY = "ZCODE_CUA_PRODUCT_HELPER";
 /**
  * 官方插件市场的 CDN 分片开关（内网 fork 默认关闭）：

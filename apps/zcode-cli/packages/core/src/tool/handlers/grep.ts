@@ -170,6 +170,7 @@ export const grepToolEntry: ToolEntry = {
   resultBudget: {
     maxInlineBytes: MAX_GREP_MODEL_BYTES,
     maxModelBytes: MAX_GREP_MODEL_BYTES,
+    maxModelTokens: 6_000,
     strategy: "artifact",
     preview: {
       maxBytes: MAX_GREP_MODEL_BYTES,

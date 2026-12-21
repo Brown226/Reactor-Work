@@ -16,12 +16,12 @@ import { getE2EAppDataPaths } from "#e2e/helpers/desktop-app";
 import { resolveE2EStorageRoot } from "#e2e/helpers/e2e-runtime-paths";
 import { ensureSidePaneEntryVisible } from "#e2e/helpers/browser-side-pane";
 
-/** 把插件目录写进隔离 HOME 的 `~/.zcode/cli/config.json`（`plugins.dirs`），并启用为 `<name>@inline`。 */
+/** 把插件目录写进隔离 HOME 的 `~/.reactor/cli/config.json`（`plugins.dirs`），并启用为 `<name>@inline`。 */
 export async function writePluginDirsConfig(
   dirs: readonly string[],
   pluginIds: readonly string[],
 ): Promise<void> {
-  const configPath = join(getE2EAppDataPaths().homeDir, ".zcode", "cli", "config.json");
+  const configPath = join(getE2EAppDataPaths().homeDir, ".reactor", "cli", "config.json");
   const config = JSON.parse(await readFile(configPath, "utf8").catch(() => "{}")) as Record<
     string,
     unknown
@@ -49,7 +49,7 @@ export async function writePluginDirsConfig(
   );
 }
 
-// —— 日志：Main 以 [extension-host] / [extensions] 等前缀写进 ~/.zcode/v2/logs ——
+// —— 日志：Main 以 [extension-host] / [extensions] 等前缀写进 ~/.reactor/v2/logs ——
 
 async function readExtensionLogLines(): Promise<string[]> {
   const logDir =

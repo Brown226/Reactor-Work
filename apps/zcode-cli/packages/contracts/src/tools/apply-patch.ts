@@ -7,15 +7,31 @@ import type { ToolCallId, TraceId } from "../interfaces/shared.js";
 import { EditDiffHunkSchema, type DiffHunk } from "./edit.js";
 import { toToolJsonSchema } from "./json-schema.js";
 
-export const ApplyPatchInputSchema = z
+const ApplyPatchInputObjectSchema = z
   .object({
-    patch_text: z.string().describe("The full structured patch text to apply"),
+    patch_text: z.string().describe("The full freeform patch text to apply"),
   })
   .strict();
 
-export type ApplyPatchInput = z.infer<typeof ApplyPatchInputSchema>;
+/**
+ * Accepts the canonical `{ patch_text }` object plus freeform string / common aliases
+ * (`patch`, `input`). The provider schema stays a plain object for compatibility; the
+ * runtime schema normalizes string inputs before validation and permissions run.
+ */
+export const ApplyPatchInputSchema = z.preprocess((value) => {
+  if (typeof value === "string") return { patch_text: value };
+  if (value && typeof value === "object" && !Array.isArray(value)) {
+    const record = value as Record<string, unknown>;
+    if (typeof record.patch_text === "string") return record;
+    if (typeof record.patch === "string") return { patch_text: record.patch };
+    if (typeof record.input === "string") return { patch_text: record.input };
+  }
+  return value;
+}, ApplyPatchInputObjectSchema);
 
-export const ApplyPatchInputJsonSchema = toToolJsonSchema(ApplyPatchInputSchema);
+export type ApplyPatchInput = z.infer<typeof ApplyPatchInputObjectSchema>;
+
+export const ApplyPatchInputJsonSchema = toToolJsonSchema(ApplyPatchInputObjectSchema);
 
 export const ApplyPatchFileChangeSchema = z
   .object({

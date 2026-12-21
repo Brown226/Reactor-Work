@@ -21,9 +21,15 @@ export interface ModelIoJsonlEntry extends JsonObject {
   request?: ModelIoRequest;
   response?: ModelIoResponse;
   type?: string;
+  startedAt?: number | string;
+  completedAt?: number | string;
+  durationMs?: number;
+  model?: string;
+  requestId?: string;
+  attempt?: number;
 }
 
-interface ModelIoRequest extends JsonObject {
+export interface ModelIoRequest extends JsonObject {
   body?: JsonObject;
   bodyMessageOffset?: number;
   bodyMessagesKind?: string;
@@ -35,7 +41,7 @@ interface ModelIoRequest extends JsonObject {
   sdkMessagesKind?: string;
 }
 
-interface ModelIoResponse extends JsonObject {
+export interface ModelIoResponse extends JsonObject {
   text?: string;
   toolCalls?: unknown[];
 }
@@ -111,7 +117,7 @@ export function deriveTrajectoriesFromModelIoEntries(
   return deriveTrajectoriesFromEntries(trajectoryEntries, options);
 }
 
-async function readModelIoJsonl(inputPath: string): Promise<ModelIoJsonlEntry[]> {
+export async function readModelIoJsonl(inputPath: string): Promise<ModelIoJsonlEntry[]> {
   const content = await readFile(inputPath, "utf8");
   return content
     .split(/\r?\n/u)
@@ -127,7 +133,7 @@ async function readModelIoJsonl(inputPath: string): Promise<ModelIoJsonlEntry[]>
     });
 }
 
-function expandModelIoRecords(entries: readonly ModelIoJsonlEntry[]): ModelIoJsonlEntry[] {
+export function expandModelIoRecords(entries: readonly ModelIoJsonlEntry[]): ModelIoJsonlEntry[] {
   const expanded: ModelIoJsonlEntry[] = [];
   let previous: ModelIoJsonlEntry | undefined;
 

@@ -39,7 +39,7 @@ async function fixture() {
   roots.push(root);
   const source = join(root, "projects", REPO);
   const dataBaseDir = join(root, "data");
-  const worktree = join(dataBaseDir, ".zcode", "worktrees", BUCKET, REPO);
+  const worktree = join(dataBaseDir, ".reactor", "worktrees", BUCKET, REPO);
   const userConfigPath = join(root, "config.json");
   await writeFile(
     userConfigPath,
@@ -65,7 +65,7 @@ async function fixture() {
   await git(source, "init", "-q");
   await git(source, "add", ".");
   await git(source, "commit", "-q", "-m", "init");
-  await mkdir(join(dataBaseDir, ".zcode", "worktrees", BUCKET), { recursive: true });
+  await mkdir(join(dataBaseDir, ".reactor", "worktrees", BUCKET), { recursive: true });
   await git(source, "worktree", "add", "-q", "--detach", worktree);
   const env = { ZCODE_DATA_BASE_DIR: dataBaseDir };
   return { dataBaseDir, env, root, source, userConfigPath, worktree };

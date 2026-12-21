@@ -8,6 +8,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./runtime-env": "./src/runtimeEnv.ts",
+    "./user-data-dir": "./src/user-data-dir.ts",
     "./extracted-text": "./src/extractedTextArtifact.ts",
     "./testing/zipEntries": "./src/testing/zipEntries.ts",
     "./test-ids": "./src/test-ids.ts",

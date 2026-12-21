@@ -120,7 +120,7 @@ export function seedPluginCdnZipMarketplaceFixture(input: {
   lastUpdated?: string;
   localCatalog?: boolean;
 }): void {
-  const pluginStorageRoot = join(input.e2eHomeDir, ".zcode", "cli", "plugins");
+  const pluginStorageRoot = join(input.e2eHomeDir, ".reactor", "cli", "plugins");
   const marketplaceSourceRoot = join(
     input.e2eHomeDir,
     "fixtures",

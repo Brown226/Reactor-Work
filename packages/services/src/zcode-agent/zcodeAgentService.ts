@@ -467,6 +467,9 @@ const cuaOperationLogger = createServiceLogger("cua-operation-turn");
 const PLUGIN_MANAGEMENT_WORKSPACE_DIR_NAME = "plugin-workspace";
 // 状态探测完成后释放闲置的 MCP 子进程；只作用于控制面，不回收会话进程。
 const MCP_STATUS_LANE_IDLE_TIMEOUT_MS = 5 * 60_000;
+// 路线 0（无需打包）：插件管理专用 agent（plugin-workspace）只服务启动静态表/插件与技能查询等控制面请求，
+// 空闲时常驻约 170 MB Private；请求清空后 60 s 自动回收整棵进程树，后续插件操作按需重新拉起（已启用编译缓存）。
+const PLUGIN_MANAGEMENT_IDLE_TIMEOUT_MS = 60_000;
 // 官方 Claude marketplace 首次接入需要 clone/copy GitHub 仓库，30s 默认协议超时会杀掉健康 agent。
 // 插件市场管理属于低频网络 I/O 操作，单独放宽超时，不影响普通会话消息的实时失败边界。
 const PLUGIN_MANAGEMENT_REQUEST_TIMEOUT_MS = 5 * 60_000;
@@ -1163,6 +1166,8 @@ interface CreateZCodeAgentServiceBaseOptions extends Omit<
 > {
   /** 仅供 MCP 状态探测进程使用，不能把空闲回收传给 chat。 */
   mcpStatusIdleTimeoutMs?: number;
+  /** 插件管理专用 agent（plugin-workspace）空闲回收超时；默认 60 s。 */
+  pluginManagementIdleTimeoutMs?: number;
   /**
    * 会话事件观察者：供 Server-V2 会话上报聚合 turn/tool/usage 事实。
    * 必须同步、不能阻塞事件投递；抛错会被吞掉，不影响 Agent 主链路。
@@ -1475,6 +1480,10 @@ export function createZCodeAgentService(
     requestTimeoutMs: options?.requestTimeoutMs,
     resolveSpawnEnv: options?.resolveSpawnEnv,
     waitForSpawnAdmission: options?.waitForSpawnAdmission,
+    // 路线 0（无需打包）：plugin-workspace 的插件管理 agent 仅服务插件/技能查询等控制面请求，
+    // 启动期被 eager 拉起后空闲常驻 ~170 MB Private；沿用 mcp-status lane 的 drain 后空闲回收机制，
+    // 空闲 60 s 自动回收整棵进程树，后续插件操作会按需重新拉起（getPluginManagementClient 每次取新 client 并重新 wire）。
+    idleTimeoutMs: options?.pluginManagementIdleTimeoutMs ?? PLUGIN_MANAGEMENT_IDLE_TIMEOUT_MS,
   });
   // 合并时误删了独立进程：mcp/list 的慢握手会堵住串行 stdio 队列，连带卡住插件卸载。
   // 恢复专用控制面进程及空闲回收；共享 workspace 路径，不共享请求队列或 watchdog。
@@ -1725,6 +1734,8 @@ export function createZCodeAgentService(
     PendingSessionRuntimePreferencesRequest
   >();
   const activeClientsByWorkspaceKey = new Map<string, ActiveWorkspaceClient>();
+  // 等待首个本地工作区 agent 就绪的插件列表 caller（启动静态表复用主工作区 agent，避免拉起 plugin-workspace agent）。
+  const localWorkspaceClientWaiters = new Set<() => void>();
   const interactionPreferenceSyncByClient = new WeakMap<ZCodeProtocolClient, Promise<void>>();
   let latestAppRuntimePreferences: ZCodeAgentAppRuntimePreferences | undefined;
   /** 服务端「提供」的进程内单次读取；见 resolveDynamicWorkflowGate 的注释。 */
@@ -4148,6 +4159,47 @@ export function createZCodeAgentService(
     return resolveSessionDirectories(params, directorySessionId);
   }
 
+  function findReusableLocalWorkspaceClient(): ZCodeProtocolClient | undefined {
+    for (const active of activeClientsByWorkspaceKey.values()) {
+      if (!isLocalActiveWorkspaceClient(active.workspace)) continue;
+      if (!isReusableActiveClientEntry(active.workspace, active)) continue;
+      if (active.client.isDisposed) continue;
+      return active.client;
+    }
+    return undefined;
+  }
+
+  function notifyLocalWorkspaceClientActive(): void {
+    if (!findReusableLocalWorkspaceClient()) return;
+    for (const notify of localWorkspaceClientWaiters) notify();
+  }
+
+  function waitForReusableLocalWorkspaceClient(
+    timeoutMs: number,
+  ): Promise<ZCodeProtocolClient | undefined> {
+    const existing = findReusableLocalWorkspaceClient();
+    if (existing) return Promise.resolve(existing);
+    // 没有正在启动的工作区 agent（欢迎页 / 已全部释放）时不要空等，直接回落插件控制面。
+    if (waitingWorkspaceStartups.size === 0) return Promise.resolve(undefined);
+    return new Promise((resolve) => {
+      let settled = false;
+      const finish = (client: ZCodeProtocolClient | undefined) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        localWorkspaceClientWaiters.delete(check);
+        resolve(client);
+      };
+      const check = () => {
+        const client = findReusableLocalWorkspaceClient();
+        if (client) finish(client);
+      };
+      const timer = setTimeout(() => finish(undefined), Math.max(timeoutMs, 1));
+      timer.unref?.();
+      localWorkspaceClientWaiters.add(check);
+    });
+  }
+
   async function getOrStartReadOnlyClient(
     params: ZCodeAgentWorkspaceTarget,
     existingClient?: ZCodeProtocolClient,
@@ -4179,6 +4231,7 @@ export function createZCodeAgentService(
       dynamicWorkflowPolicyMode: "disabled",
     };
     activeClientsByWorkspaceKey.set(workspaceKey, entry);
+    notifyLocalWorkspaceClientActive();
     const interactionPreferencesReady = (async () => {
       let appliedSnapshot: ZCodeAgentAppRuntimePreferences | undefined;
       while (latestAppRuntimePreferences && latestAppRuntimePreferences !== appliedSnapshot) {
@@ -4419,6 +4472,23 @@ export function createZCodeAgentService(
     const client = await pluginProcessManager.getClient(workspace);
     wireClient(client, workspace, "plugin");
     return client;
+  }
+
+  /**
+   * 插件只读列表优先复用已存在的主工作区本地 agent（它本就随 workspace 启动）；
+   * 启动期工作区 agent 正在准备时做有界等待，超时/欢迎页等无 carrier 场景才拉起专用
+   * plugin-workspace agent。插件变更类操作仍走 getPluginManagementClient() 的控制面进程。
+   */
+  async function getPluginsListClient(): Promise<{ client: ZCodeProtocolClient; shared: boolean }> {
+    const dedicatedRunning = pluginProcessManager
+      .listManagedProcesses()
+      .some((runtime) => !runtime.client.isDisposed);
+    if (dedicatedRunning) {
+      return { client: await getPluginManagementClient(), shared: false };
+    }
+    const shared = await waitForReusableLocalWorkspaceClient(15_000);
+    if (shared) return { client: shared, shared: true };
+    return { client: await getPluginManagementClient(), shared: false };
   }
 
   // 全局工作流的载体运行时选择：
@@ -5378,11 +5448,8 @@ export function createZCodeAgentService(
     },
 
     async listPlugins(params: ZCodeAgentPluginViewParams) {
-      const requestPluginsList = async () => {
-        const client = await getPluginManagementClient();
-        // plugins/list 只读取本地 plugin metadata，与 mcp/list 一样走默认协议超时，
-        // 这样 stale client 能在合理时间内触发回收并重试，而不是被 5 分钟市场 I/O 超时拖住。
-        return client.request(
+      const requestFrom = (client: ZCodeProtocolClient) =>
+        client.request(
           zcodeProtocolMethods.pluginsList,
           {
             workspace: buildWorkspaceRef(params),
@@ -5390,9 +5457,23 @@ export function createZCodeAgentService(
           },
           zcodePluginsListResultSchema,
         );
+      const requestPluginsList = async (preferShared: boolean) => {
+        if (!preferShared) return requestFrom(await getPluginManagementClient());
+        const target = await getPluginsListClient();
+        try {
+          return await requestFrom(target.client);
+        } catch (error) {
+          // 复用的工作区 agent 可能刚被工作区释放/回收：只读插件列表回落到专用控制面进程重试一次。
+          if (!target.shared) throw error;
+          logger.info(undefined, "插件列表复用工作区 agent 失败，回落专用控制面进程重试", {
+            workspaceKey: resolveWorkspaceKey(params),
+            message: error instanceof Error ? error.message : String(error),
+          });
+          return requestFrom(await getPluginManagementClient());
+        }
       };
       try {
-        return await requestPluginsList();
+        return await requestPluginsList(true);
       } catch (error) {
         if (!isProtocolRequestTimeout(error, zcodeProtocolMethods.pluginsList)) {
           throw error;
@@ -5405,7 +5486,7 @@ export function createZCodeAgentService(
         // 插件列表只读取 CLI plugin metadata。若旧 agent 进程还活着但协议不回包，
         // 第一次 plugins/list 超时后不能继续复用 stale client。process manager 会在超时时回收该 client，
         // 这里对幂等的列表请求重试一次，让设置页可从重新拉起的 app-server 自动恢复。
-        return await requestPluginsList();
+        return await requestPluginsList(false);
       }
     },
 

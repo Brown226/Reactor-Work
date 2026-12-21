@@ -33,7 +33,7 @@ async function findE2EAppServerPids(homeDir: string): Promise<number[]> {
       // CLI 启动后把进程标题改成 zcode-cli，会覆盖 cmdline；两种形态都要认。
       if (!cmdline.includes("app-server") && !cmdline[0]?.startsWith("zcode-cli")) continue;
       const cwd = await readlink(`/proc/${entry}/cwd`);
-      if (cwd.startsWith(`${homeDir}/`) && !cwd.includes("/.zcode/")) pids.push(Number(entry));
+      if (cwd.startsWith(`${homeDir}/`) && !cwd.includes("/.reactor/")) pids.push(Number(entry));
     } catch {
       // 进程在扫描期间退出或不可读：跳过。
     }

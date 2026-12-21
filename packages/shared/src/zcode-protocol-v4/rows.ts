@@ -210,6 +210,18 @@ export const cuaAppIdentitySchema = z
   .strict();
 export type CuaAppIdentity = z.infer<typeof cuaAppIdentitySchema>;
 
+export const toolCallChildRowSchema = z.object({
+  toolCallId: z.string(),
+  toolName: z.string(),
+  status: z.enum(["inputStreaming", "pendingApproval", "running", "success", "error", "cancelled"]),
+  input: z.unknown().optional(),
+  output: toolOutputSchema.optional(),
+  error: z.object({ code: z.string(), message: z.string() }).optional(),
+  startedAt: timestampSchema.optional(),
+  endedAt: timestampSchema.optional(),
+});
+export type ToolCallChildRow = z.infer<typeof toolCallChildRowSchema>;
+
 export const toolCallRowSchema = z.object({
   ...rowBaseFields,
   kind: z.literal("toolCall"),
@@ -222,6 +234,8 @@ export const toolCallRowSchema = z.object({
   input: z.unknown().optional(),
   cuaApp: cuaAppIdentitySchema.optional(),
   output: toolOutputSchema.optional(),
+  /** Nested tool calls executed inside this tool (e.g. run_code child calls), grouped under the parent row. */
+  childCalls: z.array(toolCallChildRowSchema).max(64).optional(),
   // display 解析失败只丢这张卡的载荷，不拒整条 row（理由见 toolDisplay.ts 的 toolOutputSchema
   // 注释：装饰载荷不得决定 row/帧/订阅的生死）。
   display: toolCallDisplaySchema.optional().catch(undefined),

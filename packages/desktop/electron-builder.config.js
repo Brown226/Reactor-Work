@@ -29,6 +29,7 @@ import {
   verifyStagedSharp,
 } from "./scripts/sharp-package-assets.mjs";
 import { isRealComputerUseProducerInstalled } from "./scripts/computer-use-producer.mjs";
+import { hasVendoredWindowsCuaHelper } from "./scripts/zcode-cua-runtime-vendor.mjs";
 import {
   MAC_ELECTRON_LANGUAGES,
   findMissingMacElectronLocales,
@@ -93,8 +94,18 @@ const shouldEnableMacSigning =
   process.env.ZCODE_ENABLE_MAC_SIGN === "1" && Boolean(macSigningIdentity);
 const workspaceRoot = resolve(import.meta.dirname, "../..");
 const desktopPackageRoot = import.meta.dirname;
-// Computer Use Helper（macOS .app、Windows runtime）只随真实 producer 打包；开源占位包下跳过随包资源与校验。
-const shouldPackageComputerUseHelper = isRealComputerUseProducerInstalled({ desktopPackageRoot });
+// Computer Use Helper（macOS .app、Windows runtime）随真实 producer 或 vendored 官方 Windows
+// 运行时打包；开源占位包且无 vendored 资产时跳过随包资源与校验。
+const hasRealComputerUseProducer = isRealComputerUseProducerInstalled({ desktopPackageRoot });
+const hasVendoredWindowsCuaHelperAssets =
+  targetPlatform.os === "win32" &&
+  hasVendoredWindowsCuaHelper({ repoRoot: workspaceRoot, arch: targetPlatform.arch });
+const shouldPackageComputerUseHelper =
+  hasRealComputerUseProducer || hasVendoredWindowsCuaHelperAssets;
+// sharp 原本只由闭源 producer 的 manifest 声明；有 vendored 官方 Helper 时同样需要
+// 暂存并校验 node_repl / CUA 插件目录下的 sharp 原生闭包。
+const shouldVerifyPackagedCuaSharp =
+  isSharpRequiredByComputerUse({ desktopPackageRoot }) || hasVendoredWindowsCuaHelperAssets;
 const HELPER_FILENAME = "zcode-browser-import-helper.exe";
 const runtimeModuleLookupRoots = [
   desktopPackageRoot,
@@ -172,6 +183,10 @@ const REQUIRED_ASAR_RUNTIME_MODULES = [
   "asn1",
   "bcrypt-pbkdf",
   "tweetnacl",
+  // Bugfix: preinstalled-tools 独立 worker 静态 import "tar"（out/preinstalled-tools/process.js）。
+  // 开发态 win-unpacked 在仓库内可向上解析到根 node_modules/tar，安装到用户目录后会直接
+  // ERR_MODULE_NOT_FOUND 并触发 exited before initialization；显式作为闭包根注入 app.asar。
+  "tar",
   // 26.17.0 的 pnpm collector 仍可能漏掉 deduped 传递依赖。以 updater 入口展开完整闭包，
   // 与现有 afterPack 补齐和最终产物校验共同阻止安装后才暴露 MODULE_NOT_FOUND。
   "electron-updater",
@@ -262,6 +277,21 @@ function assertPackagedCuaHelper(context) {
     throw new Error(`Packaged ZCode is missing bundled Computer Use Helper: ${appPath}`);
   }
 }
+
+function assertPackagedDeskDive(context) {
+  if (targetPlatform.os !== "win32" || targetPlatform.arch !== "x64") return;
+  const executablePath = join(
+    resolvePackagedResourcesDir(context),
+    "tools",
+    "deskdive",
+    "deskdive.exe",
+  );
+  if (!existsSync(executablePath)) {
+    throw new Error(
+      `[deskdive] 打包产物缺少内置桌面控制引擎（应来自 bundled-tools 的 tools/deskdive）: ${executablePath}`,
+    );
+  }
+}
 const shouldEnableWindowsVsign =
   process.platform === "win32" && process.env.ZCODE_ENABLE_WINDOWS_SIGN === "1";
 const commandStdoutMaxBuffer = 64 * 1024 * 1024;
@@ -312,6 +342,18 @@ const PACKAGING_PRUNE_PATTERNS = [
   "!node_modules/node-addon-api/**",
   "!node_modules/cpu-features/**",
   "!node_modules/nan/**",
+  // 以下为 W9 asar 瘦身：均已核实主进程/preload/host/extension-host/scheduler 运行时不引用。
+  // - lucide-react / chart.js 只被 packages/ui 在 Vite 构建期打进 out/renderer（out/* 中零 import）；
+  // - TypeScript 声明文件运行时不需要（7 MB+，lucide-react 的 dynamic.d.mts 占 4.4 MB）；
+  // - node-pty 运行时只用 prebuilds/<target>（asarUnpack），third_party 为其它架构/构建期文件；
+  // - @larksuiteoapi/node-sdk 无 exports 字段，Node ESM/CJS 均解析 main=lib/index.js，es/index.js 不参与运行时。
+  "!node_modules/lucide-react/**",
+  "!node_modules/chart.js/**",
+  "!**/*.d.ts",
+  "!**/*.d.mts",
+  "!**/*.d.cts",
+  "!node_modules/node-pty/third_party/**",
+  "!node_modules/@larksuiteoapi/node-sdk/es/**",
 ];
 
 // 安装包文件名固定使用 ASCII 的 Reactor / Reactor Preview 前缀：交付脚本、更新清单和
@@ -540,8 +582,16 @@ function assertPackagedNodePtyPrebuild(context) {
 }
 
 function assertPackagedCuaSharp(context) {
-  if (!isSharpRequiredByComputerUse({ desktopPackageRoot })) return;
+  if (!shouldVerifyPackagedCuaSharp) return;
   const problems = [
+    [
+      "packages/node-repl-host",
+      verifyStagedSharp({
+        resourcesDir: resolvePackagedResourcesDir(context),
+        targetPlatform,
+        pluginRelativePath: "packages/node-repl-host",
+      }),
+    ],
     [
       "packages/browser-use-plugin",
       verifyStagedSharp({
@@ -726,6 +776,30 @@ export default {
     `node_modules/node-pty/prebuilds/${targetPlatform.key}/**`,
   ],
   beforePack: async (context) => {
+    if (context.electronPlatformName === "win32") {
+      const stagedStoragePrep = join(
+        desktopPackageRoot,
+        "bundled-tools",
+        targetPlatform.key,
+        "storage-prep",
+        "reactor-storage-prep.exe",
+      );
+      if (!existsSync(stagedStoragePrep)) {
+        throw new Error(
+          `[storage-prep] 缺少打包边车 ${stagedStoragePrep}。请先运行 pnpm build:storage-prep（完整打包会经 prepare:storage-prep 自动生成）。`,
+        );
+      }
+      const stagedKernelShadow = join(
+        desktopPackageRoot,
+        "bundled-tools",
+        targetPlatform.key,
+        "kernel-shadow",
+        "reactor-kernel-shadow.exe",
+      );
+      if (!existsSync(stagedKernelShadow)) {
+        throw new Error(`[kernel-shadow] missing staged supervisor: ${stagedKernelShadow}`);
+      }
+    }
     runTimedSync("beforePack:restoreTargetNodePtyPrebuild", () =>
       restoreTargetNodePtyPrebuild({ desktopPackageRoot, targetPlatform }),
     );
@@ -803,6 +877,7 @@ export default {
     runTimedSync("afterPack:assertPackagedCuaSharp", () => assertPackagedCuaSharp(context));
     runTimedSync("afterPack:assertPackagedCuaKoffi", () => assertPackagedCuaKoffi(context));
     runTimedSync("afterPack:assertPackagedCuaHelper", () => assertPackagedCuaHelper(context));
+    runTimedSync("afterPack:assertPackagedDeskDive", () => assertPackagedDeskDive(context));
     runTimedSync("afterPack:assertPackagedMacElectronLocales", () =>
       assertPackagedMacElectronLocales(context),
     );
@@ -819,6 +894,26 @@ export default {
       );
     }
     if (context.electronPlatformName === "win32") {
+      const packagedStoragePrep = join(
+        context.appOutDir,
+        "resources",
+        "tools",
+        "storage-prep",
+        "reactor-storage-prep.exe",
+      );
+      if (!existsSync(packagedStoragePrep)) {
+        throw new Error(`[storage-prep] 打包产物缺少快速路径边车: ${packagedStoragePrep}`);
+      }
+      const packagedKernelShadow = join(
+        context.appOutDir,
+        "resources",
+        "tools",
+        "kernel-shadow",
+        "reactor-kernel-shadow.exe",
+      );
+      if (!existsSync(packagedKernelShadow)) {
+        throw new Error(`[kernel-shadow] 打包产物缺少监管器: ${packagedKernelShadow}`);
+      }
       // 普通打包没有 APP_DIR_* 宏；makensis 前落盘按架构的 helper define（见函数注释）。
       await writeInstallerProcessHelperDefine(
         context,
@@ -864,6 +959,17 @@ export default {
             to: "tools/runtime-host/zcode-installer-process-helper.exe",
           },
           {
+            // 路线 0 快速路径边车：会话库已完整迁移时跳过整包 Agent Worker，
+            // 构建/清单校验见 native/storage-prep/README.md（pnpm build:storage-prep）。
+            from: `bundled-tools/${targetPlatform.key}/storage-prep/reactor-storage-prep.exe`,
+            to: "tools/storage-prep/reactor-storage-prep.exe",
+          },
+          {
+            // Route 1b pilot: Rust supervisor for storage-prep (flag-gated, fallback to direct sidecar).
+            from: `bundled-tools/${targetPlatform.key}/kernel-shadow/reactor-kernel-shadow.exe`,
+            to: "tools/kernel-shadow/reactor-kernel-shadow.exe",
+          },
+          {
             // 预装工具入口 shim。修复原因（2026-12-06）：aa3103cf8 引入预装工具链时，
             // 运行时按 resources/preinstalled-entry-shim 解析，但配置从未打包过它，
             // 安装包内缺少 shim 时 entries.ts 会抛「缺少 Windows 入口 shim」。
@@ -871,6 +977,17 @@ export default {
             to: "preinstalled-entry-shim",
             filter: ["**/*"],
           },
+          // DeskDive 桌面控制引擎（内置 stdio MCP server）。exe 与许可文件由 prepare:deskdive
+          // 从 third-party/deskdive/win32-x64 校验并暂存，避免安装包只带技能和注册逻辑却缺引擎本体。
+          ...(targetPlatform.arch === "x64"
+            ? [
+                {
+                  from: `bundled-tools/${targetPlatform.key}/deskdive`,
+                  to: "tools/deskdive",
+                  filter: ["**/*"],
+                },
+              ]
+            : []),
         ]
       : []),
     { from: resolve(workspaceRoot, noticesFileName), to: noticesFileName },

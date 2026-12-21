@@ -214,13 +214,13 @@ describe("browser storage state loader", () => {
   it("resolves the default path like os.homedir on each platform", () => {
     const env = { HOME: "/Users/dev", USERPROFILE: "C:\\Users\\dev" };
     expect(resolveDefaultBrowserStatePath(env, "darwin")).toBe(
-      join("/Users/dev", ".zcode", "cli", "browser-state.json"),
+      join("/Users/dev", ".reactor", "cli", "browser-state.json"),
     );
     expect(resolveDefaultBrowserStatePath(env, "win32")).toBe(
-      join("C:\\Users\\dev", ".zcode", "cli", "browser-state.json"),
+      join("C:\\Users\\dev", ".reactor", "cli", "browser-state.json"),
     );
     expect(resolveDefaultBrowserStatePath({}, "linux")).toBe(
-      join(homedir(), ".zcode", "cli", "browser-state.json"),
+      join(homedir(), ".reactor", "cli", "browser-state.json"),
     );
   });
 });

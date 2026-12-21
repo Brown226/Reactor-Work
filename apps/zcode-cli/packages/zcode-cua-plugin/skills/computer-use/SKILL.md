@@ -60,9 +60,9 @@ display, including windows at negative coordinates.
 `has_image: false` means the call did not ask for pixels (`getAXState`), never
 that capture failed.
 
-Success means the API accepted an action, not that the app acted. Typing into a
-web-content editor can be accepted and change nothing, so re-observe to confirm
-the text landed.
+Success means the API accepted an action, not that the app acted. In a web form
+the tree and screenshot show only displayed text: before submitting, check values
+against what the page computes.
 
 ## API
 
@@ -98,8 +98,8 @@ interface Target {
   pressKey(key: string, options?: PressKeyOptions): Promise<void>;
   scroll(target: number | Vec2, direction: Direction, pages?: number): Promise<void>;
   selectText(elementIndex: number, text: string, options?: SelectTextOptions): Promise<void>;
-  setValue(elementIndex: number, value: string): Promise<void>;
-  typeText(text: string): Promise<void>;
+  setValue(elementIndex: number, value: string, options?: { strategy?: Strategy }): Promise<void>;
+  typeText(text: string, options?: { strategy?: Strategy }): Promise<void>;
   performSecondaryAction(elementIndex: number, action: string): Promise<void>;
 }
 
@@ -135,10 +135,9 @@ no separate launch tool. Its argument is a display name or a bundle identifier �
 the same strings `listApps()` returns — or an `AppRef`.
 
 When the user names an application, copy it character-for-character into the app
-identifier. Do not translate, localize, normalize, shorten, or remove a suffix:
-`{"name":"网易云音乐app"}` is not `{"name":"网易云音乐"}`; `{"name":"日历"}` is not
-`{"name":"Calendar"}`. A rewritten name resolves to a different app or to nothing,
-and the failure reads "app not found". If the exact string does not resolve, call
+identifier. Do not translate, localize, normalize, shorten, or remove a suffix.
+A rewritten name resolves to a different app or to nothing, and the failure reads
+"app not found". If the exact string does not resolve, call
 `agent.computerUse.listApps()` once and pick the matching identifier.
 
 Batch related actions and a single closing observation into one cell:

@@ -4,9 +4,16 @@ import {
   appendRuntimeSkillsAnnouncement,
   persistAnnouncements,
 } from "./context-refresh.js";
-import { getTurnTools } from "./turn-tool-visibility.js";
+import { getTurnDisallowedToolNames, getTurnTools } from "./turn-tool-visibility.js";
 import { refreshOffPeakTurnAfterTakeover } from "../off-peak/turn.js";
 import { appendRuntimeAgentListing } from "../helpers/agent-listing.js";
+import { applyToolCatalogFreeze } from "../helpers/tool-catalog-freeze.js";
+import {
+  formatDecisionLedgerPrompt,
+  hashDecisionLedgerPrompt,
+  readDecisionLedger,
+} from "../helpers/decision-ledger.js";
+import { buildPrefixSnapshot, comparePrefixSnapshots } from "../helpers/prefix-stability.js";
 import { beginLocalTurnPreparation } from "@zcode/contracts";
 import { buildToolSearchAnnouncement } from "../../tool/search/exposure.js";
 import {
@@ -36,6 +43,7 @@ import {
 } from "../../agent/message-history.js";
 import type { AgentRuntimeInternal } from "../internal.js";
 import { runModelBackedTurnStep } from "./turn-model-step.js";
+import { isMinimaxKernelEnabled, runMinimaxKernelTurn } from "./minimax-kernel.js";
 import { latestContextTokens, querySourceForTask } from "./turn-model-step-usage.js";
 import { inputRoleOf, isRealUserPrompt } from "../helpers/provider-entry-origins.js";
 import {
@@ -62,7 +70,7 @@ import {
   filterOutputTokenContinuationEntries,
 } from "./turn-output-token-continuation.js";
 import { recordSessionFeatureFromToolSearchExposure } from "../session-features/contract.js";
-import { recordPromptSnapshot } from "../helpers/prompt-snapshot.js";
+import { recordPromptSnapshot, usesPromptSnapshot } from "../helpers/prompt-snapshot.js";
 
 export async function runRegularTurnLoop(
   this: AgentRuntimeInternal,
@@ -70,6 +78,10 @@ export async function runRegularTurnLoop(
 ): Promise<void> {
   while (true) {
     throwIfTurnAborted(state.turnAbortSignal);
+    if (isMinimaxKernelEnabled()) {
+      await runMinimaxKernelTurn.call(this, state);
+      return;
+    }
     refreshOffPeakTurnAfterTakeover(this, state);
     const outputTokenRecoveryActive = state.turnRequestState.outputTokenContinuationCount > 0;
     // guide 只允许由完整 tool result batch 设置这个一次性诊断；普通 queue 不在
@@ -187,10 +199,72 @@ export async function runRegularTurnLoop(
       state.turnTraceContext,
       state.turnAbortSignal,
     );
+    let requestTools = tools;
+    if (
+      usesPromptSnapshot(this) &&
+      querySourceForTask(this.config.taskType) === "main_turn" &&
+      !state.automationCreateLimitReached
+    ) {
+      const modelKey = `${state.model.providerId}/${state.model.modelId}`;
+      const frozenCatalog = applyToolCatalogFreeze({
+        previous: this.toolCatalogFreeze,
+        modelKey,
+        fullTools: this.getTools(state.model),
+        disallowedToolNames: getTurnDisallowedToolNames(state),
+      });
+      this.toolCatalogFreeze = frozenCatalog.state;
+      requestTools = frozenCatalog.tools;
+      if (frozenCatalog.notice) {
+        await persistAnnouncements(
+          this,
+          state.turnRequestState,
+          [systemReminderAttachmentEntry("tool_catalog_delta", frozenCatalog.notice)],
+          state.turnTraceContext,
+        );
+      }
+      if (frozenCatalog.changed) {
+        this.logger?.info("Tool catalog changed inside frozen window", {
+          ...traceContextToLogContext(state.turnTraceContext),
+          event: "prefix.tool_catalog.changed",
+          module: "core.runtime",
+          modelKey,
+          addedToolNames: [...frozenCatalog.added],
+          removedToolNames: [...frozenCatalog.removed],
+          declarationCount: requestTools.length,
+        });
+      }
+    }
+    if (
+      querySourceForTask(this.config.taskType) === "main_turn" &&
+      this.config.decisionLedger?.enabled === true
+    ) {
+      const turnKey = `${state.turnTraceContext.turnId ?? "no_turn"}:${state.turnTraceContext.traceId}`;
+      if (this.decisionLedgerLoadedTurnKey !== turnKey) {
+        this.decisionLedgerLoadedTurnKey = turnKey;
+        this.decisionLedger = await readDecisionLedger(this.sessionStore, this.sessionId).catch(
+          () => undefined,
+        );
+      }
+      const ledgerPrompt = formatDecisionLedgerPrompt(this.decisionLedger);
+      if (ledgerPrompt) {
+        const hash = hashDecisionLedgerPrompt(ledgerPrompt);
+        if (hash !== this.decisionLedgerPromptHash) {
+          await persistAnnouncements(
+            this,
+            state.turnRequestState,
+            [systemReminderAttachmentEntry("decision_ledger", ledgerPrompt)],
+            state.turnTraceContext,
+          );
+          this.decisionLedgerPromptHash = hash;
+        }
+      } else {
+        this.decisionLedgerPromptHash = undefined;
+      }
+    }
     const requestEntries = [...state.turnRequestState.entries];
     const prepared = prepareRuntimeProviderRequest(this, {
       model: state.model,
-      tools,
+      tools: requestTools,
       registry: this.getToolRegistry(),
       entries: requestEntries,
       applyCacheControl: true,
@@ -202,6 +276,43 @@ export async function runRegularTurnLoop(
       entries: requestEntries,
       traceContext: state.turnTraceContext,
     });
+    if (querySourceForTask(this.config.taskType) === "main_turn") {
+      const prefixSnapshot = buildPrefixSnapshot({
+        messages: prepared.request.messages,
+        tools: prepared.request.tools,
+      });
+      const prefixComparison = comparePrefixSnapshots(
+        this.lastMainRequestPrefix,
+        prefixSnapshot,
+      );
+      this.lastMainRequestPrefix = prefixSnapshot;
+      this.logger?.info("Prefix stability", {
+        ...traceContextToLogContext(state.turnTraceContext),
+        event: "prefix.stability",
+        module: "core.runtime",
+        querySource: "main_turn",
+        prefixHash: prefixSnapshot.hash,
+        systemHash: prefixSnapshot.systemHash,
+        toolsHash: prefixSnapshot.toolsHash,
+        classification: prefixComparison.classification,
+        stablePrefixTokens: prefixComparison.stablePrefixTokens,
+        firstDifferenceSection: prefixComparison.firstDifferenceSection ?? "none",
+        ...(prefixComparison.firstDifferenceMessageIndex === undefined
+          ? {}
+          : { firstDifferenceMessageIndex: prefixComparison.firstDifferenceMessageIndex }),
+        ...(prefixComparison.firstDifferenceTokenEstimate === undefined
+          ? {}
+          : { firstDifferenceTokenEstimate: prefixComparison.firstDifferenceTokenEstimate }),
+        systemTokensEstimate: prefixSnapshot.systemTokens,
+        toolSchemaTokensEstimate: prefixSnapshot.toolSchemaTokens,
+        messageTokensEstimate: prefixSnapshot.messageTokens.reduce(
+          (total, tokens) => total + tokens,
+          0,
+        ),
+        messageCount: prefixSnapshot.messageCount,
+        toolCount: prefixSnapshot.toolCount,
+      });
+    }
     this.logger?.debug("ToolSearch request exposure", {
       event: "tool.search.exposure",
       enabled: prepared.toolSearch.enabled,

@@ -1,0 +1,32 @@
+// Builds reactor-kernel-shadow.exe and stages it into desktop bundled-tools so
+// electron-builder can ship it at resources/tools/kernel-shadow/.
+// Run from anywhere: node native/kernel-shadow/scripts/build.mjs
+import { spawnSync } from "node:child_process"
+import { copyFileSync, existsSync, mkdirSync } from "node:fs"
+import { dirname, join, resolve } from "node:path"
+import { fileURLToPath } from "node:url"
+
+const crateDir = resolve(dirname(fileURLToPath(import.meta.url)), "..")
+const repoRoot = resolve(crateDir, "..", "..")
+
+function run(command, args, options = {}) {
+  const result = spawnSync(command, args, { stdio: "inherit", ...options })
+  if (result.error) {
+    console.error(`[kernel-shadow] failed to start ${command}: ${result.error.message}`)
+    process.exit(1)
+  }
+  if (result.status !== 0) process.exit(result.status ?? 1)
+}
+
+const cargoHome = process.env.CARGO_HOME ?? join(process.env.USERPROFILE ?? "", ".cargo")
+const cargo =
+  process.env.CARGO ??
+  (existsSync(join(cargoHome, "bin", "cargo.exe")) ? join(cargoHome, "bin", "cargo.exe") : "cargo")
+run(cargo, ["build", "--release", "--manifest-path", join(crateDir, "Cargo.toml")], { cwd: repoRoot })
+
+const platformKey = process.env.ZCODE_KERNEL_SHADOW_TARGET_PLATFORM ?? "win32-x64"
+const stagedDir = join(repoRoot, "packages", "desktop", "bundled-tools", platformKey, "kernel-shadow")
+mkdirSync(stagedDir, { recursive: true })
+const target = join(stagedDir, "reactor-kernel-shadow.exe")
+copyFileSync(join(crateDir, "target", "release", "reactor-kernel-shadow.exe"), target)
+console.log(`[kernel-shadow] staged -> ${target}`)

@@ -2,6 +2,8 @@ import { PermissionService, ToolScheduler } from "./deps.js";
 import type { ModelRequestSessionFeature } from "@zcode/contracts";
 import type { McpSession } from "../mcp/runtime/session.js";
 import type { PromptSnapshot } from "./helpers/prompt-snapshot.js";
+import type { PrefixSnapshot } from "./helpers/prefix-stability.js";
+import type { ToolCatalogFreezeState } from "./helpers/tool-catalog-freeze.js";
 import type { TotalTokensBudgetState } from "./helpers/total-tokens-budget.js";
 import type { InstructionRefreshReason } from "../context/types.js";
 import type {
@@ -124,6 +126,14 @@ export interface AgentRuntimeInternal
   unreadableInstructionPaths?: ReadonlySet<string>;
   // 主会话的 prompt 快照（helpers/prompt-snapshot.ts 是唯一写入方）；undefined 没有，null 已清掉。
   promptSnapshot?: PromptSnapshot | null;
+  /** Last main-turn provider-visible prefix snapshot; diagnostics only. */
+  lastMainRequestPrefix?: PrefixSnapshot;
+  /** Tool declaration freeze for the current prompt-snapshot / compaction window. */
+  toolCatalogFreeze?: ToolCatalogFreezeState;
+  /** Last injected decision-ledger prompt signature (reset on compaction so it re-injects). */
+  decisionLedgerPromptHash?: string;
+  decisionLedgerLoadedTurnKey?: string;
+  decisionLedger?: import("./helpers/decision-ledger.js").DecisionLedgerState;
   memoryRoot?: string;
   memoryIndexContent?: string;
   memoryRecallState: MemoryRecallState;

@@ -23,12 +23,12 @@ import {
 import { prepareV4ConversationE2E } from "#e2e/helpers/v4-conversation";
 
 // A4（ZCT-2112854001415753728）的真实 SSH 验证（本机 Docker runner --systemd）：daemon 以 OS 用户服务运行时
-// 删除 ~/.zcode/server 再重装。旧 Supervisor 的锁、control socket 与 ingress-token 随旧目录消失；
+// 删除 ~/.reactor/server 再重装。旧 Supervisor 的锁、control socket 与 ingress-token 随旧目录消失；
 // 它不能再把 ready 与旧端口写进新 root。连接必须拉起新的 Supervisor 并读到 token，不能报 `cat: …ingress-token`。
 const MARKER = "E2E_REMOTE_SERVER_ROOT_REPLACED_SSH";
 const DEV: RemoteAccount = { user: "dev", home: "/home/dev" };
-const SERVER_ROOT = '"$HOME/.zcode/server"';
-const SERVER_BIN = '"$HOME/.zcode/server/bin/zcode"';
+const SERVER_ROOT = '"$HOME/.reactor/server"';
+const SERVER_BIN = '"$HOME/.reactor/server/bin/zcode"';
 // Core heartbeat 周期是 10 秒；等 1.5 个周期，旧实现此时已把旧快照写进新 root。
 const AFTER_HEARTBEAT_MS = 15_000;
 const desktopRoot = process.cwd();

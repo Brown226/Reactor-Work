@@ -1,0 +1,14 @@
+{
+  "schema": 1,
+  "source": "github-release:lymvista/DeskDive@v0.4.1",
+  "version": "0.4.1",
+  "platform": "win32",
+  "arch": "x64",
+  "archive": "deskdive-x86_64-pc-windows-msvc.zip",
+  "archiveSha256": "17aafd418e6fd279a26078e4aff93f73de8f506dd3487e52297969a61e2df9fa",
+  "path": "win32-x64",
+  "sha256": {
+    "deskdive.exe": "d6ca5276afd7f0adce86e1ae523eaf23bcb10717e81d4e9b8f9c5251484fe34d"
+  },
+  "licenseFiles": ["LICENSE-APACHE", "LICENSE-MIT", "NOTICE", "THIRD_PARTY_LICENSES"]
+}

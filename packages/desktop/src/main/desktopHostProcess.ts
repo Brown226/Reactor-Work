@@ -49,6 +49,7 @@ import {
   safeStorage,
 } from "electron";
 import { randomUUID } from "node:crypto";
+import { mkdirSync, readdirSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { BroadcastHub } from "./broadcastHub.js";
 import { bindDatabaseStartupRelay } from "./databaseStartupRelay.js";
@@ -155,6 +156,57 @@ export function shouldAutoRecoverHost(params: {
 
 export function listDisposingHostProcesses(): ElectronUtilityProcess[] {
   return Array.from(disposingHostProcesses);
+}
+
+/** Host utilityProcess 的 V8 编译缓存（独立于 agent 缓存，避免 hasCache 误判）。 */
+function hostCompileCacheDir(): string {
+  const dir = join(getAppConfigDir(), "runtime", "host-compile-cache");
+  try {
+    mkdirSync(dir, { recursive: true });
+  } catch {
+    /* 只读目录时 Node 会忽略不可用缓存目录 */
+  }
+  return dir;
+}
+
+function hasHostCompileCache(dir: string): boolean {
+  try {
+    return readdirSync(dir, { withFileTypes: true }).some((entry) =>
+      entry.isDirectory() ? readdirSync(join(dir, entry.name)).length > 0 : entry.isFile(),
+    );
+  } catch {
+    return false;
+  }
+}
+
+function hostCompileCacheEnv(): Record<string, string> {
+  return { NODE_COMPILE_CACHE: hostCompileCacheDir() };
+}
+
+/**
+ * Main app-ready 时并行预热 Host bundle 的 V8 编译缓存：用同一 Host 入口在静态 import
+ * 全部求值后立即正常退出（host/index.ts 顶部环境守卫），提前把 ~3.3 MB Host bundle 的
+ * 编译缓存写盘；随后 dom-ready 才 fork 的真实 Host 启动直接命中缓存。
+ */
+export function prewarmHostCompileCache(hostProcessLocalEnv: Record<string, string>): void {
+  if (!process.versions.electron || process.env.ZCODE_HOST_COMPILE_CACHE_PREWARM === "0") return;
+  const cacheDir = hostCompileCacheDir();
+  if (hasHostCompileCache(cacheDir)) return;
+  try {
+    const child = electronUtilityProcess.fork(hostModulePath, [], {
+      serviceName: "zcode-host-compile-cache-prewarm",
+      execArgv: ["--no-warnings"],
+      env: {
+        ...buildHostProcessEnv(hostProcessLocalEnv),
+        ZCODE_PROCESS_LABEL: "host-compile-cache-prewarm",
+        ZCODE_HOST_COMPILE_CACHE_PREWARM: "1",
+        NODE_COMPILE_CACHE: cacheDir,
+      },
+    });
+    child.once("exit", () => undefined);
+  } catch {
+    /* 预热失败不影响正常启动 */
+  }
 }
 
 export function loadWindow(
@@ -323,6 +375,7 @@ export function spawnHostProcess(
     env: {
       ...buildHostProcessEnv(dependencies.hostProcessLocalEnv),
       ...buildHostE2ECoverageEnv(),
+      ...hostCompileCacheEnv(),
       ZCODE_PROCESS_LABEL: label,
       // 本地知识库：地址与 token 交给 Host，CLI 子进程继承后 knowledge 工具才能检索。
       ...(dependencies.localKnowledgeGatewayAuth

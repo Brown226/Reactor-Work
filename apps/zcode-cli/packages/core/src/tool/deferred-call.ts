@@ -10,6 +10,7 @@ import type { ExecutableToolCall } from "./types.js";
 import type { ToolRegistry } from "./registry.js";
 import { deferredToolCallEntry } from "./handlers/deferred-tool-call.js";
 import { validateInitialModelToolInput } from "./executor/validation.js";
+import { coerceDeferredToolInput } from "./search/input-coercion.js";
 
 // 调度、流式准入与 executor 共用同一解析边界；失败保持包装身份，不触发目标生命周期。
 export function resolveDeferredToolCall<T extends ExecutableToolCall>(
@@ -51,7 +52,7 @@ export function resolveDeferredToolCall<T extends ExecutableToolCall>(
     call: {
       ...original,
       name,
-      input,
+      input: coerceDeferredToolInput(input, entry.inputSchema),
       modelCallWrapper: DEFERRED_TOOL_CALL_NAME,
     },
   };

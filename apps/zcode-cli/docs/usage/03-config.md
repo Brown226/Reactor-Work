@@ -5,8 +5,8 @@
 当前源码把模型配置和运行配置分开管理：
 
 ```text
-个人 provider、模型选择 → ~/.zcode/v2/provider_config.json
-运行、权限、MCP、Hook、插件 → ~/.zcode/cli/config.json
+个人 provider、模型选择 → ~/.reactor/v2/provider_config.json
+运行、权限、MCP、Hook、插件 → ~/.reactor/cli/config.json
 项目运行设置 → <project>/zcode.json、<project>/.zcode/config.json
 账号登录凭据 → 凭据存储，不作为普通模型配置公开
 ```
@@ -60,7 +60,7 @@
 
 ## 从旧配置迁移
 
-旧构建使用 `~/.zcode/cli/config.json` 中的 `model` 和 `provider`。当前 standalone CLI 在个人模型文件不存在时尝试一次性导入旧用户配置；它不是每次启动都重新覆盖个人文件。
+旧格式配置使用 `~/.reactor/cli/config.json` 中的 `model` 和 `provider`。当前 standalone CLI 在个人模型文件不存在时尝试一次性导入旧用户配置；它不是每次启动都重新覆盖个人文件。
 
 ```text
 个人模型文件不存在 → 尝试导入旧用户配置 → 保存个人配置

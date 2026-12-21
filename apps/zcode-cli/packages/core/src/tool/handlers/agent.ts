@@ -18,6 +18,7 @@ import {
 import { TASK_TOOL_NAME } from "../compat.js";
 import { truncateMiddleForModel } from "../result-persistence-format.js";
 import type { ToolEntry, ToolHandler } from "../types.js";
+import { withCoordinatorLedgerPrompt } from "../../runtime/helpers/decision-ledger.js";
 
 const MAX_AGENT_MODEL_BYTES = 120_000;
 
@@ -234,13 +235,18 @@ const agentHandler: ToolHandler = async (input, context) => {
     );
   }
 
+  const prompt = await withCoordinatorLedgerPrompt(
+    context.sessionStore,
+    context.sessionId,
+    parsed.prompt,
+  ).catch(() => parsed.prompt);
   const request = {
     sessionId: context.sessionId,
     turnId: context.turnId,
     parentToolCallId: context.toolCallId,
     agentType,
     description: parsed.description,
-    prompt: parsed.prompt,
+    prompt,
     callerCanReadOutputFile: canReadBackgroundOutputFile(context.providerVisibleToolNames),
     workingDirectory: context.workingDirectory,
     workspaceRoot: context.workspaceRoot,

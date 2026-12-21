@@ -459,6 +459,8 @@ export function createWindowHostExtensions(deps: WindowHostExtensionsDeps): Wind
       await pushDeclarations();
     });
 
+  let startupStaticRefreshStarted = false; // 首个贡献订阅者出现时才读静态表，避免启动期拉起 plugin-workspace agent
+
   const attach = (gen: number, port: MessagePortLike, onClose: (listener: () => void) => void) => {
     detach(`replaced by gen=${gen}`);
     const protocol = new MessagePortProtocol(port);
@@ -507,7 +509,9 @@ export function createWindowHostExtensions(deps: WindowHostExtensionsDeps): Wind
       ((listener: (message: ExtensionsContributionsMessage) => void) => {
         listener({ kind: "static", table });
         listener(snapshot ?? { kind: "detached" });
-        return contributions.event(listener);
+        const subscription = contributions.event(listener);
+        if (!startupStaticRefreshStarted && !disposed) { startupStaticRefreshStarted = true; refreshStatic("startup"); }
+        return subscription;
       }) satisfies Event<ExtensionsContributionsMessage>,
     onDynamicHostStatus: () =>
       ((listener: (next: ExtensionHostStatus) => void) => {
@@ -706,7 +710,6 @@ export function createWindowHostExtensions(deps: WindowHostExtensionsDeps): Wind
     viewsService,
     grantsService,
     announceReady() {
-      refreshStatic("startup");
       deps.postToMain({ type: "extension-host/window-ready" });
     },
     receiveControl(message, port) {

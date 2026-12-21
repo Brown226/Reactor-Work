@@ -60,6 +60,7 @@ import {
 import { randomUUID } from "node:crypto";
 import type { UtilityProcess as ElectronUtilityProcess } from "electron";
 import { spawn } from "node:child_process";
+import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { homedir, hostname } from "node:os";
 import {
@@ -83,6 +84,7 @@ import {
   migrateApplicationStorage,
   resolveDefaultZCodeAgentCommand,
   startupStorage,
+  warmAgentCompileCacheIfMissing,
 } from "@zcode/services/node";
 import {
   desktopMenuMessageIds,
@@ -215,6 +217,7 @@ import {
   disposeHostProcessAndWait,
   listDisposingHostProcesses,
   loadWindow,
+  prewarmHostCompileCache,
   spawnHostProcess,
 } from "./desktopHostProcess.js";
 import { spawnCronScheduler, type CronSchedulerHandle } from "./desktopCronScheduler.js";
@@ -1664,8 +1667,11 @@ function logWindowsBundledRuntimeIntegrityDiagnostic() {
     return;
   }
 
+  // glm 已改为随包的 JS bundle（resources/glm/zcode.cjs），不再内置原生二进制；
+  // 判定完整性时同时接受 JS bundle，避免每次启动误报 "missing providers: glm"。
+  const glmBundlePresent = existsSync(join(process.resourcesPath, "glm", "zcode.cjs"));
   const binaryPaths = {
-    glm: resolveBundledGlmBinaryPath(),
+    glm: resolveBundledGlmBinaryPath() ?? (glmBundlePresent ? join(process.resourcesPath, "glm", "zcode.cjs") : undefined),
   };
   const missingProviders = Object.entries(binaryPaths)
     .filter(([, binaryPath]) => !binaryPath)
@@ -2168,6 +2174,8 @@ function openUpdateStatusWindow() {
 }
 
 function createWindowInstance(startupBootstrap: StartupWindowBootstrap = {}) {
+  // 与窗口创建并行预热 Host bundle 编译缓存；dom-ready 后 fork 的真实 Host 直接命中热缓存。
+  prewarmHostCompileCache(hostProcessLocalEnv);
   const runtimeProcessEnvPreparation = takeRuntimeProcessEnvPreparation();
   const win = createWindow({
     iconPath,
@@ -2207,7 +2215,9 @@ function createWindowInstance(startupBootstrap: StartupWindowBootstrap = {}) {
       if (host) extensionHostSupervisor?.trackWindowHost(host);
     },
     awaitFirstHostSpawnDecision,
-    spawnHostProcess: (win, label, initMessage) =>
+    // 首轮 Host 与 renderer 加载并行，初始 ServicePort 由生命周期暂存到 dom-ready；可用环境变量回退旧串行路径。
+    preSpawnHostBeforeDomReady: process.env.ZCODE_HOST_PRE_SPAWN !== "0",
+    spawnHostProcess: (win, label, initMessage, spawnOptions) =>
       spawnHostProcess(
         win,
         label,
@@ -2276,6 +2286,9 @@ function createWindowInstance(startupBootstrap: StartupWindowBootstrap = {}) {
               windowTaskRealtimeHostIdMap.set(win.id, hostId);
             },
           },
+          ...(spawnOptions?.onInitialPortReady
+            ? { onPortReady: spawnOptions.onInitialPortReady }
+            : {}),
         },
       ),
     disposeHostProcess: (child, label, forceKillDelayMs) =>
@@ -2489,6 +2502,9 @@ app.whenReady().then(async () => {
     // 读取失败不影响启动，使用默认 homedir
   }
 
+  // 首次启动在 Main 早期预热 agent 编译缓存：不等 Host InitLocal/登录，确保首次进入工作区前
+  // `--version` 正常退出写完 2.3MB 缓存；已有缓存时零开销，env 可关闭。
+  warmAgentCompileCacheIfMissing();
   // 清单只属于预装进程；异步读取不能成为 Host 或聊天的启动屏障。
   const preinstalledToolsConfiguration = loadPreinstalledToolsCatalog(logger).then((tools) => ({
     dataRoot: getZCodeDataRootDir(),

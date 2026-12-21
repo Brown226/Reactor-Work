@@ -114,6 +114,7 @@ export const globToolEntry: ToolEntry = {
   resultBudget: {
     maxInlineBytes: MAX_GLOB_MODEL_BYTES,
     maxModelBytes: MAX_GLOB_MODEL_BYTES,
+    maxModelTokens: 6_000,
     strategy: "artifact",
     preview: {
       maxBytes: MAX_GLOB_MODEL_BYTES,

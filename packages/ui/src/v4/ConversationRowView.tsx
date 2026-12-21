@@ -102,7 +102,8 @@ import { useOptionalPlatform } from "@/hooks/usePlatform.js";
 import { reportAppTelemetryEvent } from "@/lib/appTelemetry.js";
 import { runUserAction, runUserActionAsync } from "@/lib/userActionTelemetry.js";
 import { logger } from "@/logger.js";
-import { PluginUiModelContextChip, formatPluginDisplayName } from "@/plugin-ui/index.js";
+import { PluginUiModelContextChip } from "@/plugin-ui/adapters/PluginUiModelContextChip.js";
+import { formatPluginDisplayName } from "@/plugin-ui/domain/pluginDisplayName.js";
 import type { AssistantPreviewCard } from "@/lib/assistantPreviewCards.js";
 import {
   FileDisplayIcon,

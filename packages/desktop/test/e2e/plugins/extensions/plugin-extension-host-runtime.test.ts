@@ -1,5 +1,5 @@
 // PLM-EXT-2A：扩展进程基础设施与插槽（docs/plugins/extension-host.md §6、§12、§15、§16.1、§16.2）。
-// 隔离 HOME：fixture 插件复制到 E2E HOME，经 ~/.zcode/cli/config.json 的 plugins.dirs 加载。
+// 隔离 HOME：fixture 插件复制到 E2E HOME，经 ~/.reactor/cli/config.json 的 plugins.dirs 加载。
 // 运行时证据取自 Main 日志（[extension-host] 前缀）与 fixture 写出的状态文件。
 import { cp, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
@@ -95,7 +95,7 @@ async function seedExtensionFixtures(): Promise<void> {
   for (const name of PLUGINS) {
     await cp(join(FIXTURE_ROOT, name), join(target, name), { recursive: true, force: true });
   }
-  const configPath = join(getE2EAppDataPaths().homeDir, ".zcode", "cli", "config.json");
+  const configPath = join(getE2EAppDataPaths().homeDir, ".reactor", "cli", "config.json");
   const config = JSON.parse(await readFile(configPath, "utf8").catch(() => "{}")) as Record<
     string,
     unknown

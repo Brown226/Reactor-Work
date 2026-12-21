@@ -2,13 +2,8 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { writeDerivedTrajectories } from "./derive.js";
 import { writeModelIoAnthropicTrajectory } from "./model-io.js";
-import { recordPromptTrajectory, recordPromptTrajectoryFromFixture } from "./record.js";
-import {
-  createTimestampedPromptDirectory,
-  promptFixtureFromText,
-  runPromptTrajectoryCases,
-  type SharedModelOptions,
-} from "./testcases.js";
+import { writeModelIoReplayReport } from "./replay.js";
+import type { SharedModelOptions } from "./testcases.js";
 
 interface CliOptions {
   apiKey?: string;
@@ -36,12 +31,15 @@ try {
   if (command === "record") {
     requireOption(options.fixturePath, "--fixture");
     requireOption(options.outDir, "--out");
+    const { recordPromptTrajectory } = await import("./record.js");
     await recordPromptTrajectory({
       fixturePath: options.fixturePath,
       outDir: options.outDir,
     });
   } else if (command === "record-prompt") {
     const prompt = await readPrompt(options);
+    const [{ createTimestampedPromptDirectory, promptFixtureFromText }, { recordPromptTrajectoryFromFixture }] =
+      await Promise.all([import("./testcases.js"), import("./record.js")]);
     const outDir =
       options.outDir ?? (await createTimestampedPromptDirectory(options.outRoot ?? "out"));
     await recordPromptTrajectoryFromFixture({
@@ -54,6 +52,7 @@ try {
     });
     console.log(`Recorded prompt trajectory into ${outDir}`);
   } else if (command === "run-testcases") {
+    const { runPromptTrajectoryCases } = await import("./testcases.js");
     const result = await runPromptTrajectoryCases({
       casesDir: options.casesDir ?? "testcases",
       modelOptions: readModelOptions(options),
@@ -78,6 +77,20 @@ try {
     });
     console.log(
       `Converted model-io JSONL into ${join(options.outDir, "anthropic_trajectory.json")}`,
+    );
+  } else if (command === "replay") {
+    requireOption(options.inputPath, "--input");
+    requireOption(options.outDir, "--out");
+    const report = await writeModelIoReplayReport({
+      inputPath: options.inputPath,
+      outDir: options.outDir,
+      querySource: options.querySource,
+    });
+    console.log(
+      `Replayed ${report.requestCount} request(s) from ${report.source}: ` +
+        `estimated input ${report.estimate.firstInputTokens}->${report.estimate.lastInputTokens}, ` +
+        `prefix counts ${JSON.stringify(report.prefix.counts)}, ` +
+        `report ${join(options.outDir, "replay_report.json")}`,
     );
   } else {
     printUsageAndExit();
@@ -169,6 +182,7 @@ function printUsageAndExit(): never {
   pnpm --filter @zcode/prompt-trajectory record:prompt -- --prompt <text> --model <provider/model> --upstream-base-url <url> [--out <dir>] [--api-key-env <env>]
   pnpm --filter @zcode/prompt-trajectory run:testcases -- [--cases <dir>] [--out-root out] --model <provider/model> --upstream-base-url <url> [--api-key-env <env>]
   pnpm --filter @zcode/prompt-trajectory derive -- --out <dir> [--input <trajectory.jsonl>] [--ignore-tool-search-changes]
-  pnpm --filter @zcode/prompt-trajectory model-io -- --input <model-io.jsonl> --out <dir> [--query-source main_turn] [--ignore-tool-search-changes]`);
+  pnpm --filter @zcode/prompt-trajectory model-io -- --input <model-io.jsonl> --out <dir> [--query-source main_turn] [--ignore-tool-search-changes]
+  pnpm --filter @zcode/prompt-trajectory replay -- --input <model-io.jsonl> --out <dir> [--query-source main_turn|all]`);
   process.exit(1);
 }

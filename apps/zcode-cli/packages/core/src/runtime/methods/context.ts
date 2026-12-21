@@ -245,6 +245,8 @@ async function readProjectMemoryIndex(
   retrievalBranch: ProjectMemoryRetrievalBranch,
 ): Promise<ProjectMemoryIndexRead> {
   if (retrievalBranch !== "default-index") return {};
+  // On-demand retrieval replaces automatic MEMORY.md injection with the RecallMemory tool.
+  if (runtime.config.memory?.retrieval === "on_demand") return {};
   const fileSystemPort = runtime.fileSystemPort;
   if (!fileSystemPort || !memoryRoot) return {};
   const indexPath = join(memoryRoot, MEMORY_INDEX_FILE_NAME);

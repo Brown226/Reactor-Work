@@ -29,7 +29,7 @@ const recent = fixtures[4].id;
 const item = (id: string) => $(`[data-testid="task-item-${id}"]`);
 const header = () => $('[data-testid="workspace-header"]');
 function facts(id: string) {
-  const db = new DatabaseSync(join(home, ".zcode/v2/tasks-index.sqlite"), { readOnly: true });
+  const db = new DatabaseSync(join(home, ".reactor/v2/tasks-index.sqlite"), { readOnly: true });
   try {
     return db
       .prepare("SELECT archived,pinned,unread_at,cli_title FROM tasks WHERE task_id=?")
@@ -66,8 +66,8 @@ describe("当前任务元数据与自动归档", () => {
     if (!home || !/^(?:zcode-active-task-e2e-|\.e2e-home-)/u.test(basename(home)))
       throw new Error("isolated active-task HOME required");
     await waitForWorkspaceApp(DEFAULT_WORKSPACE, 45_000);
-    const db = new DatabaseSync(join(home, ".zcode/v2/tasks-index.sqlite"));
-    const cli = new DatabaseSync(join(home, ".zcode/cli/db/db.sqlite"));
+    const db = new DatabaseSync(join(home, ".reactor/v2/tasks-index.sqlite"));
+    const cli = new DatabaseSync(join(home, ".reactor/cli/db/db.sqlite"));
     try {
       const projectId = db
         .prepare("SELECT project_id FROM project_roots WHERE root_path=? LIMIT 1")
@@ -152,7 +152,7 @@ describe("当前任务元数据与自动归档", () => {
     // 旧 Host 退出后再写升级输入，避免退出时的设置持久化覆盖 fixture。
     await restartIntoWorkspacePreservingProfile(DEFAULT_WORKSPACE, {
       afterElectronProcessExit: async () => {
-        const file = join(home, ".zcode/v2/setting.json");
+        const file = join(home, ".reactor/v2/setting.json");
         const settings = JSON.parse(await readFile(file, "utf8"));
         delete settings.taskAutoArchiveResetVersion;
         await writeFile(
@@ -170,7 +170,7 @@ describe("当前任务元数据与自动归档", () => {
     const toggle = $('[data-testid="archive-auto-archive-switch"]');
     await toggle.waitForDisplayed();
     expect(await toggle.getAttribute("aria-checked")).toBe("false");
-    expect(JSON.parse(await readFile(join(home, ".zcode/v2/setting.json"), "utf8"))).toMatchObject({
+    expect(JSON.parse(await readFile(join(home, ".reactor/v2/setting.json"), "utf8"))).toMatchObject({
       taskAutoArchiveEnabled: false,
       taskAutoArchiveOlderThanDays: 7,
       taskAutoArchiveResetVersion: 1,
@@ -183,7 +183,7 @@ describe("当前任务元数据与自动归档", () => {
     await toggle.click();
     await browser.waitUntil(
       async () =>
-        JSON.parse(await readFile(join(home, ".zcode/v2/setting.json"), "utf8"))
+        JSON.parse(await readFile(join(home, ".reactor/v2/setting.json"), "utf8"))
           .taskAutoArchiveEnabled === true,
     );
     // 设置变更触发 Host 补扫：28 天前的已读与未读任务都归档，置顶与保留期内的不动。
@@ -233,7 +233,7 @@ describe("当前任务元数据与自动归档", () => {
     expect(
       await $('[data-testid="archive-auto-archive-switch"]').getAttribute("aria-checked"),
     ).toBe("true");
-    expect(JSON.parse(await readFile(join(home, ".zcode/v2/setting.json"), "utf8"))).toMatchObject({
+    expect(JSON.parse(await readFile(join(home, ".reactor/v2/setting.json"), "utf8"))).toMatchObject({
       taskAutoArchiveEnabled: true,
       taskAutoArchiveResetVersion: 1,
     });

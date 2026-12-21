@@ -69,8 +69,10 @@ export function resolveAppRuntimeConfig(input: {
   // 空白会话先创建、再应用本次 Submission 的选择；强制初始默认模型会
   // 让未配置 default 的用户在 switch/send 前就创建失败。未绑定 Runtime 可以存在，
   // 真正执行仍由 admission/ModelFactory 校验完整选择，不能在这里偷偷选择 Registry 首项。
+  const auxiliaryModelSelection = resolveAuxiliaryModelSelection(options.env ?? process.env);
   const requestedTitleGeneration = options.runtimeConfig?.titleGeneration;
-  const requestedTitleModelSelection = requestedTitleGeneration?.modelSelection;
+  const requestedTitleModelSelection =
+    requestedTitleGeneration?.modelSelection ?? auxiliaryModelSelection;
   const titleGeneration =
     requestedTitleGeneration === undefined
       ? undefined
@@ -155,6 +157,23 @@ export function resolveAppRuntimeConfig(input: {
       ...userInstructions,
       workingDirectory: userInstructions.workingDirectory ?? workingDirectory,
     },
+    compact: resolveCompactRuntimeConfig(
+      options.runtimeConfig?.compact,
+      configResult.config.features.compact,
+      options.env ?? process.env,
+    ),
+    codeMode: resolveCodeModeRuntimeConfig(
+      options.runtimeConfig?.codeMode,
+      options.env ?? process.env,
+    ),
+    toolSurface: resolveToolSurfaceRuntimeConfig(
+      options.runtimeConfig?.toolSurface,
+      options.env ?? process.env,
+    ),
+    decisionLedger: resolveDecisionLedgerRuntimeConfig(
+      options.runtimeConfig?.decisionLedger,
+      options.env ?? process.env,
+    ),
     skillMetadataBudget:
       options.runtimeConfig?.skillMetadataBudget ?? configResult.config.skills.metadataBudget,
     toolConcurrency: {
@@ -191,6 +210,19 @@ export function resolveAppRuntimeConfig(input: {
     memory: {
       cliStorageRoot,
       enabled: options.runtimeConfig?.memory?.enabled ?? configResult.config.features.memory,
+      ...(() => {
+        const retrieval = resolveMemoryRetrievalMode(
+          options.runtimeConfig?.memory?.retrieval,
+          options.env ?? process.env,
+        );
+        return retrieval ? { retrieval } : {};
+      })(),
+      ...(options.runtimeConfig?.memory?.extractionModelSelection ?? auxiliaryModelSelection
+        ? {
+            extractionModelSelection:
+              options.runtimeConfig?.memory?.extractionModelSelection ?? auxiliaryModelSelection,
+          }
+        : {}),
       ...(options.runtimeConfig?.memory?.extractionEnabled === undefined
         ? {}
         : { extractionEnabled: options.runtimeConfig.memory.extractionEnabled }),
@@ -204,6 +236,92 @@ export function resolveAppRuntimeConfig(input: {
     runtimeConfig,
     untrustedProjectMcpServers,
   };
+}
+
+function resolveCompactRuntimeConfig(
+  configured: AgentRuntimeConfig["compact"],
+  compactFeatureEnabled: boolean,
+  env: Record<string, string | undefined>,
+): NonNullable<AgentRuntimeConfig["compact"]> {
+  const envRatio = parseThresholdRatio(env.ZCODE_AUTOCOMPACT_THRESHOLD_RATIO);
+  return {
+    ...configured,
+    enabled: configured?.enabled ?? compactFeatureEnabled !== false,
+    thresholdRatio: configured?.thresholdRatio ?? envRatio ?? 0.7,
+    microcompact: {
+      enabled: true,
+      keepRecentToolResults: 3,
+      ...configured?.microcompact,
+    },
+  };
+}
+
+function resolveCodeModeRuntimeConfig(
+  configured: AgentRuntimeConfig["codeMode"],
+  env: Record<string, string | undefined>,
+): NonNullable<AgentRuntimeConfig["codeMode"]> {
+  const raw = env.ZCODE_CODE_MODE?.trim().toLowerCase();
+  const envEnabled = raw === "1" || raw === "true" || raw === "on";
+  return {
+    ...configured,
+    enabled: configured?.enabled ?? envEnabled,
+  };
+}
+
+function resolveToolSurfaceRuntimeConfig(
+  configured: AgentRuntimeConfig["toolSurface"],
+  env: Record<string, string | undefined>,
+): NonNullable<AgentRuntimeConfig["toolSurface"]> {
+  const raw = env.ZCODE_UNIFIED_TOOL_SURFACE?.trim().toLowerCase();
+  const envEnabled = raw === "1" || raw === "true" || raw === "on";
+  return {
+    ...configured,
+    unified: configured?.unified ?? envEnabled,
+  };
+}
+
+function resolveDecisionLedgerRuntimeConfig(
+  configured: AgentRuntimeConfig["decisionLedger"],
+  env: Record<string, string | undefined>,
+): NonNullable<AgentRuntimeConfig["decisionLedger"]> {
+  const raw = env.ZCODE_DECISION_LEDGER?.trim().toLowerCase();
+  const envEnabled = raw === "1" || raw === "true" || raw === "on";
+  return {
+    ...configured,
+    enabled: configured?.enabled ?? envEnabled,
+  };
+}
+
+function resolveMemoryRetrievalMode(
+  configured: "index" | "on_demand" | undefined,
+  env: Record<string, string | undefined>,
+): "index" | "on_demand" | undefined {
+  if (configured === "on_demand" || configured === "index") return configured;
+  const raw = env.ZCODE_MEMORY_RETRIEVAL?.trim().toLowerCase();
+  if (raw === "on_demand" || raw === "on-demand" || raw === "ondemand" || raw === "1" || raw === "true") {
+    return "on_demand";
+  }
+  if (raw === "index") return "index";
+  return undefined;
+}
+
+function resolveAuxiliaryModelSelection(
+  env: Record<string, string | undefined>,
+): { providerId: string; modelId: string } | undefined {
+  const raw = env.ZCODE_AUXILIARY_MODEL?.trim();
+  if (!raw) return undefined;
+  const separator = raw.indexOf("/");
+  if (separator <= 0 || separator === raw.length - 1) return undefined;
+  const providerId = raw.slice(0, separator).trim();
+  const modelId = raw.slice(separator + 1).trim();
+  return providerId && modelId ? { providerId, modelId } : undefined;
+}
+
+function parseThresholdRatio(raw: string | undefined): number | undefined {
+  if (!raw?.trim()) return undefined;
+  const value = Number(raw);
+  if (!Number.isFinite(value) || value <= 0 || value > 1) return undefined;
+  return value;
 }
 
 function withHookConfigSource(

@@ -93,7 +93,7 @@ function isRuntimeRecycleError(error: unknown): boolean {
   );
 }
 
-function hasAcceptedInputProjection(
+export function hasAcceptedInputProjection(
   snapshot: ConversationSnapshot | null,
   commandId: string,
 ): boolean {
@@ -116,10 +116,25 @@ export type ConversationStoreStatus =
   | "closed";
 
 /** optimistic overlay 条目：命令已上行、服务端尚未在投影中确认。 */
+export interface OptimisticCommandDisplay {
+  text: string;
+  attachmentCount?: number;
+}
+
 export interface OptimisticCommand {
   commandId: string;
   type: string;
   issuedAt: number;
+  display?: OptimisticCommandDisplay;
+}
+
+/** Streaming-only delta frames can be coalesced into one renderer notification per frame. */
+export function isStreamingOnlyDeltaFrame(frame: ConversationTopicFrame): boolean {
+  if (frame.payload.kind !== "deltas") return false;
+  return (
+    frame.payload.deltas.length > 0 &&
+    frame.payload.deltas.every((delta) => delta.op === "row.delta")
+  );
 }
 
 export interface ConversationStoreState {
@@ -418,6 +433,7 @@ uiMemoryDiagnosticsRegistry.register("projection", () => {
 export class ConversationProjectionStore {
   private state: ConversationStoreState = INITIAL_STATE;
   private readonly listeners = new Set<() => void>();
+  private pendingNotifyHandle: number | ReturnType<typeof setTimeout> | null = null;
   private readonly modelTransitionListeners = new Set<
     (transition: SessionModelTransition) => void
   >();
@@ -544,7 +560,10 @@ export class ConversationProjectionStore {
     return () => this.modelTransitionListeners.delete(listener);
   }
 
-  private setState(patch: Partial<ConversationStoreState>): void {
+  private setState(
+    patch: Partial<ConversationStoreState>,
+    options: { deferNotify?: boolean } = {},
+  ): void {
     const next = { ...this.state, ...patch };
     const edit = next.editPresentation;
     if (
@@ -563,7 +582,38 @@ export class ConversationProjectionStore {
       next.editPresentation = null;
     }
     this.state = next;
+    if (options.deferNotify) {
+      this.scheduleNotify();
+      return;
+    }
+    this.cancelScheduledNotify();
     for (const listener of this.listeners) listener();
+  }
+
+  /** Coalesce streaming-only delta notifications to one per animation frame. */
+  private scheduleNotify(): void {
+    if (this.pendingNotifyHandle !== null) return;
+    if (typeof requestAnimationFrame === "function") {
+      this.pendingNotifyHandle = requestAnimationFrame(() => {
+        this.pendingNotifyHandle = null;
+        for (const listener of this.listeners) listener();
+      });
+      return;
+    }
+    this.pendingNotifyHandle = setTimeout(() => {
+      this.pendingNotifyHandle = null;
+      for (const listener of this.listeners) listener();
+    }, 16);
+  }
+
+  private cancelScheduledNotify(): void {
+    if (this.pendingNotifyHandle === null) return;
+    if (typeof cancelAnimationFrame === "function" && typeof this.pendingNotifyHandle === "number") {
+      cancelAnimationFrame(this.pendingNotifyHandle);
+    } else {
+      clearTimeout(this.pendingNotifyHandle as ReturnType<typeof setTimeout>);
+    }
+    this.pendingNotifyHandle = null;
   }
 
   /**
@@ -976,26 +1026,29 @@ export class ConversationProjectionStore {
           : earliest,
       null,
     );
-    this.setState({
-      snapshot: next,
-      // row.removed 已给出权威裁剪边界，可以同步删掉缓存目录中的旧分支计划；
-      // 完整 query 继续负责补回 wire tail 之外、但仍属于当前分支的早期计划。
-      ...(removedFromRowId === null
-        ? {}
-        : {
-            sessionPlans: this.state.sessionPlans.filter((row) => row.rowId < removedFromRowId),
-          }),
-      ...(shouldInvalidatePlanDirectory(frame)
-        ? { planDirectoryRevision: this.state.planDirectoryRevision + 1 }
-        : {}),
-      // real-user query 增删（row.appended/row.upserted 命中 realUser userInput，
-      // 或 row.removed 截断分支）递增导航目录 revision，使终态缓存失效允许重新探测。
-      ...(shouldInvalidateTurnNavigatorDirectory(frame)
-        ? {
-            turnNavigatorDirectoryRevision: this.state.turnNavigatorDirectoryRevision + 1,
-          }
-        : {}),
-    });
+    this.setState(
+      {
+        snapshot: next,
+        // row.removed 已给出权威裁剪边界，可以同步删掉缓存目录中的旧分支计划；
+        // 完整 query 继续负责补回 wire tail 之外、但仍属于当前分支的早期计划。
+        ...(removedFromRowId === null
+          ? {}
+          : {
+              sessionPlans: this.state.sessionPlans.filter((row) => row.rowId < removedFromRowId),
+            }),
+        ...(shouldInvalidatePlanDirectory(frame)
+          ? { planDirectoryRevision: this.state.planDirectoryRevision + 1 }
+          : {}),
+        // real-user query 增删（row.appended/row.upserted 命中 realUser userInput，
+        // 或 row.removed 截断分支）递增导航目录 revision，使终态缓存失效允许重新探测。
+        ...(shouldInvalidateTurnNavigatorDirectory(frame)
+          ? {
+              turnNavigatorDirectoryRevision: this.state.turnNavigatorDirectoryRevision + 1,
+            }
+          : {}),
+      },
+      { deferNotify: isStreamingOnlyDeltaFrame(frame) },
+    );
     this.subscriptionHasAppliedBase = true;
     this.reconcileOptimistic(next);
     this.reconcileAcceptedInputProjection(next);
@@ -1694,6 +1747,7 @@ export class ConversationProjectionStore {
   /** 退订并终结本 store（仅 SessionDataLayer 调用）。 */
   async close(options?: { forget?: boolean }): Promise<void> {
     if (this.closed) return;
+    this.cancelScheduledNotify();
     liveProjectionStores.delete(this);
     const closeStartedAt = monotonicNow();
     logger.lifecycle.info("v4 conversation store close started", {

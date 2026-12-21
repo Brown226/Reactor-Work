@@ -4,7 +4,9 @@ import {
   DEFERRED_TOOL_CALL_NAME,
   toolSearchNameForMode,
   type ResolvedToolSearchMode,
+  type ToolSearchCandidate,
 } from "@zcode/contracts";
+import { estimateTokens } from "../../context/utils.js";
 import { isMcpToolName } from "../../mcp/name.js";
 
 function description(opening: string, callingConvention: string, resultNote: string): string {
@@ -119,6 +121,71 @@ export function renderToolSearchAnnouncement(
     paragraphs.push(AMBIENT_CONTEXT_NOTICE);
   }
   return paragraphs.join("\n\n");
+}
+
+export function renderDeferredToolCatalog(
+  catalog: readonly ToolSearchCandidate[],
+  maxTokens = 2_000,
+): string | undefined {
+  const deferred = catalog.filter((tool) => tool.deferred);
+  if (deferred.length === 0) return undefined;
+  const groups = new Map<string, string[]>();
+  for (const tool of deferred) {
+    const server =
+      tool.mcp?.serverName ??
+      (/^mcp__(.+?)__/.exec(tool.name)?.[1] || "built-in");
+    const names = groups.get(server) ?? [];
+    names.push(tool.name);
+    groups.set(server, names);
+  }
+  const lines: string[] = [];
+  let consumedTokens = 0;
+  const ordered = [...groups.entries()].sort(
+    ([leftName, leftNames], [rightName, rightNames]) =>
+      rightNames.length - leftNames.length || leftName.localeCompare(rightName),
+  );
+  for (const [server, names] of ordered) {
+    const sorted = [...names].sort();
+    const header = `${server} (${sorted.length}): `;
+    let line = header;
+    let included = 0;
+    for (const name of sorted) {
+      const candidate = `${line}${included > 0 ? ", " : ""}${name}`;
+      const extraTokens = estimateTokens(
+        `${lines.length > 0 ? "\n" : ""}${candidate}${included + 1 < sorted.length ? `, +${sorted.length - included - 1} more` : ""}`,
+      );
+      if (consumedTokens + extraTokens > maxTokens) break;
+      line = candidate;
+      included += 1;
+    }
+    if (included < sorted.length) {
+      const remaining = sorted.length - included;
+      const suffix = `${included > 0 ? ", " : ""}+${remaining} more`;
+      const candidate = `${line}${suffix}`;
+      if (consumedTokens + estimateTokens(candidate) <= maxTokens) {
+        line = candidate;
+      } else if (included === 0) {
+        const fallback = `${server} (${sorted.length}): +${sorted.length} more`;
+        if (consumedTokens + estimateTokens(fallback) > maxTokens) break;
+        line = fallback;
+      } else {
+        // Trim names until the "+N more" suffix fits, keeping the server group visible.
+        let head = sorted.slice(0, included);
+        while (head.length > 0) {
+          const trimmed = `${header}${head.join(", ")}, +${sorted.length - head.length} more`;
+          if (consumedTokens + estimateTokens(trimmed) <= maxTokens) {
+            line = trimmed;
+            break;
+          }
+          head = head.slice(0, -1);
+        }
+        if (head.length === 0) continue;
+      }
+    }
+    lines.push(line);
+    consumedTokens += estimateTokens(line) + 1;
+  }
+  return lines.length > 0 ? lines.join("\n") : undefined;
 }
 
 function summarizeToolNames(names: readonly string[]): string {

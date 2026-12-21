@@ -4,6 +4,10 @@ import type {
   ExtensionNotificationPayload,
   NotificationsShowResult,
 } from "@zcode/shared/extension-host";
+import type {
+  PreinstalledToolsCommand,
+  PreinstalledToolsState,
+} from "@zcode/shared/preinstalled-tools";
 import {
   APP_NAVIGATION_IPC,
   appNavigationRendererMessageSchema,
@@ -397,6 +401,20 @@ contextBridge.exposeInMainWorld("zcode", {
         ipcRenderer.removeListener(PlatformChannels.ResourcePackRestartRequired, listener);
       };
     },
+  },
+  /** 预装文档工具：帮助菜单对话框读取快照/下发命令/订阅进度 */
+  getPreinstalledToolsState: (): Promise<PreinstalledToolsState> =>
+    ipcRenderer.invoke(PlatformChannels.GetPreinstalledToolsState),
+  executePreinstalledToolsCommand: (command: PreinstalledToolsCommand): Promise<void> =>
+    ipcRenderer.invoke(PlatformChannels.ExecutePreinstalledToolsCommand, command),
+  onPreinstalledToolsState: (
+    handler: (state: PreinstalledToolsState) => void,
+  ): (() => void) => {
+    const listener = (_event: unknown, payload: PreinstalledToolsState) => handler(payload);
+    ipcRenderer.on(PlatformChannels.PreinstalledToolsState, listener);
+    return () => {
+      ipcRenderer.removeListener(PlatformChannels.PreinstalledToolsState, listener);
+    };
   },
   /** 通过 main process 的原生另存为对话框明确落盘 */
   saveFile: (payload: SaveFileRequest): Promise<SaveFileResult> =>

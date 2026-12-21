@@ -218,7 +218,7 @@ test("prepares beta CLI runtime env with beta storage root", () => {
     ["/usr/bin/node", "/workspace/bin/zcode.js"],
   );
 
-  assert.equal(env.ZCODE_STORAGE_DIR, join(homedir(), ".zcode-beta"));
+  assert.equal(env.ZCODE_STORAGE_DIR, join(homedir(), ".reactor-beta"));
 });
 
 test("preserves explicit storage root when beta mode is enabled", () => {
@@ -995,8 +995,8 @@ test("zcode login runs OAuth flow and prints the authorization URL", async () =>
         poll_token: "poll-token",
       });
       return {
-        configPath: "/home/test/.zcode/v2/model-selection.json",
-        credentialsPath: "/home/test/.zcode/v2/credentials.json",
+        configPath: "/home/test/.reactor/v2/model-selection.json",
+        credentialsPath: "/home/test/.reactor/v2/credentials.json",
         model: "zai/glm-5.1",
         providerId: "zai",
         user: {
@@ -1015,7 +1015,7 @@ test("zcode login runs OAuth flow and prints the authorization URL", async () =>
   assert.match(ctx.stdout.output(), /Login successful as Alice/);
   assert.match(
     ctx.stdout.output(),
-    /Model selection: \/home\/test\/\.zcode\/v2\/model-selection\.json/,
+    /Model selection: \/home\/test\/\.reactor\/v2\/model-selection\.json/,
   );
 });
 
@@ -1027,7 +1027,7 @@ test("zcode logout clears shared OAuth credentials", async () => {
     logoutZCodeCli: async () => {
       logoutCalled = true;
       return {
-        credentialsPath: "/home/test/.zcode/v2/credentials.json",
+        credentialsPath: "/home/test/.reactor/v2/credentials.json",
       };
     },
   });
@@ -1089,8 +1089,8 @@ test("command center handles login and logout locally", async () => {
         poll_interval_sec: 2,
       });
       return {
-        configPath: "/home/test/.zcode/v2/model-selection.json",
-        credentialsPath: "/home/test/.zcode/v2/credentials.json",
+        configPath: "/home/test/.reactor/v2/model-selection.json",
+        credentialsPath: "/home/test/.reactor/v2/credentials.json",
         model: "zai/glm-5.1",
         providerId: "zai",
         user: {
@@ -1103,7 +1103,7 @@ test("command center handles login and logout locally", async () => {
     configureApiKey: async (options) => {
       apiKeyCalled = options.providerId === "bigmodel" && options.apiKey === "manual-key";
       return {
-        configPath: "/home/test/.zcode/v2/model-selection.json",
+        configPath: "/home/test/.reactor/v2/model-selection.json",
         model: "bigmodel/glm-5.1",
         providerId: "bigmodel",
       };
@@ -1111,7 +1111,7 @@ test("command center handles login and logout locally", async () => {
     logout: async () => {
       logoutCalled = true;
       return {
-        credentialsPath: "/home/test/.zcode/v2/credentials.json",
+        credentialsPath: "/home/test/.reactor/v2/credentials.json",
       };
     },
     resumeApp: async () => {
@@ -1152,7 +1152,7 @@ test("command center handles login and logout locally", async () => {
   assert.match(loginResult.response, /Configured Z\.AI Coding Plan as Alice/);
   assert.match(
     loginResult.response,
-    /Model selection: \/home\/test\/\.zcode\/v2\/model-selection\.json/,
+    /Model selection: \/home\/test\/\.reactor\/v2\/model-selection\.json/,
   );
   assert.match(apiKeyResult.response, /Configured BigModel Coding Plan/);
   assert.match(logoutResult.response, /Logged out from Coding Plan accounts/);
@@ -3207,7 +3207,7 @@ test("command center toggles plugins and refreshes the picker", async () => {
           enabled = nextEnabled;
           return {
             enabled,
-            path: "/home/test/.zcode/cli/config.json",
+            path: "/home/test/.reactor/cli/config.json",
             plugin: {
               commandRootCount: 1,
               dataPath: "/tmp/zcode/plugins/data/ios-simulator@zcode-plugins-official",
@@ -4609,7 +4609,7 @@ test("zcode plugins enable persists the selected plugin", async () => {
       assert.equal(options.workingDirectory, "/workspace/project");
       return {
         enabled: true,
-        path: "/home/test/.zcode/cli/config.json",
+        path: "/home/test/.reactor/cli/config.json",
         plugin: {
           commandRootCount: 1,
           dataPath: "/tmp/zcode/plugins/data/ios-dev@zcode-plugins-official",

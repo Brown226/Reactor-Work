@@ -3832,10 +3832,13 @@ describe("AgentRuntime session persistence", () => {
     const pending = runtime.executeTurn("解释 Streamdown 流式动画", undefined, {
       abortSignal: abortController.signal,
     });
-    await waitFor(async () => modelRequestOperations.includes("session_title_generation"));
+    await waitFor(async () => modelRequestOperations.includes("agent_step"));
+    // Full deferral: title generation must not contend with the in-flight main request.
+    expect(modelRequestOperations).not.toContain("session_title_generation");
     abortController.abort(new Error("test cancelled"));
 
     await expect(pending).rejects.toMatchObject({ type: CoreErrorType.TurnCancelled });
+    await waitFor(async () => modelRequestOperations.includes("session_title_generation"));
     await waitFor(async () => {
       const session = await store.getSession(sessionId);
       return session?.title === "Streamdown 动画";

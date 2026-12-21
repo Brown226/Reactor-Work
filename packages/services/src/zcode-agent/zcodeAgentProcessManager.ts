@@ -6,7 +6,7 @@ import type { ZCodeAgentStorageStartupSnapshot } from "#src/zcode-agent/zcodeAge
 import { spawn } from "node:child_process";
 import type { ChildProcessWithoutNullStreams } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { Emitter } from "@zcode/rpc";
 import { GEN_UI_OUTPUT_DIRECTORY, GEN_UI_OUTPUT_ROOT_ENV } from "@zcode/shared/node";
@@ -481,6 +481,89 @@ function resolveElectronRuntimeZCodeAgentCommand(
     // 关键：必须以纯 Node 模式启动，否则子进程会被当成 Electron/Chromium 子进程卡在 GPU 初始化。
     env: { ELECTRON_RUN_AS_NODE: "1" },
   };
+}
+
+/** Agent 的 V8 编译缓存目录（~/.reactor/v2/runtime/agent-compile-cache）；目录创建失败不阻断启动。 */
+function agentCompileCacheDir(): string {
+  const cacheDir = join(getAppConfigDir(), "runtime", "agent-compile-cache");
+  try {
+    mkdirSync(cacheDir, { recursive: true });
+  } catch {
+    /* 只读/权限异常时保持原启动路径，Node 会忽略不可用缓存目录 */
+  }
+  return cacheDir;
+}
+
+function hasAgentCompileCache(cacheDir: string): boolean {
+  try {
+    return readdirSync(cacheDir, { withFileTypes: true }).some((entry) =>
+      entry.isDirectory() ? readdirSync(join(cacheDir, entry.name)).length > 0 : entry.isFile(),
+    );
+  } catch {
+    return false;
+  }
+}
+
+const compileCacheWarmupScheduled = new Set<string>();
+
+/**
+ * Node 的 NODE_COMPILE_CACHE 在进程正常退出时才把缓存条目刷盘；常驻的 app-server 被清理时
+ * 走强制终止不会留下缓存。首次启动后空闲 8 s 用同一 bundle 以 `--version` 正常退出预热一次
+ * （实测冷写缓存 ~1.4 s，产出 ~2.3 MB；后续热启动 ~0.95 s），下次启动的 agent 直接命中缓存。
+ */
+function scheduleAgentCompileCacheWarmup(
+  command: ZCodeAgentCommand,
+  cacheDir: string,
+  delayMs = 8_000,
+): void {
+  if (!command.env?.ELECTRON_RUN_AS_NODE) return;
+  const cliEntry = command.args?.[0];
+  if (!cliEntry || !cliEntry.toLowerCase().endsWith(".cjs")) return;
+  if (hasAgentCompileCache(cacheDir) || compileCacheWarmupScheduled.has(cacheDir)) return;
+  compileCacheWarmupScheduled.add(cacheDir);
+  const timer = setTimeout(() => {
+    if (hasAgentCompileCache(cacheDir)) return;
+    try {
+      const warmup = spawn(command.command, [cliEntry, "--version"], {
+        cwd: dirname(cliEntry),
+        env: {
+          ...sanitizeZCodeRuntimeEnv(process.env),
+          ...command.env,
+          NODE_COMPILE_CACHE: cacheDir,
+        },
+        stdio: "ignore",
+        windowsHide: true,
+      });
+      warmup.on("error", () => undefined);
+      warmup.unref();
+    } catch {
+      /* 预热是旁路优化，失败不影响正常启动 */
+    }
+  }, Math.max(delayMs, 0));
+  timer.unref?.();
+}
+
+/**
+ * Host 启动早期（InitLocal 入口）预热编译缓存：在工作区 agent 真正 spawn 之前完成
+ * `--version` 正常退出写盘，使**首次启动**的 agent 也能直接命中热缓存（约省 0.4–0.6 s）。
+ * 已有缓存时零开销；非 Electron/自定义命令环境直接跳过。
+ */
+export function warmAgentCompileCacheIfMissing(delayMs = 300): void {
+  if (!process.versions.electron || process.env.ZCODE_AGENT_COMPILE_CACHE_PREWARM === "0") return;
+  const cacheDir = agentCompileCacheDir();
+  if (hasAgentCompileCache(cacheDir)) return;
+  Promise.resolve()
+    .then(() =>
+      resolveDefaultZCodeAgentCommand({
+        workspacePath: getZCodeDataRootDir(),
+        workspaceKey: "compile-cache-prewarm",
+        presentationSurface: "desktop",
+      }),
+    )
+    .then((command) => {
+      if (command) scheduleAgentCompileCacheWarmup(command, cacheDir, delayMs);
+    })
+    .catch(() => undefined);
 }
 
 export function resolveDefaultZCodeAgentCommand(
@@ -1294,6 +1377,12 @@ export class ZCodeAgentProcessManager {
     const webSandboxProviderPaths = webSandbox
       ? materializeWebUserProviderPaths(webSandbox, spawnEnv)
       : null;
+    // 路线 0（无需打包）：Electron Node 运行 16.4 MB zcode.cjs bundle 时启用 V8 编译缓存，
+    // 首次启动在空闲后预热 ~2.3 MB 缓存（远小于 37.5 MB 字节码），后续热启动 bundle 解析/编译首帧约省 0.4–0.7 s。
+    // Web 多用户沙箱进程无权访问 host 数据目录，不设置该缓存。
+    const compileCacheDir =
+      effectiveCommand.env?.ELECTRON_RUN_AS_NODE && !webSandbox ? agentCompileCacheDir() : undefined;
+    if (compileCacheDir) scheduleAgentCompileCacheWarmup(effectiveCommand, compileCacheDir);
     const childEnv: NodeJS.ProcessEnv = {
       ...sanitizeZCodeRuntimeEnv(process.env),
       [ZCODE_RUNTIME_ENV_KEY]: runtimeEnv,
@@ -1304,6 +1393,7 @@ export class ZCodeAgentProcessManager {
       ...buildE2EAgentCoverageEnv(),
       // 生成文件根目录由执行端 Host 唯一决定，保证 Agent 写入与 Host 读取授权一致。
       [GEN_UI_OUTPUT_ROOT_ENV]: join(getAppConfigDir(), GEN_UI_OUTPUT_DIRECTORY),
+      ...(compileCacheDir ? { NODE_COMPILE_CACHE: compileCacheDir } : {}),
       // 必须最后合入：HOME/数据根都要指向该用户沙箱，不能被继承的 host 环境覆盖。
       ...(webSandbox
         ? {

@@ -26,6 +26,7 @@ import {
   recoverPartialAssistantOutputFailure,
 } from "./streaming-recovery.js";
 import { executeToolCallsForModelStep } from "./turn-tools.js";
+import { getCodeModeToolNames } from "./turn-tool-visibility.js";
 import { mcpToolPartMetadata } from "./tool-part-metadata.js";
 import { persistPendingToolPart } from "./tool-part-persistence.js";
 import {
@@ -327,6 +328,7 @@ async function executeDuringStream(
     subagentModelOverride: state.subagentModelOverride,
     model: state.model,
     toolSearch: options.toolSearch,
+    codeModeToolNames: getCodeModeToolNames(runtime, state),
     pluginDiscoveryUi: state.pluginDiscoveryUi,
     automationTurn: isAutomationMutationRestrictedTurn(state),
     automationId: state.automationId,

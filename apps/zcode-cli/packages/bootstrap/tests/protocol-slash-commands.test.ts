@@ -12,7 +12,7 @@ describe("protocol slash command surface", () => {
     const workspace = join(tempRoot, "workspace");
     const home = join(tempRoot, "home");
     const projectCommands = join(workspace, ".zcode", "commands");
-    const userCommands = join(home, ".zcode", "commands");
+    const userCommands = join(home, ".reactor", "commands");
 
     try {
       await mkdir(projectCommands, { recursive: true });
@@ -76,7 +76,7 @@ describe("protocol slash command surface", () => {
     const tempRoot = await mkdtemp(join(tmpdir(), "zcode-custom-command-prompt-"));
     const workspace = join(tempRoot, "workspace");
     const home = join(tempRoot, "home");
-    const userCommands = join(home, ".zcode", "commands");
+    const userCommands = join(home, ".reactor", "commands");
 
     try {
       await mkdir(workspace, { recursive: true });
@@ -120,7 +120,7 @@ describe("protocol slash command surface", () => {
     const tempRoot = await mkdtemp(join(tmpdir(), "zcode-builtin-workflow-"));
     const workspace = join(tempRoot, "workspace");
     const home = join(tempRoot, "home");
-    const userCommands = join(home, ".zcode", "commands");
+    const userCommands = join(home, ".reactor", "commands");
     try {
       await mkdir(workspace, { recursive: true });
       await mkdir(userCommands, { recursive: true });
@@ -250,7 +250,7 @@ describe("protocol slash command surface", () => {
   it("hands session variables to Bash and reports missing skill context without execution", async () => {
     const tempRoot = await mkdtemp(join(tmpdir(), "zcode-command-runtime-context-"));
     const home = join(tempRoot, "home");
-    const commands = join(home, ".zcode", "commands");
+    const commands = join(home, ".reactor", "commands");
     try {
       await mkdir(commands, { recursive: true });
       for (const variable of ["CLAUDE_SESSION_ID", "CLAUDE_SKILL_DIR"]) {

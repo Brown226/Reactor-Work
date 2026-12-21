@@ -122,7 +122,7 @@ async function createFixture(): Promise<Fixture> {
   return {
     home,
     launchCwd,
-    defaultStatePath: join(home, ".zcode", "cli", "browser-state.json"),
+    defaultStatePath: join(home, ".reactor", "cli", "browser-state.json"),
     runtimeStatePaths,
     appCount: () => apps,
     deps,
@@ -131,7 +131,7 @@ async function createFixture(): Promise<Fixture> {
 }
 
 async function writeDefaultState(fixture: Fixture, content: unknown): Promise<void> {
-  await mkdir(join(fixture.home, ".zcode", "cli"), { recursive: true });
+  await mkdir(join(fixture.home, ".reactor", "cli"), { recursive: true });
   await writeFile(
     fixture.defaultStatePath,
     typeof content === "string" ? content : JSON.stringify(content),

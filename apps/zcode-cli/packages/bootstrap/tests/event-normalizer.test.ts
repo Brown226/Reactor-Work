@@ -101,7 +101,7 @@ describe("Conversation Event Normalizer", () => {
       toolCallId: "launch-abc",
       name: "deep-research",
       scope: "global" as const,
-      path: "/home/u/.zcode/workflows/deep-research.ts",
+      path: "/home/u/.reactor/workflows/deep-research.ts",
       args: { topic: "adaptive concurrency" },
       description: "Deep-dive a topic",
     };

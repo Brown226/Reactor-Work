@@ -15,7 +15,6 @@ import { GripHorizontal, LoaderCircle } from "lucide-react";
 import { TID_APP_HEADER } from "@zcode/shared/test-ids";
 // 保活：workspace tab 真正关闭时，按 workspaceKey 回收 side pane terminal 的常驻 PTY/xterm。
 // 对称下侧 Terminal.tsx 的 openWorkspaceKeys 回收。
-import { sidePaneTerminalSessionRegistry } from "@/terminal/sidePaneTerminalSessionRegistry.js";
 import { V4ChatPane } from "@/v4/V4ChatPane.js";
 import { V4WorkspaceChatArea } from "@/v4/V4WorkspaceChatArea.js";
 import { V4SplitPaneEntryProvider } from "@/v4/splitPaneEntryContext.js";
@@ -63,24 +62,51 @@ import {
 import { stageAtLeast, type ManagedWorktreeCreationSettlement } from "@zcode/shared";
 import { ScopedErrorBoundary } from "@/ErrorBoundary.js";
 
-import { AUTOMATIONS_TOAST_ANCHOR_ID, AutomationsSection } from "@/settings/AutomationsSection.js";
+// 与 AutomationsSection.tsx 的导出常量保持一致；独立写在此处避免 shell 为取常量静态引入整份 AutomationsSection。
+const AUTOMATIONS_TOAST_ANCHOR_ID = "automations-main-toast-anchor";
 import type {
   SavedWorkflowLaunchTarget,
   SavedWorkflowsOpenArtifactParams,
   SavedWorkflowsOpenRunParams,
 } from "@/settings/saved-workflows/SavedWorkflowsSection.js";
 import { AutomationsMainBreadcrumbFrame } from "@/settings/AutomationsMainBreadcrumbFrame.js";
-import { PluginStorePage } from "@/settings/PluginStorePage.js";
-import { MarketPage } from "@/marketplace/MarketPage.js";
-import { MySpacePage } from "@/my-space/index.js";
+const AutomationsSection = lazy(() =>
+  import("@/settings/AutomationsSection.js").then((module) => ({
+    default: module.AutomationsSection,
+  })),
+);
+const PluginStorePage = lazy(() =>
+  import("@/settings/PluginStorePage.js").then((module) => ({ default: module.PluginStorePage })),
+);
+const MarketPage = lazy(() =>
+  import("@/marketplace/MarketPage.js").then((module) => ({ default: module.MarketPage })),
+);
+const MySpacePage = lazy(() =>
+  import("@/my-space/MySpacePage.js").then((module) => ({ default: module.MySpacePage })),
+);
 const KnowledgeView = lazy(() =>
   import("@/knowledge/index.js").then((module) => ({ default: module.KnowledgeView })),
 );
-import { BotClusterView, reportBotClusterError } from "@/bot/index.js";
+const BotClusterView = lazy(() =>
+  import("@/bot/BotClusterView.js").then((module) => ({ default: module.BotClusterView })),
+);
+// Bot 集群整页按需加载，错误边界回调也留在 shell 内避免静态引入 @/bot。
+const reportBotClusterError = (error: unknown) => {
+  logger.error("[AgentsCluster] 渲染失败", {
+    message: error instanceof Error ? error.message : String(error),
+    stack: error instanceof Error ? error.stack : undefined,
+  });
+};
 import { createChatComposerPathAttachment } from "@/lib/chatAttachments.js";
 import { pushSystemComposerInjection } from "@/store/systemComposerInjection.js";
-import { TaskFindDialog } from "@/quickpick/TaskFindDialog.js";
-import { WebRemoteControlMobileShell } from "@/WebRemoteControlMobileShell.js";
+const TaskFindDialog = lazy(() =>
+  import("@/quickpick/TaskFindDialog.js").then((module) => ({ default: module.TaskFindDialog })),
+);
+const WebRemoteControlMobileShell = lazy(() =>
+  import("@/WebRemoteControlMobileShell.js").then((module) => ({
+    default: module.WebRemoteControlMobileShell,
+  })),
+);
 import { resolveTopOverlayLeadingPaddingClass, WorkspaceHeader } from "@/WorkspaceHeader.js";
 import { WorkspaceSidebar, type SidebarFileTreeOpenRequest } from "@/WorkspaceSidebar.js";
 import { WorkspaceSidebarExpandHandle } from "@/WorkspaceSidebar/WorkspaceSidebarExpandHandle.js";
@@ -860,9 +886,14 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
   // 对称下侧 Terminal.tsx:145-177 的 openWorkspaceKeys 回收逻辑。
   useEffect(() => {
     const retained = new Set(openWorkspaceKeys);
-    sidePaneTerminalSessionRegistry.releaseByPredicate(
-      (entry) => Boolean(entry.workspaceKey) && !retained.has(entry.workspaceKey),
-    );
+    // 按需加载终端保活注册表：避免 shell 首屏为一次回收静态引入 Terminal/@xterm/xterm。
+    void import("@/terminal/sidePaneTerminalSessionRegistry.js")
+      .then((module) =>
+        module.sidePaneTerminalSessionRegistry.releaseByPredicate(
+          (entry) => Boolean(entry.workspaceKey) && !retained.has(entry.workspaceKey),
+        ),
+      )
+      .catch(() => undefined);
   }, [openWorkspaceKeys]);
   // 完整视图（docs/ui/side-pane-full-view.md）只读派生：不改侧栏、面板宽度等原有状态，退出后自然恢复。
   const fullViewController = isWebRemoteControlShell ? undefined : sidePaneFullView;
@@ -1505,7 +1536,12 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
     );
     return activeWorkspaceKey === requestWorkspaceKey ? searchResultHighlightRequest : null;
   }, [activeTaskId, searchResultHighlightRequest, workspaceAbsPath, workspaceIdentity]);
-  const renderChatFindDialog = () => <TaskFindDialog {...taskFindDialogProps} placement="chat" />;
+  const renderChatFindDialog = () =>
+    taskFindDialogProps.open ? (
+      <Suspense fallback={null}>
+        <TaskFindDialog {...taskFindDialogProps} placement="chat" />
+      </Suspense>
+    ) : null;
   const gitDirtyFileCount = useMemo(() => {
     // 关键业务逻辑：同一个文件可能同时出现在 staged / unstaged。
     // 这里按 path 去重后再统计，避免入口里“未提交更改文件数”被重复计算。
@@ -2588,7 +2624,8 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
   // 同一 Shell 持有查看与手机导航，只替换布局内容；真实 Home/后台仍立即撤销查看。
   const renderRemoteShell = (wideContent: ReactNode) =>
     webRemoteControlWorkspaceSwitcher ? (
-      <WebRemoteControlMobileShell
+      <Suspense fallback={wideContent}>
+        <WebRemoteControlMobileShell
         isMobileViewport={isWebRemoteControlMobileViewport}
         taskViewEnabled={
           isWorkspaceVisible && workspaceMainView === "chat" && !isWebRemoteControlTaskSwitching
@@ -2695,22 +2732,24 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
                     className="min-h-full"
                   >
                     <div className="mx-auto flex w-full max-w-5xl flex-col px-4 py-4 md:px-6 md:py-6">
-                      <AutomationsSection
-                        workspacePath={workspaceAbsPath}
-                        workspaceIdentity={workspaceIdentity}
-                        onCreateViaChat={handleCreateAutomationInChat}
-                        onNavigateToLaunchedRun={handleNavigateToLaunchedRun}
-                        onOpenWorkflowRun={handleOpenSavedWorkflowRun}
-                        onOpenWorkflowArtifact={handleOpenSavedWorkflowArtifact}
-                        openAutomationId={openAutomationId}
-                        openAutomationTab={openAutomationTab}
-                        onOpenAutomationConsumed={onOpenAutomationConsumed}
-                        openWorkflow={openWorkflow}
-                        onOpenWorkflowConsumed={onOpenWorkflowConsumed}
-                        onOpenSession={({ sessionId, workspacePath, workspaceIdentity }) =>
-                          handleSelectTaskInChat(workspacePath, sessionId, workspaceIdentity)
-                        }
-                      />
+                      <Suspense fallback={null}>
+                        <AutomationsSection
+                          workspacePath={workspaceAbsPath}
+                          workspaceIdentity={workspaceIdentity}
+                          onCreateViaChat={handleCreateAutomationInChat}
+                          onNavigateToLaunchedRun={handleNavigateToLaunchedRun}
+                          onOpenWorkflowRun={handleOpenSavedWorkflowRun}
+                          onOpenWorkflowArtifact={handleOpenSavedWorkflowArtifact}
+                          openAutomationId={openAutomationId}
+                          openAutomationTab={openAutomationTab}
+                          onOpenAutomationConsumed={onOpenAutomationConsumed}
+                          openWorkflow={openWorkflow}
+                          onOpenWorkflowConsumed={onOpenWorkflowConsumed}
+                          onOpenSession={({ sessionId, workspacePath, workspaceIdentity }) =>
+                            handleSelectTaskInChat(workspacePath, sessionId, workspaceIdentity)
+                          }
+                        />
+                      </Suspense>
                     </div>
                   </ScopedErrorBoundary>
                 </div>
@@ -2729,21 +2768,23 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
               >
                 <div className="min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]">
                   <div className="mx-auto flex w-full max-w-4xl flex-col px-4 py-4 md:px-6 md:py-6">
-                    <PluginStorePage
-                      isDesktop={isDesktop}
-                      isMacDesktop={isMacDesktop}
-                      isWindowsDesktop={isWindowsDesktop}
-                      isWebRemoteControl={isWebRemoteControlShell}
-                      key={`plugin-store:${pluginStoreOpenVersion}`}
-                      workspacePath={workspaceAbsPath}
-                      workspaceIdentity={workspaceIdentity}
-                      // Bug 根因：独立插件页曾绕过切回聊天页的包装回调，任务虽被创建，
-                      // 视图仍停在插件详情，用户看到“立即试用”与示例 Prompt 点击无反应。
-                      onCreateTask={handleCreateTaskInChat}
-                      onOpenDraftUi={handleOpenDraftPluginUi}
-                      sessionId={activeTaskId}
-                      remoteSessionId={workspaceRemoteSessionId}
-                    />
+                    <Suspense fallback={null}>
+                      <PluginStorePage
+                        isDesktop={isDesktop}
+                        isMacDesktop={isMacDesktop}
+                        isWindowsDesktop={isWindowsDesktop}
+                        isWebRemoteControl={isWebRemoteControlShell}
+                        key={`plugin-store:${pluginStoreOpenVersion}`}
+                        workspacePath={workspaceAbsPath}
+                        workspaceIdentity={workspaceIdentity}
+                        // Bug 根因：独立插件页曾绕过切回聊天页的包装回调，任务虽被创建，
+                        // 视图仍停在插件详情，用户看到“立即试用”与示例 Prompt 点击无反应。
+                        onCreateTask={handleCreateTaskInChat}
+                        onOpenDraftUi={handleOpenDraftPluginUi}
+                        sessionId={activeTaskId}
+                        remoteSessionId={workspaceRemoteSessionId}
+                      />
+                    </Suspense>
                   </div>
                 </div>
               </AutomationsMainBreadcrumbFrame>
@@ -2817,7 +2858,8 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
         sidePaneContent={renderSidePanePanel({ mobileOverlay: true })}
       >
         {wideContent}
-      </WebRemoteControlMobileShell>
+        </WebRemoteControlMobileShell>
+      </Suspense>
     ) : (
       wideContent
     );
@@ -3261,30 +3303,32 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
                                     className="min-h-full"
                                   >
                                     <div className="mx-auto flex w-full max-w-5xl flex-col px-4 py-4 md:px-6 md:py-6">
-                                      <AutomationsSection
-                                        workspacePath={workspaceAbsPath}
-                                        workspaceIdentity={workspaceIdentity}
-                                        onCreateViaChat={handleCreateAutomationInChat}
-                                        onNavigateToLaunchedRun={handleNavigateToLaunchedRun}
-                                        onOpenWorkflowRun={handleOpenSavedWorkflowRun}
-                                        onOpenWorkflowArtifact={handleOpenSavedWorkflowArtifact}
-                                        openAutomationId={openAutomationId}
-                                        openAutomationTab={openAutomationTab}
-                                        onOpenAutomationConsumed={onOpenAutomationConsumed}
-                                        openWorkflow={openWorkflow}
-                                        onOpenWorkflowConsumed={onOpenWorkflowConsumed}
-                                        onOpenSession={({
-                                          sessionId,
-                                          workspacePath,
-                                          workspaceIdentity,
-                                        }) =>
-                                          handleSelectTaskInChat(
-                                            workspacePath,
+                                      <Suspense fallback={null}>
+                                        <AutomationsSection
+                                          workspacePath={workspaceAbsPath}
+                                          workspaceIdentity={workspaceIdentity}
+                                          onCreateViaChat={handleCreateAutomationInChat}
+                                          onNavigateToLaunchedRun={handleNavigateToLaunchedRun}
+                                          onOpenWorkflowRun={handleOpenSavedWorkflowRun}
+                                          onOpenWorkflowArtifact={handleOpenSavedWorkflowArtifact}
+                                          openAutomationId={openAutomationId}
+                                          openAutomationTab={openAutomationTab}
+                                          onOpenAutomationConsumed={onOpenAutomationConsumed}
+                                          openWorkflow={openWorkflow}
+                                          onOpenWorkflowConsumed={onOpenWorkflowConsumed}
+                                          onOpenSession={({
                                             sessionId,
+                                            workspacePath,
                                             workspaceIdentity,
-                                          )
-                                        }
-                                      />
+                                          }) =>
+                                            handleSelectTaskInChat(
+                                              workspacePath,
+                                              sessionId,
+                                              workspaceIdentity,
+                                            )
+                                          }
+                                        />
+                                      </Suspense>
                                     </div>
                                   </ScopedErrorBoundary>
                                 </div>
@@ -3304,19 +3348,21 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
                               >
                                 <div className="min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]">
                                   <div className="mx-auto flex w-full max-w-4xl flex-col px-4 py-4 md:px-6 md:py-6">
-                                    <PluginStorePage
-                                      isDesktop={isDesktop}
-                                      isMacDesktop={isMacDesktop}
-                                      isWindowsDesktop={isWindowsDesktop}
-                                      isWebRemoteControl={isWebRemoteControlShell}
-                                      key={`plugin-store:${pluginStoreOpenVersion}`}
-                                      workspacePath={workspaceAbsPath}
-                                      workspaceIdentity={workspaceIdentity}
-                                      onCreateTask={handleCreateTaskInChat}
-                                      onOpenDraftUi={handleOpenDraftPluginUi}
-                                      sessionId={activeTaskId}
-                                      remoteSessionId={workspaceRemoteSessionId}
-                                    />
+                                    <Suspense fallback={null}>
+                                      <PluginStorePage
+                                        isDesktop={isDesktop}
+                                        isMacDesktop={isMacDesktop}
+                                        isWindowsDesktop={isWindowsDesktop}
+                                        isWebRemoteControl={isWebRemoteControlShell}
+                                        key={`plugin-store:${pluginStoreOpenVersion}`}
+                                        workspacePath={workspaceAbsPath}
+                                        workspaceIdentity={workspaceIdentity}
+                                        onCreateTask={handleCreateTaskInChat}
+                                        onOpenDraftUi={handleOpenDraftPluginUi}
+                                        sessionId={activeTaskId}
+                                        remoteSessionId={workspaceRemoteSessionId}
+                                      />
+                                    </Suspense>
                                   </div>
                                 </div>
                               </AutomationsMainBreadcrumbFrame>
@@ -3337,15 +3383,17 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
                               >
                                 <div className="min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]">
                                   <div className="mx-auto flex w-full max-w-6xl flex-col px-4 py-4 md:px-6 md:py-6">
-                                    <MarketPage
-                                      workspacePath={workspaceAbsPath}
-                                      workspaceIdentity={workspaceIdentity}
-                                      onCreateTask={handleCreateTaskInChat}
-                                      onOpenPluginStore={handleOpenPluginStore}
-                                      marketIntent={marketIntent}
-                                      onOpenModelProviderSettings={onOpenModelProviderSettings}
-                                      onOpenMcpSettings={onOpenMcpSettings}
-                                    />
+                                    <Suspense fallback={null}>
+                                      <MarketPage
+                                        workspacePath={workspaceAbsPath}
+                                        workspaceIdentity={workspaceIdentity}
+                                        onCreateTask={handleCreateTaskInChat}
+                                        onOpenPluginStore={handleOpenPluginStore}
+                                        marketIntent={marketIntent}
+                                        onOpenModelProviderSettings={onOpenModelProviderSettings}
+                                        onOpenMcpSettings={onOpenMcpSettings}
+                                      />
+                                    </Suspense>
                                   </div>
                                 </div>
                               </AutomationsMainBreadcrumbFrame>
@@ -3367,21 +3415,23 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
                                   variant="panel"
                                   className="h-full"
                                 >
-                                  <MySpacePage
-                                    onAddToChat={(relPaths) => {
-                                      // 空间相对路径 + 当前工作区绝对路径 = agent 可读路径。
-                                      // 登录后工作区已指向该用户空间根，两者天然对齐。
-                                      for (const rel of relPaths) {
-                                        pushSystemComposerInjection({
-                                          source: "space-file",
-                                          attachment: createChatComposerPathAttachment(
-                                            `${workspaceAbsPath}/${rel}`,
-                                          ),
-                                        });
-                                      }
-                                      onWorkspaceMainViewChange("chat");
-                                    }}
-                                  />
+                                  <Suspense fallback={null}>
+                                    <MySpacePage
+                                      onAddToChat={(relPaths) => {
+                                        // 空间相对路径 + 当前工作区绝对路径 = agent 可读路径。
+                                        // 登录后工作区已指向该用户空间根，两者天然对齐。
+                                        for (const rel of relPaths) {
+                                          pushSystemComposerInjection({
+                                            source: "space-file",
+                                            attachment: createChatComposerPathAttachment(
+                                              `${workspaceAbsPath}/${rel}`,
+                                            ),
+                                          });
+                                        }
+                                        onWorkspaceMainViewChange("chat");
+                                      }}
+                                    />
+                                  </Suspense>
                                 </ScopedErrorBoundary>
                               </AutomationsMainBreadcrumbFrame>
                             </main>
@@ -3412,22 +3462,24 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
                                 className="h-full"
                                 onCaughtReactError={reportBotClusterError}
                               >
-                                <BotClusterView
-                                  workspacePath={workspaceAbsPath}
-                                  workspaceIdentity={workspaceIdentity}
-                                  // [本地定制] 平台判断唯一来源：IPlatformService 没有 isDesktop 字段，
-                                  // Web 桩也实现 executeDesktopCommand（no-op），只能靠注入的 prop 分流
-                                  // 桌面真接入与 Web 降级。
-                                  isDesktop={Boolean(isDesktop)}
-                                  // [本地定制] 文件引用 chip 的「打开文件」端口。
-                                  // 集群内消息里的 `src/foo.ts:12` 会渲染成可点击 chip，
-                                  // 点击落到睿核智伴右侧的代码查看器。
-                                  //
-                                  // 只传 `type: "file"`：`FileCodeViewerSource` 没有 `line`
-                                  // 字段（行号定位只在 `quoteHighlight` 里，那是审查场景）。
-                                  // 带行号的跳转等代码查看器支持后再接，现在至少能打开文件。
-                                  onOpenFile={handleBotOpenFile}
-                                />
+                                <Suspense fallback={null}>
+                                  <BotClusterView
+                                    workspacePath={workspaceAbsPath}
+                                    workspaceIdentity={workspaceIdentity}
+                                    // [本地定制] 平台判断唯一来源：IPlatformService 没有 isDesktop 字段，
+                                    // Web 桩也实现 executeDesktopCommand（no-op），只能靠注入的 prop 分流
+                                    // 桌面真接入与 Web 降级。
+                                    isDesktop={Boolean(isDesktop)}
+                                    // [本地定制] 文件引用 chip 的「打开文件」端口。
+                                    // 集群内消息里的 `src/foo.ts:12` 会渲染成可点击 chip，
+                                    // 点击落到睿核智伴右侧的代码查看器。
+                                    //
+                                    // 只传 `type: "file"`：`FileCodeViewerSource` 没有 `line`
+                                    // 字段（行号定位只在 `quoteHighlight` 里，那是审查场景）。
+                                    // 带行号的跳转等代码查看器支持后再接，现在至少能打开文件。
+                                    onOpenFile={handleBotOpenFile}
+                                  />
+                                </Suspense>
                               </ScopedErrorBoundary>
                             </main>
                           ) : workspaceMainView === "knowledge" ? (

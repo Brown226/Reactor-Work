@@ -79,3 +79,50 @@ process.stdout.write(JSON.stringify(calls));
     }
   },
 );
+
+it("deskdive 随包技能在 prepare:agent-bundle 中暂存到 glm/packages/deskdive-skills", async () => {
+  const source = (await readFile(scriptPath, "utf8")).replace(/\r\n/g, "\n");
+  const packLiteral = source.match(/const deskDiveSkillPack = \{[\s\S]*?\n\};/u)?.[0];
+  const stageFunction = source.match(/function stageDeskDiveSkillPack\(\) \{[\s\S]*?\n\}/u)?.[0];
+  expect(packLiteral).toBeDefined();
+  expect(stageFunction).toBeDefined();
+  expect(source).toMatch(/\nstageDeskDiveSkillPack\(\);/u);
+
+  const repoRoot = await mkdtemp(join(tmpdir(), "agent-deskdive-skill-"));
+  try {
+    const sourceSkillPath = join(
+      repoRoot,
+      "apps/zcode-cli/packages/bootstrap/deskdive-skills/deskdive/SKILL.md",
+    );
+    await mkdir(resolve(sourceSkillPath, ".."), { recursive: true });
+    await writeFile(sourceSkillPath, "# DeskDive skill\n");
+    const glmDir = join(repoRoot, "glm");
+    const probe = `
+import { cpSync, existsSync, mkdirSync } from "node:fs";
+import { resolve } from "node:path";
+const repoRoot = ${JSON.stringify(repoRoot)};
+const glmDir = ${JSON.stringify(glmDir)};
+function shouldCopyOfficialPluginAsset() { return true; }
+${packLiteral}
+${stageFunction}
+stageDeskDiveSkillPack();
+`;
+    await execFileAsync(process.execPath, ["--input-type=module", "--eval", probe]);
+    const stagedSkill = await readFile(
+      join(glmDir, "packages/deskdive-skills/deskdive/SKILL.md"),
+      "utf8",
+    );
+    expect(stagedSkill).toBe("# DeskDive skill\n");
+  } finally {
+    await rm(repoRoot, { recursive: true, force: true });
+  }
+});
+
+it("dev 暂存链 stage-agent-bundle 也同步 deskdive 技能目录", async () => {
+  const stageBundleSource = await readFile(
+    resolve(import.meta.dirname, "../scripts/stage-agent-bundle.mjs"),
+    "utf8",
+  );
+  expect(stageBundleSource).toContain('"deskdive-skills"');
+  expect(stageBundleSource).toContain('"packages", "deskdive-skills"');
+});

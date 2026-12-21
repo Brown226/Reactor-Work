@@ -33,7 +33,7 @@ it("does not watch above the known roots when configuration directories are miss
   const workspace = join(root, "home", "dev", "workspace");
   const home = join(root, "home", "dev");
   await mkdir(workspace, { recursive: true });
-  const userConfig = join(home, ".zcode", "v2", "config.json");
+  const userConfig = join(home, ".reactor", "v2", "config.json");
   const projectConfig = join(workspace, ".zcode", "config.json");
   const source = await createDynamicMcpConfigSource({
     configPaths: [projectConfig, userConfig],
@@ -42,7 +42,7 @@ it("does not watch above the known roots when configuration directories are miss
       [userConfig]: join(home, ".agents", "mcp.json"),
       [projectConfig]: join(workspace, ".agents", "mcp.json"),
     },
-    pluginStorageRoot: join(home, ".zcode", "v2", "plugins"),
+    pluginStorageRoot: join(home, ".reactor", "v2", "plugins"),
     pluginRoots: [],
     workingDirectory: workspace,
   });

@@ -58,6 +58,15 @@ const zcodeInteractionBehaviorSchema = z.enum(["queue", "guide"]);
 // 不能让一个偏好字段把整份设置读坏。
 const dynamicWorkflowModeSettingSchema = z.enum(DYNAMIC_WORKFLOW_MODES).optional().catch(undefined);
 const electronReleaseChannelSchema = z.enum(["stable", "preview"]);
+/**
+ * 桌面控制引擎选择（docs/cua/deskdive-integration.md）：
+ * - auto（默认）：优先 DeskDive，原生 computer-use 同时保留作 DeskDive 会话阻塞时的兜底；
+ * - deskdive：仅 DeskDive（原生 computer-use 关闭）；
+ * - native：仅 Reactor 原生 computer-use（不注册 DeskDive）。
+ */
+export const DESKTOP_CONTROL_ENGINE_MODES = ["auto", "deskdive", "native"] as const;
+export const desktopControlEngineSchema = z.enum(DESKTOP_CONTROL_ENGINE_MODES);
+export type DesktopControlEngine = z.infer<typeof desktopControlEngineSchema>;
 const desktopZoomLevelSchema = z.number().int().min(-3).max(5);
 const desktopWindowSizeSchema = z.object({
   width: z.number().int().min(480),
@@ -575,6 +584,8 @@ const appSettingsObjectSchema = z.object({
   // 输入框电脑操作入口改为默认不展示，设置项保留、默认关闭。
   // default 只对缺省字段生效，显式存过 false 的用户仍保持展示。
   computerUseComposerEntryHidden: z.boolean().default(true),
+  // 桌面控制引擎：未设置视为 auto（优先 DeskDive + 原生兜底），老用户无需数据迁移。
+  desktopControlEngine: desktopControlEngineSchema.default("auto"),
   taskAutoArchiveEnabled: z.boolean().default(false),
   taskAutoArchiveResetVersion: z.literal(1).default(1),
   taskAutoArchiveOlderThanDays: z.number().int().positive().max(365).default(30),
@@ -684,6 +695,7 @@ export const appSettingsPatchSchema = z.object({
   fileTreeHtmlClickOpensBrowser: z.boolean().optional(),
   embeddedBrowserViewportPreference: embeddedBrowserViewportPreferenceSchema.optional(),
   computerUseComposerEntryHidden: z.boolean().optional(),
+  desktopControlEngine: desktopControlEngineSchema.optional(),
   taskAutoArchiveEnabled: z.boolean().optional(),
   taskAutoArchiveOlderThanDays: z.number().int().positive().max(365).optional(),
   closeToTrayOnWindows: z.boolean().optional(),

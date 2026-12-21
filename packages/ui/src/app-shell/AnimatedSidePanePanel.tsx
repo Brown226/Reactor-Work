@@ -1,7 +1,7 @@
 /* eslint-disable max-lines -- Side pane 当前集中承载 tabs、browser/git/code-viewer 内容；完整拆分需按 pane 功能边界继续推进。 */
 import type { CreateTaskRequest } from "@/app-shell/types.js";
 import { ServiceProvider, useComposerClientNamespace } from "@/hooks/useServices.js";
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from "react";
 import type { PanelImperativeHandle } from "react-resizable-panels";
 import type { IServiceAccessor } from "@zcode/services";
 import {
@@ -50,7 +50,10 @@ import { FolderTreeIcon } from "lucide-react";
 import { TreemappingPane } from "@/TreemappingPane.js";
 import { WhiteboardPane } from "@/WhiteboardPane.js";
 import { ModelTrajectoryPane } from "@/ModelTrajectoryPane.js";
-import { PluginStorePage } from "@/settings/PluginStorePage.js";
+// 插件页体积大且仅在侧栏打开 plugin-market 标签时需要，按需加载避免进入首屏 chunk。
+const PluginStorePage = lazy(() =>
+  import("@/settings/PluginStorePage.js").then((module) => ({ default: module.PluginStorePage })),
+);
 import { DeveloperToolsPane } from "@/DeveloperToolsPane.js";
 import { cn } from "@/components/lib/utils.js";
 import { Button } from "@/components/ui/button.js";
@@ -67,13 +70,13 @@ import { SubagentDirectorySidePane } from "@/app-shell/SubagentDirectorySidePane
 import { SelectionSideChatPane } from "@/app-shell/SelectionSideChatPane.js";
 import { BackgroundBashOutputSidePane } from "@/app-shell/BackgroundBashOutputSidePane.js";
 import { PlanDetailSidePane } from "@/app-shell/PlanDetailSidePane.js";
+import { usePluginUiPaneTarget } from "@/plugin-ui/adapters/pluginUiPaneSession.js";
 import {
-  usePluginUiPaneTarget,
   PluginUiLauncherItems,
-  PluginUiSidePane,
   SidePaneLauncherRow,
-  useOpenPluginUi,
-} from "@/plugin-ui/index.js";
+} from "@/plugin-ui/components/PluginUiLauncherItems.js";
+import { PluginUiSidePane } from "@/plugin-ui/PluginUiSidePane.js";
+import { useOpenPluginUi } from "@/plugin-ui/adapters/PluginUiProviders.js";
 import {
   ExtensionLauncherSection,
   ExtensionLogsPane,
@@ -1462,34 +1465,36 @@ export function AnimatedSidePanePanel({
                         ) : tab.type === "plugin-market" ? (
                           <ServiceProvider services={services}>
                             <div className="h-full min-w-0 overflow-y-auto p-4">
-                              <PluginStorePage
-                                onBack={
-                                  marketReturnTarget?.workspaceKey === workspaceKey &&
-                                  marketReturnTarget.ownerId === (sidePaneOwnerId ?? null)
-                                    ? () => {
-                                        const targetId = marketReturnTarget.tabId;
-                                        setMarketReturnTarget(null);
-                                        onCloseTab(tab.id);
-                                        if (visibleTabs.some((item) => item.id === targetId)) {
-                                          onActivateTab(targetId);
-                                        } else {
-                                          onOpenNewTab();
+                              <Suspense fallback={null}>
+                                <PluginStorePage
+                                  onBack={
+                                    marketReturnTarget?.workspaceKey === workspaceKey &&
+                                    marketReturnTarget.ownerId === (sidePaneOwnerId ?? null)
+                                      ? () => {
+                                          const targetId = marketReturnTarget.tabId;
+                                          setMarketReturnTarget(null);
+                                          onCloseTab(tab.id);
+                                          if (visibleTabs.some((item) => item.id === targetId)) {
+                                            onActivateTab(targetId);
+                                          } else {
+                                            onOpenNewTab();
+                                          }
                                         }
-                                      }
-                                    : undefined
-                                }
-                                embedded
-                                onCreateTask={onCreateTask}
-                                workspacePath={pluginUiTarget.workspacePath}
-                                workspaceIdentity={pluginUiTarget.workspaceIdentity}
-                                remoteSessionId={pluginUiTarget.remoteSessionId ?? undefined}
-                                sessionId={pluginUiTarget.sessionId}
-                                paneId={pluginUiTarget.paneId}
-                                isDesktop={isDesktop}
-                                isWindowsDesktop={isWindowsDesktop}
-                                isMacDesktop={isMacDesktop}
-                                isWebRemoteControl={mobileOverlay}
-                              />
+                                      : undefined
+                                  }
+                                  embedded
+                                  onCreateTask={onCreateTask}
+                                  workspacePath={pluginUiTarget.workspacePath}
+                                  workspaceIdentity={pluginUiTarget.workspaceIdentity}
+                                  remoteSessionId={pluginUiTarget.remoteSessionId ?? undefined}
+                                  sessionId={pluginUiTarget.sessionId}
+                                  paneId={pluginUiTarget.paneId}
+                                  isDesktop={isDesktop}
+                                  isWindowsDesktop={isWindowsDesktop}
+                                  isMacDesktop={isMacDesktop}
+                                  isWebRemoteControl={mobileOverlay}
+                                />
+                              </Suspense>
                             </div>
                           </ServiceProvider>
                         ) : tab.type === "developer-tools" ? (

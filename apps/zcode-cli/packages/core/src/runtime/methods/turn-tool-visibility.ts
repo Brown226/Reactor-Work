@@ -1,4 +1,8 @@
-import { SEARCH_PLUGINS_TOOL_NAME, SUGGEST_PLUGIN_INSTALL_TOOL_NAME } from "@zcode/contracts";
+import {
+  SEARCH_PLUGINS_TOOL_NAME,
+  SUGGEST_PLUGIN_INSTALL_TOOL_NAME,
+} from "@zcode/contracts";
+import { getCodeModeAllowedToolNames } from "./config.js";
 import type { AgentRuntimeInternal } from "../internal.js";
 import {
   AUTOMATION_MUTATION_TOOL_NAMES,
@@ -10,13 +14,24 @@ import {
 } from "./turn-loop-state.js";
 
 export function getTurnTools(runtime: AgentRuntimeInternal, state: RegularTurnLoopState) {
-  const disallowed = buildTurnDisallowedTools(state);
+  const disallowed = getTurnDisallowedToolNames(state);
   if (state.automationCreateLimitReached) return [];
   const tools = runtime.getTools(state.model);
   return disallowed ? tools.filter((tool) => !disallowed.has(tool.name)) : tools;
 }
 
-function buildTurnDisallowedTools(state: RegularTurnLoopState): Set<string> | null {
+export function getCodeModeToolNames(
+  runtime: AgentRuntimeInternal,
+  state: RegularTurnLoopState,
+): readonly string[] {
+  if (runtime.config.codeMode?.enabled !== true) return [];
+  const disallowed = getTurnDisallowedToolNames(state);
+  return getCodeModeAllowedToolNames.call(runtime, state.model).filter(
+    (name) => !disallowed?.has(name),
+  );
+}
+
+export function getTurnDisallowedToolNames(state: RegularTurnLoopState): Set<string> | null {
   const tools = new Set(state.toolDisallowlist ?? []);
   // 同一 runtime 上可交替收到新端与旧端输入；端口存在只表示可执行，不代表本轮可以曝光卡片。
   if (!state.pluginDiscoveryUi) {

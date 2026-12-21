@@ -20,7 +20,6 @@ import {
 } from "@zcode/shared";
 import { isExtensionEngineCompatible } from "@zcode/shared/extension-host";
 import { DEFAULT_MARKETPLACE_ID } from "@/settings/recommendedPlugins.js";
-import { pluginSearchMatches } from "@/settings/pluginSearch.js";
 
 export {
   formatCanonicalPluginName,
@@ -487,22 +486,6 @@ export function groupItemsByCategory(
     groups.set(category, group);
   }
   return [...groups.entries()].map(([category, items]) => ({ category, items }));
-}
-
-export function storeItemMatches(item: StorePluginItem, keyword: string, locale: string): boolean {
-  return pluginSearchMatches(
-    keyword,
-    [
-      item.name,
-      item.id,
-      item.marketplace,
-      resolveItemDisplayName(item, locale),
-      resolveItemDescription(item, locale) ?? "",
-      item.listing?.category ?? "",
-      item.listing?.author ?? "",
-    ],
-    [item.name, item.listing?.displayName, ...Object.values(item.listing?.displayNameI18n ?? {})],
-  );
 }
 
 /**

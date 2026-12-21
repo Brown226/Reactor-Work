@@ -82,6 +82,22 @@ interface TaskQueryCacheState {
 
 type CachedTaskListItem = ZCodeTaskListItem & { searchSnippets?: string[] };
 
+/** 结果缓存按查询条件（workspace/membership/search 组合）只增不减；超过上限按 fetchedAt 淘汰最旧结果。 */
+export const TASK_QUERY_CACHE_MAX_QUERY_KEYS = 64;
+
+function trimTaskQueryResults(
+  results: Record<TaskListCacheKey, CachedTaskListResult>,
+): Record<TaskListCacheKey, CachedTaskListResult> {
+  const keys = Object.keys(results) as TaskListCacheKey[];
+  if (keys.length <= TASK_QUERY_CACHE_MAX_QUERY_KEYS) return results;
+  const oldest = keys
+    .sort((left, right) => results[left]!.fetchedAt - results[right]!.fetchedAt)
+    .slice(0, keys.length - TASK_QUERY_CACHE_MAX_QUERY_KEYS);
+  const next = { ...results };
+  for (const key of oldest) delete next[key];
+  return next;
+}
+
 function buildCachedTaskListResult(params: {
   descriptor: TaskListCacheDescriptor;
   taskKeys: TaskEntityKey[];
@@ -459,10 +475,10 @@ export const useTaskQueryCacheStore = create<TaskQueryCacheState>()((set) => ({
       }
 
       return {
-        resultsByQueryKey: {
+        resultsByQueryKey: trimTaskQueryResults({
           ...state.resultsByQueryKey,
           [queryKey]: buildCachedTaskListResult(resultParams),
-        },
+        }),
         taskMetaByEntityKey: taskMetaChanged ? nextTaskMetaByEntityKey : state.taskMetaByEntityKey,
         taskUnreadOverlayByEntityKey: taskUnreadOverlayChanged
           ? nextTaskUnreadOverlayByEntityKey
@@ -590,7 +606,9 @@ export const useTaskQueryCacheStore = create<TaskQueryCacheState>()((set) => ({
       }
 
       return {
-        resultsByQueryKey: resultsChanged ? nextResultsByQueryKey : state.resultsByQueryKey,
+        resultsByQueryKey: resultsChanged
+          ? trimTaskQueryResults(nextResultsByQueryKey)
+          : state.resultsByQueryKey,
         taskMetaByEntityKey: taskMetaChanged ? nextTaskMetaByEntityKey : state.taskMetaByEntityKey,
         taskUnreadOverlayByEntityKey: taskUnreadOverlayChanged
           ? nextTaskUnreadOverlayByEntityKey

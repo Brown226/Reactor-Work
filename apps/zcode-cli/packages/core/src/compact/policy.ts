@@ -21,6 +21,11 @@ export interface AutoCompactPolicyConfig {
   summaryReserveTokens?: number;
   bufferTokens?: number;
   thresholdPercentOverride?: number;
+  /**
+   * Fraction (0, 1] of the effective context window at which auto-compaction triggers.
+   * When set it replaces the legacy "effective window minus buffer" threshold.
+   */
+  thresholdRatio?: number;
   maxConsecutiveFailures?: number;
   microcompact?: LocalMicrocompactPolicyConfig;
 }
@@ -83,8 +88,17 @@ export function getAutoCompactOutputReserveTokens(config: AutoCompactPolicyConfi
 
 export function getAutoCompactThreshold(config: AutoCompactPolicyConfig = {}): number {
   const effectiveContextWindow = getEffectiveContextWindowSize(config);
+  const ratio = thresholdRatio(config.thresholdRatio);
+  if (ratio !== undefined) {
+    return Math.max(0, Math.floor(effectiveContextWindow * ratio));
+  }
   const buffer = positiveInt(config.bufferTokens) ?? AUTOCOMPACT_BUFFER_TOKENS;
   return Math.max(0, effectiveContextWindow - buffer);
+}
+
+function thresholdRatio(value: number | undefined): number | undefined {
+  if (value === undefined || !Number.isFinite(value) || value <= 0 || value > 1) return undefined;
+  return value;
 }
 
 export function shouldAutoCompact(input: {
@@ -100,7 +114,11 @@ export function shouldAutoCompact(input: {
   const effectiveContextWindow = getEffectiveContextWindowSize(config);
   const outputReserveTokens = Math.min(getAutoCompactOutputReserveTokens(config), contextWindow);
   const threshold = getAutoCompactThreshold(config);
-  const thresholdPercent = DEFAULT_AUTOCOMPACT_THRESHOLD_PERCENT;
+  const configuredRatio = thresholdRatio(config.thresholdRatio);
+  const thresholdPercent =
+    configuredRatio === undefined
+      ? DEFAULT_AUTOCOMPACT_THRESHOLD_PERCENT
+      : Math.round(configuredRatio * 100);
   const estimatedTokenCount = estimateMessageTokens(input.messages);
   const tokenCount = input.tokenOverride?.tokenCount ?? estimatedTokenCount;
   const tokenSource = input.tokenOverride?.source ?? "estimate";

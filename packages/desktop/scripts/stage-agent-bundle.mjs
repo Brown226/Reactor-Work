@@ -11,12 +11,19 @@
 import { stageCredentialKeyring } from "../../../scripts/stage-credential-keyring.mjs";
 import { copyFileSync, cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
+import {
+  hasVendoredNodeReplHostRuntime,
+  resolveVendoredNodeReplHostBuildIdentityPath,
+  resolveVendoredNodeReplHostBundlePath,
+} from "./zcode-cua-runtime-vendor.mjs";
 
 export const AGENT_BUNDLE_SOURCE_RELATIVE = "apps/zcode-cli/packages/cli/dist/zcode.cjs";
+export const AGENT_PLUGIN_HOST_BUNDLE_SOURCE_RELATIVE =
+  "apps/zcode-cli/packages/cli/dist/zcode-plugin-host.cjs";
 
 /**
  * 修复原因（2026-10-24 真机）：node_repl MCP server（含内联的 CUA agent runtime）
- * 不在 zcode.cjs 里 —— agent 从 ~/.zcode plugin cache 启动它。dev 的 zcode.cjs 是
+ * 不在 zcode.cjs 里 —— agent 从 ~/.reactor plugin cache 启动它。dev 的 zcode.cjs 是
  * 纯 esbuild bundle（无 SEA 资产），bootstrap 的 filesystem seed rootCandidates 又
  * 解析不到 apps/zcode-cli/packages/node-repl-host（cwd 是工作区不是仓库布局），
  * 于是 dev agent 只能消费 cache 现有内容；cache 的唯一写入者是生产版 agent 的
@@ -62,6 +69,11 @@ export async function stageAgentBundle({ repoRoot, platformKey, log = console.lo
   rmSync(glmDir, { recursive: true, force: true });
   mkdirSync(glmDir, { recursive: true });
   copyFileSync(cliBundlePath, stagedBundlePath);
+  // 官方插件宿主使用独立小包，避免每个插件进程加载完整 CLI bundle。
+  const cliPluginHostBundlePath = resolve(repoRoot, AGENT_PLUGIN_HOST_BUNDLE_SOURCE_RELATIVE);
+  if (existsSync(cliPluginHostBundlePath)) {
+    copyFileSync(cliPluginHostBundlePath, resolve(glmDir, "zcode-plugin-host.cjs"));
+  }
   const meta = {
     runtime: "electron-node",
     entry: "zcode.cjs",
@@ -82,6 +94,22 @@ export async function stageAgentBundle({ repoRoot, platformKey, log = console.lo
         cpSync(sourcePath, resolve(nodeReplHostTarget, entry), { recursive: true });
       }
     }
+    // 开源导出树里 node-repl-host 的本地 build 是占位实现；有 vendored 官方 bundle 时
+    // 必须用它覆盖暂存目录，保证 dev / 安装包拿到的都是真实 CUA 运行时。
+    if (hasVendoredNodeReplHostRuntime(repoRoot)) {
+      const vendoredBundlePath = resolveVendoredNodeReplHostBundlePath(repoRoot);
+      const stagedServerPath = resolve(nodeReplHostTarget, "dist", "mcp", "server.js");
+      mkdirSync(resolve(nodeReplHostTarget, "dist", "mcp"), { recursive: true });
+      copyFileSync(vendoredBundlePath, stagedServerPath);
+      const vendoredIdentityPath = resolveVendoredNodeReplHostBuildIdentityPath(repoRoot);
+      if (existsSync(vendoredIdentityPath)) {
+        copyFileSync(
+          vendoredIdentityPath,
+          resolve(nodeReplHostTarget, "dist", "build-identity.json"),
+        );
+      }
+      log(`[stage:agent-bundle] overlaid vendored official node-repl-host runtime`);
+    }
     log(`[stage:agent-bundle] staged node-repl-host runtime for dev self-seed`);
   }
   await stageCredentialKeyring({
@@ -89,6 +117,23 @@ export async function stageAgentBundle({ repoRoot, platformKey, log = console.lo
     targetRoot: glmDir,
     platformKey,
   });
+  // DeskDive 桌面控制引擎的内置技能：bootstrap 的 deskdive-runtime 在 zcode.cjs 旁的
+  // glm/packages/deskdive-skills 找它。dev 链只走这里（不跑 prepare-agent-node-bundle），
+  // 不暂存的话 dev agent 只有 MCP 工具、没有 observe→act/envelope/HUD 用法技能。
+  const deskDiveSkillsSource = resolve(
+    repoRoot,
+    "apps",
+    "zcode-cli",
+    "packages",
+    "bootstrap",
+    "deskdive-skills",
+  );
+  if (existsSync(deskDiveSkillsSource)) {
+    cpSync(deskDiveSkillsSource, resolve(glmDir, "packages", "deskdive-skills"), {
+      recursive: true,
+    });
+    log(`[stage:agent-bundle] staged deskdive skills for dev self-seed`);
+  }
   log(`[stage:agent-bundle] staged ${stagedBundlePath}`);
   return { stagedBundlePath, stagedMetaPath };
 }

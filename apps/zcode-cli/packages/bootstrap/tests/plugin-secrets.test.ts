@@ -192,8 +192,8 @@ describe("plugin sensitive option storage", () => {
 
   it("5. keeps plugins/list filtered and returns user values from plugins/readUserOptions", async () => {
     const root = await mkdtemp(join(tmpdir(), "zcode-plugin-secrets-protocol-"));
-    const userConfigPath = join(FAKE_HOME, ".zcode", "cli", "config.json");
-    const secretsPath = join(FAKE_HOME, ".zcode", "cli", SECRETS_FILE);
+    const userConfigPath = join(FAKE_HOME, ".reactor", "cli", "config.json");
+    const secretsPath = join(FAKE_HOME, ".reactor", "cli", SECRETS_FILE);
     const pluginRoot = join(root, PLUGIN_NAME);
     const context = {} as ZCodeProtocolAgentServerContext;
     const workspace = { workspacePath: root, workspaceKey: root };
@@ -226,7 +226,7 @@ describe("plugin sensitive option storage", () => {
         readPluginUserOptions(context, { pluginId: "missing@inline" }),
       ).rejects.toMatchObject({ code: -32602, data: { code: "plugin_not_found" } });
     } finally {
-      await rm(join(FAKE_HOME, ".zcode"), { force: true, recursive: true });
+      await rm(join(FAKE_HOME, ".reactor"), { force: true, recursive: true });
       await rm(root, { force: true, recursive: true });
     }
   });

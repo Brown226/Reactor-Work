@@ -1,4 +1,4 @@
-{
+﻿{
   "name": "@zcode/services",
   "private": true,
   "type": "module",
@@ -10,7 +10,8 @@
     ".": "./src/index.ts",
     "./cua-permission-broker": "./src/cua-permission-broker/index.ts",
     "./process/processTreeTerminator": "./src/process/processTreeTerminator.ts",
-    "./node": "./src/node.ts"
+    "./node": "./src/node.ts",
+    "./preinstalled-tools-runtime": "./src/project-storage/startup-entry.ts"
   },
   "scripts": {
     "lint": "oxlint",

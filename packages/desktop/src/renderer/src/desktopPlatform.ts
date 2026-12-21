@@ -67,6 +67,15 @@ export function createDesktopPlatform(options: {
             window.zcode.resourcePack!.onRestartRequired?.(handler) ?? (() => {}),
         }
       : undefined,
+    getPreinstalledToolsState: window.zcode.getPreinstalledToolsState
+      ? () => window.zcode.getPreinstalledToolsState!()
+      : undefined,
+    executePreinstalledToolsCommand: window.zcode.executePreinstalledToolsCommand
+      ? (command) => window.zcode.executePreinstalledToolsCommand!(command)
+      : undefined,
+    onPreinstalledToolsState: window.zcode.onPreinstalledToolsState
+      ? (handler) => window.zcode.onPreinstalledToolsState!(handler)
+      : undefined,
     createTempTextAttachment: (payload) => window.zcode.createTempTextAttachment(payload),
     materializeWorkflowArtifactFile: (payload) =>
       window.zcode.materializeWorkflowArtifactFile(payload),

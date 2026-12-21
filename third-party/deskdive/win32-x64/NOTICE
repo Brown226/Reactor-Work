@@ -1,0 +1,119 @@
+DeskDive
+
+Design and protocol credits
+---------------------------
+The following projects informed DeskDive's interfaces. No upstream application
+code or model weights are bundled here.
+
+opendyv
+Copyright 2026 Paul Otto
+https://github.com/OttoOps/opendyv
+Streaming control protocol. Apache-2.0.
+
+open-skydive
+Copyright (c) 2026 The Open Skydive contributors
+https://github.com/Rikinshah787/open-skydive
+Live audio, video and local control. MIT OR Apache-2.0.
+
+freefall
+Copyright (c) 2026 Freefall contributors
+https://github.com/walidboulanouar/freefall
+Streaming actions and separate verification. MIT.
+
+OPENDIVE
+https://github.com/the-ternellius/OPENDIVE
+Planning and motor separation. Apache-2.0 portions only.
+The GPL-licensed asr/ helper is excluded.
+
+Steelman-Labs/dexter
+https://github.com/Steelman-Labs/dexter
+Visual motor observations and timed pointer actions. Apache-2.0.
+
+Rust dependencies
+-----------------
+tiny-skia 0.12.0
+Copyright (c) 2011 Google Inc. All rights reserved.
+Copyright (c) 2020 Yevhenii Reizner All rights reserved.
+https://github.com/linebender/tiny-skia
+Overlay rasterization. BSD-3-Clause.
+
+self_cell 1.3.0
+https://github.com/Voultapher/self_cell
+DeskDive uses this dependency of cosmic-text under its Apache-2.0 option.
+
+r-efi 7.2.0
+https://github.com/r-efi/r-efi
+DeskDive selects Apache-2.0 for this target-specific dependency.
+
+crossterm 0.29.0
+Copyright (c) 2019 Timon
+https://github.com/crossterm-rs/crossterm
+Terminal control and events. MIT.
+
+ratatui 0.30.2 (with ratatui-core 0.1.2, ratatui-crossterm 0.1.2, ratatui-widgets 0.3.2)
+Copyright (c) 2016-2022 Florian Dehau
+Copyright (c) 2023-2025 The Ratatui Developers
+https://github.com/ratatui/ratatui
+Interactive terminal UI rendering. MIT.
+
+compact_str 0.9.1
+Copyright (c) 2021 Parker Timmerman
+https://github.com/ParkMyCar/compact_str
+Compact string dependency of ratatui. MIT.
+
+lru 0.18.5
+Copyright (c) 2016 Jerome Froelich
+https://github.com/jeromefroe/lru-rs
+LRU cache dependency of ratatui. MIT.
+
+strum 0.28.0
+Copyright (c) 2019 Peter Glotfelty
+https://github.com/Peternator7/strum
+Enum derive macros dependency of ratatui. MIT.
+
+zbus 6.7.0
+Copyright (c) 2024 Zeeshan Ali Khan & zbus contributors
+https://github.com/z-galaxy/zbus
+Linux tray and Wayland D-Bus integration. MIT.
+
+zocket 0.2.1
+Copyright (c) 2026 Zeeshan Ali Khan & zocket contributors
+https://github.com/z-galaxy/zocket
+Unix socket file descriptor and credential passing dependency of zbus. MIT.
+
+wlr-layer-shell-unstable-v1 (wlr-protocols)
+Copyright (c) 2017 Drew DeVault
+https://gitlab.freedesktop.org/wlroots/wlr-protocols
+Wayland layer-shell protocol definition in protocols/wlr-layer-shell-unstable-v1.xml. MIT.
+
+Bundled web fonts (site/assets/fonts)
+-------------------------------------
+JetBrains Mono
+Copyright 2020 The JetBrains Mono Project Authors (https://github.com/JetBrains/JetBrainsMono)
+SIL Open Font License 1.1.
+
+Plus Jakarta Sans
+Copyright 2020 The Plus Jakarta Sans Project Authors (https://github.com/tokotype/PlusJakartaSans)
+SIL Open Font License 1.1.
+
+Space Grotesk
+Copyright 2020 The Space Grotesk Project Authors (https://github.com/floriankarsten/space-grotesk)
+SIL Open Font License 1.1.
+
+License texts
+-------------
+THIRD_PARTY_LICENSES/Apache-2.0.txt applies to opendyv, open-skydive,
+OPENDIVE, Steelman-Labs/dexter, self_cell and r-efi as indicated above.
+THIRD_PARTY_LICENSES/OFL-1.1.txt applies to JetBrains Mono, Plus Jakarta Sans,
+and Space Grotesk under site/assets/fonts/.
+THIRD_PARTY_LICENSES/open-skydive-MIT.txt
+THIRD_PARTY_LICENSES/freefall-MIT.txt
+THIRD_PARTY_LICENSES/crossterm-MIT.txt
+THIRD_PARTY_LICENSES/ratatui-MIT.txt
+THIRD_PARTY_LICENSES/compact_str-MIT.txt
+THIRD_PARTY_LICENSES/lru-MIT.txt
+THIRD_PARTY_LICENSES/strum-MIT.txt
+THIRD_PARTY_LICENSES/tiny-skia-BSD-3-Clause.txt
+THIRD_PARTY_LICENSES/wlr-protocols-MIT.txt
+THIRD_PARTY_LICENSES/zbus-MIT.txt
+THIRD_PARTY_LICENSES/zocket-MIT.txt

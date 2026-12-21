@@ -1,6 +1,11 @@
-import { useCallback } from "react";
+import { lazy, Suspense, useCallback } from "react";
 import type { IServiceAccessor } from "@zcode/services";
-import { TerminalSession } from "@/terminal/TerminalSession.js";
+// xterm 运行时体积大且只在侧栏终端标签真正渲染时需要，按需加载避免进入首屏 chunk。
+const TerminalSession = lazy(() =>
+  import("@/terminal/TerminalSession.js").then((module) => ({
+    default: module.TerminalSession,
+  })),
+);
 
 export function SidePaneTerminalPane({
   services,
@@ -35,17 +40,19 @@ export function SidePaneTerminalPane({
 
   return (
     <section className="h-full min-h-0 overflow-hidden bg-background p-3">
-      <TerminalSession
-        sessionId={sessionId}
-        persistentKey={sessionId}
-        workspaceKey={workspaceKey}
-        services={services}
-        cwd={cwd}
-        isVisible={isVisible}
-        isWindowsDesktop={isWindowsDesktop}
-        onShellLabelChange={handleShellLabelChange}
-        onOpenBrowserUrl={onOpenBrowserUrl}
-      />
+      <Suspense fallback={null}>
+        <TerminalSession
+          sessionId={sessionId}
+          persistentKey={sessionId}
+          workspaceKey={workspaceKey}
+          services={services}
+          cwd={cwd}
+          isVisible={isVisible}
+          isWindowsDesktop={isWindowsDesktop}
+          onShellLabelChange={handleShellLabelChange}
+          onOpenBrowserUrl={onOpenBrowserUrl}
+        />
+      </Suspense>
     </section>
   );
 }

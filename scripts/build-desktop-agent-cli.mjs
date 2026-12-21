@@ -6,7 +6,7 @@ import { runCommand } from "./spawn-command.mjs";
 
 // adapters tsc 在内存受限机器上会 OOM（exit 134），给整条构建链路提高堆上限。
 process.env.NODE_OPTIONS = `${process.env.NODE_OPTIONS ? process.env.NODE_OPTIONS + " " : ""}--max-old-space-size=8192`;
-import { stageDevCuaPluginRuntime } from "./stage-dev-cua-plugin-runtime.mjs";
+import { stageDevCuaPluginRuntime, stageVendoredWindowsCuaSharp } from "./stage-dev-cua-plugin-runtime.mjs";
 import { resolveBuiltinProviderBuildEnvironment } from "./builtin-provider-config.mjs";
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -146,6 +146,7 @@ if (useBootstrapWithRemoteBuild) {
   runBootstrapWithRemoteBuild();
   await stageDevAgentBundle();
   stageDevCuaPluginRuntime({ env: cuaPluginRuntimeStagingEnv });
+  stageVendoredWindowsCuaSharp();
   process.exit(0);
 }
 
@@ -168,6 +169,7 @@ if (!useTurboBuild) {
   });
   await stageDevAgentBundle();
   stageDevCuaPluginRuntime({ env: cuaPluginRuntimeStagingEnv });
+  stageVendoredWindowsCuaSharp();
   process.exit(0);
 }
 
@@ -190,3 +192,4 @@ runCommand(
 );
 await stageDevAgentBundle();
 stageDevCuaPluginRuntime({ env: cuaPluginRuntimeStagingEnv });
+stageVendoredWindowsCuaSharp();

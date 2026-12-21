@@ -8,7 +8,11 @@ import type {
   KnowledgeRuntimeModelConfig,
   LocalKnowledgeModelEntry,
 } from "@zcode/shared";
-import { LOCAL_KNOWLEDGE_MODELS_CREDENTIAL_KEY, parseLocalKnowledgeModels } from "@zcode/shared";
+import {
+  LOCAL_KNOWLEDGE_MODELS_CREDENTIAL_KEY,
+  USER_DATA_DIR_NAME,
+  parseLocalKnowledgeModels,
+} from "@zcode/shared";
 
 import type { ICredentialService } from "../credential/credential.js";
 import type { ReactorServerModelInfo } from "./reactorServerClient.js";
@@ -461,17 +465,13 @@ async function readProviderKnowledgeModels(): Promise<KnowledgeCatalogModel[]> {
     };
   }
   try {
-    // 品牌重命名后配置根从 `~/.zcode` 迁到了 `~/.reactor`（`settingService` 写的是
-    // `~/.reactor/v2/setting.json`）。两个都试：新版在前，老路径留作退路。
+    // 用户级配置根固定为 `~/.reactor`（`settingService` 写 `~/.reactor/v2/setting.json`）。
     const home = homedir();
     let raw: string | null = null;
-    for (const dir of [".reactor", ".zcode"]) {
-      try {
-        raw = await readFile(join(home, dir, "v2", "provider_config.json"), "utf8");
-        break;
-      } catch {
-        // 换下一个候选目录
-      }
+    try {
+      raw = await readFile(join(home, USER_DATA_DIR_NAME, "v2", "provider_config.json"), "utf8");
+    } catch {
+      // 文件缺失或不可读：无本地模型配置
     }
     if (!raw) return [];
     const parsed = JSON.parse(raw) as {

@@ -1,8 +1,14 @@
-import { LOCAL_TOOL_SEARCH_DESCRIPTION, renderToolSearchAnnouncement } from "./description.js";
+import {
+  LOCAL_TOOL_SEARCH_DESCRIPTION,
+  renderDeferredToolCatalog,
+  renderToolSearchAnnouncement,
+} from "./description.js";
+import { estimateTokens } from "../../context/utils.js";
 import {
   TOOL_SEARCH_NAME,
   LOCAL_TOOL_SEARCH_NAME,
   DEFERRED_TOOL_CALL_NAME,
+  toolSearchNameForMode,
   type ToolSearchMode,
   type ResolvedToolSearchMode,
   type Model,
@@ -44,6 +50,9 @@ export function isDeferredTool(tool: ModelToolContract, metadata?: ToolMetadata)
   );
 }
 
+export const AUTO_TOOL_SEARCH_SCHEMA_TOKEN_THRESHOLD = 27_500;
+export const AUTO_TOOL_SEARCH_MAX_EXTENSION_TOOLS = 64;
+
 interface ToolExposureInput {
   model: Model;
   mode?: ToolSearchMode;
@@ -52,14 +61,42 @@ interface ToolExposureInput {
   entries: readonly RuntimeMessageEntry[];
 }
 
+export function shouldAutoEnableToolSearch(input: {
+  model?: Model;
+  mode?: ToolSearchMode;
+  tools: readonly ModelToolContract[];
+  registry?: Pick<ToolRegistry, "get">;
+}): boolean {
+  if (process.env.ZCODE_TOOL_SEARCH_AUTO_THRESHOLD?.trim() === "0") return false;
+  if (input.mode === "native" || input.mode === "local") return false;
+  if (input.model && !input.model.properties.supportsToolCall) return false;
+  const extensionTools = input.tools.filter((tool) => {
+    if (tool.name === TOOL_SEARCH_NAME || tool.name === DEFERRED_TOOL_CALL_NAME) return false;
+    const metadata = input.registry?.get(tool.name)?.metadata;
+    if (metadata?.alwaysLoad === true) return false;
+    return metadata?.mcpPresentation !== undefined || /^mcp__/.test(tool.name);
+  });
+  if (extensionTools.length > AUTO_TOOL_SEARCH_MAX_EXTENSION_TOOLS) return true;
+  const schemaText = JSON.stringify(
+    extensionTools.map((tool) => ({
+      name: tool.name,
+      description: tool.description,
+      inputSchema: tool.inputSchema,
+    })),
+  );
+  return estimateTokens(schemaText) > AUTO_TOOL_SEARCH_SCHEMA_TOKEN_THRESHOLD;
+}
+
 function resolveToolSearchCatalog(
   input: ToolExposureInput,
   preCompactDiscoveredTools: ReadonlySet<string>,
 ) {
   const requestedMode = resolveToolSearchMode(input.model, input.mode);
+  const autoTriggered = requestedMode === "off" && shouldAutoEnableToolSearch(input);
+  const functioningMode: ResolvedToolSearchMode = autoTriggered ? "local" : requestedMode;
   let hasConfiguredDeferred = false;
   const catalog: ToolSearchCandidate[] = input.tools
-    .filter((tool) => requestedMode === "local" || tool.name !== DEFERRED_TOOL_CALL_NAME)
+    .filter((tool) => functioningMode === "local" || tool.name !== DEFERRED_TOOL_CALL_NAME)
     .map((tool) => {
       const entry = input.registry?.get(tool.name);
       const metadata = entry?.metadata;
@@ -73,16 +110,16 @@ function resolveToolSearchCatalog(
         mcp: metadata?.mcpPresentation,
         deferred:
           configuredDeferred &&
-          !(requestedMode === "local" && preCompactDiscoveredTools.has(tool.name)),
+          !(functioningMode === "local" && preCompactDiscoveredTools.has(tool.name)),
       };
     });
   const deferred = new Set(catalog.filter((tool) => tool.deferred).map((tool) => tool.name));
   const controlsAvailable =
     catalog.some((tool) => tool.name === TOOL_SEARCH_NAME) &&
-    (requestedMode !== "local" || catalog.some((tool) => tool.name === DEFERRED_TOOL_CALL_NAME));
+    (functioningMode !== "local" || catalog.some((tool) => tool.name === DEFERRED_TOOL_CALL_NAME));
   // 全部提升后仍需要控制入口处理后续目录变化，不能用剩余 deferred 数量关闭 Local。
-  const enabled = requestedMode !== "off" && hasConfiguredDeferred && controlsAvailable;
-  const mode: ResolvedToolSearchMode = enabled ? requestedMode : "off";
+  const enabled = functioningMode !== "off" && hasConfiguredDeferred && controlsAvailable;
+  const mode: ResolvedToolSearchMode = enabled ? functioningMode : "off";
   return {
     catalog,
     deferred,
@@ -90,8 +127,10 @@ function resolveToolSearchCatalog(
     mode,
     reason: enabled
       ? mode
-      : requestedMode === "off"
-        ? "provider_disabled"
+      : functioningMode === "off"
+        ? autoTriggered
+          ? "auto_threshold_unavailable"
+          : "provider_disabled"
         : !hasConfiguredDeferred
           ? "no_deferred_tools"
           : "tool_unavailable",
@@ -143,8 +182,12 @@ export function buildToolSearchAnnouncement(
   input: ToolExposureInput,
   compactDiscoveredTools?: ReadonlySet<string>,
 ): RuntimeAttachmentEntry | undefined {
-  // Off 不需要公告或提升信息，保持关闭路径不扫描公告历史。
-  if (resolveToolSearchMode(input.model, input.mode) === "off") return undefined;
+  // Off 且未命中自动阈值时不需要公告或提升信息，保持关闭路径不扫描公告历史。
+  if (
+    resolveToolSearchMode(input.model, input.mode) === "off" &&
+    !shouldAutoEnableToolSearch(input)
+  )
+    return undefined;
   // Bug 根因：全量 metadata 与增量正文不一致，compact 保留尾部时会误以为旧名称仍在上下文。
   // 只从保留的公告事实恢复状态；恢复提示不算完整列名，原始列名被压缩后仍需补齐。
   const announced = new Set<string>();
@@ -162,7 +205,10 @@ export function buildToolSearchAnnouncement(
     }
     for (const name of delta.removedNames) announced.delete(name);
   }
-  const { enabled, deferred, mode } = resolveToolSearchCatalog(input, preCompactDiscoveredTools);
+  const { catalog, enabled, deferred, mode } = resolveToolSearchCatalog(
+    input,
+    preCompactDiscoveredTools,
+  );
   if (!enabled) return undefined;
   const names = [...deferred].sort();
   const addedNames = names.filter((name) => !announced.has(name) || !listed.has(name));
@@ -174,9 +220,15 @@ export function buildToolSearchAnnouncement(
   // 只能在生成时判断哪些删除只是本轮隐藏：之后 registry 会变，请求投影按记下的名称渲染。
   const hiddenNames = removedNames.filter((name) => input.registry?.get(name) !== undefined);
   const delta = { addedNames, removedNames, readdedNames };
+  const rendered = renderToolSearchAnnouncement(delta, mode, hiddenNames);
+  const catalogSummary =
+    names.length >= 16 ? renderDeferredToolCatalog(catalog, 2_000) : undefined;
+  const content = catalogSummary
+    ? `${rendered}\n\nDeferred tool catalog (grouped by server, names only; use exact names or keywords with ${toolSearchNameForMode(mode)}):\n${catalogSummary}`
+    : rendered;
   return {
     kind: "attachment",
-    content: renderToolSearchAnnouncement(delta, mode, hiddenNames),
+    content,
     metadata: {
       source: "tool_search_announcement",
       toolSearchAnnouncement: delta,

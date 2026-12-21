@@ -8,14 +8,27 @@
 // 各查一次，不再定时轮询；状态存在共享缓存里，与输入框常驻入口读同一份。
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useSettings } from "@/hooks/useSettingService.js";
-import type { CuaOsSupport, CuaPermissionKind, RemoteTarget } from "@zcode/shared";
+import type {
+  CuaOsSupport,
+  CuaPermissionKind,
+  DesktopControlEngine,
+  RemoteTarget,
+} from "@zcode/shared";
 import {
   DesktopCommandIds,
+  DESKTOP_CONTROL_ENGINE_MODES,
   isRemoteWorkspaceIdentity,
   ZCODE_CUA_OFFICIAL_PLUGIN_ID,
 } from "@zcode/shared";
 import { isCuaPermissionStatusAvailable, type CuaPermissionRestartOptions } from "@zcode/services";
 import { Button } from "@/components/ui/button.js";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select.js";
 import { toast } from "@/components/ui/toast.js";
 import { Switch } from "@/components/ui/switch.js";
 import { usePlatform } from "@/hooks/usePlatform.js";
@@ -656,6 +669,50 @@ export function ComputerUseSection({
     [intl, updateAppSettings],
   );
 
+  // 桌面控制引擎（DeskDive / Reactor 原生）：写入 app 设置 desktopControlEngine，
+  // Host 在下次 spawn Agent 时以 REACTOR_DESKTOP_CONTROL_ENGINE 注入 CLI（与 HTTP 代理同口径，
+  // 重启应用/重新拉起 Agent 后生效）。乐观更新本地选择，失败回滚并提示。
+  const persistedDesktopControlEngine: DesktopControlEngine =
+    appSettings?.desktopControlEngine ?? "auto";
+  const [desktopControlEngineOverride, setDesktopControlEngineOverride] =
+    useState<DesktopControlEngine | null>(null);
+  const [desktopControlEngineSaving, setDesktopControlEngineSaving] = useState(false);
+  useEffect(() => {
+    if (desktopControlEngineOverride === null) return;
+    if (persistedDesktopControlEngine === desktopControlEngineOverride) {
+      setDesktopControlEngineOverride(null);
+    }
+  }, [desktopControlEngineOverride, persistedDesktopControlEngine]);
+  const desktopControlEngine = desktopControlEngineOverride ?? persistedDesktopControlEngine;
+  const onSelectDesktopControlEngine = useCallback(
+    async (value: string) => {
+      const next: DesktopControlEngine = (
+        DESKTOP_CONTROL_ENGINE_MODES as readonly string[]
+      ).includes(value)
+        ? (value as DesktopControlEngine)
+        : "auto";
+      if (next === desktopControlEngine) return;
+      setDesktopControlEngineOverride(next);
+      setDesktopControlEngineSaving(true);
+      try {
+        await updateAppSettings({ desktopControlEngine: next });
+      } catch (error) {
+        if (mountedRef.current) {
+          setDesktopControlEngineOverride(null);
+          toast(
+            intl.formatMessage(
+              { id: "settings.computerUse.engine.saveFailed" },
+              { error: error instanceof Error ? error.message : String(error) },
+            ),
+          );
+        }
+      } finally {
+        if (mountedRef.current) setDesktopControlEngineSaving(false);
+      }
+    },
+    [desktopControlEngine, intl, updateAppSettings],
+  );
+
   // 产品需求：denied（未授权）时右侧状态徽章本身可点击，
   // 效果同「打开系统设置」授权按钮；granted/stale/unknown 保持纯展示。
   const renderPermissionBadge = (
@@ -741,6 +798,50 @@ export function ComputerUseSection({
             />
           }
         />
+        {/* 桌面控制引擎：DeskDive（旁挂 MCP）与 Reactor 原生 computer-use 的取舍。
+            自动 = 优先 DeskDive，原生保留作 DeskDive 会话 paused/terminated 时的兜底；
+            仅 DeskDive = 关掉原生；仅原生 = 不注册 DeskDive。切换后下次启动 Agent 生效。
+            DeskDive 仅提供 Windows x64 二进制，macOS 不展示该选择器，避免选中“仅 DeskDive”
+            后既没有 DeskDive 又关掉原生，电脑控制直接失效。 */}
+        {supportsLocalWindowsWorkspace ? (
+          <SettingsRow
+            searchId="settings.computerUse.engine.label"
+            label={intl.formatMessage({ id: "settings.computerUse.engine.label" })}
+            description={
+              <>
+                {intl.formatMessage({ id: "settings.computerUse.engine.description" })}
+                {!cuaEnabled ? (
+                  <> {intl.formatMessage({ id: "settings.computerUse.engine.requiresPlugin" })}</>
+                ) : null}
+              </>
+            }
+            controlLayout="wide"
+            control={
+              <Select
+                value={desktopControlEngine}
+                onValueChange={(next) => void onSelectDesktopControlEngine(next)}
+              >
+                <SelectTrigger
+                  size="lg"
+                  className="w-[260px] min-w-0 justify-between"
+                  aria-label={intl.formatMessage({ id: "settings.computerUse.engine.label" })}
+                  disabled={desktopControlEngineSaving}
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {DESKTOP_CONTROL_ENGINE_MODES.map((engine) => (
+                    <SelectItem key={engine} value={engine}>
+                      {intl.formatMessage({
+                        id: `settings.computerUse.engine.option.${engine}`,
+                      })}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            }
+          />
+        ) : null}
         {/* 输入框常驻入口的显隐开关：关闭是持久化 hidden 标记，
             重启与版本更新都不会自愈。只管按钮渲不渲染，不影响插件启用态与进行中任务。
             电脑控制关闭时按钮无论如何都不渲染（cuaComposerEntryState 的插件门），

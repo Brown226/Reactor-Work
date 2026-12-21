@@ -5,7 +5,7 @@
 //     全局「新建任务」进另一个工作区、再切回原会话的工作区，实例 id 仍不变，页面上只有一个这个视图的标签。
 //     新建任务会进新的虚拟工作区（另一个侧栏，标签不在那里），所以第二个会话经 Host 的 createSession（导入历史，
 //     不调模型）建在同一工作区，再从任务列表切换。
-//   b H6 ctx.extension.dataPath：等于 CLI 的插件数据目录（<E2E HOME>/.zcode/cli/plugins/data/<插件 id>），激活前已建好。
+//   b H6 ctx.extension.dataPath：等于 CLI 的插件数据目录（<E2E HOME>/.reactor/cli/plugins/data/<插件 id>），激活前已建好。
 //   c H9 models.list：列出 E2E provider 的模型，标签就是模型 id。
 //   d H11 导航未读标记：激活时为 3；经视图工具改成 120（显示 99+）、"dot"、清除。
 //   e H12 grants.request：视图工具请宿主弹授权对话框；取消后返回空档位，确认后返回 sessions.read，再请求不弹。
@@ -430,7 +430,7 @@ describe("PLM-EXT-JARVISHOST Jarvis 要的宿主能力", () => {
     };
     evidence.dataPath = reported;
     expect(reported.dataPath).toBe(
-      join(getE2EAppDataPaths().homeDir, ".zcode", "cli", "plugins", "data", PLUGIN_ID),
+      join(getE2EAppDataPaths().homeDir, ".reactor", "cli", "plugins", "data", PLUGIN_ID),
     );
     expect(reported.isDirectory).toBe(true);
 

@@ -21,7 +21,7 @@ import {
 import { skipOccupationOnboardingIfPresent } from "#e2e/helpers/occupation-onboarding";
 import { sel } from "#e2e/helpers/selectors";
 
-const SETTINGS_FILE = join(homedir(), ".zcode", "v2", "setting.json");
+const SETTINGS_FILE = join(homedir(), ".reactor", "v2", "setting.json");
 
 describe("设置语言 System default E2E", () => {
   after(async () => {
@@ -113,7 +113,7 @@ async function assertBodyTextIncludes(expectedTexts: string[]) {
 }
 
 async function writeSettings(patch: Record<string, unknown>) {
-  await mkdir(join(homedir(), ".zcode", "v2"), { recursive: true });
+  await mkdir(join(homedir(), ".reactor", "v2"), { recursive: true });
   const current = await readSettings();
   await writeFile(SETTINGS_FILE, JSON.stringify({ ...current, ...patch }, null, 2), "utf-8");
 }

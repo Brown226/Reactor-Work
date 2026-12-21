@@ -300,6 +300,19 @@ export interface AgentRuntimeConfig {
   currentDate?: string;
   userInstructions?: UserInstructionsOptions; // P1: AGENTS.md
   projectContext?: ProjectContext; // P2: auto-detected if not provided
+  /** Experimental code mode (PTC): expose a single run_code tool that orchestrates the normal tool registry. */
+  codeMode?: {
+    enabled?: boolean;
+    timeoutMs?: number;
+  };
+  /** Experimental unified tool surface: ApplyPatch replaces Write/Edit; Shell alias shares Bash. */
+  toolSurface?: {
+    unified?: boolean;
+  };
+  /** Experimental durable constraint/decision ledger shared with Coordinator-spawned workers. */
+  decisionLedger?: {
+    enabled?: boolean;
+  };
   skillMetadataBudget?: number;
 }
 
@@ -361,6 +374,10 @@ export interface MemoryRuntimeConfig {
   enabled?: boolean;
   /** 是否调度成功 Main turn 后的自动 Extraction；缺省按 true 处理。 */
   extractionEnabled?: boolean;
+  /** Optional cheaper/faster model selection for background memory extraction. */
+  extractionModelSelection?: ModelSelection;
+  /** `on_demand` skips injecting MEMORY.md and exposes RecallMemory instead of the default index. */
+  retrieval?: "index" | "on_demand";
   storageRoot?: string;
   use?: boolean;
   workspaceIdentity?: string;
@@ -895,6 +912,7 @@ export interface ExecuteToolsOptions {
   /** 仅透传给当前 turn 同步等待的 Agent child。 */
   subagentModelOverride?: import("@zcode/contracts").SubagentRunOptions["modelOverride"];
   model?: Model;
+  codeModeToolNames?: readonly string[];
   onBatchStart?: (toolCallIds: string[]) => Promise<void>;
 }
 

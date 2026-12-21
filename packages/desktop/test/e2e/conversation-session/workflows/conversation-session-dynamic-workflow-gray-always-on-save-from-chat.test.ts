@@ -49,7 +49,7 @@ const VERBATIM_FILE = join(WORKFLOWS_DIR, `${VERBATIM_NAME}.dwf.ts`);
 const BROKEN_FILE = join(WORKFLOWS_DIR, "dws-broken.dwf.ts");
 const SHADOWED_NAME = "dws-shadowed";
 // agent 进程的 HOME 是 DEFAULT_WORKSPACE 的上一级（automations-workflows-hub 同一事实）。
-const GLOBAL_DIR = join(dirname(DEFAULT_WORKSPACE), ".zcode", "workflows");
+const GLOBAL_DIR = join(dirname(DEFAULT_WORKSPACE), ".reactor", "workflows");
 const SHADOWED_FILE = join(GLOBAL_DIR, `${SHADOWED_NAME}.dwf.ts`);
 // 与回放里的脚本逐字一致。
 const SCRIPT_V1 =
@@ -312,7 +312,7 @@ describe("动态工作流 · 从对话保存", () => {
     await setName(NAME);
     await waitForText(overwrite, "本项目已有同名工作流", "切作用域前的覆盖警告没出现");
     await chooseScope("全局");
-    await waitForText(consequence, `~/.zcode/workflows/${NAME}.dwf.ts`, "全局档路径不对");
+    await waitForText(consequence, `~/.reactor/workflows/${NAME}.dwf.ts`, "全局档路径不对");
     await waitForText(consequence, "本项目里已有同名工作流，在这里会遮蔽它", "全局档没说遮蔽");
     await chooseScope("项目");
 

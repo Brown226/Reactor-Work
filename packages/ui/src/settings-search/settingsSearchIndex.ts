@@ -266,6 +266,12 @@ export const SETTINGS_SEARCH_ITEMS = [
     visibility: "computerUse",
   },
   {
+    id: "settings.computerUse.engine.label",
+    section: "computerUse",
+    description: "settings.computerUse.engine.description",
+    visibility: "computerUse",
+  },
+  {
     id: "settings.memory.workspaceMemory",
     section: "memory",
     description: "settings.memoryDescription",

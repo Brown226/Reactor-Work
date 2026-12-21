@@ -790,4 +790,127 @@ describe("resolveAppRuntimeConfig：dynamicWorkflowEnabled 透传", () => {
     });
     expect(runtimeConfig.dynamicWorkflowToolsOnDemand).toBe(expected);
   });
+
+  it("defaults production compaction to thresholdRatio 0.7 with microcompact keeping 3 results", () => {
+    const { runtimeConfig } = resolveAppRuntimeConfig({
+      cliStorageRoot: "/tmp/zcode-cli-storage",
+      configResult: createConfigResult(),
+      options: { env: {}, runtimeConfig: {} },
+      subagentOutputRootDir: "/tmp/zcode-subagent-output",
+      workingDirectory,
+    });
+    expect(runtimeConfig.compact).toMatchObject({
+      thresholdRatio: 0.7,
+      microcompact: { enabled: true, keepRecentToolResults: 3 },
+    });
+    const overridden = resolveAppRuntimeConfig({
+      cliStorageRoot: "/tmp/zcode-cli-storage",
+      configResult: createConfigResult(),
+      options: {
+        env: { ZCODE_AUTOCOMPACT_THRESHOLD_RATIO: "0.85" },
+        runtimeConfig: { compact: { microcompact: { enabled: false } } },
+      },
+      subagentOutputRootDir: "/tmp/zcode-subagent-output",
+      workingDirectory,
+    });
+    expect(overridden.runtimeConfig.compact).toMatchObject({
+      thresholdRatio: 0.85,
+      microcompact: { enabled: false, keepRecentToolResults: 3 },
+    });
+  });
+
+  it("routes title and memory extraction auxiliary calls to ZCODE_AUXILIARY_MODEL when configured", () => {
+    const { runtimeConfig } = resolveAppRuntimeConfig({
+      cliStorageRoot: "/tmp/zcode-cli-storage",
+      configResult: createConfigResult(),
+      options: {
+        env: { ZCODE_AUXILIARY_MODEL: "aux/fast-model" },
+        runtimeConfig: { titleGeneration: {} },
+      },
+      subagentOutputRootDir: "/tmp/zcode-subagent-output",
+      workingDirectory,
+    });
+    expect(runtimeConfig.titleGeneration?.modelSelection).toEqual({
+      providerId: "aux",
+      modelId: "fast-model",
+    });
+    expect(runtimeConfig.memory?.extractionModelSelection).toEqual({
+      providerId: "aux",
+      modelId: "fast-model",
+    });
+    const explicit = resolveAppRuntimeConfig({
+      cliStorageRoot: "/tmp/zcode-cli-storage",
+      configResult: createConfigResult(),
+      options: {
+        env: { ZCODE_AUXILIARY_MODEL: "aux/fast-model" },
+        runtimeConfig: {
+          titleGeneration: { modelSelection: testModelSelection },
+          memory: { extractionModelSelection: testModelSelection },
+        },
+      },
+      subagentOutputRootDir: "/tmp/zcode-subagent-output",
+      workingDirectory,
+    });
+    expect(explicit.runtimeConfig.titleGeneration?.modelSelection).toEqual(testModelSelection);
+    expect(explicit.runtimeConfig.memory?.extractionModelSelection).toEqual(testModelSelection);
+  });
+
+  it("maps experimental env switches for code mode, unified tools, ledger, and on-demand memory", () => {
+    const defaults = resolveAppRuntimeConfig({
+      cliStorageRoot: "/tmp/zcode-cli-storage",
+      configResult: createConfigResult(),
+      options: { env: {}, runtimeConfig: {} },
+      subagentOutputRootDir: "/tmp/zcode-subagent-output",
+      workingDirectory,
+    }).runtimeConfig;
+    expect(defaults.codeMode?.enabled).toBe(false);
+    expect(defaults.toolSurface?.unified).toBe(false);
+    expect(defaults.decisionLedger?.enabled).toBe(false);
+    expect(defaults.memory?.retrieval).toBeUndefined();
+
+    const enabled = resolveAppRuntimeConfig({
+      cliStorageRoot: "/tmp/zcode-cli-storage",
+      configResult: createConfigResult(),
+      options: {
+        env: {
+          ZCODE_CODE_MODE: "1",
+          ZCODE_UNIFIED_TOOL_SURFACE: "true",
+          ZCODE_DECISION_LEDGER: "on",
+          ZCODE_MEMORY_RETRIEVAL: "on_demand",
+        },
+        runtimeConfig: {},
+      },
+      subagentOutputRootDir: "/tmp/zcode-subagent-output",
+      workingDirectory,
+    }).runtimeConfig;
+    expect(enabled.codeMode?.enabled).toBe(true);
+    expect(enabled.toolSurface?.unified).toBe(true);
+    expect(enabled.decisionLedger?.enabled).toBe(true);
+    expect(enabled.memory?.retrieval).toBe("on_demand");
+
+    const explicit = resolveAppRuntimeConfig({
+      cliStorageRoot: "/tmp/zcode-cli-storage",
+      configResult: createConfigResult(),
+      options: {
+        env: {
+          ZCODE_CODE_MODE: "1",
+          ZCODE_UNIFIED_TOOL_SURFACE: "1",
+          ZCODE_DECISION_LEDGER: "1",
+          ZCODE_MEMORY_RETRIEVAL: "on_demand",
+        },
+        runtimeConfig: {
+          codeMode: { enabled: false },
+          toolSurface: { unified: false },
+          decisionLedger: { enabled: false },
+          memory: { retrieval: "index" },
+        },
+      },
+      subagentOutputRootDir: "/tmp/zcode-subagent-output",
+      workingDirectory,
+    }).runtimeConfig;
+    expect(explicit.codeMode?.enabled).toBe(false);
+    expect(explicit.toolSurface?.unified).toBe(false);
+    expect(explicit.decisionLedger?.enabled).toBe(false);
+    expect(explicit.memory?.retrieval).toBe("index");
+  });
 });

@@ -500,7 +500,7 @@ describe("任务分组独立视图", () => {
     const home = process.env.ZCODE_E2E_HOME_DIR;
     // 批量 runner 的 HOME 可能是 .e2e-home、带 runId 或显式根下的 shard 目录；仍只允许写入隔离 E2E HOME。
     if (!isIsolatedE2EHomeDir(home) || !cwd) throw new Error("隔离 HOME 和真实任务目录 required");
-    const db = new DatabaseSync(join(home, ".zcode/v2/tasks-index.sqlite"));
+    const db = new DatabaseSync(join(home, ".reactor/v2/tasks-index.sqlite"));
     try {
       db.exec("BEGIN IMMEDIATE");
       const task = db.prepare(

@@ -1,6 +1,7 @@
 import type {
   ExecutableToolCall,
   Model,
+  ModelSelection,
   ModelToolContract,
   ToolCall,
   ToolExecutionResult,
@@ -47,11 +48,8 @@ export function captureProjectMemoryAgentContext(
     traceContext: TraceContext;
   },
 ): ProjectMemoryAgentContext {
-  const baseModel =
-    input.model ??
-    createRuntimeModel(runtime, {
-      selection: runtime.getSessionModelSelection(),
-    });
+  const extractionSelection = runtime.config.memory?.extractionModelSelection;
+  const baseModel = resolveExtractionModel(runtime, extractionSelection, input.model);
   const model = withModelInvocationContext(baseModel, (request) => ({
     // Extraction 是 transcript 的消费者；不把它自己的请求写回同一 model-io 目录，
     // 避免后台链路占用 rollout 槽位并在后续 Extraction 中自反馈。
@@ -91,6 +89,26 @@ export function captureProjectMemoryAgentContext(
 }
 
 /** Memory Agent 的初始 entries：Main 的 provider entries 加 prompt。 */
+function resolveExtractionModel(
+  runtime: AgentRuntimeInternal,
+  selection: ModelSelection | undefined,
+  inherited: Model | undefined,
+): Model {
+  if (selection) {
+    try {
+      return createRuntimeModel(runtime, { selection });
+    } catch {
+      // Configured auxiliary model may be temporarily unavailable; fall back to the main model.
+    }
+  }
+  return (
+    inherited ??
+    createRuntimeModel(runtime, {
+      selection: runtime.getSessionModelSelection(),
+    })
+  );
+}
+
 export function projectMemoryAgentEntries(
   context: ProjectMemoryAgentContext,
   prompt: string,

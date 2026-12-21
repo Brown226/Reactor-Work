@@ -9,7 +9,6 @@ import {
   createCoreError,
   isFileSystemPortError,
   type ApplyPatchFileChange,
-  type ApplyPatchInput,
   type ApplyPatchOutput,
   type FileSystemTextEncoding,
   type TraceContext,
@@ -47,7 +46,7 @@ function formatApplyPatchModelContent(output: unknown): string {
 }
 
 export const applyPatchHandler: ToolHandler = async (input, context) => {
-  const { patch_text } = ApplyPatchInputSchema.parse(input) as ApplyPatchInput;
+  const { patch_text } = ApplyPatchInputSchema.parse(input);
   const fileSystemPort = context.fileSystemPort;
 
   if (!fileSystemPort) {

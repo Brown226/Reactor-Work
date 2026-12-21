@@ -8,7 +8,9 @@ import { DatabaseStartupCoordinator } from "../databaseStartupCoordinator.js";
 import { StartupDiskSampler } from "../startupDiskSampler.js";
 import { prepareHostStorage, prepareSessionStorage } from "./storagePreparationProcesses.js";
 
-const BASELINE_BUDGET_MS = 250;
+// 磁盘基线只用于进度展示：短暂等待即可，慢探测继续异步完成并标为 partial，
+// 不能让它阻塞数据库准备（实测 Windows statfs 可达 70-100 ms）。
+const BASELINE_BUDGET_MS = 25;
 export function createHostDatabaseStartup(options: {
   startupId?: string;
   cwd: string;
@@ -20,6 +22,11 @@ export function createHostDatabaseStartup(options: {
 }) {
   const abort = new AbortController();
   let sampler: StartupDiskSampler | undefined;
+  const timing = process.env.ZCODE_DEBUG_DB_TIMING === "1";
+  const timingStartedAt = Date.now();
+  const mark = (stage: string) => {
+    if (timing) console.error(`[db-timing] ${stage} +${Date.now() - timingStartedAt}ms`);
+  };
   const coordinator = new DatabaseStartupCoordinator({
     startupId: options.startupId,
     publish: options.publish,
@@ -43,9 +50,11 @@ export function createHostDatabaseStartup(options: {
         coordinator.updateDisk(currentSampler.snapshot());
       };
       try {
+        mark("prepare:start");
         report("preparing_host_storage", "checking");
         const tasksPath = getTasksIndexDatabasePath();
         await observePath(tasksPath);
+        mark("tasks:observed");
         currentSampler.start();
         await prepareHostStorage(
           tasksPath,
@@ -54,6 +63,7 @@ export function createHostDatabaseStartup(options: {
           abort.signal,
         );
         markTasksStoragePrepared(tasksPath);
+        mark("tasks:prepared");
         report("preparing_session_storage", "checking");
         const candidates = options.workingDirectories?.length
           ? options.workingDirectories
@@ -70,7 +80,7 @@ export function createHostDatabaseStartup(options: {
         }
         // 相对 sessionDbPath 按实际进程 cwd 解析；不能先准备 fallback 下的另一个空库。
         const pendingDirectories = [...directories];
-        for (const [index, cwd] of pendingDirectories.entries())
+        for (const [index, cwd] of pendingDirectories.entries()) {
           await prepareSessionStorage({
             cwd,
             env: options.env,
@@ -84,8 +94,12 @@ export function createHostDatabaseStartup(options: {
               }),
             observePath,
           });
+          mark(`session:prepared:${index}`);
+        }
         report("starting_services");
+        mark("starting_services");
         await options.initializeServices();
+        mark("services:initialized");
       } catch (error) {
         try {
           options.onFailure(error);

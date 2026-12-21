@@ -287,7 +287,7 @@ describe("bashHandler", () => {
   });
 
   it.each([
-    "sqlite3 /Users/test/.zcode/v2/tasks-index.sqlite .tables",
+    "sqlite3 /Users/test/.reactor/v2/tasks-index.sqlite .tables",
     "cd ~/.zcode/v2 && sqlite3 tasks-index.sqlite .tables",
     'db=~/.zcode/v2/tasks-index.sqlite; sqlite3 "$db" .tables',
   ])(

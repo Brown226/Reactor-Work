@@ -1,4 +1,4 @@
-import type { PluginUiRowPinResolver } from "@/plugin-ui/index.js";
+import type { PluginUiRowPinResolver } from "@/plugin-ui/domain/pluginUiRowPolicy.js";
 import type { BotTopicPreparation } from "@zcode/shared";
 import type {
   AssistantTextRow,

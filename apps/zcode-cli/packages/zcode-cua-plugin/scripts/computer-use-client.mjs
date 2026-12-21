@@ -192,6 +192,7 @@ function receiptOf(result) {
       "reason",
       "snapshot_mode",
       "base_state_id",
+      "value_commit",
     ]) {
       if (merged[key] === undefined && candidate[key] !== undefined) {
         merged[key] = candidate[key];
@@ -213,6 +214,22 @@ function frameIdOf(result) {
     const parsed = parseJsonRecord(text);
     const id = parsed?.image_ref?.frame_id;
     if (typeof id === "string") return id;
+  }
+  return undefined;
+}
+
+/**
+ * 工具层的派发回执实际放在嵌套的 `{"action_receipt":{...}}` 块里（observation.ts 的
+ * actionReceiptBlock），receiptOf 只认顶层与 action_outcome，读不到它——所以传输层的
+ * possibly_sent 在 assertOk 看来是成功（修复前就存在，影响所有动作，另行处理）。
+ * setValue 的网页提示不能依赖那条通道：这里单独读一次 dispatch_status，两种位置都认。
+ */
+function dispatchStatusOf(result) {
+  const top = receiptOf(result).dispatch_status;
+  if (typeof top === "string") return top;
+  for (const text of textBlocks(result)) {
+    const nested = parseJsonRecord(text)?.action_receipt?.dispatch_status;
+    if (typeof nested === "string") return nested;
   }
   return undefined;
 }
@@ -446,28 +463,30 @@ function isFrameAuthorityText(value) {
  * 图片与 frame authority 走 host 的 structured sink，文本走 write。
  * 成功的纯文本动作不产生任何正文 —— 否则会和观察结果拼成两段输出。
  */
-function projectToHost(globals, result) {
+function projectToHost(globals, result, options) {
   const sink = globals.nodeRepl?.emitStructuredResult;
   if (typeof sink !== "function" || !result || !Array.isArray(result.content)) return;
-  const media = result.content.filter(
-    (block) => block?.type === "image" || (block?.type === "text" && isFrameAuthorityText(block.text)),
-  );
+  const raw = result.structuredContent;
+  const structured = raw && typeof raw === "object" ? forDisplay(raw) : undefined;
+  // 元数据曾只留在结构化字段，模型读取 content 时也需要它，并保持与本次截图一致。
+  const metadataContent =
+    options?.emit !== false && structured
+      ? [{ type: "text", text: JSON.stringify(structured) }]
+      : [];
+  const media =
+    options?.emit === false
+      ? []
+      : result.content.filter(
+          (block) =>
+            block?.type === "image" || (block?.type === "text" && isFrameAuthorityText(block.text)),
+        );
   if (media.length > 0) {
-    // 带图的观察必须**保留**自己的 structuredContent（投影后）。
-    //
-    // Bug 根因（2026-09-17 真机，会话 sess_8ec5bb22）：这里原先无条件丢弃它，于是
-    // getAXStateAndScreenshot() 那次的元数据一个字都不显示，模型看到的 `Structured
-    // content` 是同 cell 里**没有图**的另一次调用 —— 也就是 getApp() 绑定时那次隐藏的
-    // 全量观察。可观测后果：请求了像素、图也确实附上了，`has_image` 却恒为 false
-    // （6 次调用全中），而 SKILL 里写着 "has_image: false 只表示这次没要像素"，两边对不上。
-    // 更危险的是 `window` 与 `state_id` 也是探针那次的：探针早于本 cell 的动作执行，
-    // 弹窗在动作后才出现时，模型读到的是**漂移前**的窗口，据此判断"对话框没出现"。
-    //
-    // 丢弃的原意是防元素全表泄漏（见 forDisplay 的注释），但那件事 forDisplay 已经做了，
-    // 不需要整块丢。这里走同一条投影，所以元素表照样不会外泄。
-    const { structuredContent: raw, ...rest } = result;
-    const structured = raw && typeof raw === "object" ? forDisplay(raw) : undefined;
-    sink({ ...rest, content: media, ...(structured ? { structuredContent: structured } : {}) });
+    const { structuredContent: _raw, ...rest } = result;
+    sink({
+      ...rest,
+      content: [...media, ...metadataContent],
+      ...(structured ? { structuredContent: structured } : {}),
+    });
     return;
   }
   if (result.isError === true) {
@@ -475,14 +494,10 @@ function projectToHost(globals, result) {
     return;
   }
   const meta = result._meta && typeof result._meta === "object" ? result._meta : undefined;
-  const structured =
-    result.structuredContent && typeof result.structuredContent === "object"
-      ? result.structuredContent
-      : undefined;
   if (!meta && !structured) return;
   sink({
-    content: [],
-    ...(structured ? { structuredContent: forDisplay(structured) } : {}),
+    content: metadataContent,
+    ...(structured ? { structuredContent: structured } : {}),
     ...(meta ? { _meta: meta } : {}),
   });
 }
@@ -553,6 +568,22 @@ function appStateOf(methodName, result) {
 }
 
 /**
+ * 截图被扣时「重拍有没有用」按原因说，与 producer 的 withheldRasterRetryHint 同一口径
+ * （packages/zcode-cua/src/tools/observation.ts）。原先一律说「会一直这样、重拍没有用」，
+ * 而系统文件面板刚弹出（capture_surfaces_changed）这类情况下一次观察就能拿到图。
+ */
+function withheldRasterRetryHint(reason) {
+  if (reason === "capture_surfaces_changed" || reason === "screenshot_blank") {
+    return (
+      "This is often transient — a panel, sheet or dialog that just opened or closed, or a " +
+      "window still rendering — so observe once more. If the same reason comes back, the " +
+      "window is hidden or minimized and re-observing will not help."
+    );
+  }
+  return "A hidden or minimized window produces this persistently, so re-observing will not help.";
+}
+
+/**
  * Producer 随观察附带的**告知性文本块**（`[effect_evidence unchanged]`、
  * `[screenshot_blank]` 等），树文本本身除外。
  *
@@ -565,10 +596,21 @@ function appStateOf(methodName, result) {
  *
  * 挂在树文本后面而不是另开通道：模型常写 `{ emit: false }` 再自行过滤，附加在返回值里
  * 两条路都覆盖到。同一个做法 getAXStateAndScreenshot 早就在用（`[screenshot unavailable: …]`）。
+ *
+ * 只补 state.text 里**还没有**的块。Bug 根因（2026-12 轨迹取证，49 次带树观察 19 次
+ * 整棵树出现两遍）：producer 的 structuredContent.text 是 content 里全部文本块
+ * （树 + 应用提示 + 告知块）用换行拼好的结果，这里原先用「不等于 state.text」判断
+ * 一个块是不是附加说明。只要还有别的文本块，树块本身就不等于拼好的 state.text，
+ * 于是整棵树连同告知块被再追加一遍。改成「state.text 里已经包含就不追加」：
+ * producer 已经拼进去的块不重复，只给 structuredContent.text 只有树的旧形态补告知块。
  */
 function advisoryTextOf(result, treeText) {
   const blocks = textBlocks(result).filter(
-    (text) => text && text !== treeText && !parseJsonRecord(text) && !isFrameAuthorityText(text),
+    (text) =>
+      text &&
+      !(typeof treeText === "string" && treeText.includes(text)) &&
+      !parseJsonRecord(text) &&
+      !isFrameAuthorityText(text),
   );
   return blocks.length > 0 ? `\n${blocks.join("\n")}` : "";
 }
@@ -608,7 +650,7 @@ function createTarget(ctx, binding) {
     // 「也不能把自己算成基线」。同一个道理对 producer 侧的位移台账成立：没展示给模型的树
     // 不能被算作「模型看到过的」，否则索引位移校验变成当前树跟当前树自比（2026-09-15 探针实测）。
     if (yieldsTree !== true) args.tree_shown_to_model = false;
-    const result = await call("get_app_state", args);
+    const result = await call("get_app_state", args, options);
     assertOk("get_app_state", result);
     const state = appStateOf("get_app_state", result);
     binding.stateId = state.state_id;
@@ -618,9 +660,12 @@ function createTarget(ctx, binding) {
     return { state, result };
   };
 
-  const act = async (methodName, args) => {
+  // inspect：在 assertOk 之前看一眼回执。possibly_sent 会在 assertOk 里变成抛错，
+  // 而这类「可能已送达」的回执也可能带着必须让模型看到的提示（setValue 的 value_commit）。
+  const act = async (methodName, args, inspect) => {
     const result = await call(methodName, args);
-    assertOk(methodName, result);
+    inspect?.(receiptOf(result), result);
+    const receipt = assertOk(methodName, result);
     // 这里原先动作后无条件 `binding.stateId = undefined`，逼下一次索引解析先重新观察。
     //
     // 为什么去掉（2026-09-12）：
@@ -635,6 +680,7 @@ function createTarget(ctx, binding) {
     //    元素消失时它本来就 fail-closed。
     //
     // 所以保留冻结映射 + Helper 侧校验，不再在客户端提前否决。
+    return receipt;
   };
 
   return {
@@ -683,9 +729,9 @@ function createTarget(ctx, binding) {
       const note =
         screenshot || !state.non_actionable_reason
           ? ""
-          : `\n[screenshot unavailable: ${state.non_actionable_reason}]` +
-            " A hidden or minimized window produces this persistently, so re-observing will not" +
-            " help. The accessibility tree above is complete — act on element indices. Do not" +
+          : `\n[screenshot unavailable: ${state.non_actionable_reason}] ` +
+            withheldRasterRetryHint(state.non_actionable_reason) +
+            " The accessibility tree above is complete — act on element indices. Do not" +
             " activate the app.";
       const text = `${state.text}${advisoryTextOf(result, state.text)}`;
       emitText(globals, `${text}${note}`, options);
@@ -775,22 +821,80 @@ function createTarget(ctx, binding) {
       await act("select_text", { target: bound, app_ref: binding.appRef, text_range: range });
     },
 
-    async setValue(elementIndex, value) {
+    async setValue(elementIndex, value, options) {
       if (typeof value !== "string") {
         throw new ComputerUseError("setValue requires a string value", { code: "INTERNAL" });
       }
-      await act("set_value", {
-        target: bindTarget(binding, elementIndex, "setValue"),
-        app_ref: binding.appRef,
-        value,
-      });
+      // 网页输入框的写入在 AX 层无法验证（broker 判出 AXWebArea 祖先时带 value_commit）。
+      // 成功的动作回执不进 cell 输出，这里必须显式写出来，否则模型只能看树和截图——
+      // 两者都只显示显示值（2026-12-02 网页报销表单真机轨迹：显示 1234.56、存成 0.00）。
+      // 经 act 的 inspect 在 assertOk 之前写：possibly_sent 的写入会被转成抛错，但它同样
+      // 可能已落在网页里（!4113 第二轮审查 CR-01）。
+      //
+      // 完整说明每个 cell 只给一次，之后只给一行标记：模型常在同一个 cell 里连填一整张表，
+      // 约 800 字符的说明重复 N 遍只会撑大上下文（观察成本本来就是 CUA 的主要开销）。
+      // 每个 cell 是新 Worker、ctx 随之重建，所以下一个 cell 的第一次仍会完整给出。
+      let noted = false;
+      const conservativeNote = () =>
+        `[setValue(${elementIndex}) may have reached the app] If this field is part of a web ` +
+        "page, confirm the value through something the page computes before submitting.\n";
+      const noteWebCommit = (receipt, result) => {
+        const commit = receipt?.value_commit;
+        if (!commit || typeof commit !== "object" || commit.status !== "unverified") {
+          // 传输层 possibly_sent（Helper 崩溃 / 断连 / 超时）拿不到网页判定，工具层仍按非错误
+          // 回执返回，possibly_sent 只在嵌套的 action_receipt 里（!4113 第六轮审查 CR-01）。
+          if (dispatchStatusOf(result) === "possibly_sent") {
+            noted = true;
+            emitText(globals, conservativeNote());
+          }
+          return;
+        }
+        const full = !ctx.notes.webValueCommit;
+        ctx.notes.webValueCommit = true;
+        const message = typeof commit.message === "string" && commit.message
+          ? commit.message
+          : "This field is part of a web page; confirm the page took the value before submitting.";
+        noted = true;
+        // 简写行自身要带核对判据：连填长表单时上下文增长最快，前面的完整说明可能已被
+        // 压缩掉（!4113 第五轮审查 SG-02）。
+        emitText(
+          globals,
+          full
+            ? `[setValue(${elementIndex}) not verified] ${message}\n`
+            : `[setValue(${elementIndex}) not verified] Web page field: the page may not have ` +
+                "taken it; confirm via a value the page computes before submitting.\n",
+        );
+      };
+      try {
+        await act("set_value", {
+          target: bindTarget(binding, elementIndex, "setValue"),
+          app_ref: binding.appRef,
+          value,
+          // Bug 原因（2026-12-06）：参考文档和 set_value 工具都声明了 strategy=event（真实键入，
+          // 网页受控输入框需要），SDK 却不往下传，模型没有任何办法走到那条路径。与 click / drag /
+          // pressKey / scroll 同样的透传。
+          ...(options?.strategy ? { strategy: options.strategy } : {}),
+        }, noteWebCommit);
+      } catch (error) {
+        // 抛错形状的「可能已送达」（顶层 dispatch_status=possibly_sent，或其他带
+        // actionSent=true 的错误）同样给保守提示；成功形状的传输层 possibly_sent 由上面的
+        // inspect 处理（第五轮 SG-04、第六轮 CR-01）。
+        if (!noted && error instanceof ComputerUseError && error.actionSent === true) {
+          emitText(globals, conservativeNote());
+        }
+        throw error;
+      }
     },
 
-    async typeText(text) {
+    async typeText(text, options) {
       if (typeof text !== "string") {
         throw new ComputerUseError("typeText requires text", { code: "INTERNAL" });
       }
-      await act("type", { text, app_ref: binding.appRef });
+      await act("type", {
+        text,
+        app_ref: binding.appRef,
+        ...(options?.strategy ? { strategy: options.strategy } : {}),
+      });
     },
 
     async performSecondaryAction(elementIndex, action) {
@@ -900,7 +1004,7 @@ export async function setupComputerUseRuntime({ globals }) {
 
   const platform = globals.process?.platform ?? process.platform;
 
-  const call = async (methodName, args) => {
+  const call = async (methodName, args, options) => {
     // not-ready 是 Helper 冷启动的正常一步，不是失败：payload 明确要求"稍等后重试同一
     // 调用"。只在 retryable 为真时重试 —— possibly_sent 的动作绝不重放（见常量注释）。
     for (let attempt = 0; ; attempt += 1) {
@@ -908,7 +1012,8 @@ export async function setupComputerUseRuntime({ globals }) {
       const result = await bridge.call(methodName, args ?? {});
       const notReady = notReadyEnvelopeOf(result);
       if (!notReady) {
-        projectToHost(globals, result);
+        // 展示由 SDK 的 emit 控制，不能用 producer 的索引记账标志推断。
+        projectToHost(globals, result, options);
         return result;
       }
       if (notReady.retryable !== true || attempt >= NOT_READY_MAX_ATTEMPTS - 1) {
@@ -931,7 +1036,8 @@ export async function setupComputerUseRuntime({ globals }) {
     }
   };
 
-  const ctx = { call, globals, platform };
+  // notes：本 cell（= 本次 setupComputerUseRuntime）里已经完整给过的一次性说明。
+  const ctx = { call, globals, platform, notes: { webValueCommit: false } };
 
   /** 每个绑定目标在 Worker 内的视图；跨 cell 的真身由 shared host 的 session 持有。 */
   const createBinding = (label, appRef) => ({
@@ -974,7 +1080,7 @@ export async function setupComputerUseRuntime({ globals }) {
     let appRef = objectRef ?? appRefFor(target, windowId);
     const binding = createBinding(label, appRef);
     const app = createTarget(ctx, binding);
-    // 绑定即观察：返回前展示该 app 的**全量** AX 树。
+    // 绑定时只解析身份，观察结果留在宿主通道。
     let result = await call("get_app_state", {
       app_ref: appRef,
       include_screenshot: false,
@@ -983,7 +1089,7 @@ export async function setupComputerUseRuntime({ globals }) {
       // 「模型看到过的树」。不标的后果（2026-09-15 探针实测）：索引位移校验拿当前树
       // 跟当前树自比，必然一致，静默点错元素的保护完全失效。
       tree_shown_to_model: false,
-    });
+    }, { emit: false });
     if (isAppNotFound(result) && objectRef === undefined) {
       // 只有字符串需要猜字段；对象形态是显式的，猜错的是调用方而不是我们。
       const alternate = alternateAppRef(target, windowId);
@@ -995,7 +1101,7 @@ export async function setupComputerUseRuntime({ globals }) {
           include_screenshot: false,
           disable_diffing: true,
           tree_shown_to_model: false,
-        });
+        }, { emit: false });
       }
     }
     assertOk("get_app_state", result);
@@ -1083,7 +1189,7 @@ export async function setupComputerUseRuntime({ globals }) {
         // 展示面的整树承诺，与记账正交），下一次 getAXState 照旧强制整树。
         const fresh = appStateOf(
           "get_app_state",
-          await call("get_app_state", { app_ref: appRef, tree_shown_to_model: true }),
+          await call("get_app_state", { app_ref: appRef, tree_shown_to_model: true }, { emit: false }),
         );
         binding.stateId = fresh.state_id;
         binding.elements = fresh.elements;
@@ -1095,7 +1201,7 @@ export async function setupComputerUseRuntime({ globals }) {
   };
 
   const inventory = async (options) => {
-    const result = await call("list_apps", {});
+    const result = await call("list_apps", {}, options);
     assertOk("list_apps", result);
     const apps = [];
     for (const text of textBlocks(result)) {
@@ -1122,12 +1228,19 @@ export async function setupComputerUseRuntime({ globals }) {
   const unwrapEnvelope = (result) => {
     if (result === null || typeof result !== "object") return result;
     if (!Array.isArray(result.content)) return result;
-    const textBlocks = result.content.filter(
+    // 新增的紧凑元数据副本已由宿主展示，解封时排除它以保持单载荷调用的返回类型。
+    const metadataText =
+      result.structuredContent && JSON.stringify(forDisplay(result.structuredContent));
+    const content =
+      result.content.length > 1 && typeof metadataText === "string"
+        ? result.content.filter((block) => block?.type !== "text" || block.text !== metadataText)
+        : result.content;
+    const textBlocks = content.filter(
       (block) => block && block.type === "text" && typeof block.text === "string",
     );
     // 只在"单一 text block"这种明确形态上解封；多块 / 图像等一律原样返回，
     // 避免把一个我们不认识的形状猜成裸值。
-    if (textBlocks.length !== 1 || result.content.length !== 1) return result;
+    if (textBlocks.length !== 1 || content.length !== 1) return result;
     const text = textBlocks[0].text;
     try {
       return JSON.parse(text);

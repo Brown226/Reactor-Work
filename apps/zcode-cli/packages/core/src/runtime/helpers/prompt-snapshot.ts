@@ -94,6 +94,13 @@ export async function clearPromptSnapshot(
   if (!usesPromptSnapshot(runtime)) return false;
   const hadSnapshot = Boolean(runtime.promptSnapshot);
   runtime.promptSnapshot = null;
+  // A new compaction window may rebuild its prefix: unfreeze the tool catalog and
+  // start a fresh stability baseline so diagnostics mark the boundary as "initial".
+  runtime.toolCatalogFreeze = undefined;
+  runtime.lastMainRequestPrefix = undefined;
+  // Re-inject the decision ledger after compaction even if its content did not change.
+  runtime.decisionLedgerPromptHash = undefined;
+  runtime.decisionLedgerLoadedTurnKey = undefined;
   // 修复原因：原来内存里没有快照就不写清除标记。冷恢复读快照失败时内存为空，库里却还是
   // 压缩前那一行；压缩后没再记录就退出，下次冷恢复会把压缩前的 system 用到压缩后的窗口。
   // 库里的行是否清掉不能由内存副本决定，主会话每次压缩成功都写。

@@ -26,6 +26,7 @@ export async function emitToolCallStarted(
   display?: ToolResultDisplayPayload,
   // 解析后的副作用能力（与权限判定同源）：订阅者据此在工具动手前知道「要写了」。
   capability?: { readOnly?: boolean; sideEffectScope?: ToolSideEffectScope },
+  parentToolCallId?: string,
 ): Promise<void> {
   await deps.emitEvent({
     id: crypto.randomUUID() as any,
@@ -38,6 +39,7 @@ export async function emitToolCallStarted(
     payload: {
       toolCallId: toolCall.id,
       toolName: toolCall.name,
+      ...(parentToolCallId ? { parentToolCallId } : {}),
       startedAt: new Date(startTime),
       display,
       ...(capability?.readOnly === undefined ? {} : { readOnly: capability.readOnly }),
@@ -59,6 +61,7 @@ export async function emitToolCallResult(
   perf: ToolExecutionTelemetry | undefined,
   skillMetadata: SkillTelemetryMetadata | undefined,
   pluginId?: string,
+  parentToolCallId?: string,
 ): Promise<void> {
   await deps.emitEvent({
     id: crypto.randomUUID() as any,
@@ -70,6 +73,7 @@ export async function emitToolCallResult(
     sequenceNumber: 0,
     payload: {
       toolCallId: toolCall.id,
+      ...(parentToolCallId ? { parentToolCallId } : {}),
       ...(skillMetadata ? { skillMetadata } : {}),
       ...(pluginId ? { pluginId } : {}),
       result: {
@@ -96,6 +100,7 @@ export async function emitToolCallError(
   error: ToolExecutionResult["error"],
   skillMetadata?: SkillTelemetryMetadata,
   pluginId?: string,
+  parentToolCallId?: string,
 ): Promise<void> {
   await deps.emitEvent({
     id: crypto.randomUUID() as any,
@@ -107,6 +112,7 @@ export async function emitToolCallError(
     sequenceNumber: 0,
     payload: {
       toolCallId,
+      ...(parentToolCallId ? { parentToolCallId } : {}),
       error,
       ...(skillMetadata ? { skillMetadata } : {}),
       ...(pluginId ? { pluginId } : {}),

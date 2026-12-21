@@ -22,7 +22,7 @@ export async function runOfficialMcpRoutingRuntime(artifactDir: string): Promise
   const origin = process.env.ZCODE_E2E_OFFICIAL_AUTH_ROUTING_URL;
   assert(origin, "Missing controlled MCP origin");
   const evidenceFile = join(home, "rejected-requests.ndjson");
-  const cliRoot = join(home, ".zcode", "cli");
+  const cliRoot = join(home, ".reactor", "cli");
   const workspaceA = join(home, "project-a");
   const workspaceB = join(home, "project-b");
   await Promise.all(

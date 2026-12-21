@@ -42,6 +42,59 @@ const INVARIANTS = [
     hint: 'export const USER_DATA_DIR_NAME = ".reactor";',
   },
   {
+    name: "CLI 用户配置默认目录走 USER_DATA_DIR_NAME（~/.reactor/cli）",
+    file: "apps/zcode-cli/packages/adapters/src/config/file-config.adapter.ts",
+    test: (s) => s.includes("const DEFAULT_BASE_DIR = `~/${USER_DATA_DIR_NAME}/cli`;"),
+    hint: 'DEFAULT_BASE_DIR 必须为 `~/${USER_DATA_DIR_NAME}/cli`，不能退回 "~/.zcode/cli"。',
+  },
+  {
+    name: "用户级技能/命令根按 scope 使用 USER_DATA_DIR_NAME",
+    file: "apps/zcode-cli/packages/adapters/src/skills/roots.ts",
+    test: (s) => s.includes('const zcodeDir = scope === "user" ? USER_DATA_DIR_NAME : ZCODE_DIR;'),
+    hint: "skills/roots.ts 用户级根用 USER_DATA_DIR_NAME，工作区级保持 .zcode。",
+  },
+  {
+    name: "用户级命令根按 scope 使用 USER_DATA_DIR_NAME",
+    file: "apps/zcode-cli/packages/adapters/src/commands/roots.ts",
+    test: (s) => s.includes('const zcodeDir = scope === "user" ? USER_DATA_DIR_NAME : ZCODE_DIR;'),
+    hint: "commands/roots.ts 用户级根用 USER_DATA_DIR_NAME，工作区级保持 .zcode。",
+  },
+  {
+    name: "个性化 AGENTS.md 使用 USER_DATA_DIR_NAME",
+    file: "packages/services/src/paths.ts",
+    test: (s) => {
+      const match = s.match(/export function getAgentUserInstructionsFilePath[\s\S]*?\n\}/);
+      if (!match) return false;
+      const body = match[0].replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
+      return body.includes("USER_DATA_DIR_NAME") && !body.includes('".zcode"');
+    },
+    hint: "getAgentUserInstructionsFilePath 必须 join(home, USER_DATA_DIR_NAME, 'AGENTS.md')。",
+  },
+  {
+    name: "用户 MCP 目录描述符使用 USER_DATA_DIR_NAME",
+    file: "packages/services/src/mcp-sync/mcpSyncService.ts",
+    test: (s) => s.includes("userConfigDirSegments: [USER_DATA_DIR_NAME, \"cli\"]"),
+    hint: "mcpSyncService 用户配置目录必须是 [USER_DATA_DIR_NAME, 'cli']，工作区仍是 ['.zcode']。",
+  },
+  {
+    name: "Desktop 用户 MCP 目录描述符使用 USER_DATA_DIR_NAME",
+    file: "packages/desktop/src/main/mcpUserDirectory/index.ts",
+    test: (s) => s.includes("userConfigDirSegments: [USER_DATA_DIR_NAME, \"cli\"]"),
+    hint: "mcpUserDirectory 用户配置目录必须是 [USER_DATA_DIR_NAME, 'cli']，工作区仍是 ['.zcode']。",
+  },
+  {
+    name: "本地使用证据默认会话库路径使用 USER_DATA_DIR_NAME",
+    file: "packages/services/src/onboarding/localUsageEvidence.ts",
+    test: (s) => s.includes("const DEFAULT_SESSION_DB_PATH = `~/${USER_DATA_DIR_NAME}/cli/db/db.sqlite`;"),
+    hint: "DEFAULT_SESSION_DB_PATH 必须跟随 USER_DATA_DIR_NAME。",
+  },
+  {
+    name: "受管 worktree 根目录使用 USER_DATA_DIR_NAME",
+    file: "packages/shared/src/managed-worktree/layout.ts",
+    test: (s) => s.includes("[USER_DATA_DIR_NAME, \"worktrees\"]"),
+    hint: "MANAGED_WORKTREE_HOME_SEGMENTS 必须为 [USER_DATA_DIR_NAME, 'worktrees']。",
+  },
+  {
     name: "数据作用域函数存在（企业多用户隔离）",
     file: "packages/services/src/paths.ts",
     test: (s) => ["getZCodeDataScope", "getZCodeDataScopeMarkerFilePath", "getZCodeUserScopedDataRootDir"].every((n) => s.includes(n)),

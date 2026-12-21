@@ -1,4 +1,7 @@
-import { resolveToolSearchMode } from "../../tool/search/exposure.js";
+import {
+  resolveToolSearchMode,
+  shouldAutoEnableToolSearch,
+} from "../../tool/search/exposure.js";
 import type {
   CollaborationMode,
   ExecutionShellSelection,
@@ -29,9 +32,12 @@ import { cloneModelSelection } from "../model-selection.js";
 import { applyRuntimeExecutionState } from "../execution-state.js";
 
 import { mirrorSubagentInteractionEvent } from "../../subagent/tool-event-mirror.js";
+import { RUN_CODE_TOOL_NAME } from "@zcode/contracts";
+import { buildRunCodeDescription } from "../../tool/run-code/catalog.js";
 import { orderProviderVisibleToolContracts } from "../../tool/provider-visible-order.js";
 import { projectToolModelContract } from "../../tool/model-contract.js";
 import { rebuildContextPrefix } from "./context-refresh.js";
+import { clearPromptSnapshot } from "../helpers/prompt-snapshot.js";
 import { supersedeContextComposition } from "../context-composition/state.js";
 import { filterEmbeddedSearchRuntimeVisibleTools } from "./embedded-search-branch.js";
 import {
@@ -52,7 +58,7 @@ export function updateConfig(
   this: AgentRuntimeInternal,
   patch: Pick<
     AgentRuntimeConfig,
-    "mode" | "planEnabled" | "language" | "outputStyle" | "knowledgeKbIds"
+    "mode" | "planEnabled" | "language" | "outputStyle" | "knowledgeKbIds" | "codeMode"
   >,
 ): void {
   if (patch.mode !== undefined || patch.planEnabled !== undefined) {
@@ -77,6 +83,21 @@ export function updateConfig(
     this.config.outputStyle = patch.outputStyle;
     if (!this.activeTurn) {
       rebuildContextPrefix(this);
+    }
+  }
+  if ("codeMode" in patch) {
+    const wasEnabled = this.config.codeMode?.enabled === true;
+    this.config.codeMode = { ...this.config.codeMode, ...patch.codeMode };
+    const enabled = this.config.codeMode?.enabled === true;
+    if (wasEnabled !== enabled) {
+      // Switching into or out of code mode changes the whole tool surface. Start a
+      // fresh compaction window so prefix stability / tool freeze never pins the old
+      // surface or reports the intentional switch as a cache regression.
+      invalidateToolCache.call(this);
+      this.toolCatalogFreeze = undefined;
+      this.lastMainRequestPrefix = undefined;
+      rebuildContextPrefix(this);
+      void clearPromptSnapshot(this, this.rootTraceContext).catch(() => undefined);
     }
   }
 }
@@ -149,19 +170,62 @@ export function getTools(this: AgentRuntimeInternal, model?: Model): ModelToolCo
   if (this.cachedTools === null) {
     this.cachedTools = filterRuntimeVisibleTools.call(this, this.registry.toContracts());
   }
-  return this.cachedTools
+  const codeModeEnabled = this.config.codeMode?.enabled === true;
+  const requestedToolSearchMode = model
+    ? resolveToolSearchMode(model, this.config.toolSearch?.mode)
+    : "off";
+  const autoDeferredTools =
+    !codeModeEnabled &&
+    model !== undefined &&
+    requestedToolSearchMode === "off" &&
+    shouldAutoEnableToolSearch({
+      model,
+      mode: this.config.toolSearch?.mode,
+      tools: this.cachedTools,
+      registry: this.registry,
+    });
+  const visibleTools = this.cachedTools
     .filter(
       (tool) =>
         (tool.name !== "ToolSearch" && tool.name !== "DeferredToolCall") ||
         !model ||
-        resolveToolSearchMode(model, this.config.toolSearch?.mode) !== "off",
+        requestedToolSearchMode !== "off" ||
+        autoDeferredTools,
     )
     .filter((tool) => tool.name !== "WebSearch" || shouldExposeWebSearch.call(this, model))
+    .filter((tool) => tool.name !== RUN_CODE_TOOL_NAME || codeModeEnabled)
     .map((tool) =>
       projectToolModelContract(tool, this.registry.get(tool.name), {
         model,
       }),
     );
+  if (!codeModeEnabled) return visibleTools;
+  const runCode = visibleTools.find((tool) => tool.name === RUN_CODE_TOOL_NAME);
+  if (!runCode) return visibleTools;
+  return [
+    {
+      ...runCode,
+      description: buildRunCodeDescription(visibleTools),
+    },
+  ];
+}
+
+export function getCodeModeAllowedToolNames(
+  this: AgentRuntimeInternal,
+  model?: Model,
+): readonly string[] {
+  if (this.cachedTools === null) {
+    this.cachedTools = filterRuntimeVisibleTools.call(this, this.registry.toContracts());
+  }
+  return this.cachedTools
+    .filter(
+      (tool) =>
+        tool.name !== RUN_CODE_TOOL_NAME &&
+        tool.name !== "ToolSearch" &&
+        tool.name !== "DeferredToolCall",
+    )
+    .filter((tool) => tool.name !== "WebSearch" || shouldExposeWebSearch.call(this, model))
+    .map((tool) => tool.name);
 }
 
 export function invalidateToolCache(this: AgentRuntimeInternal): void {
