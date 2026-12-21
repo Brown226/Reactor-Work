@@ -889,10 +889,10 @@ export function App({
 
   // 发布阶段门控：旧偏好/深链可能指向尚未发布的视图，回落到对话页。
   useEffect(() => {
-    if (!stageAtLeast("1.6") && workspaceMainView === "knowledge") {
+    if (!stageAtLeast("1.7") && workspaceMainView === "knowledge") {
       setWorkspaceMainView("chat");
     }
-    if (!stageAtLeast("1.8") && workspaceMainView === "bot") {
+    if (!stageAtLeast("1.9") && workspaceMainView === "bot") {
       setWorkspaceMainView("chat");
     }
   }, [workspaceMainView]);
@@ -1465,12 +1465,12 @@ export function App({
             taskFindDialogProps={taskFindDialogProps}
             onOpenMarket={handleOpenMarket}
             // [本地定制] Agents 集群（Bot 形态主视图，见 packages/ui/src/bot/）。
-            onOpenBot={stageAtLeast("1.8") ? handleOpenBot : undefined}
+            onOpenBot={stageAtLeast("1.9") ? handleOpenBot : undefined}
             marketIntent={marketIntent}
             onOpenMySpace={mySpaceEnabled ? handleOpenMySpace : undefined}
             // [本地定制] 知识库主视图（src/knowledge/）。与 my-space 同为 Web 专属。
             onOpenKnowledge={
-              stageAtLeast("1.6") && knowledgeEnabled ? handleOpenKnowledge : undefined
+              stageAtLeast("1.7") && knowledgeEnabled ? handleOpenKnowledge : undefined
             }
             onOpenModelProviderSettings={handleManageModelsFromMarket}
             onOpenMcpSettings={handleOpenMcpSettingsFromMarket}

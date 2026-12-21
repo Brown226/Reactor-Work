@@ -1022,7 +1022,7 @@ export function MarketPage({
             <Sparkles className="size-4" aria-hidden="true" />
             {intl.formatMessage({ id: "marketplace.tab.skill" })}
           </button>
-          {stageAtLeast("2.0") ? (
+          {stageAtLeast("2.1") ? (
             <button
               type="button"
               role="tab"

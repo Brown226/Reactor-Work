@@ -88,9 +88,9 @@ export const ProjectSidebarNavigation = memo(function ProjectSidebarNavigation({
           data-testid="marketplace-open"
         >
           <Cable className="size-4" />
-          {/* 连接器页签只在 ≥2.0 出现，标题跟着一起收，避免侧栏写「连接器」但点进去没有。 */}
+          {/* 连接器页签只在 ≥2.1 出现，标题跟着一起收，避免侧栏写「连接器」但点进去没有。 */}
           {intl.formatMessage({
-            id: stageAtLeast("2.0") ? "marketplace.title" : "marketplace.title.compact",
+            id: stageAtLeast("2.1") ? "marketplace.title" : "marketplace.title.compact",
           })}
         </Button>
       ) : null}

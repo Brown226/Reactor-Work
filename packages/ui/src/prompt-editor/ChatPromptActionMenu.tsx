@@ -402,9 +402,9 @@ export function ChatPromptActionMenu({
 
   // 连接器清单只在菜单首次打开时探一次：诊断要查安装注册表，代价不低。
   useEffect(() => {
-    // 连接器属于 2.0 阶段能力，1.5~1.9 不露出入口也不探测本机工程软件。
+    // 连接器属于 2.1 阶段能力，1.5~2.0 不露出入口也不探测本机工程软件。
     if (
-      !stageAtLeast("2.0") ||
+      !stageAtLeast("2.1") ||
       !open ||
       !showPlugins ||
       !onConnectorSelect ||
@@ -442,7 +442,7 @@ export function ChatPromptActionMenu({
         });
       }
     }
-    if (stageAtLeast("2.0") && showPlugins && onConnectorSelect && diagnose) {
+    if (stageAtLeast("2.1") && showPlugins && onConnectorSelect && diagnose) {
       rows.push({
         id: "connectors",
         optionId: GROUP_ROWS.connectors.id,

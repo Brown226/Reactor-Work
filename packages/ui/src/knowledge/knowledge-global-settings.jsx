@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react";
+import { stageAtLeast } from "@zcode/shared";
 
 import { api } from "./kb-api.js";
 
@@ -429,8 +430,12 @@ export default function KnowledgeGlobalSettings({ open, onClose, onSaved, notify
                 {[
                   ["defaultVectorEnabled", "语义向量", "关闭后新库只做关键词检索"],
                   ["defaultSummaryEnabled", "自动解析摘要", "导入文档后额外跑摘要任务（消耗模型额度）"],
-                  ["defaultGraphEnabled", "知识图谱增强", "需要用图谱页「抽取实体」才会产生数据"],
-                  ["defaultWikiEnabled", "Wiki 知识页", "按文档生成摘要页，需要配对话模型"],
+                  ...(stageAtLeast("1.7.5")
+                    ? [
+                        ["defaultGraphEnabled", "知识图谱增强", "需要用图谱页「抽取实体」才会产生数据"],
+                        ["defaultWikiEnabled", "Wiki 知识页", "按文档生成摘要页，需要配对话模型"],
+                      ]
+                    : []),
                 ].map(([key, label, hint]) => (
                   <label
                     className={`ko-sheet__switch${form[key] ? " is-on" : ""}`}

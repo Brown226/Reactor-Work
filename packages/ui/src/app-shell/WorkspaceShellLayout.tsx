@@ -3373,7 +3373,7 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
                                 isDesktop={Boolean(isDesktop)}
                                 showTopStrip={Boolean(isDesktop) || isSidebarVisible}
                                 sectionLabel={intl.formatMessage({
-                                  id: stageAtLeast("2.0")
+                                  id: stageAtLeast("2.1")
                                     ? "marketplace.title"
                                     : "marketplace.title.compact",
                                 })}

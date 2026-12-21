@@ -47,9 +47,14 @@ const BROWSER_USE_PLUGIN_PACKAGE_NAME = "@zcode/browser-use-plugin";
 const NODE_REPL_HOST_PACKAGE_NAME = "@zcode/node-repl-host";
 const CUA_PLUGIN_PACKAGE_NAME = "@zcode/zcode-cua-plugin";
 
-// 发布阶段门控：工程连接器在 2.0 发布；1.5~1.9 不构建、不落盘工程 runtime。
+// 发布阶段门控：工程连接器在 2.1 发布；1.5~2.0 不构建、不落盘工程 runtime。
 const releaseStage = (process.env.REACTOR_RELEASE_STAGE ?? "latest").trim().toLowerCase();
-const engineeringIncluded = releaseStage === "latest" || releaseStage === "2.0";
+const releaseStageOrder = ["1.5", "1.6", "1.7", "1.7.5", "1.8", "1.9", "2.0", "2.1"];
+const stageAtLeast = (min) =>
+  releaseStage === "latest" ||
+  (releaseStageOrder.includes(releaseStage) &&
+    releaseStageOrder.indexOf(releaseStage) >= releaseStageOrder.indexOf(min));
+const engineeringIncluded = stageAtLeast("2.1");
 
 // 平台目录命名：darwin/win32/linux + x64/arm64，
 // 支持 ZCODE_TARGET_OS / ZCODE_TARGET_ARCH 覆盖（交叉打包时由 CI 注入）。

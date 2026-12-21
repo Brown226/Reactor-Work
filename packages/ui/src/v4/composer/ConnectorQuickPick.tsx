@@ -66,8 +66,8 @@ export function ConnectorQuickPick({
   // 诊断要查 COM 注册表与进程，代价不低，不能每次展开都跑。
   // 刷新目录放在诊断之前：管理台刚停用的连接器不能继续出现在输入框的快捷入口里。
   useEffect(() => {
-    // 连接器入口只在 ≥2.0 开放；低版本不探测本机工程软件，避免多余开销。
-    if (!diagnose || !stageAtLeast("2.0")) return;
+    // 连接器入口只在 ≥2.1 开放；低版本不探测本机工程软件，避免多余开销。
+    if (!diagnose || !stageAtLeast("2.1")) return;
     let cancelled = false;
     let lastRunAt = 0;
     const load = async () => {
@@ -157,7 +157,7 @@ export function ConnectorQuickPick({
 
   // 未选中或一个都没装：整块不渲染。入口只在「+」菜单里，选中后输入框旁才出现该连接器的
   // 图标；此前未选中也常驻一个「连接器」按钮，发送后仍留着选中态，等于没有取消路径。
-  if (!stageAtLeast("2.0") || capabilities.length === 0 || !selected) return null;
+  if (!stageAtLeast("2.1") || capabilities.length === 0 || !selected) return null;
 
   const pick = (capability: EngineeringCapability) => {
     setOpen(false);

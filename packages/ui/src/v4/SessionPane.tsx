@@ -6480,7 +6480,7 @@ export function SessionPane({
       draftConfig={draftConfig}
       knowledgeEnabled={knowledgeEnabled}
       knowledgeSelectedIds={knowledgeSelectedIds}
-      onKnowledgeScopeChange={stageAtLeast("1.6") ? handleKnowledgeScopeChange : undefined}
+      onKnowledgeScopeChange={stageAtLeast("1.7") ? handleKnowledgeScopeChange : undefined}
       composerDraft={composerDraft}
       composerDraftScopeToken={composerDraftScopeToken}
       rootDraftScopeKey={composerScopeKey(newTaskComposerScope)}

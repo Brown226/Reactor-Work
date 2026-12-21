@@ -57,7 +57,7 @@ const targetPlatform = getTargetPlatform();
 // 发布阶段门控（与 packages/shared/src/releaseStage.ts 对齐）：早期版本不打包该阶段尚未发布的能力资产。
 const releaseStage = process.env.REACTOR_RELEASE_STAGE?.trim().toLowerCase() || "latest";
 const releaseStageAtLeast = (min) => {
-  const order = ["1.5", "1.6", "1.7", "1.8", "1.9", "2.0"];
+  const order = ["1.5", "1.6", "1.7", "1.7.5", "1.8", "1.9", "2.0", "2.1"];
   if (releaseStage === "latest") return true;
   return order.indexOf(releaseStage) >= order.indexOf(min);
 };
@@ -1129,7 +1129,7 @@ export default {
     //
     // electron-builder 对不存在的 from 目录会直接报错，因此未准备的平台整体跳过该项
     // （与 office-engines 的历史处置一致），避免开发机没 staging 就打不出包。
-    ...(releaseStageAtLeast("1.6") &&
+    ...(releaseStageAtLeast("1.7") &&
     existsSync(
       resolve(desktopPackageRoot, "bundled-tools", targetPlatform.key, "knowledge-engines"),
     )

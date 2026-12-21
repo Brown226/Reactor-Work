@@ -115,8 +115,8 @@ export const builtInTools: ToolEntry[] = [
   globToolEntry,
   grepToolEntry,
   // 文档知识库检索：与 grep 互补 —— grep 查代码，Knowledge 查上传的资料。
-  // 发布阶段 1.5 不启用知识库，工具入口不注册。
-  ...(stageAtLeast("1.6") ? [knowledgeToolEntry] : []),
+  // 发布阶段 1.5/1.6 不启用知识库，工具入口不注册。
+  ...(stageAtLeast("1.7") ? [knowledgeToolEntry] : []),
   webFetchToolEntry,
   webSearchToolEntry,
   todoReadToolEntry,
@@ -142,8 +142,8 @@ export const builtInTools: ToolEntry[] = [
   taskOutputToolEntry,
   taskStopToolEntry,
   readTopicResourceToolEntry,
-  // 智能问数：1.5 不启用，工具入口不注册（宿主同时不注入 analyticsPort / 执行器）。
-  ...(stageAtLeast("1.6") ? [analyticsAskToolEntry] : []),
+  // 智能问数：1.5~1.7.5 不启用，1.8 起注册（宿主同时不注入 analyticsPort / 执行器）。
+  ...(stageAtLeast("1.8") ? [analyticsAskToolEntry] : []),
   // 渠道回复等待插件入口接入；仅注释默认注册，保留完整实现。
   // replyToChannelToolEntry,
   agentToolEntry,

@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { stageAtLeast } from "@zcode/shared";
 import { api, hasKnowledgeDirectoryPicker, selectKnowledgeDirectory } from "./kb-api.js";
 import { showConfirm, showPrompt } from "./kb-modal.js";
 import KnowledgeForceGraph from "./knowledge-force-graph.jsx";
@@ -67,13 +68,15 @@ import "./knowledge-owned.css";
 import "./knowledge-source-tabs.css";
 
 /**
- * 知识图谱（G1/G2）UI 总开关。
+ * 知识图谱（G1/G2）与 Wiki 页 UI 总开关。
  *
  * [Reactor 适配] EvoFlow 原版依赖 react-force-graph-2d + graph-layout 模块，
  * 本次没有搬那套重型依赖；改用第一方 `knowledge-force-graph.jsx` 的
  * 确定性力导向 SVG（Wiki 链接图 / 文档链接图 / 实体图都兼容）。
+ * 发布阶段：1.7.0 只开 RAG 检索与对话问答，Wiki / 图谱 1.7.5 起开放。
  */
-const KB_GRAPH_UI_ENABLED = true;
+const KB_WIKI_UI_ENABLED = stageAtLeast("1.7.5");
+const KB_GRAPH_UI_ENABLED = stageAtLeast("1.7.5");
 
 /**
  * 进库时自动比对磁盘与索引的文档数上限。
@@ -886,7 +889,7 @@ export default function KnowledgeOwnedPage() {
 
   useEffect(() => {
     if (!selectedId) return undefined;
-    if (tab === "wiki") loadWiki(selectedId);
+    if (KB_WIKI_UI_ENABLED && tab === "wiki") loadWiki(selectedId);
     // 实体图交给下面的防抖 effect：loadGraph 的依赖里有 graphQuery，
     // 放在这里会变成"每敲一个字立刻重排整张图"。
     if (KB_GRAPH_UI_ENABLED && tab === "graph" && graphKind !== "entity") {
@@ -905,9 +908,14 @@ export default function KnowledgeOwnedPage() {
     return () => window.clearTimeout(timer);
   }, [graphQuery, graphKind, tab, selectedId, loadGraph]);
 
-  // 图谱 UI 关闭时，避免残留 hash/状态停在 graph 空页。
+  // 1.7.0 仅 RAG + 对话问答：Wiki / 图谱在 1.7.5 开放；残留 hash/状态回落到文档页。
   useEffect(() => {
-    if (!KB_GRAPH_UI_ENABLED && tab === "graph") setTab("docs");
+    if (
+      (!KB_WIKI_UI_ENABLED && tab === "wiki") ||
+      (!KB_GRAPH_UI_ENABLED && tab === "graph")
+    ) {
+      setTab("docs");
+    }
   }, [tab]);
 
   // When jobs finish (or KB changes), keep the ledger closed — corner chip reappears next run.
@@ -2832,7 +2840,7 @@ export default function KnowledgeOwnedPage() {
                   */}
                   {[
                     { id: "docs", label: "文档" },
-                    { id: "wiki", label: "Wiki" },
+                    ...(KB_WIKI_UI_ENABLED ? [{ id: "wiki", label: "Wiki" }] : []),
                     ...(KB_GRAPH_UI_ENABLED ? [{ id: "graph", label: "图谱" }] : []),
                     // 检索放最后（2026-12-13）：Wiki 是日常入口，检索是辅助动作。
                     { id: "search", label: "检索" },
@@ -3580,11 +3588,15 @@ export default function KnowledgeOwnedPage() {
                         kbId={selectedId}
                         kbTags={kbTags}
                         onOpenDoc={(docId) => openDocFromCitation(docId)}
-                        onOpenWikiPage={(slug) => {
-                          if (!slug) return;
-                          setTab("wiki");
-                          void openWikiPage(selectedId, slug);
-                        }}
+                        onOpenWikiPage={
+                          KB_WIKI_UI_ENABLED
+                            ? (slug) => {
+                                if (!slug) return;
+                                setTab("wiki");
+                                void openWikiPage(selectedId, slug);
+                              }
+                            : undefined
+                        }
                         onQuery={setQuery}
                         onSearch={runSearch}
                         onSearchMode={setSearchMode}
@@ -3595,7 +3607,7 @@ export default function KnowledgeOwnedPage() {
                         tagFilter={tagFilter}
                         rerankStatus={rerankStatus}
                       />
-                    ) : tab === "wiki" ? (
+                    ) : KB_WIKI_UI_ENABLED && tab === "wiki" ? (
                       <div className="ko-wiki" data-testid="ko-wiki">
                         {wikiPages.length || wikiPage ? (
                           <div className="ko-toolbar">

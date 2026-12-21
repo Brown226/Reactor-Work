@@ -9429,7 +9429,7 @@ const zhCN: Record<string, string> = {
   "settings.skills.scope.server": "服务端",
   "settings.subagents.group.server": "企业专家",
   "marketplace.title": "专家·技能·连接器",
-  // 1.5~1.9 不开放连接器页签（≥2.0），侧栏标题同步去掉该词。
+  // 1.5~2.0 不开放连接器页签（≥2.1），侧栏标题同步去掉该词。
   "marketplace.title.compact": "专家·技能",
   "marketplace.tab.expert": "专家",
   "marketplace.tab.skill": "技能",

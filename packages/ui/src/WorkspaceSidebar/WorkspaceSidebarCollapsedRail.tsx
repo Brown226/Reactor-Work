@@ -149,7 +149,7 @@ export const WorkspaceSidebarCollapsedRail = memo(function WorkspaceSidebarColla
     items.push({
       key: "market",
       label: intl.formatMessage({
-        id: stageAtLeast("2.0") ? "marketplace.title" : "marketplace.title.compact",
+        id: stageAtLeast("2.1") ? "marketplace.title" : "marketplace.title.compact",
       }),
       icon: <Cable className={RAIL_ICON_CLASS} />,
       active: props.marketActive,

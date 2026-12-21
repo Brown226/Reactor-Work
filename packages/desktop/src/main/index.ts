@@ -106,6 +106,7 @@ import {
   resolveWebRemoteControlRelayWsUrl,
   resolveZCodeEndpointOrigin,
   shouldEnableE2ETestBridge,
+  stageAtLeast,
   USER_DATA_DIR_NAME,
   type UpdateStatePayload,
   type TelemetryEventPayload,
@@ -2419,7 +2420,8 @@ app.whenReady().then(async () => {
   markMainLaunchAppReady();
   // 知识库网关：桌面端没有 Web 那样的常驻 Hono server，为知识库单独起一个
   // 只监听 127.0.0.1 的轻量 server，异步进行、失败不影响主流程（见该模块说明）。
-  knowledgeGatewayReady = ensureKnowledgeGateway(logger);
+  // 知识库 1.7 起开放：1.6 不启动网关、不加载 sidecar；IPC 保留，未启动时返回 null。
+  knowledgeGatewayReady = stageAtLeast("1.7") ? ensureKnowledgeGateway(logger) : null;
   // 本地知识库：把网关地址与本次启动 token 交给 renderer（UI/Agent 共用）。
   registerLocalKnowledgeIpc({ logger });
   installRequestSecurityDiagnostics(session.defaultSession.webRequest, logger);
