@@ -1,0 +1,14 @@
+{
+  "name": "excel-to-word",
+  "version": "0.1.0",
+  "description": "Excel 清单逐行批量生成带模板 OLE 内嵌 Word：按 docx 模板替换 {{字段名}} 占位符与嵌入 Excel 内容，保持 OLE 对象尺寸/位置/格式不变，支持外部编码 T1~T19 自动拆分、自定义文件名与生成报告。",
+  "description_i18n": {
+    "zh-CN": "Excel 清单逐行批量生成带模板 OLE 内嵌 Word：按 docx 模板替换 {{字段名}} 占位符与嵌入 Excel 内容，保持 OLE 对象尺寸/位置/格式不变，支持外部编码 T1~T19 自动拆分、自定义文件名与生成报告。",
+    "en": "Excel-to-Word plugin: one templated Word document per Excel row, replacing {{field}} placeholders and embedded OLE Excel contents while preserving OLE geometry and formatting."
+  },
+  "author": {
+    "name": "Reactor Engineering"
+  },
+  "license": "UNLICENSED",
+  "skills": "skills"
+}

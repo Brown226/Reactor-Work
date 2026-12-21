@@ -1,0 +1,22 @@
+{
+  "name": "default",
+  "description": "ExcelToWord 默认配置（对齐源程序 App.config）",
+  "excel": {
+    "header_row": 1,
+    "sheet_name": "",
+    "skip_empty_rows": true,
+    "external_code_column": "外部编码",
+    "split_count": 19
+  },
+  "output": {
+    "filename_format": "{外部编码}{版本}{图纸状态}{ } ({内部编码})",
+    "filename_field": "",
+    "conflict": "overwrite",
+    "extension": ".docx"
+  },
+  "word": {
+    "enable_placeholder_replacement": true,
+    "replace_embedded_excel": true,
+    "refresh_ole": false
+  }
+}

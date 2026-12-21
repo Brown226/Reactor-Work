@@ -8,6 +8,18 @@
       "version": "0.2.0",
       "description": "施工图 PDF 图幅校核与签字位生成：批量匹配清单、识别加长图幅、生成签字 PDF/差异报告/审计清单，支持体检与样张校准。",
       "source": "./drawing-review-pdf"
+    },
+    {
+      "name": "drawing-gen-dwg",
+      "version": "0.1.0",
+      "description": "Excel 清单批量生成 DWG 施工图：按模板目录自动发现图签块与属性，填充标题栏、拆位外部编码、按图幅与方向选模板，输出图纸、目录 Excel、生成报告与审计清单。",
+      "source": "./drawing-gen-dwg"
+    },
+    {
+      "name": "excel-to-word",
+      "version": "0.1.0",
+      "description": "Excel 清单逐行批量生成带模板 OLE 内嵌 Word：替换 {{字段名}} 占位符与嵌入 Excel 内容，保持 OLE 尺寸/位置/格式不变，支持外部编码拆位、自定义文件名与生成报告。",
+      "source": "./excel-to-word"
     }
   ]
 }

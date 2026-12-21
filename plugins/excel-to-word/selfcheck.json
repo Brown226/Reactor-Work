@@ -1,0 +1,96 @@
+{
+  "schemaVersion": 1,
+  "id": "excel-to-word",
+  "displayName": "Excel 清单生成 Word",
+  "subtitle": "导入 Excel 清单和 Word 模板，逐行生成带 OLE 内嵌表格的 Word 文档",
+  "category": "文档",
+  "status": "trial",
+  "version": "0.1.0",
+  "startLabel": "开始生成",
+  "runningTitle": "正在生成 Word 文档",
+  "highlights": [
+    "按清单每行生成一个 Word 文档",
+    "替换模板与嵌入 Excel 中的占位符",
+    "保持 OLE 对象尺寸、位置和格式不变"
+  ],
+  "expectedOutputs": [
+    "Word 文档（.docx）",
+    "生成报告.xlsx",
+    "生成摘要.json"
+  ],
+  "templates": [
+    {
+      "id": "default",
+      "name": "默认命名规则（源程序 App.config）",
+      "version": "v0.1",
+      "path": "profiles/default.json",
+      "description": "文件名 {外部编码}{版本}{图纸状态} ({内部编码})，外部编码拆位 T1~T19"
+    }
+  ],
+  "form": {
+    "sections": [
+      {
+        "id": "basic",
+        "title": "基本信息",
+        "fields": [
+          { "key": "taskName", "label": "任务名称", "type": "text", "required": true, "placeholder": "如：设备清单生成 Word", "defaultFrom": "inputStem" },
+          { "key": "projectName", "label": "专业/项目", "type": "text", "required": false, "placeholder": "如：工艺 · 厂区工艺项目" },
+          { "key": "templateId", "label": "命名/规则配置", "type": "select", "required": true, "optionsFrom": "templates" }
+        ]
+      },
+      {
+        "id": "inputs",
+        "title": "输入文件",
+        "fields": [
+          { "key": "excelFile", "label": "Excel 文件", "type": "file", "required": true, "accept": [".xlsx"] },
+          { "key": "templateDocx", "label": "Word 模板", "type": "file", "required": true, "accept": [".docx"] }
+        ]
+      },
+      {
+        "id": "outputs",
+        "title": "输出选项",
+        "fields": [
+          { "key": "generateWord", "label": "生成 Word 文档", "type": "boolean", "default": true, "readonly": true },
+          { "key": "refreshOle", "label": "生成后用 Word 刷新域（需 Office）", "type": "boolean", "default": false, "capability": "refreshOle" },
+          { "key": "recordRun", "label": "记录运行留痕", "type": "boolean", "default": true, "readonly": true }
+        ]
+      },
+      {
+        "id": "outputDir",
+        "title": "输出",
+        "fields": [
+          { "key": "outputDir", "label": "输出目录", "type": "directory", "required": false, "placeholder": "默认保存在本机自检数据目录" }
+        ]
+      }
+    ],
+    "advanced": [
+      { "key": "conflict", "label": "已存在文件策略", "type": "select", "default": "overwrite", "options": [
+        { "label": "覆盖", "value": "overwrite" },
+        { "label": "跳过", "value": "skip" }
+      ] },
+      { "key": "rows", "label": "只生成指定行号（如 2,3-5）", "type": "text", "required": false }
+    ]
+  },
+  "entry": {
+    "protocol": "selfcheck-v1",
+    "command": "python",
+    "script": "selfcheck/entry.py",
+    "args": ["--input", "{inputJson}", "--out", "{runDir}", "--json"]
+  },
+  "runtime": {
+    "pythonMin": "3.10",
+    "requirements": "requirements.txt",
+    "timeoutSeconds": 900,
+    "os": ["win32", "linux"]
+  },
+  "capabilities": {
+    "verified": false,
+    "generateWord": true,
+    "replaceEmbeddedExcel": true,
+    "refreshOle": true,
+    "pdfPreview": false,
+    "excelPreview": false,
+    "dwgPreview": false
+  },
+  "agentSkill": "excel-to-word"
+}

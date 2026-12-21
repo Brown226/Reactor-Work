@@ -41,6 +41,8 @@
 ```
 drawing-review-pdf/
 ├── .zcode-plugin/plugin.json       # 插件清单（skills 指向 skills/）
+├── selfcheck.json                  # 自检中心统一清单（表单/能力/状态；annotatedPdf=false）
+├── selfcheck/entry.py              # 自检统一协议入口（--input/--out/--json）
 ├── skills/drawing-review/SKILL.md  # Agent 触发与用法
 ├── scripts/
 │   ├── drawing_review.py           # CLI 入口
@@ -59,17 +61,19 @@ drawing-review-pdf/
 
 ## 安装
 
-源码目录：`plugins/drawing-review-pdf`。本地市场清单：`plugins/marketplace.json`。
+源码目录：`plugins\drawing-review-pdf`。本地市场清单：`plugins\marketplace.json`。
 
 
 
-1. 插件市场 → 添加 → 添加插件市场，填 `E:\工作\Reactor-Work\plugins`（市场根目录，不是插件子目录）。
+1. 插件市场 → 添加 → 添加插件市场，填 `plugins`（市场根目录，不是插件子目录）。
 
 2. 安装 `drawing-review-pdf` 后，新任务里用「技能：drawing-review」触发，或直接跑 CLI。
 
 ## 用法
 
 
+
+以下命令在 Reactor 仓库根目录执行。
 
 ```
 python plugins\drawing-review-pdf\scripts\drawing_review.py run `

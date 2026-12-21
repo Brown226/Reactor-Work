@@ -343,11 +343,13 @@ def build_parser() -> argparse.ArgumentParser:
     p_tm.add_argument("--profile")
     p_tm.add_argument("--templates")
     p_tm.add_argument("--bilingual", action="store_true", help="双语目录")
+    p_tm.add_argument("--json", action="store_true", help="输出 JSON（默认即 JSON）")
     p_tm.set_defaults(func=cmd_tm)
 
     p_template = sub.add_parser("template", help="导出标准清单模板 xlsx")
     p_template.add_argument("--out", required=True)
     p_template.add_argument("--empty", action="store_true", help="不写示例行")
+    p_template.add_argument("--json", action="store_true", help="输出 JSON（默认即 JSON）")
     p_template.set_defaults(func=cmd_template)
 
     return parser

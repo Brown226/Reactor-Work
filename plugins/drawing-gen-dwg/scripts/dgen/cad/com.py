@@ -139,10 +139,14 @@ class CadSession:
             for i in range(block_def.Count):
                 ent = block_def.Item(i)
                 if ent.ObjectName == "AcDbAttributeDefinition" and ent.TagString == tag:
-                    ent.IsMTextAttribute = True
+                    try:
+                        ent.IsMTextAttribute = True
+                    except Exception:
+                        # 某些载体/旧版 AutoCAD 不允许写该属性；后续 TextString 分支仍可写入 \P 换行
+                        pass
                     return
-        except ComError:
-            # 模板属性已是多行时忽略
+        except Exception:
+            # 模板属性已是多行或块定义访问失败时忽略
             pass
 
     # ---- 空间遍历找块引用 ----
@@ -163,9 +167,13 @@ class CadSession:
                     tag = attr.TagString
                     if tag in params:
                         value = params[tag]
-                        CadSession._write_attr(attr, value)
+                        try:
+                            CadSession._write_attr(attr, value)
+                        except Exception:
+                            # 与源码一致：单个属性写失败不阻断其它属性
+                            continue
                 return ent
-            except ComError:
+            except Exception:
                 continue
         return None
 
@@ -175,7 +183,7 @@ class CadSession:
             if attr.IsMTextAttribute:
                 attr.MTextAttribute.Contents = value
                 return
-        except ComError:
+        except Exception:
             pass
         attr.TextString = value
 

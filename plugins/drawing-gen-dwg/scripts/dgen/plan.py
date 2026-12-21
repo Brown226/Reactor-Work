@@ -50,12 +50,31 @@ def build_plan(
         selected = [r for r in rows if int(r.get("_row_no", "0") or 0) in wanted]
 
     total_sheets = 0
+    tm_skipped = 0
+    non_attr_keys = {"_row_no", "外部编码", "版本", "图纸状态", "图纸方向", "张数"}
     for row in selected:
         row_no = row.get("_row_no", "")
         drawing_no = row.get("图号", "")
         tmpl_name = template_name(row, profile)
         info = resolve_template(index, tmpl_name)
         count = _count_sheets(row)
+
+        is_tm_row = (drawing_no or "").strip().upper().endswith("-TM")
+        if is_tm_row and (info is None or info.error):
+            # 目录图行（图号以 -TM 结尾）由 tm 子命令生成目录 Excel；
+            # 只有确实存在对应 DWG 模板时才按普通图纸出图，否则不记为错误。
+            tm_skipped += 1
+            warnings.append(
+                {
+                    "code": "TM_ROW_SKIPPED",
+                    "row": row_no,
+                    "drawing_no": drawing_no,
+                    "template": tmpl_name,
+                    "message": "目录图行由 tm 子命令生成，DWG 出图跳过",
+                }
+            )
+            continue
+
         total_sheets += count
 
         if info is None:
@@ -101,7 +120,7 @@ def build_plan(
             stem = output_stem(row, profile, index=idx, total=count)
             target = out_path / f"{stem}.dwg"
 
-            missing = sorted(set(params) - available)
+            missing = sorted(set(params) - non_attr_keys - available)
             if missing:
                 warnings.append(
                     {
@@ -175,11 +194,12 @@ def build_plan(
 
     planned = [t for t in tasks if not t["skip"]]
     skipped = [t for t in tasks if t["skip"]]
+    row_count = len(selected) - tm_skipped
 
     return {
         "out_dir": str(out_path.resolve()),
         "block": block,
-        "rows": len(selected),
+        "rows": row_count,
         "sheets": total_sheets,
         "tasks": tasks,
         "planned": len(planned),
@@ -187,13 +207,14 @@ def build_plan(
         "errors": errors,
         "warnings": warnings,
         "summary": {
-            "rows": len(selected),
+            "rows": row_count,
             "sheets": total_sheets,
             "to_generate": len(planned),
             "skip_existing": len(skipped),
             "errors": len(errors),
             "warnings": len(warnings),
             "templates_used": len({t["template_name"] for t in tasks}),
+            "tm_rows_skipped": tm_skipped,
         },
         "error_codes": dict(Counter(e["code"] for e in errors)),
         "warning_codes": dict(Counter(w["code"] for w in warnings)),

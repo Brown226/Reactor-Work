@@ -23,7 +23,7 @@
     }
   },
   "template": {
-    "dir": "E:/工作/Reactor-Work/额外资源补充/模板",
+    "dir": "E:/工作/自检工具统一管理平台/模板",
     "file": "{工程号}_{图幅}{方向}.dwg",
     "block": "标题栏",
     "direction_suffix": "_H",

@@ -1,0 +1,93 @@
+{
+  "schemaVersion": 1,
+  "id": "drawing-review-pdf",
+  "displayName": "PDF 签字比对",
+  "subtitle": "上传图纸清单和 PDF 图纸文件夹，自动核对图幅、匹配签字清单并生成签字 PDF",
+  "category": "建筑 · 结构",
+  "status": "enabled",
+  "version": "0.2.0",
+  "startLabel": "开始自检",
+  "runningTitle": "正在执行自检",
+  "highlights": [
+    "自动识别图幅并核对图纸清单",
+    "在图签区叠加六个签字位",
+    "输出对比结果和签字 PDF"
+  ],
+  "expectedOutputs": [
+    "对比结果.xlsx",
+    "签字 PDF",
+    "run.json"
+  ],
+  "templates": [
+    {
+      "id": "cnpe-5ne",
+      "name": "5NE 图纸规则",
+      "version": "v1.2",
+      "path": "profiles/cnpe-5ne.json",
+      "description": "CNPE 恰希玛五号机组施工图（5NE 图册）图幅与签字位规则"
+    }
+  ],
+  "form": {
+    "sections": [
+      {
+        "id": "basic",
+        "title": "基本信息",
+        "fields": [
+          { "key": "taskName", "label": "任务名称", "type": "text", "required": true, "placeholder": "如：办公楼施工图签字比对", "defaultFrom": "inputStem" },
+          { "key": "projectName", "label": "专业/项目", "type": "text", "required": false, "placeholder": "如：建筑 · 5NE 项目" },
+          { "key": "templateId", "label": "规则模板", "type": "select", "required": true, "optionsFrom": "templates" }
+        ]
+      },
+      {
+        "id": "inputs",
+        "title": "输入文件",
+        "fields": [
+          { "key": "checklistFile", "label": "图纸清单", "type": "file", "required": true, "accept": [".xlsx", ".xls"] },
+          { "key": "pdfDir", "label": "PDF 图纸", "type": "directory", "required": true, "hint": "文件夹内的 PDF 图纸会被逐一核对" }
+        ]
+      },
+      {
+        "id": "outputs",
+        "title": "输出选项",
+        "fields": [
+          { "key": "stampPdf", "label": "生成签字 PDF", "type": "boolean", "default": true, "capability": "stampPdf" },
+          { "key": "comparisonExcel", "label": "生成对比结果 Excel", "type": "boolean", "default": true, "capability": "comparisonExcel" },
+          { "key": "annotatedPdf", "label": "生成问题标注 PDF", "type": "boolean", "default": false, "capability": "annotatedPdf", "plannedHint": "规划中" },
+          { "key": "recordRun", "label": "记录运行留痕", "type": "boolean", "default": true, "readonly": true }
+        ]
+      },
+      {
+        "id": "outputDir",
+        "title": "输出",
+        "fields": [
+          { "key": "outputDir", "label": "输出目录", "type": "directory", "required": false, "placeholder": "默认保存在本机自检数据目录" }
+        ]
+      }
+    ],
+    "advanced": [
+      { "key": "forceStamp", "label": "源 PDF 已有签字框时重新覆盖", "type": "boolean", "default": false }
+    ]
+  },
+  "entry": {
+    "protocol": "selfcheck-v1",
+    "command": "python",
+    "script": "selfcheck/entry.py",
+    "args": ["--input", "{inputJson}", "--out", "{runDir}", "--json"]
+  },
+  "runtime": {
+    "pythonMin": "3.10",
+    "requirements": "requirements.txt",
+    "timeoutSeconds": 900,
+    "os": ["win32", "linux"]
+  },
+  "capabilities": {
+    "verified": true,
+    "stampPdf": true,
+    "comparisonExcel": true,
+    "annotatedPdf": false,
+    "pdfPreview": true,
+    "excelPreview": false,
+    "dwgPreview": false
+  },
+  "agentSkill": "drawing-review"
+}

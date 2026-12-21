@@ -9,7 +9,7 @@ description: 按图纸清单核对施工图 PDF 的图幅（含 A0+1/4 这类加
 
 ## 运行方式
 
-插件根目录（下称 `<root>`）按这个顺序取：环境变量 `ZCODE_PLUGIN_ROOT`（Windows `$env:ZCODE_PLUGIN_ROOT`，bash `$ZCODE_PLUGIN_ROOT`）→ 本技能文件所在目录向上两级（`skills/drawing-review` 的上级）→ 源码调试时的 `plugins/drawing-review-pdf`。三者取第一个存在且包含 `scripts/drawing_review.py` 的。
+插件根目录（下称 `<root>`）按这个顺序取：环境变量 `ZCODE_PLUGIN_ROOT`（Windows `$env:ZCODE_PLUGIN_ROOT`，bash `$ZCODE_PLUGIN_ROOT`）→ 本技能文件所在目录向上两级（`skills/drawing-review` 的上级）→ 源码调试时的 `插件/drawing-review-pdf`。三者取第一个存在且包含 `scripts/drawing_review.py` 的。
 
 ```bash
 python "<root>/scripts/drawing_review.py" run \

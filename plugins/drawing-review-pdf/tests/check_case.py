@@ -1,7 +1,7 @@
 """案例回归：用 13 份真实 PDF 校验图幅识别与签字输出。
 
 用法：
-    python tests/check_case.py --pdf-dir "E:\\工作\\Reactor-Work\\额外资源补充\\检查案例"
+    python tests/check_case.py --pdf-dir "E:\\工作\\自检工具统一管理平台\\检查案例"
 """
 
 from __future__ import annotations
@@ -23,7 +23,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="drawing-review-pdf 案例回归")
     parser.add_argument(
         "--pdf-dir",
-        default=str(Path(__file__).resolve().parents[3] / "额外资源补充" / "检查案例"),
+        default=str(Path(__file__).resolve().parents[3] / "检查案例"),
         help="案例 PDF 文件夹",
     )
     parser.add_argument("--excel", default=str(ROOT / "tests" / "fixtures" / "案例清单-5NE.xlsx"))

@@ -1,0 +1,94 @@
+{
+  "schemaVersion": 1,
+  "id": "drawing-gen-dwg",
+  "displayName": "Excel 清单转 CAD 图",
+  "subtitle": "导入 Excel 清单，按模板自动生成 CAD 图框、图签和图纸内容",
+  "category": "工艺",
+  "status": "trial",
+  "version": "0.1.0",
+  "startLabel": "开始生成",
+  "runningTitle": "正在生成图纸",
+  "highlights": [
+    "按清单内容自动生成图框和图签",
+    "自动拆分外部编码并填入 T1~T19",
+    "输出 CAD 图纸与生成报告"
+  ],
+  "expectedOutputs": [
+    "DWG 图纸",
+    "生成报告.xlsx",
+    "生成摘要.json"
+  ],
+  "templates": [
+    {
+      "id": "cnpe-c5",
+      "name": "厂区工艺图模板 v0.1",
+      "version": "v0.1",
+      "path": "profiles/cnpe-c5.json",
+      "description": "中核 C5 系列施工图出图规则（1818/1907/1916/2016/2026 共用一套图签）"
+    }
+  ],
+  "form": {
+    "sections": [
+      {
+        "id": "basic",
+        "title": "基本信息",
+        "fields": [
+          { "key": "taskName", "label": "任务名称", "type": "text", "required": true, "placeholder": "如：设备材料清单生成", "defaultFrom": "inputStem" },
+          { "key": "projectName", "label": "专业/项目", "type": "text", "required": false, "placeholder": "如：工艺 · 厂区工艺项目" },
+          { "key": "templateId", "label": "图纸模板", "type": "select", "required": true, "optionsFrom": "templates" }
+        ]
+      },
+      {
+        "id": "inputs",
+        "title": "输入文件",
+        "fields": [
+          { "key": "excelFile", "label": "Excel 文件", "type": "file", "required": true, "accept": [".xlsx"] },
+          { "key": "templatesDir", "label": "DWG 模板目录", "type": "directory", "required": false, "hint": "留空则使用 profile 中的模板目录" }
+        ]
+      },
+      {
+        "id": "outputs",
+        "title": "输出选项",
+        "fields": [
+          { "key": "generateDwg", "label": "生成 DWG 图纸", "type": "boolean", "default": true, "readonly": true },
+          { "key": "generatePdfPreview", "label": "生成 PDF 预览", "type": "boolean", "default": false, "capability": "generatePdfPreview", "plannedHint": "暂未支持" },
+          { "key": "recordRun", "label": "记录运行留痕", "type": "boolean", "default": true, "readonly": true }
+        ]
+      },
+      {
+        "id": "outputDir",
+        "title": "输出",
+        "fields": [
+          { "key": "outputDir", "label": "输出目录", "type": "directory", "required": false, "placeholder": "默认保存在本机自检数据目录" }
+        ]
+      }
+    ],
+    "advanced": [
+      { "key": "overwrite", "label": "覆盖已存在文件", "type": "boolean", "default": false },
+      { "key": "refreshTemplates", "label": "忽略缓存重新扫描模板", "type": "boolean", "default": false }
+    ]
+  },
+  "entry": {
+    "protocol": "selfcheck-v1",
+    "command": "python",
+    "script": "selfcheck/entry.py",
+    "args": ["--input", "{inputJson}", "--out", "{runDir}", "--json"]
+  },
+  "runtime": {
+    "pythonMin": "3.10",
+    "requirements": "requirements.txt",
+    "timeoutSeconds": 1800,
+    "os": ["win32"],
+    "requires": ["autocad-com"]
+  },
+  "capabilities": {
+    "verified": false,
+    "generateDwg": true,
+    "deviceTable": false,
+    "generatePdfPreview": false,
+    "annotatedPdf": false,
+    "pdfPreview": false,
+    "dwgPreview": false
+  },
+  "agentSkill": "drawing-gen-dwg"
+}
