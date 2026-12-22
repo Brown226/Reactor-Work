@@ -279,7 +279,20 @@ test("升级修复：清空壳预留行、归档无会话幽灵任务、复位�
     await mkdir(appConfigDir, { recursive: true });
     await mkdir(join(scopeRoot, "cli", "db"), { recursive: true });
     await mkdir(join(appConfigDir, "sessions", "hash"), { recursive: true });
-    await writeFile(join(appConfigDir, "sessions", "hash", "sess_snapshot.json"), "{}", "utf8");
+    await writeFile(
+      join(appConfigDir, "sessions", "hash", "sess_snapshot.json"),
+      JSON.stringify({
+        meta: {
+          taskId: "sess_snapshot",
+          title: "Restored snapshot",
+          workspacePath: join(dir, "project-a"),
+          createdAt: 1,
+          updatedAt: 2,
+        },
+        messages: [{ role: "user", content: "hello", timestamp: 1 }],
+      }),
+      "utf8",
+    );
     const settingsPath = join(dir, ".reactor", "v2", "setting.json");
     await mkdir(join(dir, ".reactor", "v2"), { recursive: true });
     await writeFile(

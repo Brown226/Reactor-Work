@@ -288,6 +288,7 @@ modules:
       - services
       - session
       - task-groups
+      - upgrade-repair
     publicEntrypoints:
       - packages/services/src/session/tasksDatabase/migrations.ts
       - packages/services/src/session/tasksDatabase/prepared.ts
@@ -1989,6 +1990,20 @@ modules:
     publicEntrypoints:
       - packages/services/src/reactor-server/index.ts
       - packages/services/src/reactor-server/contract.ts
+    layers:
+      adapters: .
+    owner: conversation
+  # upgrade-repair：由 architecture:adopt 登记
+  - id: upgrade-repair
+    roots:
+      - packages/services/src/upgrade-repair
+    managed: true
+    requires:
+      - services
+      - shared
+    publicEntrypoints:
+      - packages/services/src/upgrade-repair/index.ts
+      - packages/services/src/upgrade-repair/contract.ts
     layers:
       adapters: .
     owner: conversation

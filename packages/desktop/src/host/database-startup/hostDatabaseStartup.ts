@@ -2,6 +2,7 @@ import {
   getTasksIndexDatabasePath,
   markTasksStoragePrepared,
   resolveZCodeAgentSpawnCwd,
+  runUpgradeRepairForCurrentScope,
 } from "@zcode/services/storage-startup";
 import type { DatabaseStartupState } from "@zcode/shared";
 import { DatabaseStartupCoordinator } from "../databaseStartupCoordinator.js";
@@ -96,6 +97,8 @@ export function createHostDatabaseStartup(options: {
           });
           mark(`session:prepared:${index}`);
         }
+        // 旧版多作用域任务/会话合并必须走启动准备门禁：失败停在错误页，重试时未写完成标记可重跑。
+        runUpgradeRepairForCurrentScope({ throwOnError: true });
         report("starting_services");
         mark("starting_services");
         await options.initializeServices();

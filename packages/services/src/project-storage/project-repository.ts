@@ -739,8 +739,12 @@ export class ProjectRepository implements ProjectRepositoryContract, ProjectData
     return transaction(this.db, () => {
       const key = resolveWorkspaceKey(input.task);
       const row = readTask(this.db, input.task);
-      if (row && (row.host_id !== (this.ownerHostId ?? "local") || row.cli_created_at != null))
-        return "kept";
+      // 旧初始化逻辑曾把纯预留行的 cli_created_at 写成 0；0 代表无 CLI 事实，仍可安全释放。
+      // host_id 尚未初始化的纯预留行（NULL）同样不属于其他 Host，不能因此拒绝释放。
+      const otherHost =
+        row?.host_id != null && row.host_id !== (this.ownerHostId ?? "local");
+      const hasCliFact = row?.cli_created_at != null && Number(row.cli_created_at) > 0;
+      if (row && (otherHost || hasCliFact)) return "kept";
       if (row)
         this.db
           .prepare("DELETE FROM tasks WHERE workspace_key=? AND task_id=?")

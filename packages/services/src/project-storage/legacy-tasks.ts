@@ -123,9 +123,12 @@ export function initializeLegacyTaskIdentity(
     task_id: string;
     project_id: string | null;
   }[];
+  // 修复原因：纯预留行的 created_at 是 0，若归一化成 cli_created_at=0，releaseReservedTask 会误判已有 CLI 事实而拒绝释放，
+  // 列表的 cli_created_at IS NOT NULL 也会把空壳行展示出来。只有 created_at>0 的旧行才回填 CLI 事实列。
   const update = db.prepare(`UPDATE tasks SET host_id=?,root_path=workspace_path,project_id=?,
     cli_title=title,cli_title_source=CASE WHEN title_overridden=1 THEN 'custom' ELSE 'default' END,
-    cli_created_at=created_at,cli_updated_at=updated_at,
+    cli_created_at=CASE WHEN created_at>0 THEN created_at ELSE NULL END,
+    cli_updated_at=CASE WHEN updated_at>0 THEN updated_at ELSE NULL END,
     cli_last_outcome=CASE WHEN task_status='error' THEN 'error' WHEN task_status='interrupted' THEN 'interrupted' WHEN task_status='completed' THEN 'completed' ELSE NULL END,
     cli_deleted=0,handoff_pending=handoff_pending | ? | CASE WHEN deleted=1 THEN 1 ELSE 0 END | CASE WHEN title_overridden=1 THEN 2 ELSE 0 END
     WHERE workspace_key=? AND task_id=? AND host_id IS NULL`);

@@ -1259,6 +1259,65 @@ export function createZCodeTaskServiceAdapter(
     }
   }
 
+  /**
+   * CLI 明确报会话不存在且本地无 legacy 快照时，回收残留任务索引：
+   * - 纯预留行（无标题、无创建时间）直接 releaseReservedTask 删除并撤销回执；
+   * - 已有过内容的任务只归档（archived=1），保留历史索引供人工核对，不物理删除用户记录。
+   */
+  async function cleanupMissingSessionTaskIndex(params: TaskTarget): Promise<void> {
+    try {
+      await taskIndexRepo.ensureReady();
+      const db = await taskIndexRepo.getOrganizationDatabase();
+      const workspaceKey = resolveWorkspaceKey(params);
+      const row = db
+        .prepare(
+          "SELECT archived, cli_created_at, title, cli_title FROM tasks WHERE workspace_key = ? AND task_id = ? AND coalesce(deleted, 0) = 0",
+        )
+        .get(workspaceKey, params.taskId) as
+        | {
+            archived: number;
+            cli_created_at: number | null;
+            title: string | null;
+            cli_title: string | null;
+          }
+        | undefined;
+      if (!row) return;
+      const repository = await taskIndexRepo.getProjectRepository();
+      const isBareReservation =
+        row.cli_created_at == null &&
+        !String(row.title ?? "").trim() &&
+        !String(row.cli_title ?? "").trim();
+      if (isBareReservation) {
+        repository.releaseReservedTask({
+          task: {
+            workspacePath: params.workspacePath,
+            ...(params.workspaceIdentity ? { workspaceIdentity: params.workspaceIdentity } : {}),
+            taskId: params.taskId,
+          },
+        });
+        emitWorkspaceTaskListChanged(params, undefined, "task_deleted");
+        logger.info(undefined, "已清理会话不存在的纯预留任务索引", { taskId: params.taskId });
+        return;
+      }
+      if (row.archived !== 1) {
+        await taskIndexRepo.updateTaskState({
+          workspacePath: params.workspacePath,
+          ...(params.workspaceIdentity ? { workspaceIdentity: params.workspaceIdentity } : {}),
+          taskId: params.taskId,
+          patch: { archived: true },
+        });
+      }
+      const meta = await taskIndexRepo.getTaskMeta(params);
+      emitWorkspaceTaskListChanged(params, meta ?? undefined, "task_archived");
+      logger.info(undefined, "已归档会话不存在的残留任务索引", { taskId: params.taskId });
+    } catch (cleanupError) {
+      logger.warn(undefined, "清理会话不存在的任务索引失败（已忽略）", {
+        taskId: params.taskId,
+        error: cleanupError instanceof Error ? cleanupError.message : String(cleanupError),
+      });
+    }
+  }
+
   async function resumeSnapshotOrLegacy(
     params: TaskTargetWithMcpServers,
   ): Promise<
@@ -1277,6 +1336,9 @@ export function createZCodeTaskServiceAdapter(
       }
       const legacySnapshot = await readLegacyTaskSnapshot(params);
       if (!legacySnapshot) {
+        // 修复原因：升级后遗留的索引行在 CLI 会话库中并不存在，若不清理会让任务一直留在列表里，
+        // 每次点开都报 Session not found；会话库切 scope 后位置不一致时，CLI 自身的兜底已覆盖不了。
+        await cleanupMissingSessionTaskIndex(params);
         throw error;
       }
       if (legacySnapshot.meta.migrationSource === "claudeCode") {
