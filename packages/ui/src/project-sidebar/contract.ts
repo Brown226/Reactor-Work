@@ -192,3 +192,21 @@ export interface ProjectSidebarProps {
   onWebRemoteTaskOpen?: (options: { crossWorkspace: boolean }) => void;
   onWebRemoteTaskSwitchingChange?: (switching: boolean) => void;
 }
+
+/**
+ * 网页端轻办公模式判据（docs/specs/2026-12-22-web-office-focus-mode.md）。
+ * 仅普通浏览器网页（webSessionAuth && canOpenLocalFiles === false）、非远控且非研发账号成立。
+ */
+export function resolveWebOfficeFocused(input: {
+  webSessionAuth: boolean;
+  canOpenLocalFiles: boolean | undefined;
+  isWebRemoteControl: boolean;
+  developmentAllowed: boolean | null;
+}): boolean {
+  return (
+    input.webSessionAuth &&
+    input.canOpenLocalFiles === false &&
+    !input.isWebRemoteControl &&
+    input.developmentAllowed !== true
+  );
+}

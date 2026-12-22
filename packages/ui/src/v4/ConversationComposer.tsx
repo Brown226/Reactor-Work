@@ -116,6 +116,9 @@ import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 import { advanceComposerDraftRevision } from "@/v4/composer/composerDraftRevision.js";
 import type { AppSlashCommand } from "@/slashCommandHelpers.js";
 import { useOptionalServices } from "@/hooks/useServices.js";
+import { resolveWebOfficeFocused } from "@/project-sidebar/contract.js";
+import { useOptionalPlatform } from "@/hooks/usePlatform.js";
+import { useZCodeStoreWithDefault } from "@/store/StoreProvider.js";
 import { logger } from "@/logger.js";
 import { runUserAction, startUserAction } from "@/lib/userActionTelemetry.js";
 import { useZCodeSessionStore } from "@/store/zcodeSessionStore.js";
@@ -818,6 +821,14 @@ function ConversationComposerImpl({
   const commandResolutionCleanupsRef = useRef(new Set<() => void>());
   const reportedErrorKeysRef = useRef(new Set<string>());
   const isMobileTextInputViewport = useIsMobileTextInputViewport();
+  const platform = useOptionalPlatform();
+  const developmentAllowed = useZCodeStoreWithDefault((state) => state.developmentAllowed, null);
+  const webOfficeFocused = resolveWebOfficeFocused({
+    webSessionAuth: platform?.webSessionAuth === true,
+    canOpenLocalFiles: platform?.canOpenLocalFiles,
+    isWebRemoteControl,
+    developmentAllowed,
+  });
   const primaryModifierPressed = usePrimaryFollowupModifier();
   const appleKeyboardPlatform = isAppleKeyboardPlatform();
   // Bugfix：M3 删除旧 ChatView 后，M5 只恢复了桌面端的 false 硬编码，已登记的手机远控
@@ -2900,6 +2911,7 @@ function ConversationComposerImpl({
   const leadingActionsNode = useMemo(
     () => (
       <>
+        {webOfficeFocused ? null : (
         <V4ComposerModeSwitch
           workspacePath={workspacePath}
           workspaceIdentity={workspaceIdentity}
@@ -2910,6 +2922,7 @@ function ConversationComposerImpl({
           onConfigPickerOpenChange={handleConfigPickerOpenChange}
           onSwitchMode={onSwitchMode}
         />
+        )}
         {sessionId && workspaceHookAdmission ? (
           <WorkspaceHookPendingIndicator
             key={JSON.stringify([sessionId, workspaceHookAdmission.bundleDigest])}
@@ -2976,6 +2989,7 @@ function ConversationComposerImpl({
       draftConfig,
       handleConfigPickerOpenChange,
       isWebRemoteControl,
+      webOfficeFocused,
       backgroundWorkOpenTarget,
       onOpenRunningBackgroundWorks,
       onSwitchMode,
