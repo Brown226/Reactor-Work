@@ -234,6 +234,16 @@ export const SETTINGS_SECTIONS = BASE_SETTINGS_SECTIONS.filter(
   (section) => section.id !== "computerUse" && isSettingsSectionEnabled(section.id),
 );
 
+const WEB_OFFICE_SETTINGS_SECTION_IDS = new Set<SettingsSectionId>([
+  "general",
+  "appearance",
+  "personalization",
+  "memory",
+  "knowledge",
+  "usage",
+  "account",
+]);
+
 export interface SettingsPageConfigOptions {
   isDesktop?: boolean;
   isMacDesktop?: boolean;
@@ -246,6 +256,8 @@ export interface SettingsPageConfigOptions {
    */
   computerUseAllowed?: boolean;
   browserUseAllowed?: boolean;
+  /** 网页端轻办公：只保留基础办公设置分区（docs/specs/2026-12-22-web-office-focus-mode.md）。 */
+  webOfficeFocused?: boolean;
 }
 
 export function createSettingsPageConfig({
@@ -254,10 +266,12 @@ export function createSettingsPageConfig({
   isWindowsDesktop = false,
   computerUseAllowed = true,
   browserUseAllowed = true,
+  webOfficeFocused = false,
 }: SettingsPageConfigOptions = {}) {
   const showComputerUse =
     (isDesktop || isMacDesktop || isWindowsDesktop) && computerUseAllowed;
   const settingsSections = BASE_SETTINGS_SECTIONS.filter((section) => {
+    if (webOfficeFocused && !WEB_OFFICE_SETTINGS_SECTION_IDS.has(section.id)) return false;
     if (section.id === "computerUse" && !showComputerUse) return false;
     if (section.id === "browser" && !browserUseAllowed) return false;
     return isSettingsSectionEnabled(section.id);

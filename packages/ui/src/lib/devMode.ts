@@ -38,12 +38,23 @@ const listeners = new Set<() => void>();
 /** main 广播/本地变化统一走这里上报；未挂载桌面平台（Web、测试）时为 null。 */
 let reportUnlockState: ((unlocked: boolean) => void) | null = null;
 
+let devModeUnlockAllowed = true;
+
+/** 网页端锁定开发者模式旁路（docs/specs/2026-12-22-web-office-focus-mode.md）。桌面端不调用。 */
+export function lockDevModeForWeb(): void {
+  // 先写回 localStorage 再封禁，否则 setDevModeUnlocked 会被 allowed 守卫提前拦截。
+  if (devModeUnlocked) {
+    setDevModeUnlocked(false);
+  }
+  devModeUnlockAllowed = false;
+}
+
 export function isDevModeUnlocked(): boolean {
-  return devModeUnlocked;
+  return devModeUnlockAllowed && devModeUnlocked;
 }
 
 export function setDevModeUnlocked(unlocked: boolean): void {
-  if (devModeUnlocked === unlocked) {
+  if (!devModeUnlockAllowed || devModeUnlocked === unlocked) {
     return;
   }
   devModeUnlocked = unlocked;
