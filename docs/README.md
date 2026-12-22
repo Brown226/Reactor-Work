@@ -7,91 +7,25 @@
 - **`未完成-*.md`**：仍在推进的方案 / 计划 / 缺陷清单，归入 [`未完成/`](未完成/) 子目录。
 - **`已完成-*.md`**：已按源码核实落地的契约、规范与实测报告，归档在 [`已完成/`](已完成/) 子目录。
 
-## 主题分类目录
+## 文档分类导航
 
-根目录只保留 `README.md` 与少量跨主题单篇文档；状态前缀文档分别归入 `未完成/` 与 `已完成/`，其余无前缀的散落文档已按主题归入下列子目录，便于按领域检索。
-归类脚本为 `scripts/organize-docs.mjs`（只移动、不删除，目标同名时跳过），新增文档时按同一主题放入对应目录即可。
+根目录只保留 `README.md`；发布、知识库、模型等单篇文档已归入对应主题目录。顶层主题目录保持原路径不变，避免打断代码与文档中的既有引用；新增文档时按同一主题放入对应目录即可。
+
+归类脚本为 `scripts/organize-docs.mjs`（只移动、不删除，目标同名时跳过）。
 
 > 2026-12-07 清理：移除上游文档镜像 `electron/docs`、`webdriverio/`、`knip/` 和历史实施计划
 > `superpowers/`。需要查 Electron / WebdriverIO / knip 文档时直接访问上游官网。
+>
+> 2026-12-22 整理：根目录散落的发布与知识库文档分别归入 `releases/`、`knowledge/`，模型工具入参校验移入 `model/`；文档按用途分组如下。
 
-| 目录 | 文档数 |
+| 分类 | 主题目录（文档数） |
 | --- | --- |
-| [`electron/`](electron/) | 7 |
-| [`working-memory/`](working-memory/) | 260 |
-| [`ui/`](ui/) | 176 |
-| [`issues/`](issues/) | 131 |
-| [`testing/`](testing/) | 92 |
-| [`browser-use/`](browser-use/) | 53 |
-| [`misc/`](misc/) | 53 |
-| [`desktop/`](desktop/) | 51 |
-| [`cua/`](cua/) | 45 |
-| [`chat/`](chat/) | 43 |
-| [`monitoring/`](monitoring/) | 35 |
-| [`v4-refactor/`](v4-refactor/) | 33 |
-| [`plugins/`](plugins/) | 31 |
-| [`已完成/`](已完成/) | 53 |
-| [`未完成/`](未完成/) | 57 |
-| [`model/`](model/) | 28 |
-| [`architecture/`](architecture/) | 22 |
-| [`plans/`](plans/) | 21 |
-| [`coding-plan/`](coding-plan/) | 20 |
-| [`web-remote-control/`](web-remote-control/) | 20 |
-| [`archive/`](archive/) | 19 |
-| [`zcode/`](zcode/) | 17 |
-| [`git/`](git/) | 16 |
-| [`specs/`](specs/) | 15 |
-| [`agents/`](agents/) | 14 |
-| [`builtin-provider-maintenance/`](builtin-provider-maintenance/) | 14 |
-| [`remote/`](remote/) | 14 |
-| [`performance/`](performance/) | 13 |
-| [`mcp/`](mcp/) | 12 |
-| [`settings/`](settings/) | 11 |
-| [`trace/`](trace/) | 11 |
-| [`conversation/`](conversation/) | 10 |
-| [`design/`](design/) | 10 |
-| [`task/`](task/) | 10 |
-| [`cua-permission-broker/`](cua-permission-broker/) | 9 |
-| [`off-peak-task/`](off-peak-task/) | 9 |
-| [`bots/`](bots/) | 8 |
-| [`oauth/`](oauth/) | 8 |
-| [`analysis/`](analysis/) | 7 |
-| [`dynamic-workflow/`](dynamic-workflow/) | 7 |
-| [`plan/`](plan/) | 7 |
-| [`runtime-tools/`](runtime-tools/) | 7 |
-| [`migration/`](migration/) | 5 |
-| [`product/`](product/) | 5 |
-| [`windows/`](windows/) | 5 |
-| [`workspace/`](workspace/) | 5 |
-| [`wsl/`](wsl/) | 5 |
-| [`adr/`](adr/) | 5 |
-| [`automation/`](automation/) | 4 |
-| [`ci/`](ci/) | 4 |
-| [`cli/`](cli/) | 4 |
-| [`external-agent/`](external-agent/) | 4 |
-| [`cloud-content/`](cloud-content/) | 3 |
-| [`feedback/`](feedback/) | 3 |
-| [`highspeed/`](highspeed/) | 3 |
-| [`onboarding/`](onboarding/) | 3 |
-| [`session/`](session/) | 3 |
-| [`shell/`](shell/) | 3 |
-| [`usage/`](usage/) | 3 |
-| [`context/`](context/) | 2 |
-| [`files/`](files/) | 2 |
-| [`marketing/`](marketing/) | 2 |
-| [`project/`](project/) | 2 |
-| [`security/`](security/) | 2 |
-| [`site/`](site/) | 2 |
-| [`web-share/`](web-share/) | 2 |
-| [`审查板块原始数据/`](审查板块原始数据/) | 2 |
-| [`brand/`](brand/) | 1 |
-| [`i18n/`](i18n/) | 1 |
-| [`permission/`](permission/) | 1 |
-| [`todo/`](todo/) | 1 |
-| [`tools/`](tools/) | 1 |
-| [`upstream/`](upstream/) | 1 |
-| [`web/`](web/) | 1 |
-| [`上游合并评估-v3.16.2/`](上游合并评估-v3.16.2/) | 1 |
+| 产品与体验 | [`ui/`](ui/)（180）、[`chat/`](chat/)（43）、[`web-remote-control/`](web-remote-control/)（20）、[`remote/`](remote/)（14）、[`settings/`](settings/)（11）、[`conversation/`](conversation/)（10）、[`design/`](design/)（10）、[`off-peak-task/`](off-peak-task/)（10）、[`task/`](task/)（10）、[`bots/`](bots/)（8）、[`brand/`](brand/)（7）、[`product/`](product/)（5）、[`workspace/`](workspace/)（5）、[`cloud-content/`](cloud-content/)（3）、[`highspeed/`](highspeed/)（3）、[`onboarding/`](onboarding/)（3）、[`session/`](session/)（3）、[`context/`](context/)（2）、[`i18n/`](i18n/)（2）、[`project/`](project/)（2）、[`web-share/`](web-share/)（2）、[`web/`](web/)（1） |
+| 架构与方案 | [`working-memory/`](working-memory/)（262）、[`v4-refactor/`](v4-refactor/)（33）、[`specs/`](specs/)（31）、[`architecture/`](architecture/)（22）、[`plans/`](plans/)（21）、[`coding-plan/`](coding-plan/)（20）、[`analysis/`](analysis/)（7）、[`plan/`](plan/)（7）、[`adr/`](adr/)（5）、[`migration/`](migration/)（5）、[`upstream/`](upstream/)（3）、[`todo/`](todo/)（1） |
+| 运行时与集成 | [`browser-use/`](browser-use/)（53）、[`desktop/`](desktop/)（52）、[`cua/`](cua/)（47）、[`plugins/`](plugins/)（32）、[`model/`](model/)（29）、[`zcode/`](zcode/)（17）、[`agents/`](agents/)（15）、[`builtin-provider-maintenance/`](builtin-provider-maintenance/)（14）、[`mcp/`](mcp/)（13）、[`cua-permission-broker/`](cua-permission-broker/)（9）、[`oauth/`](oauth/)（8）、[`dynamic-workflow/`](dynamic-workflow/)（7）、[`electron/`](electron/)（7）、[`runtime-tools/`](runtime-tools/)（7）、[`windows/`](windows/)（5）、[`wsl/`](wsl/)（5）、[`cli/`](cli/)（4）、[`external-agent/`](external-agent/)（4）、[`security/`](security/)（4）、[`shell/`](shell/)（3）、[`files/`](files/)（2）、[`preinstalled-tools/`](preinstalled-tools/)（2）、[`permission/`](permission/)（1）、[`tools/`](tools/)（1） |
+| 工程与质量 | [`issues/`](issues/)（131）、[`testing/`](testing/)（105）、[`monitoring/`](monitoring/)（41）、[`git/`](git/)（16）、[`performance/`](performance/)（13）、[`trace/`](trace/)（11）、[`automation/`](automation/)（4）、[`ci/`](ci/)（4） |
+| 发布与运营 | [`feedback/`](feedback/)（3）、[`releases/`](releases/)（3）、[`usage/`](usage/)（3）、[`knowledge/`](knowledge/)（2）、[`marketing/`](marketing/)（2）、[`site/`](site/)（2） |
+| 状态与资料 | [`misc/`](misc/)（53）、[`未完成/`](未完成/)（44）、[`审查板块原始数据/`](审查板块原始数据/)（35）、[`archive/`](archive/)（19）、[`images/`](images/)（12）、[`examples/`](examples/)（1） |
 
 ## 未完成（进行中 / 已取消 / 历史记录）
 

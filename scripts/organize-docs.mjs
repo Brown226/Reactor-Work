@@ -20,6 +20,8 @@ const DRY = process.argv.includes("--dry");
 
 /** 前缀 → 目标目录。按顺序匹配，命中即停。 */
 const RULES = [
+  [/^(更新说明-|交付版本划分与打包策略)/, "releases"],
+  [/^知识库-/, "knowledge"],
   [/^coding-plan-/, "coding-plan"],
   [/^desktop-/, "desktop"],
   [/^electron-/, "electron"],
