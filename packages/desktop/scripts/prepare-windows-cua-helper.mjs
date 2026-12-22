@@ -21,9 +21,20 @@ const desktopPackageRoot = resolve(scriptDir, "..");
 const repoRoot = resolve(desktopPackageRoot, "..", "..");
 const servicesPackageRoot = resolve(desktopPackageRoot, "..", "services");
 const targetPlatform = getTargetPlatform();
+const releaseStage = (process.env.REACTOR_RELEASE_STAGE ?? "latest").trim().toLowerCase();
+const releaseStageOrder = ["1.5", "1.6", "1.7", "1.7.5", "1.8", "1.9", "2.0", "2.1"];
+const stageAtLeast = (min) =>
+  releaseStage === "latest" ||
+  (releaseStageOrder.includes(releaseStage) &&
+    releaseStageOrder.indexOf(releaseStage) >= releaseStageOrder.indexOf(min));
 
 if (targetPlatform.os !== "win32") {
   console.log("[prepare-windows-cua-helper] skip unsupported platform");
+  process.exit(0);
+}
+
+if (!stageAtLeast("1.6")) {
+  console.log("[prepare-windows-cua-helper] skip: release stage is below 1.6");
   process.exit(0);
 }
 

@@ -100,12 +100,14 @@ const hasRealComputerUseProducer = isRealComputerUseProducerInstalled({ desktopP
 const hasVendoredWindowsCuaHelperAssets =
   targetPlatform.os === "win32" &&
   hasVendoredWindowsCuaHelper({ repoRoot: workspaceRoot, arch: targetPlatform.arch });
+const computerControlIncluded = releaseStageAtLeast("1.6");
 const shouldPackageComputerUseHelper =
-  hasRealComputerUseProducer || hasVendoredWindowsCuaHelperAssets;
+  computerControlIncluded && (hasRealComputerUseProducer || hasVendoredWindowsCuaHelperAssets);
 // sharp 原本只由闭源 producer 的 manifest 声明；有 vendored 官方 Helper 时同样需要
 // 暂存并校验 node_repl / CUA 插件目录下的 sharp 原生闭包。
 const shouldVerifyPackagedCuaSharp =
-  isSharpRequiredByComputerUse({ desktopPackageRoot }) || hasVendoredWindowsCuaHelperAssets;
+  computerControlIncluded &&
+  (isSharpRequiredByComputerUse({ desktopPackageRoot }) || hasVendoredWindowsCuaHelperAssets);
 const HELPER_FILENAME = "zcode-browser-import-helper.exe";
 const runtimeModuleLookupRoots = [
   desktopPackageRoot,
@@ -279,6 +281,7 @@ function assertPackagedCuaHelper(context) {
 }
 
 function assertPackagedDeskDive(context) {
+  if (!computerControlIncluded) return;
   if (targetPlatform.os !== "win32" || targetPlatform.arch !== "x64") return;
   const executablePath = join(
     resolvePackagedResourcesDir(context),
@@ -619,6 +622,7 @@ function assertPackagedCuaSharp(context) {
 }
 
 function assertPackagedCuaKoffi(context) {
+  if (!computerControlIncluded) return;
   const problems = verifyStagedKoffi({
     resourcesDir: resolvePackagedResourcesDir(context),
     targetPlatform,
@@ -979,7 +983,7 @@ export default {
           },
           // DeskDive 桌面控制引擎（内置 stdio MCP server）。exe 与许可文件由 prepare:deskdive
           // 从 third-party/deskdive/win32-x64 校验并暂存，避免安装包只带技能和注册逻辑却缺引擎本体。
-          ...(targetPlatform.arch === "x64"
+          ...(computerControlIncluded && targetPlatform.arch === "x64"
             ? [
                 {
                   from: `bundled-tools/${targetPlatform.key}/deskdive`,

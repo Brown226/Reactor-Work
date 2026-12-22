@@ -641,7 +641,11 @@ function savedWorkflowScopeParam(params: ZCodeAgentSavedWorkflowTarget): {
 }
 
 function ensurePluginManagementWorkspacePath(): string {
-  const workspacePath = join(getDataBaseDir(), USER_DATA_DIR_NAME, PLUGIN_MANAGEMENT_WORKSPACE_DIR_NAME);
+  const workspacePath = join(
+    getDataBaseDir(),
+    USER_DATA_DIR_NAME,
+    PLUGIN_MANAGEMENT_WORKSPACE_DIR_NAME,
+  );
   // 插件管理是控制面能力，不能复用可能因真实 workspace 被删而 EPIPE 的会话进程。
   // 这里给它固定一个内部 cwd；真实 workspace 仍通过协议参数传给 CLI 做 workspace-scope 判定。
   mkdirSync(workspacePath, { recursive: true });
@@ -1209,6 +1213,13 @@ interface CreateZCodeAgentServiceBaseOptions extends Omit<
       additionalDirectories?: string[];
     },
   ) => Promise<{ sessionId: string; additionalDirectories: string[] }>;
+  /** 创建会话失败/取消时释放先前的任务预留，避免留下无 CLI 事实的空壳行。 */
+  releaseSessionCreation?: (target: {
+    workspacePath: string;
+    workspaceIdentity?: string;
+    sessionId: string;
+    projectId?: string | null;
+  }) => Promise<void> | void;
   /** fork 提交后、ACK 返回前完成 Host 归属交接；duplicate 重放须幂等。 */
   prepareForkCreation?: (
     target: ZCodeAgentSessionTarget & { parentSessionId: string },
@@ -4731,8 +4742,30 @@ export function createZCodeAgentService(
       : { dynamicWorkflowEnabled: false };
   }
 
+  async function releasePreparedSessionCreation(
+    params: { workspacePath: string; workspaceIdentity?: string; projectId?: string | null },
+    sessionId: string | null,
+  ): Promise<void> {
+    if (!sessionId || !options?.releaseSessionCreation) return;
+    try {
+      await options.releaseSessionCreation({
+        workspacePath: params.workspacePath,
+        ...(params.workspaceIdentity ? { workspaceIdentity: params.workspaceIdentity } : {}),
+        sessionId,
+        projectId: params.projectId ?? null,
+      });
+    } catch (error) {
+      logger.warn(undefined, "释放会话创建预留失败（已忽略）", {
+        sessionId,
+        workspacePath: params.workspacePath,
+        errorMessage: error instanceof Error ? error.message : String(error),
+      });
+    }
+  }
+
   async function buildConversationCommandEnvelope(
     params: ZCodeAgentConversationCommandParams,
+    onPreparedSessionCreation?: (sessionId: string) => void,
   ): Promise<CommandEnvelope> {
     const envelope = params.envelope;
     // cwd / worktreeCreation / targetCwd 只允许 Host 的 worktree 服务设置（docs/git/worktree.md §5.1）：
@@ -4753,6 +4786,7 @@ export function createZCodeAgentService(
         additionalDirectories: payload.additionalDirectories,
       });
       const sessionId = prepared?.sessionId ?? payload.sessionId;
+      if (prepared && sessionId) onPreparedSessionCreation?.(sessionId);
       const additionalDirectories =
         prepared?.additionalDirectories ?? payload.additionalDirectories;
       const offPeakToolEnabled = isOffPeakToolSupported(params);
@@ -4908,11 +4942,14 @@ export function createZCodeAgentService(
     },
 
     async createSession(params: ZCodeAgentCreateSessionParams) {
+      let preparedSessionId: string | null = null;
+      let created = false;
       if (options?.prepareSessionCreation) {
         const prepared = await options.prepareSessionCreation({
           ...params,
           projectId: params.projectId ?? null,
         });
+        preparedSessionId = prepared.sessionId;
         params = {
           ...params,
           sessionId: prepared.sessionId,
@@ -4921,117 +4958,124 @@ export function createZCodeAgentService(
       } else if (params.projectId !== undefined) {
         throw new Error("project.creation-unavailable");
       }
-      const startedAt = Date.now();
-      const client = await getClient(params);
-      await ensureAccountProviderConfigSynced({
-        client,
-        reason: "session_create",
-        workspace: params,
-        refreshRegistry: true,
-      });
-      const sessionTraceId = params.sessionTraceId;
-      logger.info(sessionTraceId, "开始请求 ZCode Protocol session/create", {
-        hasInitialModel: params.model !== undefined,
-        hasInitialThoughtLevel: params.thoughtLevel !== undefined,
-        initialModel: formatModelSelectionForLog(params.model),
-        mcpServerCount: getMcpServerCount(params),
-        mcpServerNames: getMcpServerNames(params),
-        persistence: params.persistence,
-        workspaceKey: resolveWorkspaceKey(params),
-        workspacePath: params.workspacePath,
-      });
-      const offPeakToolEnabled = isOffPeakToolSupported(params);
-      // 灰度在 client 就绪时已判定，这里是进程内已解析 promise 的再次 await（不打远端）。
-      const dynamicWorkflowFlags = await resolveDynamicWorkflowSessionFlags();
       try {
-        const snapshot = await client.request(
-          zcodeProtocolMethods.sessionCreate,
-          buildSessionCreateParams({ ...params, offPeakToolEnabled, ...dynamicWorkflowFlags }),
-          zcodeSessionStateSnapshotSchema,
-          sessionTraceId ? { trace: { traceId: sessionTraceId } } : undefined,
-        );
-        rememberSessionTrace({ ...params, sessionId: snapshot.session.sessionId }, snapshot);
-        logger.info(sessionTraceId, "ZCode Protocol session/create 完成", {
-          durationMs: Date.now() - startedAt,
-          messageCount: snapshot.messages.length,
-          modelCurrent: formatModelSelectionForLog(snapshot.settings.model.current),
+        const startedAt = Date.now();
+        const client = await getClient(params);
+        await ensureAccountProviderConfigSynced({
+          client,
+          reason: "session_create",
+          workspace: params,
+          refreshRegistry: true,
+        });
+        const sessionTraceId = params.sessionTraceId;
+        logger.info(sessionTraceId, "开始请求 ZCode Protocol session/create", {
+          hasInitialModel: params.model !== undefined,
+          hasInitialThoughtLevel: params.thoughtLevel !== undefined,
+          initialModel: formatModelSelectionForLog(params.model),
           mcpServerCount: getMcpServerCount(params),
+          mcpServerNames: getMcpServerNames(params),
           persistence: params.persistence,
-          sessionId: snapshot.session.sessionId,
-          snapshotTraceId: snapshot.session.traceId ?? null,
           workspaceKey: resolveWorkspaceKey(params),
           workspacePath: params.workspacePath,
         });
-        return snapshot;
-      } catch (error) {
-        const compatFields = getSessionCreateCompatFields(error);
-        if (compatFields.length === 0) {
-          logger.warn(sessionTraceId, "ZCode Protocol session/create 失败", {
+        const offPeakToolEnabled = isOffPeakToolSupported(params);
+        // 灰度在 client 就绪时已判定，这里是进程内已解析 promise 的再次 await（不打远端）。
+        const dynamicWorkflowFlags = await resolveDynamicWorkflowSessionFlags();
+        try {
+          const snapshot = await client.request(
+            zcodeProtocolMethods.sessionCreate,
+            buildSessionCreateParams({ ...params, offPeakToolEnabled, ...dynamicWorkflowFlags }),
+            zcodeSessionStateSnapshotSchema,
+            sessionTraceId ? { trace: { traceId: sessionTraceId } } : undefined,
+          );
+          rememberSessionTrace({ ...params, sessionId: snapshot.session.sessionId }, snapshot);
+          created = true;
+          logger.info(sessionTraceId, "ZCode Protocol session/create 完成", {
             durationMs: Date.now() - startedAt,
-            message: error instanceof Error ? error.message : String(error),
+            messageCount: snapshot.messages.length,
+            modelCurrent: formatModelSelectionForLog(snapshot.settings.model.current),
+            mcpServerCount: getMcpServerCount(params),
             persistence: params.persistence,
-            workspaceKey: resolveWorkspaceKey(params),
-            workspacePath: params.workspacePath,
-          });
-          throw error;
-        }
-        logger.warn(sessionTraceId, "ZCode Protocol session/create 命中新旧协议兼容重试", {
-          compatFields,
-          durationMs: Date.now() - startedAt,
-          workspaceKey: resolveWorkspaceKey(params),
-          workspacePath: params.workspacePath,
-        });
-        // host/UI 可能已经发送新版 session/create 可选字段，但本地打包、
-        // 远端部署或仍存活的旧 app-server 还在使用旧 strict schema。只对已知
-        // 可选字段降级重试，避免 thoughtLevel/persistence 版本差阻塞首发创建。
-        const snapshot = await client.request(
-          zcodeProtocolMethods.sessionCreate,
-          buildSessionCreateParams(
-            { ...params, offPeakToolEnabled, ...dynamicWorkflowFlags },
-            new Set(compatFields),
-          ),
-          zcodeSessionStateSnapshotSchema,
-          sessionTraceId ? { trace: { traceId: sessionTraceId } } : undefined,
-        );
-        rememberSessionTrace({ ...params, sessionId: snapshot.session.sessionId }, snapshot);
-        if (!compatFields.includes("thoughtLevel") || !params.thoughtLevel) {
-          logger.info(sessionTraceId, "ZCode Protocol session/create 兼容重试完成", {
-            durationMs: Date.now() - startedAt,
             sessionId: snapshot.session.sessionId,
             snapshotTraceId: snapshot.session.traceId ?? null,
             workspaceKey: resolveWorkspaceKey(params),
             workspacePath: params.workspacePath,
           });
           return snapshot;
-        }
-        // 旧 create schema 不认识 thoughtLevel 时，创建后再走旧协议已有的
-        // session/setThoughtLevel，保证首轮 prompt 仍使用用户在工具栏选择的推理强度。
-        const snapshotWithThoughtLevel = await client.request(
-          zcodeProtocolMethods.sessionSetThoughtLevel,
-          {
-            sessionId: snapshot.session.sessionId,
-            thoughtLevel: params.thoughtLevel,
-            persistAsWorkspaceLastUsed: true,
-          },
-          zcodeSessionStateSnapshotSchema,
-          sessionTraceId ? { trace: { traceId: sessionTraceId } } : undefined,
-        );
-        rememberSessionTrace(
-          { ...params, sessionId: snapshotWithThoughtLevel.session.sessionId },
-          snapshotWithThoughtLevel,
-        );
-        logger.info(
-          sessionTraceId,
-          "ZCode Protocol session/create 兼容重试后设置 thoughtLevel 完成",
-          {
+        } catch (error) {
+          const compatFields = getSessionCreateCompatFields(error);
+          if (compatFields.length === 0) {
+            logger.warn(sessionTraceId, "ZCode Protocol session/create 失败", {
+              durationMs: Date.now() - startedAt,
+              message: error instanceof Error ? error.message : String(error),
+              persistence: params.persistence,
+              workspaceKey: resolveWorkspaceKey(params),
+              workspacePath: params.workspacePath,
+            });
+            throw error;
+          }
+          logger.warn(sessionTraceId, "ZCode Protocol session/create 命中新旧协议兼容重试", {
+            compatFields,
             durationMs: Date.now() - startedAt,
-            sessionId: snapshot.session.sessionId,
-            snapshotTraceId: snapshotWithThoughtLevel.session.traceId ?? null,
             workspaceKey: resolveWorkspaceKey(params),
             workspacePath: params.workspacePath,
-          },
-        );
-        return snapshotWithThoughtLevel;
+          });
+          // host/UI 可能已经发送新版 session/create 可选字段，但本地打包、
+          // 远端部署或仍存活的旧 app-server 还在使用旧 strict schema。只对已知
+          // 可选字段降级重试，避免 thoughtLevel/persistence 版本差阻塞首发创建。
+          const snapshot = await client.request(
+            zcodeProtocolMethods.sessionCreate,
+            buildSessionCreateParams(
+              { ...params, offPeakToolEnabled, ...dynamicWorkflowFlags },
+              new Set(compatFields),
+            ),
+            zcodeSessionStateSnapshotSchema,
+            sessionTraceId ? { trace: { traceId: sessionTraceId } } : undefined,
+          );
+          rememberSessionTrace({ ...params, sessionId: snapshot.session.sessionId }, snapshot);
+          created = true;
+          if (!compatFields.includes("thoughtLevel") || !params.thoughtLevel) {
+            logger.info(sessionTraceId, "ZCode Protocol session/create 兼容重试完成", {
+              durationMs: Date.now() - startedAt,
+              sessionId: snapshot.session.sessionId,
+              snapshotTraceId: snapshot.session.traceId ?? null,
+              workspaceKey: resolveWorkspaceKey(params),
+              workspacePath: params.workspacePath,
+            });
+            return snapshot;
+          }
+          // 旧 create schema 不认识 thoughtLevel 时，创建后再走旧协议已有的
+          // session/setThoughtLevel，保证首轮 prompt 仍使用用户在工具栏选择的推理强度。
+          const snapshotWithThoughtLevel = await client.request(
+            zcodeProtocolMethods.sessionSetThoughtLevel,
+            {
+              sessionId: snapshot.session.sessionId,
+              thoughtLevel: params.thoughtLevel,
+              persistAsWorkspaceLastUsed: true,
+            },
+            zcodeSessionStateSnapshotSchema,
+            sessionTraceId ? { trace: { traceId: sessionTraceId } } : undefined,
+          );
+          rememberSessionTrace(
+            { ...params, sessionId: snapshotWithThoughtLevel.session.sessionId },
+            snapshotWithThoughtLevel,
+          );
+          logger.info(
+            sessionTraceId,
+            "ZCode Protocol session/create 兼容重试后设置 thoughtLevel 完成",
+            {
+              durationMs: Date.now() - startedAt,
+              sessionId: snapshot.session.sessionId,
+              snapshotTraceId: snapshotWithThoughtLevel.session.traceId ?? null,
+              workspaceKey: resolveWorkspaceKey(params),
+              workspacePath: params.workspacePath,
+            },
+          );
+          return snapshotWithThoughtLevel;
+        }
+      } catch (error) {
+        if (!created) await releasePreparedSessionCreation(params, preparedSessionId);
+        throw error;
       }
     },
 
@@ -7282,119 +7326,142 @@ export function createZCodeAgentService(
         readTrustedZCodeAgentV4Connection(params)?.clientMode ??
         params.clientMode ??
         "desktop-continuous";
-      let envelope = {
-        ...(await measure("host.envelope", () => buildConversationCommandEnvelope(params))),
-        inputOrigin:
-          commandClientMode === "web-remote-replayable"
-            ? ("mobile" as const)
-            : ("desktop" as const),
-      };
-      // 来自 UI 的同名字段永远不是授权；relay 透传的是下游握手。旧 CLI 严格校验，缺席比发送 false 安全。
-      delete envelope.pluginDiscoveryUi;
-      if (
-        envelope.type === "createSession" &&
-        envelope.payload &&
-        typeof envelope.payload === "object"
-      ) {
-        const { pluginDiscoveryToolEnabled: _untrusted, ...payload } = envelope.payload as Record<
-          string,
-          unknown
-        >;
-        envelope.payload = payload;
-      }
-      if (
-        readTrustedZCodeAgentV4Connection(params)?.pluginDiscoveryUi &&
-        (await supportsPluginDiscoveryUi(client))
-      ) {
-        // 偏好控制下一次输入的工具面；已展示的确认卡片仍可完成或跳过，避免关开关后卡住旧轮。
-        if (
-          latestAppRuntimePreferences?.pluginAutoRecommendationEnabled === true ||
-          envelope.type === "resolveInteraction"
-        ) {
-          envelope.pluginDiscoveryUi = true;
-        }
-      }
-      const highspeedPayload = envelope.payload as { highspeedMeta?: { ownerKey?: string } };
-      if (highspeedPayload.highspeedMeta?.ownerKey && !(await supportsHighspeedCardOwner(client))) {
-        // 旧执行端strict schema会拒绝新字段；只剥离归属，不改变本轮发送和加速材料。
-        const { ownerKey: _ownerKey, ...legacyMeta } = highspeedPayload.highspeedMeta;
-        envelope = { ...envelope, payload: { ...highspeedPayload, highspeedMeta: legacyMeta } };
-      }
-      if (requiresProviderRegistryRefresh(envelope.type)) {
-        await measure("host.provider_sync", () =>
-          ensureAccountProviderConfigSynced({
-            client,
-            reason: "v4_command",
-            workspace: params,
-            refreshRegistry: true,
-          }),
-        );
-      }
-      // TTFT 首版只允许可信桌面本地 continuous，手机/远端透传不能开启本地观测。
-      if (
-        commandClientMode !== "desktop-continuous" ||
-        params.workspaceIdentity?.trim() ||
-        params.remoteSessionId
-      ) {
-        const { ttft: _ttft, ...withoutTtft } = envelope;
-        envelope = withoutTtft;
-      }
-      if (envelope.type === "sendText" && envelope.sessionId) {
-        const sessionId = envelope.sessionId;
-        const payload = {
-          ...commandPayloadSchemas.sendText.parse(envelope.payload),
+      let preparedSessionId: string | null = null;
+      let creationAccepted = false;
+      try {
+        let envelope = {
+          ...(await measure("host.envelope", () =>
+            buildConversationCommandEnvelope(params, (sessionId) => {
+              preparedSessionId = sessionId;
+            }),
+          )),
           inputOrigin:
             commandClientMode === "web-remote-replayable"
               ? ("mobile" as const)
               : ("desktop" as const),
         };
-        envelope = { ...envelope, payload };
-        const browserAmbientContext = await measure("host.browser_context", () =>
-          collectBrowserAmbientContext(options?.browserControlExecutor, {
-            sessionId,
-            workspacePath: params.workspacePath,
-            ...(params.workspaceIdentity ? { workspaceIdentity: params.workspaceIdentity } : {}),
-            ...(params.remoteSessionId ? { remoteSessionId: params.remoteSessionId } : {}),
-            clientMode: commandClientMode,
-          }),
-        );
-        if (browserAmbientContext) {
-          envelope = {
-            ...envelope,
-            payload: { ...payload, browserAmbientContext },
-          };
+        // 来自 UI 的同名字段永远不是授权；relay 透传的是下游握手。旧 CLI 严格校验，缺席比发送 false 安全。
+        delete envelope.pluginDiscoveryUi;
+        if (
+          envelope.type === "createSession" &&
+          envelope.payload &&
+          typeof envelope.payload === "object"
+        ) {
+          const { pluginDiscoveryToolEnabled: _untrusted, ...payload } = envelope.payload as Record<
+            string,
+            unknown
+          >;
+          envelope.payload = payload;
         }
+        if (
+          readTrustedZCodeAgentV4Connection(params)?.pluginDiscoveryUi &&
+          (await supportsPluginDiscoveryUi(client))
+        ) {
+          // 偏好控制下一次输入的工具面；已展示的确认卡片仍可完成或跳过，避免关开关后卡住旧轮。
+          if (
+            latestAppRuntimePreferences?.pluginAutoRecommendationEnabled === true ||
+            envelope.type === "resolveInteraction"
+          ) {
+            envelope.pluginDiscoveryUi = true;
+          }
+        }
+        const highspeedPayload = envelope.payload as { highspeedMeta?: { ownerKey?: string } };
+        if (
+          highspeedPayload.highspeedMeta?.ownerKey &&
+          !(await supportsHighspeedCardOwner(client))
+        ) {
+          // 旧执行端strict schema会拒绝新字段；只剥离归属，不改变本轮发送和加速材料。
+          const { ownerKey: _ownerKey, ...legacyMeta } = highspeedPayload.highspeedMeta;
+          envelope = { ...envelope, payload: { ...highspeedPayload, highspeedMeta: legacyMeta } };
+        }
+        if (requiresProviderRegistryRefresh(envelope.type)) {
+          await measure("host.provider_sync", () =>
+            ensureAccountProviderConfigSynced({
+              client,
+              reason: "v4_command",
+              workspace: params,
+              refreshRegistry: true,
+            }),
+          );
+        }
+        // TTFT 首版只允许可信桌面本地 continuous，手机/远端透传不能开启本地观测。
+        if (
+          commandClientMode !== "desktop-continuous" ||
+          params.workspaceIdentity?.trim() ||
+          params.remoteSessionId
+        ) {
+          const { ttft: _ttft, ...withoutTtft } = envelope;
+          envelope = withoutTtft;
+        }
+        if (envelope.type === "sendText" && envelope.sessionId) {
+          const sessionId = envelope.sessionId;
+          const payload = {
+            ...commandPayloadSchemas.sendText.parse(envelope.payload),
+            inputOrigin:
+              commandClientMode === "web-remote-replayable"
+                ? ("mobile" as const)
+                : ("desktop" as const),
+          };
+          envelope = { ...envelope, payload };
+          const browserAmbientContext = await measure("host.browser_context", () =>
+            collectBrowserAmbientContext(options?.browserControlExecutor, {
+              sessionId,
+              workspacePath: params.workspacePath,
+              ...(params.workspaceIdentity ? { workspaceIdentity: params.workspaceIdentity } : {}),
+              ...(params.remoteSessionId ? { remoteSessionId: params.remoteSessionId } : {}),
+              clientMode: commandClientMode,
+            }),
+          );
+          if (browserAmbientContext) {
+            envelope = {
+              ...envelope,
+              payload: { ...payload, browserAmbientContext },
+            };
+          }
+        }
+        if (envelope.type === "createSession") {
+          const payload = commandPayloadSchemas.createSession.parse(envelope.payload);
+          if (payload.sessionId) rememberClientTarget(client, params, payload.sessionId);
+        }
+        envelope = { ...envelope, ...coldResumeWorkspace(params) };
+        // ACK 往返可与执行重叠，诊断单列，不能与六个 TTFT 主阶段相加。
+        const ack: CommandAck = await measure("host.cli_ack", () =>
+          client.request(V4_METHODS.command, envelope, commandAckSchema),
+        );
+        if (
+          envelope.type === "createSession" &&
+          ack.status !== "accepted" &&
+          ack.status !== "duplicate"
+        ) {
+          await releasePreparedSessionCreation(params, preparedSessionId);
+        } else if (envelope.type === "createSession") {
+          creationAccepted = true;
+        }
+        if (
+          envelope.type === "forkAssistant" &&
+          envelope.sessionId &&
+          // fork 到新 worktree 已由 Host 在发送前预留目标 cwd；ACK 不能再按父目录继承并覆盖它。
+          !commandPayloadSchemas.forkAssistant.parse(envelope.payload).targetCwd &&
+          (ack.status === "accepted" || ack.status === "duplicate") &&
+          ack.result?.type === "forkAssistant"
+        ) {
+          // 正文提交不代表 Host 组织态已写入；等待归属交接再允许界面立即打开，失败可重放同一 ACK。
+          await options?.prepareForkCreation?.({
+            ...params,
+            sessionId: ack.result.sessionId,
+            parentSessionId: envelope.sessionId,
+          });
+        }
+        // Prompt command 在 committed TurnStarted 或 committed WorkspaceHookReviewRequested
+        // 任一 authority 到达后即返回；人工审核不能占用 Host RPC，因此继续使用统一默认
+        // timeout/watchdog。放宽到审核领域 deadline 只会掩盖串行协议队列死锁。
+        // duplicate 只证明 commandId 曾处理过，不证明其目标仍是当前 session 配置。
+        // 旧 B 命令在用户已切 C 后重放时，不能借 duplicate 把派生缓存再改回 B。
+        return ack;
+      } catch (error) {
+        if (!creationAccepted) await releasePreparedSessionCreation(params, preparedSessionId);
+        throw error;
       }
-      if (envelope.type === "createSession") {
-        const payload = commandPayloadSchemas.createSession.parse(envelope.payload);
-        if (payload.sessionId) rememberClientTarget(client, params, payload.sessionId);
-      }
-      envelope = { ...envelope, ...coldResumeWorkspace(params) };
-      // ACK 往返可与执行重叠，诊断单列，不能与六个 TTFT 主阶段相加。
-      const ack: CommandAck = await measure("host.cli_ack", () =>
-        client.request(V4_METHODS.command, envelope, commandAckSchema),
-      );
-      if (
-        envelope.type === "forkAssistant" &&
-        envelope.sessionId &&
-        // fork 到新 worktree 已由 Host 在发送前预留目标 cwd；ACK 不能再按父目录继承并覆盖它。
-        !commandPayloadSchemas.forkAssistant.parse(envelope.payload).targetCwd &&
-        (ack.status === "accepted" || ack.status === "duplicate") &&
-        ack.result?.type === "forkAssistant"
-      ) {
-        // 正文提交不代表 Host 组织态已写入；等待归属交接再允许界面立即打开，失败可重放同一 ACK。
-        await options?.prepareForkCreation?.({
-          ...params,
-          sessionId: ack.result.sessionId,
-          parentSessionId: envelope.sessionId,
-        });
-      }
-      // Prompt command 在 committed TurnStarted 或 committed WorkspaceHookReviewRequested
-      // 任一 authority 到达后即返回；人工审核不能占用 Host RPC，因此继续使用统一默认
-      // timeout/watchdog。放宽到审核领域 deadline 只会掩盖串行协议队列死锁。
-      // duplicate 只证明 commandId 曾处理过，不证明其目标仍是当前 session 配置。
-      // 旧 B 命令在用户已切 C 后重放时，不能借 duplicate 把派生缓存再改回 B。
-      return ack;
     },
 
     async queryConversationCommandsV4(params: ZCodeAgentCommandsQueryParams) {

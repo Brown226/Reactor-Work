@@ -59,6 +59,7 @@ import {
 import {
   isRemoteWorkspaceIdentity,
   resolveZCodeRuntimeEnv,
+  stageAtLeast,
   USER_DATA_DIR_NAME,
 } from "@zcode/shared";
 import {
@@ -342,6 +343,7 @@ export async function createZCodeApp(options: ZCodeAppOptions): Promise<ZCodeApp
     // 工程能力随 CLI 内置，与 node_repl 同属 builtInMcpServers（见 docs/design/v2/engineering-mcp.md）。
     // 产物缺失时不注册，其他能力不受影响。
     const engineeringRuntime = resolveEngineeringRuntime({ logger });
+    const computerControlIncluded = stageAtLeast("1.6");
     // 桌面控制引擎：DeskDive 单二进制旁挂为内置 MCP server（stdio，`deskdive mcp`），
     // 与官方 computer-use 共用同一道组织策略门（policy 为 null 的本地独立态不限制）。
     // 引擎由设置页「桌面控制引擎」决定（Host 以 REACTOR_DESKTOP_CONTROL_ENGINE 注入 spawn env）：
@@ -353,11 +355,13 @@ export async function createZCodeApp(options: ZCodeAppOptions): Promise<ZCodeApp
     const desktopControlEngine = resolveDesktopControlEngine(
       desktopControlEnv[REACTOR_DESKTOP_CONTROL_ENGINE_ENV],
     );
-    const deskDiveRuntime = resolveDeskDiveRuntime({
-      logger,
-      env: desktopControlEnv,
-      policy: desktopPolicySnapshot,
-    });
+    const deskDiveRuntime = computerControlIncluded
+      ? resolveDeskDiveRuntime({
+          logger,
+          env: desktopControlEnv,
+          policy: desktopPolicySnapshot,
+        })
+      : undefined;
     if (deskDiveRuntime) {
       // 稳定调用前提：DeskDive 是单实例（runtime.lock），没有 daemon 时每个会话各自 spawn 的
       // `deskdive.exe mcp` 会在多会话并发/残留进程时互相抢锁。先确保常驻 daemon 在运行，
@@ -368,6 +372,7 @@ export async function createZCodeApp(options: ZCodeAppOptions): Promise<ZCodeApp
       });
     }
     const nativeComputerUseEnabled =
+      computerControlIncluded &&
       pluginRuntimeFeatures.computerUse === true &&
       shouldExposeNativeComputerUse(desktopControlEngine);
     const builtInMcpServers = {

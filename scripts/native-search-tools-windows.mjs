@@ -10,6 +10,7 @@ import {
 } from "./native-search-tools-config.mjs";
 import { downloadAndExtractSources, run } from "./native-search-tools-process.mjs";
 import { verifyBuiltNativeSearchProducerOutputs } from "./native-search-tools-verify.mjs";
+import { resolveCmakeCommand } from "./cmake-command.mjs";
 
 const windowsCmakeProject = resolve(import.meta.dirname, "native-search-tools-windows");
 
@@ -39,7 +40,7 @@ export function resolveNativeWindowsBuildConfig({
   }
   return {
     arch: normalizedArch,
-    cmake: env.CMAKE?.trim() || "cmake",
+    cmake: resolveCmakeCommand(env),
     generator: "Visual Studio 17 2022",
     generatorArchitecture: normalizedArch === "arm64" ? "ARM64" : "x64",
     hostArch: normalizedHostArch,

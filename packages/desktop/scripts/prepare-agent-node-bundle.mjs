@@ -55,6 +55,7 @@ const stageAtLeast = (min) =>
   (releaseStageOrder.includes(releaseStage) &&
     releaseStageOrder.indexOf(releaseStage) >= releaseStageOrder.indexOf(min));
 const engineeringIncluded = stageAtLeast("2.1");
+const computerControlIncluded = stageAtLeast("1.6");
 
 // 平台目录命名：darwin/win32/linux + x64/arm64，
 // 支持 ZCODE_TARGET_OS / ZCODE_TARGET_ARCH 覆盖（交叉打包时由 CI 注入）。
@@ -484,6 +485,7 @@ async function stageBundle() {
 
 function stageOfficialPlugins() {
   for (const plugin of officialPluginPackages) {
+    if (!computerControlIncluded && plugin.packageName === CUA_PLUGIN_PACKAGE_NAME) continue;
     const sourceRoot = resolve(repoRoot, plugin.relativePath);
     const manifestPath = resolve(sourceRoot, ".zcode-plugin", "plugin.json");
     if (!existsSync(manifestPath)) {
@@ -534,7 +536,11 @@ function stageOfficialPlugins() {
           !(entryName === "dist" && basename(source) === "dwg-sidecar"),
       });
     }
-    if (plugin.packageName === NODE_REPL_HOST_PACKAGE_NAME && hasVendoredNodeReplHostRuntime(repoRoot)) {
+    if (
+      computerControlIncluded &&
+      plugin.packageName === NODE_REPL_HOST_PACKAGE_NAME &&
+      hasVendoredNodeReplHostRuntime(repoRoot)
+    ) {
       // 开源导出树构建出的是占位 server.js；正式打包必须用 vendored 官方 bundle 覆盖。
       const targetServerPath = resolve(targetRoot, "dist", "mcp", "server.js");
       mkdirSync(dirname(targetServerPath), { recursive: true });
@@ -673,7 +679,7 @@ async function stageBundledNpmRuntime() {
 
 function stageSharpForNodeReplPlugin() {
   const vendoredNodeModulesRoot =
-    platform === "win32"
+    computerControlIncluded && platform === "win32"
       ? resolveVendoredWindowsCuaHelperNodeModulesRoot({
           repoRoot,
           arch: arch,
@@ -742,7 +748,7 @@ await stageBundle();
 stageOfficialPlugins();
 if (engineeringIncluded) stageEngineeringRuntime();
 stageBundledSkillPack();
-stageDeskDiveSkillPack();
+if (computerControlIncluded) stageDeskDiveSkillPack();
 await stageBundledNpmRuntime();
-stageKoffiForCuaPlugin();
+if (computerControlIncluded) stageKoffiForCuaPlugin();
 stageSharpForNodeReplPlugin();

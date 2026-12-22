@@ -63,6 +63,10 @@ async function isAvailableWorkspaceDirectory(workspacePath: string): Promise<boo
   }
 }
 
+function isLegacyDraftWorkspacePath(workspacePath: string): boolean {
+  return /(?:^|[\\/])\.reactor[\\/]workspace[\\/]draft-[^\\/]+[\\/]?$/i.test(workspacePath.trim());
+}
+
 function resolvePersistedActiveSession(
   sessions: NonNullable<ReturnType<typeof appSettingsSchema.parse>["lastWorkspaceSession"]>,
   lastActiveTabIndex: number | undefined,
@@ -92,13 +96,26 @@ export async function resolveStartupWindowBootstrap({
   logger?: StartupWorkspaceLogger;
 }): Promise<StartupWindowBootstrap> {
   const settings = await readStartupSettings(settingsFile, logger);
-  const sessions =
+  const rawSessions =
     settings.lastActiveWorkspace === undefined
       ? (settings.lastWorkspaceSession ?? [])
       : settings.lastActiveWorkspace
         ? [settings.lastActiveWorkspace]
         : [];
-  const activeIndex = settings.lastActiveWorkspace === undefined ? settings.lastActiveTabIndex : 0;
+  const sessions = rawSessions.filter(
+    (entry) =>
+      !(
+        entry.kind === "local" &&
+        typeof entry.workspacePath === "string" &&
+        isLegacyDraftWorkspacePath(entry.workspacePath)
+      ),
+  );
+  const activeIndex =
+    sessions.length === rawSessions.length
+      ? settings.lastActiveWorkspace === undefined
+        ? settings.lastActiveTabIndex
+        : 0
+      : 0;
 
   if (sessions.length > 0) {
     const persistedActiveSession = resolvePersistedActiveSession(sessions, activeIndex);

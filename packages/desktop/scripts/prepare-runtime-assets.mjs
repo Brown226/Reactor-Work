@@ -13,6 +13,13 @@ const scriptDir = dirname(fileURLToPath(import.meta.url));
 const desktopRoot = resolve(scriptDir, "..");
 const pnpmCommand = process.platform === "win32" ? "pnpm.cmd" : "pnpm";
 const target = getTargetPlatform();
+const releaseStage = (process.env.REACTOR_RELEASE_STAGE ?? "latest").trim().toLowerCase();
+const releaseStageOrder = ["1.5", "1.6", "1.7", "1.7.5", "1.8", "1.9", "2.0", "2.1"];
+const stageAtLeast = (min) =>
+  releaseStage === "latest" ||
+  (releaseStageOrder.includes(releaseStage) &&
+    releaseStageOrder.indexOf(releaseStage) >= releaseStageOrder.indexOf(min));
+const computerControlIncluded = stageAtLeast("1.6");
 const nativeSearchReleasePlan = resolveNativeSearchReleasePlan({
   platform: target.os,
   arch: target.arch,
@@ -25,6 +32,7 @@ const shouldPrepareWindowsBrowserImportHelper =
 // 开源占位包且没有 vendored Helper 时跳过准备。
 const repoRoot = resolve(desktopRoot, "..", "..");
 const shouldPrepareWindowsCuaHelper =
+  computerControlIncluded &&
   target.os === "win32" &&
   (isRealComputerUseProducerInstalled({ desktopPackageRoot: desktopRoot }) ||
     hasVendoredWindowsCuaHelper({ repoRoot, arch: target.arch }));
@@ -46,7 +54,9 @@ const localRuntimeScripts = [
   ...(target.os === "win32" ? ["prepare:windows-runtime-host"] : []),
   // DeskDive 桌面控制引擎（Windows x64 单二进制）：暂存到 bundled-tools/win32-x64/deskdive，
   // 由 electron-builder 打进 resources/tools/deskdive；缺失时让打包失败，不产出缺引擎的安装包。
-  ...(target.os === "win32" && target.arch === "x64" ? ["prepare:deskdive"] : []),
+  ...(computerControlIncluded && target.os === "win32" && target.arch === "x64"
+    ? ["prepare:deskdive"]
+    : []),
   // 路线 0 快速路径边车（reactor-storage-prep.exe）：清单 --check + cargo build + stage 到 bundled-tools
   ...(target.os === "win32" ? ["prepare:storage-prep"] : []),
   // 路线 1b 影子监管试点（reactor-kernel-shadow.exe）：storage-prep 监督模式由独立 flag 启用

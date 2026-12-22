@@ -17,6 +17,7 @@ import {
   ZCODE_VERSION,
   RELEASE_STAGE,
   USER_DATA_DIR_NAME,
+  stageAtLeast,
   buildZCodeToolEnvPassthroughEnv,
   resolveRuntimeZCodeEndpointOrigin,
   resolveZaiBusinessBaseUrl,
@@ -438,7 +439,7 @@ function resolveBundledLarkCliBinaryPath(): string | undefined {
 }
 
 function resolveBundledDeskDiveBinaryPath(): string | undefined {
-  return resolveBundledRuntimeToolBinaryPath("deskdive", "deskdive");
+  return stageAtLeast("1.6") ? resolveBundledRuntimeToolBinaryPath("deskdive", "deskdive") : undefined;
 }
 
 export function resolveBundledGlmBinaryPath(): string | undefined {
@@ -544,7 +545,7 @@ export function buildHostProcessEnv(hostProcessLocalEnv: Record<string, string>)
     delete rawInheritedEnv.ZCODE_TEST_BASE_URL;
   }
   const bundledCuaHelperAppPath =
-    process.platform !== "darwin"
+    !stageAtLeast("1.6") || process.platform !== "darwin"
       ? undefined
       : packagedDesktop
         ? join(process.resourcesPath, "cua-helper", HELPER_APP_NAME)

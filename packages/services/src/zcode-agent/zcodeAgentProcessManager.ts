@@ -521,25 +521,28 @@ function scheduleAgentCompileCacheWarmup(
   if (!cliEntry || !cliEntry.toLowerCase().endsWith(".cjs")) return;
   if (hasAgentCompileCache(cacheDir) || compileCacheWarmupScheduled.has(cacheDir)) return;
   compileCacheWarmupScheduled.add(cacheDir);
-  const timer = setTimeout(() => {
-    if (hasAgentCompileCache(cacheDir)) return;
-    try {
-      const warmup = spawn(command.command, [cliEntry, "--version"], {
-        cwd: dirname(cliEntry),
-        env: {
-          ...sanitizeZCodeRuntimeEnv(process.env),
-          ...command.env,
-          NODE_COMPILE_CACHE: cacheDir,
-        },
-        stdio: "ignore",
-        windowsHide: true,
-      });
-      warmup.on("error", () => undefined);
-      warmup.unref();
-    } catch {
-      /* 预热是旁路优化，失败不影响正常启动 */
-    }
-  }, Math.max(delayMs, 0));
+  const timer = setTimeout(
+    () => {
+      if (hasAgentCompileCache(cacheDir)) return;
+      try {
+        const warmup = spawn(command.command, [cliEntry, "--version"], {
+          cwd: dirname(cliEntry),
+          env: {
+            ...sanitizeZCodeRuntimeEnv(process.env),
+            ...command.env,
+            NODE_COMPILE_CACHE: cacheDir,
+          },
+          stdio: "ignore",
+          windowsHide: true,
+        });
+        warmup.on("error", () => undefined);
+        warmup.unref();
+      } catch {
+        /* 预热是旁路优化，失败不影响正常启动 */
+      }
+    },
+    Math.max(delayMs, 0),
+  );
   timer.unref?.();
 }
 
@@ -674,6 +677,8 @@ export class ZCodeAgentProcessManager {
   private readonly processesByWorkspaceKey = new Map<string, ManagedZCodeAgentProcess>();
   private readonly ownedProcesses = new Set<ManagedZCodeAgentProcess>();
   private readonly startingByWorkspaceKey = new Map<string, Promise<ZCodeProtocolClient>>();
+  private activeAgentProcessStarts = 0;
+  private readonly pendingAgentProcessStarts: Array<() => void> = [];
   private readonly restartGenerationByWorkspaceKey = new Map<string, number>();
   private readonly runtimeGenerationByWorkspaceKey = new Map<string, number>();
   private readonly availableRuntimeIdentityByWorkspaceKey = new Map<string, string>();
@@ -1196,11 +1201,15 @@ export class ZCodeAgentProcessManager {
       this.startAdmissionAbortControllersByWorkspaceKey.set(workspaceKey, controllers);
     }
     controllers.add(admissionAbortController);
-    const startPromise = this.startClient(
-      workspaceKey === SHARED_TASK_RUNTIME_KEY ? { workspacePath: getZCodeDataRootDir() } : params,
-      workspaceKey,
-      startGeneration,
-      admissionAbortController.signal,
+    const startPromise = this.withAgentProcessStartSlot(() =>
+      this.startClient(
+        workspaceKey === SHARED_TASK_RUNTIME_KEY
+          ? { workspacePath: getZCodeDataRootDir() }
+          : params,
+        workspaceKey,
+        startGeneration,
+        admissionAbortController.signal,
+      ),
     );
     this.startingByWorkspaceKey.set(workspaceKey, startPromise);
     try {
@@ -1284,6 +1293,24 @@ export class ZCodeAgentProcessManager {
     // getClient 可能早于 ChildProcess 的异步 spawn 事件返回，也可能在 await 期间
     // 被新 runtime 替换。只给返回该 entry 的进程标 ready，并由 spawn 回调保证 start → ready 顺序。
     this.reportRuntimeReady(managed);
+  }
+
+  /** 全局限制同时启动的 Agent 进程数，避免多工作区同时拉起 8+8 个 MCP 争抢资源。 */
+  private async withAgentProcessStartSlot<T>(operation: () => Promise<T>): Promise<T> {
+    if (this.activeAgentProcessStarts < 2) {
+      this.activeAgentProcessStarts += 1;
+    } else {
+      await new Promise<void>((resolve) => {
+        this.pendingAgentProcessStarts.push(resolve);
+      });
+    }
+    try {
+      return await operation();
+    } finally {
+      const next = this.pendingAgentProcessStarts.shift();
+      if (next) next();
+      else this.activeAgentProcessStarts -= 1;
+    }
   }
 
   private async startClient(
@@ -1381,7 +1408,9 @@ export class ZCodeAgentProcessManager {
     // 首次启动在空闲后预热 ~2.3 MB 缓存（远小于 37.5 MB 字节码），后续热启动 bundle 解析/编译首帧约省 0.4–0.7 s。
     // Web 多用户沙箱进程无权访问 host 数据目录，不设置该缓存。
     const compileCacheDir =
-      effectiveCommand.env?.ELECTRON_RUN_AS_NODE && !webSandbox ? agentCompileCacheDir() : undefined;
+      effectiveCommand.env?.ELECTRON_RUN_AS_NODE && !webSandbox
+        ? agentCompileCacheDir()
+        : undefined;
     if (compileCacheDir) scheduleAgentCompileCacheWarmup(effectiveCommand, compileCacheDir);
     const childEnv: NodeJS.ProcessEnv = {
       ...sanitizeZCodeRuntimeEnv(process.env),

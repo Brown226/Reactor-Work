@@ -52,13 +52,19 @@ import {
 import {
   OFFICIAL_MCP_AUTH_META_KEY,
   ZCODE_OFFICIAL_MCP_AUTH_TYPE,
+  USER_DATA_DIR_NAME,
+  ZCODE_LOCAL_DATA_SCOPE,
   ZCODE_PLUGIN_ID_ENV_KEY,
+  ZCODE_USER_SCOPED_DATA_DIR_NAME,
+  readZCodeDataScopeFromEnv,
   type McpServerFailureKind,
   type OfficialMcpAuthFailureKind,
 } from "@zcode/shared";
 import { buildMcpAppsClientCapabilities } from "@zcode/shared/mcp-apps";
 import { createHash, randomUUID } from "node:crypto";
-import { resolve } from "node:path";
+import { mkdirSync, rmSync, statSync } from "node:fs";
+import { homedir } from "node:os";
+import { join, resolve } from "node:path";
 import { stripVTControlCharacters } from "node:util";
 import {
   createSharedZCodeCredentialStore,
@@ -150,6 +156,66 @@ export function partitionMcpServerEntriesForStartup(
     else eager.push(entry);
   }
   return { eager, background };
+}
+const DEFAULT_STALE_LOCK_MS = 120_000;
+const DEFAULT_POLL_MS = 250;
+
+export function resolveMcpPrewarmLockRoot(
+  env: NodeJS.ProcessEnv = process.env,
+  home = homedir(),
+): string {
+  const baseDir = env.ZCODE_DATA_BASE_DIR?.trim() || home;
+  const dataRoot = join(baseDir, USER_DATA_DIR_NAME);
+  const scope = readZCodeDataScopeFromEnv(env);
+  const scopeRoot =
+    scope === ZCODE_LOCAL_DATA_SCOPE
+      ? dataRoot
+      : join(dataRoot, ZCODE_USER_SCOPED_DATA_DIR_NAME, scope);
+  return join(scopeRoot, "v2", "mcp-prewarm-locks");
+}
+
+function sanitizeLockKey(key: string): string {
+  const safe = key.replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 80);
+  return safe || "default";
+}
+
+export async function withMcpPrewarmLock<T>(
+  key: string,
+  task: () => Promise<T>,
+  options: {
+    signal?: AbortSignal;
+    lockRoot?: string;
+    pollMs?: number;
+    staleMs?: number;
+  } = {},
+): Promise<T> {
+  const lockRoot = options.lockRoot ?? resolveMcpPrewarmLockRoot();
+  const pollMs = options.pollMs ?? DEFAULT_POLL_MS;
+  const staleMs = options.staleMs ?? DEFAULT_STALE_LOCK_MS;
+  const lockPath = join(lockRoot, `${sanitizeLockKey(key)}.lock`);
+  mkdirSync(lockRoot, { recursive: true });
+  while (true) {
+    options.signal?.throwIfAborted();
+    try {
+      mkdirSync(lockPath);
+      break;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+      try {
+        if (Date.now() - statSync(lockPath).mtimeMs > staleMs) {
+          rmSync(lockPath, { recursive: true, force: true });
+        }
+      } catch {
+        // 锁刚被释放或已变陈旧：下一轮直接重试。
+      }
+      await new Promise((resolve) => setTimeout(resolve, pollMs));
+    }
+  }
+  try {
+    return await task();
+  } finally {
+    rmSync(lockPath, { recursive: true, force: true });
+  }
 }
 /** 工具调用重试前等待重连的上限；实际等待还受调用剩余预算限制。 */
 const MCP_RECONNECT_WAIT_MS = 30_000;
@@ -459,14 +525,18 @@ class NodeMcpAdapter implements McpPort {
     const connecting = eager.map(([name, config]) => this.connectServer(name, config, options));
     // 文档类重插件按顺序在后台预热：核心 MCP 先就绪，避免四个重插件宿主同时抢占
     // CPU/磁盘/杀毒扫描导致全部连接超过 30 秒；每连接完成一个就发布一份工具目录。
-    const backgroundConnecting = (async () => {
+    // 关键：不等待后台预热完成才返回快照，否则 30 秒超时仍会阻塞会话启动/发送。
+    void (async () => {
       await Promise.all(connecting.map((pending) => pending.catch(() => undefined)));
       for (const [name, config] of background) {
         if (options.signal?.aborted || this.closed) return;
-        await this.connectServer(name, config, options).catch(() => undefined);
+        await withMcpPrewarmLock("office-plugins", () => this.connectServer(name, config, options), {
+          signal: options.signal,
+        }).catch(() => undefined);
+        if (options.signal?.aborted || this.closed) return;
       }
-    })();
-    await Promise.all([...disconnecting, ...connecting, backgroundConnecting]);
+    })().catch(() => undefined);
+    await Promise.all([...disconnecting, ...connecting]);
 
     const statuses = await this.status();
     const tools = await this.listTools();

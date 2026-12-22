@@ -4,6 +4,7 @@ import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promi
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { resolveCmakeCommand } from "./cmake-command.mjs";
 
 const root = resolve(import.meta.dirname, "..");
 const source = join(root, "scripts/windows-runtime-host");
@@ -49,7 +50,7 @@ async function sourceDigest() {
 
 function run(args) {
   return new Promise((resolveRun, reject) => {
-    const child = spawn(process.env.CMAKE || "cmake", args, { stdio: "inherit" });
+    const child = spawn(resolveCmakeCommand(), args, { stdio: "inherit" });
     child.once("error", reject);
     child.once("exit", (code) =>
       code === 0 ? resolveRun() : reject(new Error(`Runtime host CMake failed: ${code}`)),

@@ -14,7 +14,12 @@ import { useConfirmExtensionEnable } from "@/extension-slots/index.js";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs.js";
 import { ControlHintTooltip } from "@/ControlHintTooltip.js";
 import { TID_PLUGIN_STORE_BROWSE } from "@zcode/shared/test-ids";
-import type { ZCodePluginInfo, ZCodePluginScope, ZCodePluginUserConfigOption } from "@zcode/shared";
+import {
+  stageAtLeast,
+  type ZCodePluginInfo,
+  type ZCodePluginScope,
+  type ZCodePluginUserConfigOption,
+} from "@zcode/shared";
 import type { CreateTaskRequest } from "@/app-shell/types.js";
 import type { IServiceAccessor } from "@zcode/services";
 import { useConfigWorkspaceServicesResolution as useWorkspaceServicesResolution } from "@/workspace-config-catalog/index.js";
@@ -311,7 +316,8 @@ function PluginList({
     workspaceIdentity: target?.workspaceIdentity,
   });
   const showUnavailableComputerUse = Boolean(
-    configScope === "user" &&
+    stageAtLeast("1.6") &&
+      configScope === "user" &&
     target &&
     !loading &&
     isComputerUseRemoteOrLinux(computerUseAvailability) &&

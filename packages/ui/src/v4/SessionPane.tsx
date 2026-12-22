@@ -714,6 +714,7 @@ export function SessionPane({
   compactForRemoteControl = false,
   provider,
   onSessionCreated,
+  onSessionDeleted,
   onSelectionSideChatUnavailable,
   focused = true,
   allowEscapeStopOutsidePane = false,
@@ -3457,8 +3458,8 @@ export function SessionPane({
   const [knowledgeEnabled, setKnowledgeEnabled] = useState(
     () => readDefaultOpenBaseIds().length > 0,
   );
-  const [knowledgeSelectedIds, setKnowledgeSelectedIds] = useState<string[]>(
-    () => readDefaultOpenBaseIds(),
+  const [knowledgeSelectedIds, setKnowledgeSelectedIds] = useState<string[]>(() =>
+    readDefaultOpenBaseIds(),
   );
   const knowledgeKbIdsRef = useRef<string[] | null>(null);
   knowledgeKbIdsRef.current = !knowledgeEnabled
@@ -3843,6 +3844,22 @@ export function SessionPane({
       prewarmBinding.discard();
     }
   }, [prewarmBinding, sessionId, state.lastError, state.status]);
+
+  // 恢复的旧会话在 CLI 会话库中已不存在（如旧版任务索引残留）：自动退回新对话草稿，
+  // 不能停在 error 态把 Composer 锁死。只处理主会话，避免误伤只读侧栏。
+  const sessionNotFoundRecoveryRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!onSessionDeleted || readOnly || !sessionId || state.status !== "error") return;
+    const error = state.lastError ?? "";
+    if (!error.includes("sessionNotFound") && !error.includes("Session not found")) return;
+    if (sessionNotFoundRecoveryRef.current === sessionId) return;
+    sessionNotFoundRecoveryRef.current = sessionId;
+    logger.warn("[v4-pane] 恢复的会话不存在，返回新对话草稿", {
+      sessionId,
+      lastError: error,
+    });
+    onSessionDeleted();
+  }, [onSessionDeleted, readOnly, sessionId, state.lastError, state.status]);
 
   useEffect(() => {
     if (

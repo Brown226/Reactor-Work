@@ -112,6 +112,7 @@ function isSettingsSectionId(value: string): value is SettingsSectionId {
 
 export function isSettingsSectionEnabled(section: SettingsSectionId): boolean {
   if (HIDDEN_SETTINGS_SECTIONS.has(section)) return false;
+  if (section === "computerUse") return stageAtLeast("1.6");
   // 发布阶段：知识库 1.7 起。
   if (section === "knowledge") return stageAtLeast("1.7");
   // 「模型设置」是本地模型配置界面：企业会话下它是一条绕过目录治理的旁路，因此默认隐藏，

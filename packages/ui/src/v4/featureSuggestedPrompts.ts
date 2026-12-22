@@ -6,6 +6,7 @@ import pdfIcon from "@/assets/plugin-icons/pdf.png";
 import presentationsIcon from "@/assets/plugin-icons/presentations.png";
 import spreadsheetsIcon from "@/assets/plugin-icons/spreadsheets.png";
 import type { DraftSuggestedPromptItem } from "@/v4/draftSuggestedPromptItems.js";
+import { stageAtLeast, ZCODE_CUA_OFFICIAL_PLUGIN_ID } from "@zcode/shared";
 
 // 企业版不内置官方 cdn-zcode.z.ai 图标：推荐条目的 iconUrl 留空占位，图标由本地组件回退渲染。
 
@@ -522,5 +523,9 @@ export const featureSuggestedPrompts: FeatureRecommendedPrompt[] = [
 export function getRecommendedPromptPool(
   mode: FeatureRecommendedPrompt["mode"],
 ): DraftSuggestedPromptItem[] {
-  return featureSuggestedPrompts.filter((item) => item.mode === mode);
+  return featureSuggestedPrompts.filter(
+    (item) =>
+      item.mode === mode &&
+      (stageAtLeast("1.6") || item.plugin?.stableId !== ZCODE_CUA_OFFICIAL_PLUGIN_ID),
+  );
 }

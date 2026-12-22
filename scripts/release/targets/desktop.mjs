@@ -105,6 +105,8 @@ export async function publishDesktop({ version, deliveryRoot }) {
 /** 桌面端完整打包。 */
 export async function packageDesktop(options) {
   const { version, deliveryRoot } = options;
+  process.env.REACTOR_RELEASE_STAGE =
+    process.env.REACTOR_RELEASE_STAGE?.trim() || version.split(".").slice(0, 2).join(".");
   stageDesktopAgentBundle();
   if (!options.skipBuild) {
     buildDesktopArtifacts();

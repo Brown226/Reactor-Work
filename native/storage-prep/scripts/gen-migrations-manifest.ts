@@ -32,7 +32,7 @@ const content = `${JSON.stringify(
 
 if (process.argv.includes("--check")) {
   const current = existsSync(out) ? readFileSync(out, "utf8") : ""
-  if (current !== content) {
+  if (current.replace(/\r\n/g, "\n") !== content) {
     console.error(
       `[storage-prep] migrations_manifest.json is stale (${migrations.length} TS migrations). Run: pnpm exec tsx native/storage-prep/scripts/gen-migrations-manifest.ts`,
     )

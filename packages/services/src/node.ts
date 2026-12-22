@@ -53,7 +53,11 @@ import { createGenUiService } from "./gen-ui/node.js";
 /* eslint-disable max-lines -- host process 服务注册和启动装配需要集中维护，拆散后会更难追踪依赖注入顺序 */
 // Node.js service implementations — NOT safe to import in browser code
 import { createHash, randomBytes } from "node:crypto";
-import { rescueUnscopedDataForCurrentScope } from "#src/userDataScope.js";
+import {
+  cleanupOrphanTaskReservations,
+  rescueUnscopedDataForCurrentScope,
+  runUpgradeRepairForCurrentScope,
+} from "#src/userDataScope.js";
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -579,7 +583,10 @@ import {
 // 企业服务端接入（Reactor Server）：工厂从实现文件直接导入（根 index 只导出 descriptor/类型，
 // 原因是根 index 会被 renderer 拉进浏览器包，见 services/index.ts 的注释）。
 import { createReactorServerService } from "./reactor-server/reactorServerService.js";
-import { createSessionReporter, type ResourceSnapshotItem } from "./session-reporting/sessionReporter.js";
+import {
+  createSessionReporter,
+  type ResourceSnapshotItem,
+} from "./session-reporting/sessionReporter.js";
 import {
   createServerV2Service,
   type IServerV2ReactorServerService,
@@ -1501,6 +1508,10 @@ export function createLocalServices(options: {
   // 让 ZCode Agent、终端、认证 runtime 共用同一套命令解析结果。
   // 恢复 1.5.0 丢失用户作用域后误写到全局目录的数据：仅补 scoped 缺失项，不覆盖不删除。
   rescueUnscopedDataForCurrentScope();
+  // 升级修复门禁：先备份再清空壳预留行/归档无会话幽灵任务/复位旧 draft 恢复态。
+  runUpgradeRepairForCurrentScope();
+  // 每次启动兜底释放上次异常退出遗留的无 CLI 事实预留行，防止继续堆积空壳任务。
+  cleanupOrphanTaskReservations();
   initializeRuntimeProcessEnv(options?.runtimeProcessEnvPatch);
 
   const desktopContextPromptEnabledRaw =
@@ -1551,6 +1562,25 @@ export function createLocalServices(options: {
       }
     },
   });
+  // 升级后首次启动的旧凭据可能整库损坏/旧 safeStorage 不可解密：先备份再自动恢复，
+  // 避免 Provider 初始化直接失败；用户随后按正常登录流程重新登录即可。
+  void (async () => {
+    const recoveryLogger = createServiceLogger("credential-recovery");
+    try {
+      const inspected = await credentialService.inspectStore();
+      if (inspected.status === "healthy") return;
+      const recovered = await credentialService.recoverStore(inspected.fingerprint);
+      if (recovered.status === "recovered") {
+        recoveryLogger.info(undefined, "自动恢复损坏的凭据库完成，需重新登录", {
+          backupPath: recovered.backupPath,
+        });
+      }
+    } catch (error) {
+      recoveryLogger.warn(undefined, "启动时自动检查/恢复凭据库失败（已忽略）", {
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+  })();
   const resolveCurrentZCodeEndpointOrigin = async () => {
     // 企业版运行时端点唯一真相 = 登录时填写的企业服务端地址（legacy 与 V2 凭据都读）。
     // 未登录/服务端无此能力时回落到 env/设置；两者都没有则返回空占位，不回落官方 zcode.z.ai。
@@ -2558,18 +2588,18 @@ export function createLocalServices(options: {
     },
   };
   const serverV2Service: IServerV2ReactorServerService | null = createServerV2Service({
-        credentials: credentialService,
-        providerSettings: providerRuntime.providerSettings,
-        openExternal: options?.reactorServerOpenExternal ?? openExternalUrl,
-        bootstrapOnStart: true,
-        webUidFromPasswordLogin: process.env.ZCODE_WEB_WORKER === "1",
-        sessionClientType: process.env.ZCODE_WEB_WORKER === "1" ? "web" : "desktop",
-        sessionClientVersion: ZCODE_VERSION,
-        ...(process.env.ZCODE_WEB_WORKER === "1" && process.env.REACTOR_GATEWAY_URL?.trim()
-          ? { gatewayBaseUrl: process.env.REACTOR_GATEWAY_URL.trim() }
-          : {}),
-        ...reactorServerHooks,
-      });
+    credentials: credentialService,
+    providerSettings: providerRuntime.providerSettings,
+    openExternal: options?.reactorServerOpenExternal ?? openExternalUrl,
+    bootstrapOnStart: true,
+    webUidFromPasswordLogin: process.env.ZCODE_WEB_WORKER === "1",
+    sessionClientType: process.env.ZCODE_WEB_WORKER === "1" ? "web" : "desktop",
+    sessionClientVersion: ZCODE_VERSION,
+    ...(process.env.ZCODE_WEB_WORKER === "1" && process.env.REACTOR_GATEWAY_URL?.trim()
+      ? { gatewayBaseUrl: process.env.REACTOR_GATEWAY_URL.trim() }
+      : {}),
+    ...reactorServerHooks,
+  });
   const sessionReportingLogger = createServiceLogger("sessionReporting");
   const sessionReporter = serverV2Service
     ? createSessionReporter({
@@ -2582,10 +2612,10 @@ export function createLocalServices(options: {
         // 资源分析页依赖这份清单：只上报「已安装」的服务端技能与专家，
         // 连接器/规则尚未接入同步服务，宁缺不伪造。
         getResourceItems: async () => {
-          const items: ResourceSnapshotItem[] = []
+          const items: ResourceSnapshotItem[] = [];
           try {
             for (const skill of await serverSkillSyncService.getCatalog()) {
-              if (!skill.installed) continue
+              if (!skill.installed) continue;
               items.push({
                 id: `skill:${skill.name}`,
                 kind: "skill",
@@ -2594,14 +2624,14 @@ export function createLocalServices(options: {
                 version: skill.version,
                 enabled: skill.enabled,
                 available: skill.enabled,
-              })
+              });
             }
           } catch {
             // 目录尚未同步时不阻断轮次上报
           }
           try {
             for (const expert of await serverAgentSyncService.getCatalog()) {
-              if (!expert.installed) continue
+              if (!expert.installed) continue;
               items.push({
                 id: `expert:${expert.name}`,
                 kind: "expert",
@@ -2609,7 +2639,7 @@ export function createLocalServices(options: {
                 source: "server",
                 enabled: expert.enabled,
                 available: expert.enabled,
-              })
+              });
             }
           } catch {
             // 同上
@@ -2624,12 +2654,12 @@ export function createLocalServices(options: {
                 enabled: true,
                 available: true,
                 status: rule.required ? "required" : "optional",
-              })
+              });
             }
           } catch {
             // 规则尚未同步时跳过
           }
-          return items
+          return items;
         },
         logger: {
           debug: (message, meta) => sessionReportingLogger.debug(undefined, message, meta),
@@ -2940,6 +2970,12 @@ export function createLocalServices(options: {
         sessionId: prepared.taskId,
         additionalDirectories: prepared.additionalDirectories,
       };
+    },
+    releaseSessionCreation: async (target) => {
+      const repository = await taskIndexRepo.getProjectRepository();
+      repository.releaseReservedTask({
+        task: { ...target, taskId: target.sessionId },
+      });
     },
     resolveSessionDirectories: async (target) =>
       (

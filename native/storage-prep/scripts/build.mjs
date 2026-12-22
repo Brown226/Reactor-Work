@@ -30,9 +30,21 @@ const cargo = process.env.CARGO ?? (existsSync(join(cargoHome, "bin", "cargo.exe
 run(cargo, ["build", "--release", "--manifest-path", join(crateDir, "Cargo.toml")], { cwd: repoRoot })
 
 // 3) Stage into bundled-tools/<platform>/storage-prep for electron-builder extraResources.
+const metadata = spawnSync(
+  cargo,
+  ["metadata", "--format-version", "1", "--no-deps", "--manifest-path", join(crateDir, "Cargo.toml")],
+  { cwd: repoRoot, encoding: "utf8" },
+)
+let cargoTargetDir = join(crateDir, "target")
+if (metadata.status === 0) {
+  try {
+    const targetDir = JSON.parse(metadata.stdout).target_directory
+    if (typeof targetDir === "string" && targetDir.trim()) cargoTargetDir = targetDir
+  } catch {}
+}
 const platformKey = process.env.ZCODE_STORAGE_PREP_TARGET_PLATFORM ?? "win32-x64"
 const stagedDir = join(repoRoot, "packages", "desktop", "bundled-tools", platformKey, "storage-prep")
 mkdirSync(stagedDir, { recursive: true })
 const target = join(stagedDir, "reactor-storage-prep.exe")
-copyFileSync(join(crateDir, "target", "release", "reactor-storage-prep.exe"), target)
+copyFileSync(join(cargoTargetDir, "release", "reactor-storage-prep.exe"), target)
 console.log(`[storage-prep] staged -> ${target}`)

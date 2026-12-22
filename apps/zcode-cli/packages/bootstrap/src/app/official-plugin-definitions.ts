@@ -1,4 +1,5 @@
 import { ZCODE_OFFICIAL_PLUGIN_MARKETPLACE } from "@zcode/contracts";
+import { stageAtLeast } from "@zcode/shared";
 import { VENDORED_OFFICIAL_PLUGIN_DEFINITIONS } from "./vendored-official-plugin-definitions.generated.js";
 
 // 内置插件的商店信息 seed（原样写入官方 marketplace.json 的条目 raw，键名与 CDN 目录
@@ -161,7 +162,7 @@ export const OFFICIAL_REVIEW_SKILLS_REQUIRED_SEED_PATHS = [
   "skills/review-comprehensive/SKILL.md",
 ] as const;
 
-export const OFFICIAL_PLUGIN_DEFINITIONS: readonly OfficialPluginDefinition[] = [
+const ALL_OFFICIAL_PLUGIN_DEFINITIONS: readonly OfficialPluginDefinition[] = [
   {
     // 无 listing：宿主不进市场、不对用户露出。它必须始终可用，因为 node_repl 的注册门禁
     // 是「Browser Use 或 Computer Use 任一启用」，宿主自己不参与那个判断。
@@ -541,6 +542,12 @@ export const OFFICIAL_PLUGIN_DEFINITIONS: readonly OfficialPluginDefinition[] = 
   // 第一档随包官方插件（脚本 scripts/vendor-bundled-official-plugins.mjs 生成）。
   ...VENDORED_OFFICIAL_PLUGIN_DEFINITIONS,
 ];
+
+export const OFFICIAL_PLUGIN_DEFINITIONS: readonly OfficialPluginDefinition[] = stageAtLeast("1.6")
+  ? ALL_OFFICIAL_PLUGIN_DEFINITIONS
+  : ALL_OFFICIAL_PLUGIN_DEFINITIONS.filter(
+      (definition) => definition.name !== OFFICIAL_CUA_PLUGIN_NAME,
+    );
 
 // 在 official plugin 定义里标了 defaultEnabled: true 的, 拼成 `<name>@<marketplace>` 形式,
 // 透传给 adapter 让它在用户没显式配置时默认开启 (内容型 plugin 才适用)。

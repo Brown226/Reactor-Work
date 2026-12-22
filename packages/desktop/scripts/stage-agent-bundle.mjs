@@ -11,6 +11,7 @@
 import { stageCredentialKeyring } from "../../../scripts/stage-credential-keyring.mjs";
 import { copyFileSync, cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
+import process from "node:process";
 import {
   hasVendoredNodeReplHostRuntime,
   resolveVendoredNodeReplHostBuildIdentityPath,
@@ -20,6 +21,14 @@ import {
 export const AGENT_BUNDLE_SOURCE_RELATIVE = "apps/zcode-cli/packages/cli/dist/zcode.cjs";
 export const AGENT_PLUGIN_HOST_BUNDLE_SOURCE_RELATIVE =
   "apps/zcode-cli/packages/cli/dist/zcode-plugin-host.cjs";
+
+const releaseStage = (process.env.REACTOR_RELEASE_STAGE ?? "latest").trim().toLowerCase();
+const releaseStageOrder = ["1.5", "1.6", "1.7", "1.7.5", "1.8", "1.9", "2.0", "2.1"];
+const stageAtLeast = (min) =>
+  releaseStage === "latest" ||
+  (releaseStageOrder.includes(releaseStage) &&
+    releaseStageOrder.indexOf(releaseStage) >= releaseStageOrder.indexOf(min));
+const computerControlIncluded = stageAtLeast("1.6");
 
 /**
  * 修复原因（2026-10-24 真机）：node_repl MCP server（含内联的 CUA agent runtime）
@@ -96,7 +105,7 @@ export async function stageAgentBundle({ repoRoot, platformKey, log = console.lo
     }
     // 开源导出树里 node-repl-host 的本地 build 是占位实现；有 vendored 官方 bundle 时
     // 必须用它覆盖暂存目录，保证 dev / 安装包拿到的都是真实 CUA 运行时。
-    if (hasVendoredNodeReplHostRuntime(repoRoot)) {
+    if (computerControlIncluded && hasVendoredNodeReplHostRuntime(repoRoot)) {
       const vendoredBundlePath = resolveVendoredNodeReplHostBundlePath(repoRoot);
       const stagedServerPath = resolve(nodeReplHostTarget, "dist", "mcp", "server.js");
       mkdirSync(resolve(nodeReplHostTarget, "dist", "mcp"), { recursive: true });
@@ -128,7 +137,7 @@ export async function stageAgentBundle({ repoRoot, platformKey, log = console.lo
     "bootstrap",
     "deskdive-skills",
   );
-  if (existsSync(deskDiveSkillsSource)) {
+  if (computerControlIncluded && existsSync(deskDiveSkillsSource)) {
     cpSync(deskDiveSkillsSource, resolve(glmDir, "packages", "deskdive-skills"), {
       recursive: true,
     });

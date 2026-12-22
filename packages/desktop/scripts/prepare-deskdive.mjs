@@ -132,5 +132,15 @@ export function stageVendoredDeskDiveAssets({
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  stageVendoredDeskDiveAssets();
+  const releaseStage = (process.env.REACTOR_RELEASE_STAGE ?? "latest").trim().toLowerCase();
+  const releaseStageOrder = ["1.5", "1.6", "1.7", "1.7.5", "1.8", "1.9", "2.0", "2.1"];
+  const stageAtLeast = (min) =>
+    releaseStage === "latest" ||
+    (releaseStageOrder.includes(releaseStage) &&
+      releaseStageOrder.indexOf(releaseStage) >= releaseStageOrder.indexOf(min));
+  if (stageAtLeast("1.6")) {
+    stageVendoredDeskDiveAssets();
+  } else {
+    console.log("[prepare-deskdive] skip: release stage is below 1.6");
+  }
 }

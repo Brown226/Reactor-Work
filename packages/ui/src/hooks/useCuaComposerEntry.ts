@@ -5,7 +5,11 @@
  * 判定规则本身全部在 lib/cuaComposerEntryState.ts，这里不复制任何一条分支。
  */
 import { useCallback, useEffect, useMemo, useRef } from "react";
-import { isRemoteWorkspaceIdentity, ZCODE_CUA_OFFICIAL_PLUGIN_ID } from "@zcode/shared";
+import {
+  isRemoteWorkspaceIdentity,
+  stageAtLeast,
+  ZCODE_CUA_OFFICIAL_PLUGIN_ID,
+} from "@zcode/shared";
 import { usePlatform } from "@/hooks/usePlatform.js";
 import { useServices } from "@/hooks/useServices.js";
 import { useSettings } from "@/hooks/useSettingService.js";
@@ -58,6 +62,7 @@ export function useCuaComposerEntry({
 
   const macLocalDesktop = supportsLocalMacCuaPermissionOnboarding(platform);
   const windowsLocalDesktop = supportsLocalWindowsCuaEntry(platform);
+  const computerControlIncluded = stageAtLeast("1.6");
   // 与 ComputerUseSection 同口径的本地 workspace 判定：远程 workspace 的 CUA 会操作
   // 远端机器的屏幕，产品上不提供。
   const isLocalWorkspace =
@@ -85,7 +90,10 @@ export function useCuaComposerEntry({
   // 组织策略未开放电脑控制时，入口不渲染、也不初始化插件列表（默认禁止）。
   const computerUseAllowed = useZCodeStore((state) => state.computerUseAllowed);
   const platformSupported =
-    (macLocalDesktop || windowsLocalDesktop) && isLocalWorkspace && computerUseAllowed;
+    computerControlIncluded &&
+    (macLocalDesktop || windowsLocalDesktop) &&
+    isLocalWorkspace &&
+    computerUseAllowed;
   // 插件列表是按钮状态的必要输入。store 是全局单例且 initialize 内部按 workspaceKey 做了
   // in-flight 去重 + 缓存复用，因此与设置页共用同一条初始化路径不会放大 plugins/list 请求。
   const initializedKeyRef = useRef<string | null>(null);
@@ -139,8 +147,13 @@ export function useCuaComposerEntry({
   const view = useMemo(
     () =>
       resolveCuaComposerEntryView({
-        macLocalDesktop: macLocalDesktop && isLocalWorkspace && computerUseAllowed,
-        windowsLocalDesktop: windowsLocalDesktop && isLocalWorkspace && computerUseAllowed,
+        macLocalDesktop:
+          computerControlIncluded && macLocalDesktop && isLocalWorkspace && computerUseAllowed,
+        windowsLocalDesktop:
+          computerControlIncluded &&
+          windowsLocalDesktop &&
+          isLocalWorkspace &&
+          computerUseAllowed,
         hiddenBySettings,
         permissionServiceAvailable: Boolean(services.cuaPermissionService),
         pluginEnabled,
@@ -152,6 +165,7 @@ export function useCuaComposerEntry({
       }),
     [
       cuaPlugin,
+      computerControlIncluded,
       computerUseAllowed,
       hiddenBySettings,
       lastFailedPluginId,

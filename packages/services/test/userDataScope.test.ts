@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
-import { tmpdir } from "node:os";
+import { tmpdir, userInfo } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import {
@@ -16,11 +16,16 @@ import {
   stringifyZCodeDataScopeMarkerFile,
 } from "@zcode/shared";
 import {
+  getConversationWorkspaceDir,
   getTasksIndexDatabasePath,
   resetZCodeDataScopeCache,
   setDataBaseDir,
 } from "../src/paths.js";
-import { rescueUnscopedDataForCurrentScope } from "../src/userDataScope.js";
+import {
+  rescueUnscopedDataForCurrentScope,
+  runUpgradeRepairForCurrentScope,
+  UPGRADE_REPAIR_REVISION,
+} from "../src/userDataScope.js";
 
 /**
  * 用户数据隔离的纯契约（docs/已完成/已完成-用户数据隔离-命名空间与切换.md）。
@@ -46,7 +51,10 @@ test("sanitizeZCodeDataScope：空值回落本地态，非法字符折叠而不�
 
 test("readZCodeDataScopeFromEnv：未注入 = 本地态", () => {
   assert.equal(readZCodeDataScopeFromEnv({}), ZCODE_LOCAL_DATA_SCOPE);
-  assert.equal(readZCodeDataScopeFromEnv({ [ZCODE_DATA_SCOPE_ENV_KEY]: "" }), ZCODE_LOCAL_DATA_SCOPE);
+  assert.equal(
+    readZCodeDataScopeFromEnv({ [ZCODE_DATA_SCOPE_ENV_KEY]: "" }),
+    ZCODE_LOCAL_DATA_SCOPE,
+  );
   assert.equal(readZCodeDataScopeFromEnv({ [ZCODE_DATA_SCOPE_ENV_KEY]: " tiankd " }), "tiankd");
 });
 
@@ -87,28 +95,14 @@ test("tasks-index 路径：local = 历史路径；uid scope = users/{uid} 前缀
     resetZCodeDataScopeCache();
     assert.equal(
       getTasksIndexDatabasePath(),
-      join(
-        dir,
-        ".reactor",
-        ZCODE_USER_SCOPED_DATA_DIR_NAME,
-        "tiankd",
-        "v2",
-        "tasks-index.sqlite",
-      ),
+      join(dir, ".reactor", ZCODE_USER_SCOPED_DATA_DIR_NAME, "tiankd", "v2", "tasks-index.sqlite"),
     );
 
     process.env[ZCODE_DATA_SCOPE_ENV_KEY] = "admin";
     resetZCodeDataScopeCache();
     assert.equal(
       getTasksIndexDatabasePath(),
-      join(
-        dir,
-        ".reactor",
-        ZCODE_USER_SCOPED_DATA_DIR_NAME,
-        "admin",
-        "v2",
-        "tasks-index.sqlite",
-      ),
+      join(dir, ".reactor", ZCODE_USER_SCOPED_DATA_DIR_NAME, "admin", "v2", "tasks-index.sqlite"),
     );
   } finally {
     if (previousScopeEnv === undefined) delete process.env[ZCODE_DATA_SCOPE_ENV_KEY];
@@ -144,14 +138,7 @@ test("注入的 local 优先于 marker：Host 不得回头读 marker 与 agent �
     resetZCodeDataScopeCache();
     assert.equal(
       getTasksIndexDatabasePath(),
-      join(
-        dir,
-        ".reactor",
-        ZCODE_USER_SCOPED_DATA_DIR_NAME,
-        "tiankd",
-        "v2",
-        "tasks-index.sqlite",
-      ),
+      join(dir, ".reactor", ZCODE_USER_SCOPED_DATA_DIR_NAME, "tiankd", "v2", "tasks-index.sqlite"),
     );
   } finally {
     if (previousScopeEnv === undefined) delete process.env[ZCODE_DATA_SCOPE_ENV_KEY];
@@ -231,7 +218,9 @@ test("升级合并：两边都有 tasks-index 时先备份 scoped 再合并全�
     await mkdir(join(dir, ".reactor", ZCODE_USER_SCOPED_DATA_DIR_NAME, "tiankd", "v2"), {
       recursive: true,
     });
-    const { DatabaseSync } = createRequire(import.meta.url)("node:sqlite") as typeof import("node:sqlite");
+    const { DatabaseSync } = createRequire(import.meta.url)(
+      "node:sqlite",
+    ) as typeof import("node:sqlite");
     const seed = (path: string, rows: Array<[string, string, string]>) => {
       const db = new DatabaseSync(path);
       try {
@@ -270,6 +259,213 @@ test("升级合并：两边都有 tasks-index 时先备份 scoped 再合并全�
       db.close();
     }
     assert.ok(existsSync(`${scopedTaskPath}.pre-legacy-merge.bak`), "合并前必须备份 scoped 库");
+  } finally {
+    if (previousScopeEnv === undefined) delete process.env[ZCODE_DATA_SCOPE_ENV_KEY];
+    else process.env[ZCODE_DATA_SCOPE_ENV_KEY] = previousScopeEnv;
+    resetZCodeDataScopeCache();
+    setDataBaseDir(null);
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("升级修复：清空壳预留行、归档无会话幽灵任务、复位旧 draft，按 scope 幂等并保留备份", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "upgrade-repair-"));
+  try {
+    setDataBaseDir(dir);
+    process.env[ZCODE_DATA_SCOPE_ENV_KEY] = "tiankd";
+    resetZCodeDataScopeCache();
+    const scopeRoot = join(dir, ".reactor", ZCODE_USER_SCOPED_DATA_DIR_NAME, "tiankd");
+    const appConfigDir = join(scopeRoot, "v2");
+    await mkdir(appConfigDir, { recursive: true });
+    await mkdir(join(scopeRoot, "cli", "db"), { recursive: true });
+    await mkdir(join(appConfigDir, "sessions", "hash"), { recursive: true });
+    await writeFile(join(appConfigDir, "sessions", "hash", "sess_snapshot.json"), "{}", "utf8");
+    const settingsPath = join(dir, ".reactor", "v2", "setting.json");
+    await mkdir(join(dir, ".reactor", "v2"), { recursive: true });
+    await writeFile(
+      settingsPath,
+      JSON.stringify({
+        lastActiveWorkspace: {
+          kind: "local",
+          workspacePath: join(dir, ".reactor", "workspace", "draft-old"),
+          workspacePurpose: "conversation",
+        },
+        lastWorkspaceSession: [
+          {
+            kind: "local",
+            workspacePath: join(dir, ".reactor", "workspace", "draft-old"),
+            workspacePurpose: "conversation",
+          },
+          {
+            kind: "local",
+            workspacePath: join(dir, "project-a"),
+            workspacePurpose: "project",
+          },
+        ],
+        lastActiveTabIndex: 1,
+        desktopControlEngine: "deskdive",
+      }),
+      "utf8",
+    );
+
+    const { DatabaseSync } = createRequire(import.meta.url)(
+      "node:sqlite",
+    ) as typeof import("node:sqlite");
+    const tasksPath = join(appConfigDir, "tasks-index.sqlite");
+    const tasksDb = new DatabaseSync(tasksPath);
+    try {
+      tasksDb.exec(`CREATE TABLE tasks (
+        workspace_key TEXT NOT NULL, workspace_path TEXT NOT NULL, task_id TEXT NOT NULL,
+        title TEXT NOT NULL DEFAULT '', mode TEXT NOT NULL DEFAULT 'build', provider TEXT,
+        created_at INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL DEFAULT 0,
+        archived INTEGER NOT NULL DEFAULT 0, deleted INTEGER NOT NULL DEFAULT 0,
+        meta_json TEXT NOT NULL DEFAULT '{}', cli_title TEXT, cli_created_at INTEGER,
+        cli_deleted INTEGER
+      )`);
+      tasksDb.exec(`CREATE TABLE session_creation_commands (
+        workspace_key TEXT NOT NULL, client_id TEXT NOT NULL, command_id TEXT NOT NULL,
+        session_id TEXT NOT NULL, PRIMARY KEY(workspace_key, client_id, command_id)
+      )`);
+      const insertTask = tasksDb.prepare(
+        "INSERT INTO tasks(workspace_key,workspace_path,task_id,title,created_at,updated_at,meta_json,cli_title,cli_created_at) VALUES(?,?,?,?,?,?,?,?,?)",
+      );
+      insertTask.run("w", "w", "sess_ghost", "", 0, 0, "{}", "", null);
+      insertTask.run("w", "w", "sess_live", "live", 1, 1, '{"taskId":"sess_live"}', "live", 1);
+      insertTask.run(
+        "w",
+        "w",
+        "sess_dangling",
+        "dangling",
+        1,
+        1,
+        '{"taskId":"sess_dangling"}',
+        "dangling",
+        1,
+      );
+      insertTask.run(
+        "w",
+        "w",
+        "sess_snapshot",
+        "snapshot",
+        1,
+        1,
+        '{"taskId":"sess_snapshot"}',
+        "snapshot",
+        1,
+      );
+      tasksDb
+        .prepare("INSERT INTO session_creation_commands VALUES(?,?,?,?)")
+        .run("w", "c", "cmd-ghost", "sess_ghost");
+      tasksDb
+        .prepare("INSERT INTO session_creation_commands VALUES(?,?,?,?)")
+        .run("w", "c", "cmd-live", "sess_live");
+    } finally {
+      tasksDb.close();
+    }
+    const sessionDb = new DatabaseSync(join(scopeRoot, "cli", "db", "db.sqlite"));
+    try {
+      sessionDb.exec("CREATE TABLE session (id TEXT PRIMARY KEY, time_deleted INTEGER)");
+      sessionDb.prepare("INSERT INTO session(id,time_deleted) VALUES(?,NULL)").run("sess_live");
+    } finally {
+      sessionDb.close();
+    }
+
+    const first = runUpgradeRepairForCurrentScope();
+    assert.equal(first.applied, true);
+    assert.equal(first.revision, UPGRADE_REPAIR_REVISION);
+    assert.equal(first.deletedGhostTasks, 1);
+    assert.equal(first.archivedDanglingTasks, 1);
+    assert.equal(first.rewroteSettings, true);
+    assert.ok(existsSync(join(first.backupDir ?? "", "tasks-index.sqlite")));
+    assert.ok(existsSync(join(first.backupDir ?? "", "setting.json")));
+    assert.ok(existsSync(join(appConfigDir, "upgrade-repair.json")));
+
+    const checkDb = new DatabaseSync(tasksPath);
+    try {
+      const rows = checkDb
+        .prepare("SELECT task_id, archived FROM tasks ORDER BY task_id")
+        .all() as Array<{ task_id: string; archived: number }>;
+      assert.deepEqual(
+        rows.map((row) => [row.task_id, row.archived]),
+        [
+          ["sess_dangling", 1],
+          ["sess_live", 0],
+          ["sess_snapshot", 0],
+        ],
+      );
+      const receipts = checkDb
+        .prepare("SELECT session_id FROM session_creation_commands ORDER BY session_id")
+        .all() as Array<{ session_id: string }>;
+      assert.deepEqual(
+        receipts.map((row) => row.session_id),
+        ["sess_live"],
+      );
+    } finally {
+      checkDb.close();
+    }
+    const settings = JSON.parse(await readFile(settingsPath, "utf8")) as {
+      lastActiveWorkspace: { workspacePath: string };
+      lastWorkspaceSession: Array<{ workspacePath: string }>;
+      desktopControlEngine: string;
+    };
+    assert.equal(settings.lastActiveWorkspace.workspacePath, getConversationWorkspaceDir());
+    assert.deepEqual(
+      settings.lastWorkspaceSession.map((entry) => entry.workspacePath),
+      [join(dir, "project-a")],
+    );
+    assert.equal(settings.desktopControlEngine, "deskdive", "有效设置不能当作废弃项清理");
+
+    // 第二次启动幂等跳过；之后新产生的空壳行由每次启动的兜底清理负责。
+    const second = runUpgradeRepairForCurrentScope();
+    assert.equal(second.applied, false);
+    assert.equal(second.deletedGhostTasks, 0);
+    const recheck = new DatabaseSync(tasksPath);
+    try {
+      recheck
+        .prepare(
+          "INSERT INTO tasks(workspace_key,workspace_path,task_id,title,created_at,updated_at,meta_json,cli_title,cli_created_at) VALUES(?,?,?,?,?,?,?,?,?)",
+        )
+        .run("w", "w", "sess_late_ghost", "", 0, 0, "{}", "", null);
+    } finally {
+      recheck.close();
+    }
+    const { cleanupOrphanTaskReservations } = await import("../src/userDataScope.js");
+    assert.equal(cleanupOrphanTaskReservations(), 1);
+    assert.equal(getTasksIndexDatabasePath(), tasksPath);
+  } finally {
+    if (previousScopeEnv === undefined) delete process.env[ZCODE_DATA_SCOPE_ENV_KEY];
+    else process.env[ZCODE_DATA_SCOPE_ENV_KEY] = previousScopeEnv;
+    resetZCodeDataScopeCache();
+    setDataBaseDir(null);
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("升级修复：当前 scope 无任务时，唯一旧用户名作用域数据补位到新 UID scope", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "upgrade-repair-scope-"));
+  try {
+    const legacyScope = sanitizeZCodeDataScope(userInfo().username || process.env.USERNAME || "");
+    const newScope = "uid-new-scope";
+    if (!legacyScope || legacyScope === "local" || legacyScope === newScope) return;
+    setDataBaseDir(dir);
+    process.env[ZCODE_DATA_SCOPE_ENV_KEY] = newScope;
+    resetZCodeDataScopeCache();
+    const legacyRoot = join(dir, ".reactor", ZCODE_USER_SCOPED_DATA_DIR_NAME, legacyScope);
+    await mkdir(join(legacyRoot, "v2"), { recursive: true });
+    await mkdir(join(legacyRoot, "cli", "db"), { recursive: true });
+    await writeFile(join(legacyRoot, "v2", "tasks-index.sqlite"), "legacy-task-index", "utf8");
+    await writeFile(join(legacyRoot, "cli", "db", "db.sqlite"), "legacy-session-db", "utf8");
+    const result = runUpgradeRepairForCurrentScope();
+    assert.equal(result.applied, true);
+    const newRoot = join(dir, ".reactor", ZCODE_USER_SCOPED_DATA_DIR_NAME, newScope);
+    assert.equal(
+      await readFile(join(newRoot, "v2", "tasks-index.sqlite"), "utf8"),
+      "legacy-task-index",
+    );
+    assert.equal(
+      await readFile(join(newRoot, "cli", "db", "db.sqlite"), "utf8"),
+      "legacy-session-db",
+    );
   } finally {
     if (previousScopeEnv === undefined) delete process.env[ZCODE_DATA_SCOPE_ENV_KEY];
     else process.env[ZCODE_DATA_SCOPE_ENV_KEY] = previousScopeEnv;
