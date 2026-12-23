@@ -35,6 +35,7 @@ export type PendingCommandResolution =
   | "discarded";
 
 export const PENDING_COMMAND_TTL_MS = 24 * 60 * 60 * 1_000;
+const UNKNOWN_COMMAND_SETTLE_GRACE_MS = 120_000;
 const STORAGE_KEY = "zcode-v4-pending-commands:v1";
 
 interface StorageLike {
@@ -247,7 +248,10 @@ export class PendingCommandRegistry {
 
   rejectCommand(sessionId: string | null, commandId: string): void {
     const entry = this.entries.get(keyOf(sessionId, commandId));
-    if (entry) this.rejectComposer(entry);
+    if (entry) {
+      this.rejectComposer(entry);
+      this.notifyResolution(commandId, "failed");
+    }
     this.settle(sessionId, commandId);
   }
 
@@ -294,8 +298,16 @@ export class PendingCommandRegistry {
       let entry = this.entries.get(keyOf(item.key.sessionId, item.key.commandId));
       if (!entry) continue;
       if (item.result === "unknown") {
-        // 查询可能越过仍在 Host 准备的发送；未命中不是拒绝。提前清账会恢复已发送正文，
-        // 并丢掉迟到 ACK 的结算订阅。保留线索，交给明确结果、权威投影或既有 TTL 收口。
+        // 查询可能越过仍在 Host 准备的发送；宽限期内未命中不清账，避免误伤在途命令。
+        // 修复原因：草稿首发命令若在 Host 侧预留阶段就抛错（如 project.not-found），从未到达 CLI，
+        // CLI 只会一直返回 unknown；而 pruneExpired 又豁免 ownsPendingDraft，导致草稿恢复线索
+        // 永久残留在 localStorage，重启后 recoveringDraft 反复锁死非项目对话发送按钮。
+        // 超过宽限期（大于任何在途 RPC 窗口）仍未被 CLI 知悉，判定失败并释放草稿身份。
+        if (this.now() - entry.issuedAt > UNKNOWN_COMMAND_SETTLE_GRACE_MS) {
+          this.rejectComposer(entry);
+          this.notifyResolution(entry.commandId, "failed");
+          this.settle(entry.sessionId, entry.commandId);
+        }
         continue;
       }
       if (

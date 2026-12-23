@@ -532,10 +532,9 @@ async function seedUpgradeFixture(baseDir: string): Promise<{
     }),
     "utf8",
   );
-  await mkdir(
-    join(dataRoot, "marketplaces", "zcode-plugins-official", "computer-use"),
-    { recursive: true },
-  );
+  await mkdir(join(dataRoot, "marketplaces", "zcode-plugins-official", "computer-use"), {
+    recursive: true,
+  });
   await writeFile(
     join(dataRoot, "marketplaces", "zcode-plugins-official", "computer-use", "marker.txt"),
     "old",
@@ -603,9 +602,9 @@ test("升级迁移：合并旧作用域和全局会话/任务、恢复快照、�
         .get("sess_legacy_owned") as { count: number };
       assert.equal(Number(legacyMessages.count), 2);
       assert.ok(
-        sessionDb.prepare("SELECT 1 FROM session_entry WHERE session_id = ? LIMIT 1").get(
-          "sess_legacy_owned",
-        ),
+        sessionDb
+          .prepare("SELECT 1 FROM session_entry WHERE session_id = ? LIMIT 1")
+          .get("sess_legacy_owned"),
       );
     } finally {
       sessionDb.close();
@@ -684,7 +683,9 @@ test("升级迁移：合并旧作用域和全局会话/任务、恢复快照、�
     assert.deepEqual(config.plugins.suppressedBuiltins, ["other-builtin"]);
     assert.equal(config.ui.locale, "zh-CN");
     assert.equal(
-      existsSync(join(baseDir, ".reactor", "marketplaces", "zcode-plugins-official", "computer-use")),
+      existsSync(
+        join(baseDir, ".reactor", "marketplaces", "zcode-plugins-official", "computer-use"),
+      ),
       false,
     );
 
@@ -716,8 +717,13 @@ test("升级迁移：全新安装无旧数据时不备份、不建库，只写�
     assert.equal(report.backupDir, undefined);
     assert.equal(report.mergedSessions, 0);
     assert.equal(report.warnings.length, 0);
-    assert.equal(existsSync(join(baseDir, ".reactor", "users", "uid-fresh", "v2", "upgrade-backups")), false);
-    assert.ok(existsSync(join(baseDir, ".reactor", "users", "uid-fresh", "v2", "upgrade-repair.json")));
+    assert.equal(
+      existsSync(join(baseDir, ".reactor", "users", "uid-fresh", "v2", "upgrade-backups")),
+      false,
+    );
+    assert.ok(
+      existsSync(join(baseDir, ".reactor", "users", "uid-fresh", "v2", "upgrade-repair.json")),
+    );
     assert.equal(
       existsSync(join(baseDir, ".reactor", "users", "uid-fresh", "cli", "db", "db.sqlite")),
       false,
@@ -784,9 +790,9 @@ test("升级迁移：旧用户名作用域在新 UID 作用域无数据时整套
     }
     const tdb = openDb(targetTasksDb);
     try {
-      const row = tdb
-        .prepare("SELECT * FROM tasks WHERE task_id = ?")
-        .get("sess_old_user") as Record<string, unknown> | undefined;
+      const row = tdb.prepare("SELECT * FROM tasks WHERE task_id = ?").get("sess_old_user") as
+        | Record<string, unknown>
+        | undefined;
       assert.ok(row);
       assert.equal(Number(row.archived), 0);
       assert.equal(row.provider, "glm");
@@ -847,10 +853,7 @@ test("升级迁移：接续 repair-1 只恢复当时被误归档且现在已有�
         meta: JSON.stringify({ taskId: "sess_user_archived" }),
       },
     ];
-    createTasksDb(scopeTasksPath, TASKS_SCHEMA, [
-      { ...tasks[0], archived: 1 },
-      tasks[1],
-    ]);
+    createTasksDb(scopeTasksPath, TASKS_SCHEMA, [{ ...tasks[0], archived: 1 }, tasks[1]]);
     createTasksDb(join(backupDir, "tasks-index.sqlite"), TASKS_SCHEMA, tasks);
     createSessionDb(join(scopeRoot, "cli", "db", "db.sqlite"), SESSION_SCHEMA_OLD, [
       {
@@ -1009,7 +1012,9 @@ test("升级迁移：旧库损坏时严格失败且不写完成标记，修复�
     }
     const targetSessionDb = openDb(join(scopeRoot, "cli", "db", "db.sqlite"));
     try {
-      assert.ok(targetSessionDb.prepare("SELECT 1 FROM session WHERE id = ?").get("sess_recoverable"));
+      assert.ok(
+        targetSessionDb.prepare("SELECT 1 FROM session WHERE id = ?").get("sess_recoverable"),
+      );
     } finally {
       targetSessionDb.close();
     }
@@ -1020,4 +1025,69 @@ test("升级迁移：旧库损坏时严格失败且不写完成标记，修复�
     setDataBaseDir(null);
     await rm(baseDir, { recursive: true, force: true });
   }
+});
+
+test("孤儿 project_id 修复：优先映射到同根目录现存项目，无对应项目置 NULL 不抛 project.not-found", async () => {
+  const { repairOrphanTaskProjects } = await import("../src/upgrade-repair/index.js");
+  const dir = await mkdtemp(join(tmpdir(), "reactor-orphan-project-repair-"));
+  const dbPath = join(dir, "tasks-index.sqlite");
+  const db = new Database(dbPath);
+  try {
+    db.exec(`
+      CREATE TABLE projects (project_id TEXT PRIMARY KEY, host_id TEXT NOT NULL, deleted INTEGER DEFAULT 0);
+      CREATE TABLE project_roots (project_id TEXT NOT NULL, root_path TEXT NOT NULL);
+      CREATE TABLE tasks (workspace_key TEXT NOT NULL, task_id TEXT NOT NULL, project_id TEXT, host_id TEXT, workspace_path TEXT NOT NULL, root_path TEXT, PRIMARY KEY(workspace_key, task_id));
+    `);
+    db.prepare("INSERT INTO projects (project_id, host_id, deleted) VALUES (?, ?, ?)").run(
+      "p-new-2027",
+      "local",
+      0,
+    );
+    db.prepare("INSERT INTO projects (project_id, host_id, deleted) VALUES (?, ?, ?)").run(
+      "p-keep",
+      "local",
+      0,
+    );
+    db.prepare("INSERT INTO project_roots (project_id, root_path) VALUES (?, ?)").run(
+      "p-new-2027",
+      "C:/Users/tiankd/Desktop/2027科研立项",
+    );
+    const insertTask = db.prepare(
+      "INSERT INTO tasks (workspace_key, task_id, project_id, host_id, workspace_path, root_path) VALUES (?, ?, ?, ?, ?, ?)",
+    );
+    insertTask.run(
+      "C:/ws1",
+      "t-orphan-map",
+      "p-old-orphan",
+      "local",
+      "C:/Users/tiankd/Desktop/2027科研立项",
+      "C:/Users/tiankd/Desktop/2027科研立项",
+    );
+    insertTask.run("C:/ws2", "t-orphan-null", "p-missing-2", "local", "C:/ws2", "C:/ws2");
+    insertTask.run("C:/ws3", "t-valid", "p-keep", "local", "C:/ws3", "C:/ws3");
+  } finally {
+    db.close();
+  }
+
+  assert.equal(repairOrphanTaskProjects(dbPath), 2);
+  const check = openDb(dbPath);
+  try {
+    const mapped = check
+      .prepare("SELECT project_id, host_id FROM tasks WHERE task_id='t-orphan-map'")
+      .get() as { project_id: string; host_id: string };
+    assert.equal(mapped.project_id, "p-new-2027");
+    assert.equal(mapped.host_id, "local");
+    const nulled = check
+      .prepare("SELECT project_id FROM tasks WHERE task_id='t-orphan-null'")
+      .get() as { project_id: string | null };
+    assert.equal(nulled.project_id, null);
+    const kept = check.prepare("SELECT project_id FROM tasks WHERE task_id='t-valid'").get() as {
+      project_id: string;
+    };
+    assert.equal(kept.project_id, "p-keep");
+  } finally {
+    check.close();
+  }
+  assert.equal(repairOrphanTaskProjects(dbPath), 0);
+  await rm(dir, { recursive: true, force: true });
 });

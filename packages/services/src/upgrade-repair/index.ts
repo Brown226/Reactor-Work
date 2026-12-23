@@ -23,7 +23,7 @@ import {
   isLegacyDraftWorkspacePath,
 } from "./settings.js";
 import { mergeSessionDatabases } from "./sessions.js";
-import { openExistingSqlite, tableExists } from "./sqlite.js";
+import { openExistingSqlite, tableColumns, tableExists } from "./sqlite.js";
 import { resolveRepairSources, type UpgradeRepairPaths, type RepairSources } from "./sources.js";
 import {
   archiveDanglingTasks,
@@ -41,7 +41,7 @@ export { removeGhostTaskReservations };
 
 const logger = createServiceLogger("upgrade-repair");
 
-export const UPGRADE_REPAIR_REVISION = "1.5.7-repair-3";
+export const UPGRADE_REPAIR_REVISION = "1.5.9-repair-4";
 
 interface UpgradeRepairMarker {
   revision?: unknown;
@@ -265,6 +265,98 @@ function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
+/**
+ * 修复只合 tasks 未同步对应 projects 行导致的孤儿 project_id：requireProject 会抛 project.not-found，
+ * 卡死 requestRuntimePreferences 或首发创建。按根目录映射到现存未删项目，无对应项目则置 NULL。
+ */
+export function repairOrphanTaskProjects(tasksIndexPath: string): number {
+  const db = openExistingSqlite(tasksIndexPath, "current tasks-index");
+  if (!db) return 0;
+  try {
+    if (!tableExists(db, "tasks") || !tableExists(db, "projects")) return 0;
+    const tCols = tableColumns(db, "tasks");
+    if (!tCols.includes("project_id")) return 0;
+    const pCols = tableColumns(db, "projects");
+    const hasHostColumn = tCols.includes("host_id");
+    const projects = db.prepare("SELECT project_id, host_id FROM projects").all() as Array<{
+      project_id: string;
+      host_id?: string | null;
+    }>;
+    const projectHostById = new Map(
+      projects.map((p) => [String(p.project_id), p.host_id ?? "local"] as const),
+    );
+    const normPath = (value: unknown): string => {
+      if (typeof value !== "string" || !value.trim()) return "";
+      const normalized = value.trim().replaceAll("\\", "/").replace(/\/+$/g, "");
+      return process.platform === "win32" ? normalized.toLowerCase() : normalized;
+    };
+    const projectByRoot = new Map<string, string>();
+    if (tableExists(db, "project_roots")) {
+      const rootRows = db
+        .prepare(
+          `SELECT r.project_id, r.root_path FROM project_roots r
+           JOIN projects p ON p.project_id = r.project_id
+           WHERE ${pCols.includes("deleted") ? "coalesce(p.deleted, 0) = 0" : "1=1"}`,
+        )
+        .all() as Array<{ project_id: string; root_path: string }>;
+      for (const row of rootRows) {
+        const key = normPath(row.root_path);
+        if (key && !projectByRoot.has(key)) projectByRoot.set(key, String(row.project_id));
+      }
+    }
+    const rows = db
+      .prepare(
+        `SELECT workspace_key, task_id, project_id, workspace_path, ${
+          tCols.includes("root_path") ? "root_path" : "NULL AS root_path"
+        } FROM tasks WHERE project_id IS NOT NULL`,
+      )
+      .all() as Array<{
+      workspace_key: string;
+      task_id: string;
+      project_id: string;
+      workspace_path: string;
+      root_path?: string | null;
+    }>;
+    const orphans = rows.filter((row) => !projectHostById.has(String(row.project_id)));
+    if (orphans.length === 0) return 0;
+    const remap = db.prepare(
+      `UPDATE tasks SET project_id = ?${hasHostColumn ? ", host_id = ?" : ""} WHERE workspace_key = ? AND task_id = ?`,
+    );
+    const clear = db.prepare(
+      "UPDATE tasks SET project_id = NULL WHERE workspace_key = ? AND task_id = ?",
+    );
+    db.exec("BEGIN IMMEDIATE");
+    try {
+      for (const row of orphans) {
+        const targetProjectId =
+          projectByRoot.get(normPath(row.workspace_path)) ??
+          projectByRoot.get(normPath(row.root_path));
+        if (targetProjectId) {
+          const targetHost = projectHostById.get(targetProjectId) ?? "local";
+          if (hasHostColumn) {
+            remap.run(targetProjectId, targetHost, row.workspace_key, row.task_id);
+          } else {
+            remap.run(targetProjectId, row.workspace_key, row.task_id);
+          }
+        } else {
+          clear.run(row.workspace_key, row.task_id);
+        }
+      }
+      db.exec("COMMIT");
+    } catch (error) {
+      try {
+        db.exec("ROLLBACK");
+      } catch {
+        /* ignore */
+      }
+      throw error;
+    }
+    return orphans.length;
+  } finally {
+    db.close();
+  }
+}
+
 export function runUpgradeRepairForCurrentScope(
   options: UpgradeRepairOptions = {},
 ): UpgradeRepairReport {
@@ -353,6 +445,7 @@ export function runUpgradeRepairForCurrentScope(
         paths.targetTasksIndexPath,
         paths.targetSessionDbPath,
       ).normalizedTasks;
+      repairOrphanTaskProjects(paths.targetTasksIndexPath);
     } catch (error) {
       errors.push(`data repair failed: ${errorMessage(error)}`);
     }

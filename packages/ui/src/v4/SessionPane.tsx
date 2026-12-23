@@ -171,6 +171,7 @@ import { prepareComposerRecentReceipt } from "@/lib/composerRecent.js";
 import { useComposerClientNamespace } from "@/hooks/useServices.js";
 import {
   readPendingTaskDraft,
+  releasePendingTaskDraftCommand,
   resolveComposerScope,
   composerScopeKey,
 } from "@/v4/composer/composerDraftStore.js";
@@ -2466,9 +2467,11 @@ export function SessionPane({
           if (commandLease) {
             commandLease.store.settleCommand(envelope.commandId);
           }
-          if (isProviderNotReadyError(error)) {
-            // provider_not_ready 在 Host getClient 前确定性拒绝，CLI 不可能已经
-            // admission。unknown 查询只保留待确认状态，因此必须在此明确清除被拒绝的记录。
+          // 修复原因：原先只清 provider_not_ready，导致在 Host 预留阶段就抛错的 project.*
+          //（如 project.not-found，命令从未到 CLI）留在 registry 和 localStorage 里变成永久
+          // unknown 恢复线索，锁死草稿发送。project.* 预检错误都在 CLI admission 前抛出，可直接清账。
+          const errorMessage = error instanceof Error ? error.message : String(error);
+          if (isProviderNotReadyError(error) || /\bproject\.[a-z0-9-]+\b/.test(errorMessage)) {
             pendingCommandRegistry.rejectCommand(envelope.sessionId, envelope.commandId);
           }
           recordV4CommandAck({
@@ -3738,6 +3741,19 @@ export function SessionPane({
     workspacePath,
     workspaceIdentity,
   ]);
+
+  // 修复原因：localStorage 的 zcode-pending-task-draft 若残留了已无 registry 条目对应的 commandId
+  //（旧版异常退出/重启清理残留），永远收不到结算回调，recoveringDraft 会把发送按钮永久锁死。直接释放。
+  useEffect(() => {
+    if (!pendingAtEntry?.commandId) return;
+    if (pendingCommandRegistry.findCommand(pendingAtEntry.commandId)) return;
+    releasePendingTaskDraftCommand(
+      newTaskComposerScope,
+      pendingAtEntry.draftId,
+      pendingAtEntry.commandId,
+    );
+    setResolvedDraftCommand(pendingAtEntry.commandId);
+  }, [pendingAtEntry, newTaskComposerScope]);
   const showModelChangeNotice = useCallback(
     (sourceModel: ModelSelectionSource | null, targetModel: ModelSelectionSource) => {
       // Bug 原因：草稿尚未形成实际会话，模型选择本身已经在 composer 中可见；

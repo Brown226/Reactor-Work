@@ -16,9 +16,103 @@ import type {
   McpWaitForServerOptions,
 } from "@zcode/contracts";
 import { randomUUID } from "node:crypto";
+import { mkdirSync, rmSync, statSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import {
+  USER_DATA_DIR_NAME,
+  ZCODE_LOCAL_DATA_SCOPE,
+  ZCODE_PLUGIN_ID_ENV_KEY,
+  ZCODE_USER_SCOPED_DATA_DIR_NAME,
+  readZCodeDataScopeFromEnv,
+} from "@zcode/shared";
 import type { McpTelemetryTracker } from "./telemetry.js";
 
 const DEFAULT_IDLE_GRACE_MS = 30_000;
+const MCP_BACKGROUND_PREWARM_PLUGIN_IDS: ReadonlySet<string> = new Set([
+  "documents@zcode-plugins-official",
+  "pdf@zcode-plugins-official",
+  "presentations@zcode-plugins-official",
+  "spreadsheets@zcode-plugins-official",
+]);
+const DEFAULT_STALE_LOCK_MS = 120_000;
+const DEFAULT_POLL_MS = 250;
+
+export function partitionMcpServerEntriesForStartup(
+  entries: ReadonlyArray<readonly [string, McpServerConfig]>,
+): {
+  eager: Array<readonly [string, McpServerConfig]>;
+  background: Array<readonly [string, McpServerConfig]>;
+} {
+  const eager: Array<readonly [string, McpServerConfig]> = [];
+  const background: Array<readonly [string, McpServerConfig]> = [];
+  for (const entry of entries) {
+    const config = entry[1];
+    const pluginId =
+      config.type === "stdio" ? config.env?.[ZCODE_PLUGIN_ID_ENV_KEY]?.trim().toLowerCase() : "";
+    if (pluginId && MCP_BACKGROUND_PREWARM_PLUGIN_IDS.has(pluginId)) background.push(entry);
+    else eager.push(entry);
+  }
+  return { eager, background };
+}
+
+export function resolveMcpPrewarmLockRoot(
+  env: NodeJS.ProcessEnv = process.env,
+  home = homedir(),
+): string {
+  const baseDir = env.ZCODE_DATA_BASE_DIR?.trim() || home;
+  const dataRoot = join(baseDir, USER_DATA_DIR_NAME);
+  const scope = readZCodeDataScopeFromEnv(env);
+  const scopeRoot =
+    scope === ZCODE_LOCAL_DATA_SCOPE
+      ? dataRoot
+      : join(dataRoot, ZCODE_USER_SCOPED_DATA_DIR_NAME, scope);
+  return join(scopeRoot, "v2", "mcp-prewarm-locks");
+}
+
+function sanitizeLockKey(key: string): string {
+  const safe = key.replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 80);
+  return safe || "default";
+}
+
+export async function withMcpPrewarmLock<T>(
+  key: string,
+  task: () => Promise<T>,
+  options: {
+    signal?: AbortSignal;
+    lockRoot?: string;
+    pollMs?: number;
+    staleMs?: number;
+  } = {},
+): Promise<T> {
+  const lockRoot = options.lockRoot ?? resolveMcpPrewarmLockRoot();
+  const pollMs = options.pollMs ?? DEFAULT_POLL_MS;
+  const staleMs = options.staleMs ?? DEFAULT_STALE_LOCK_MS;
+  const lockPath = join(lockRoot, `${sanitizeLockKey(key)}.lock`);
+  mkdirSync(lockRoot, { recursive: true });
+  while (true) {
+    options.signal?.throwIfAborted();
+    try {
+      mkdirSync(lockPath);
+      break;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+      try {
+        if (Date.now() - statSync(lockPath).mtimeMs > staleMs) {
+          rmSync(lockPath, { recursive: true, force: true });
+        }
+      } catch {
+        // 锁刚被释放或已变陈旧：下一轮直接重试。
+      }
+      await new Promise((resolve) => setTimeout(resolve, pollMs));
+    }
+  }
+  try {
+    return await task();
+  } finally {
+    rmSync(lockPath, { recursive: true, force: true });
+  }
+}
 
 export interface CreateMcpAdapterForPoolInput {
   connectionContext: McpConnectionContext;
@@ -359,6 +453,17 @@ export function createMcpConnectionPool(options: McpConnectionPoolOptions): McpC
         if (status) statuses[serverName] = status;
         tools.push(...(await entry.adapter.listTools()));
       }
+      // 后台预热按锁排队、尚未 acquire 的配置也要出现在快照里，避免把首批快照误读成这些 MCP 不存在。
+      for (const [serverName, config] of configuredServers) {
+        if (!statuses[serverName]) {
+          statuses[serverName] = {
+            status: config.enabled === false ? "disabled" : "connecting",
+            transport: config.type,
+            toolCount: 0,
+            updatedAt: new Date().toISOString(),
+          };
+        }
+      }
       assertOpen();
       if (sessionId && !sessionStartupReported) {
         sessionStartupReported = true;
@@ -582,11 +687,38 @@ export function createMcpConnectionPool(options: McpConnectionPoolOptions): McpC
         for (const serverName of [...leased.keys()]) {
           if (!configuredNames.has(serverName)) release(serverName, true);
         }
-        await Promise.all(
-          Object.entries(servers).map(([serverName, config]) =>
-            acquire(serverName, config, connectOptions),
-          ),
+        // 修复原因：运行时真实会话走 MCP 池，池直接逐条调用 adapter.connectServer，绕过了
+        // NodeMcpAdapter.connectConfiguredServers 里的后台预热与跨进程锁，导致 4 个 Office 插件
+        // 与其他 MCP 同刻并发拉起并撞 30s 超时（实测 MCP 连接中位耗时从 4.4s 飙到 32s、大量恢复卡 20~90s）。
+        // 必须在池层做 Office 后台串行预热，且不阻塞核心 eager 工具快照返回；每完成一个推送一次快照。
+        const { eager, background } = partitionMcpServerEntriesForStartup(Object.entries(servers));
+        const eagerConnecting = eager.map(([serverName, config]) =>
+          acquire(serverName, config, connectOptions),
         );
+        void (async () => {
+          await Promise.all(eagerConnecting.map((pending) => pending.catch(() => undefined)));
+          for (const [serverName, config] of background) {
+            const signal = callerSignal(connectOptions.signal);
+            if (signal.aborted || leaseClosed || closed) return;
+            try {
+              await withMcpPrewarmLock(
+                "office-plugins",
+                async () => {
+                  signal.throwIfAborted();
+                  // 连接归池所有，不把单次 caller 的 signal 传给池内连接，避免取消等待误杀共享 entry。
+                  const { signal: _callerSignal, ...poolOwnedOptions } = connectOptions;
+                  await acquire(serverName, config, poolOwnedOptions);
+                },
+                { signal },
+              );
+            } catch {
+              // 后台预热失败/取消只影响该插件自身状态（由 adapter status 反映），不阻断核心会话。
+            }
+            if (callerSignal(connectOptions.signal).aborted || leaseClosed || closed) return;
+            notifySnapshot();
+          }
+        })().catch(() => undefined);
+        await Promise.all(eagerConnecting);
         callerSignal(connectOptions.signal).throwIfAborted();
         return await wait(snapshot(), callerSignal(connectOptions.signal));
       },
