@@ -60,6 +60,7 @@ import {
   hostModulePath,
   resolveBundledGlmBinaryPath,
 } from "./desktopRuntimeEnv.js";
+import { buildDataScopeEnv } from "./desktopDataScope.js";
 import { ingestHostNetworkCapture } from "./resourceManagerNetwork.js";
 import { buildHostE2ECoverageEnv } from "./e2eCoverage.js";
 import { createFeedbackLogArchiveFromExportLogs } from "./exportLogs.js";
@@ -374,6 +375,9 @@ export function spawnHostProcess(
     execArgv,
     env: {
       ...buildHostProcessEnv(dependencies.hostProcessLocalEnv),
+      // 修复原因：上游合并曾删掉这行，Host 回落 marker 用 scoped tasks-index，
+      // 但未继承 ZCODE_DATA_SCOPE 的 CLI 去读写全局 cli/db/db.sqlite，造成会话库与索引错库。
+      ...buildDataScopeEnv(),
       ...buildHostE2ECoverageEnv(),
       ...hostCompileCacheEnv(),
       ZCODE_PROCESS_LABEL: label,

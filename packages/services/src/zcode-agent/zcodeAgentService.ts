@@ -7436,6 +7436,14 @@ export function createZCodeAgentService(
           await releasePreparedSessionCreation(params, preparedSessionId);
         } else if (envelope.type === "createSession") {
           creationAccepted = true;
+        } else if (
+          envelope.type === "deleteSession" &&
+          envelope.sessionId &&
+          (ack.status === "accepted" || ack.status === "noop" || ack.status === "duplicate")
+        ) {
+          // 修复原因：预热会话未发首条消息即被 deleteSession 销毁时不走创建失败分支，
+          // 会残留 meta_json='{}' 的纯预留行；releaseReservedTask 有 hasCliFact 保护，不会删真实任务。
+          await releasePreparedSessionCreation(params, envelope.sessionId);
         }
         if (
           envelope.type === "forkAssistant" &&

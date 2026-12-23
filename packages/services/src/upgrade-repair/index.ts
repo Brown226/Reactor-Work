@@ -24,11 +24,7 @@ import {
 } from "./settings.js";
 import { mergeSessionDatabases } from "./sessions.js";
 import { openExistingSqlite, tableExists } from "./sqlite.js";
-import {
-  resolveRepairSources,
-  type UpgradeRepairPaths,
-  type RepairSources,
-} from "./sources.js";
+import { resolveRepairSources, type UpgradeRepairPaths, type RepairSources } from "./sources.js";
 import {
   archiveDanglingTasks,
   mergeTaskIndexDatabases,
@@ -45,7 +41,7 @@ export { removeGhostTaskReservations };
 
 const logger = createServiceLogger("upgrade-repair");
 
-export const UPGRADE_REPAIR_REVISION = "1.5.6-repair-2";
+export const UPGRADE_REPAIR_REVISION = "1.5.7-repair-3";
 
 interface UpgradeRepairMarker {
   revision?: unknown;
@@ -183,7 +179,10 @@ function backupBeforeRepair(
   }
   backupFileIfMissing(paths.settingsPath, join(backupDir, "setting.json"));
   backupFileIfMissing(paths.userConfigPath, join(backupDir, "cli-config.json"));
-  backupFileIfMissing(join(paths.dataRoot, "v2", "credentials.json"), join(backupDir, "credentials.json"));
+  backupFileIfMissing(
+    join(paths.dataRoot, "v2", "credentials.json"),
+    join(backupDir, "credentials.json"),
+  );
   return backupDir;
 }
 
@@ -323,8 +322,7 @@ export function runUpgradeRepairForCurrentScope(
       report.mergedTasks = taskMerge.mergedTasks;
       report.mergedLegacyScopes = sources.legacySources
         .filter(
-          (source) =>
-            nonEmptyFile(source.tasksIndexPath) || nonEmptyFile(source.sessionDbPath),
+          (source) => nonEmptyFile(source.tasksIndexPath) || nonEmptyFile(source.sessionDbPath),
         )
         .map((source) => source.label);
       const taskRepair = repairTasksForSessions(

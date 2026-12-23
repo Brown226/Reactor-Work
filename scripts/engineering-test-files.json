@@ -22,6 +22,7 @@
   "packages/desktop/test/credentialFault.test.ts",
   "packages/desktop/test/customOpenAIProviderStore.test.ts",
   "packages/desktop/test/desktop-native-package-policy.test.ts",
+  "packages/desktop/test/desktopDataScopeEnv.test.ts",
   "packages/desktop/test/desktopAgentBytecode.test.ts",
   "packages/desktop/test/desktopAppCliConfig.test.ts",
   "packages/desktop/test/desktopAppLexicalInputAdmission.test.ts",
