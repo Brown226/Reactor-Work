@@ -385,9 +385,14 @@ export function runUpgradeRepairForCurrentScope(
   };
   const marker = readMarker(paths.markerPath);
   if (marker?.revision === revision) {
-    // 本 scope 已完成当前版本修复，说明来源合并已经做过：补写机器级来源合并标记，
-    // 冻结后续切换登录 UID / scope 时再次合并旧目录（秒退，不做任何数据库写入）。
-    if (!readMarker(paths.sourceMergeMarkerPath)) {
+    // 本 scope 已完成当前版本修复：若它是真正的账号 scope（非 local、非系统用户名旧 scope），
+    // 补写机器级来源合并标记，冻结后续切账号再合并旧目录。local / users/{osUsername} 不补写：
+    // 1.1.1 老用户首次升级后若再登录切到企业 UUID scope，仍需把旧目录合并过去一次，否则旧对话会从界面消失。
+    if (
+      !paths.isLocalScope &&
+      !sources.isOsUsernameScope &&
+      !readMarker(paths.sourceMergeMarkerPath)
+    ) {
       try {
         writeMarker(paths.sourceMergeMarkerPath, {
           done: true,
@@ -490,12 +495,16 @@ export function runUpgradeRepairForCurrentScope(
   report.warnings.push(...errors);
   if (errors.length === 0) {
     try {
-      writeMarker(paths.sourceMergeMarkerPath, {
-        done: true,
-        revision,
-        scope: paths.scope,
-        completedAt: new Date().toISOString(),
-      });
+      // 只有真正完成到账号 scope 的修复/合并后才冻结机器级来源合并；local 与系统用户名旧 scope
+      // 仍允许切到企业 UID 时做一次旧数据合并（防旧对话在切 scope 后丢失）。
+      if (!paths.isLocalScope && !sources.isOsUsernameScope) {
+        writeMarker(paths.sourceMergeMarkerPath, {
+          done: true,
+          revision,
+          scope: paths.scope,
+          completedAt: new Date().toISOString(),
+        });
+      }
       writeMarker(paths.markerPath, {
         revision,
         scope: paths.scope,

@@ -46,6 +46,8 @@ export interface RepairSources {
   paths: UpgradeRepairPaths;
   globalRoot: string;
   osUsername: string;
+  /** 当前 scope 是操作系统用户名（1.1.1 旧 uid 口径）；切到企业 UID 时仍需允许一次旧数据合并。 */
+  isOsUsernameScope: boolean;
   homeDir: string;
   legacySources: LegacyDataSource[];
   snapshotRoots: string[];
@@ -322,5 +324,15 @@ export function resolveRepairSources(options: UpgradeRepairOptions = {}): Repair
     backupDir: join(appConfigDir, "upgrade-backups"),
   };
 
-  return { paths, globalRoot: dataRoot, osUsername, homeDir, legacySources, snapshotRoots };
+  const sanitizedOsUsername = sanitizeZCodeDataScope(osUsername);
+  const isOsUsernameScope = !isLocalScope && scope === sanitizedOsUsername;
+  return {
+    paths,
+    globalRoot: dataRoot,
+    osUsername,
+    isOsUsernameScope,
+    homeDir,
+    legacySources,
+    snapshotRoots,
+  };
 }

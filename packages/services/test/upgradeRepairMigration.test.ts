@@ -814,6 +814,98 @@ test("升级迁移固化：来源合并按机器只做一次，切 scope 不重�
   }
 });
 
+test("升级迁移固化：local / 系统用户名旧 scope 不提前冻结，切到企业 UID 仍能一次性找回旧对话", async () => {
+  const baseDir = await mkdtemp(join(tmpdir(), "upgrade-repair-legacy-scope-"));
+  try {
+    setDataBaseDir(baseDir);
+    const homeDir = join(baseDir, "home", "tiankd");
+    const dataRoot = join(baseDir, ".reactor");
+    const legacyUserRoot = join(dataRoot, "users", "tiankd");
+    for (const dir of [
+      join(dataRoot, "v2"),
+      join(dataRoot, "cli", "db"),
+      join(legacyUserRoot, "v2"),
+      join(legacyUserRoot, "cli", "db"),
+      join(homeDir, "proj"),
+    ]) {
+      await mkdir(dir, { recursive: true });
+    }
+    createSessionDb(join(dataRoot, "cli", "db", "db.sqlite"), SESSION_SCHEMA_OLD, [
+      {
+        id: "sess_local_old",
+        directory: join(homeDir, "proj"),
+        title: "Local old",
+        created: 10,
+        updated: 11,
+        messageCount: 1,
+      },
+    ]);
+    createSessionDb(join(legacyUserRoot, "cli", "db", "db.sqlite"), SESSION_SCHEMA_OLD, [
+      {
+        id: "sess_username_old",
+        directory: join(homeDir, "proj"),
+        title: "Username old",
+        created: 12,
+        updated: 13,
+        messageCount: 1,
+      },
+    ]);
+    const markerPath = join(dataRoot, "v2", "upgrade-source-merge.json");
+
+    // 第一次启动仍在 local scope：完成本地修复，但绝不写机器级来源合并标记。
+    process.env[ZCODE_DATA_SCOPE_ENV_KEY] = "local";
+    resetZCodeDataScopeCache();
+    const localReport = runUpgradeRepairForCurrentScope({
+      osUsername: "tiankd",
+      homeDir,
+      throwOnError: true,
+    });
+    assert.equal(localReport.applied, true);
+    assert.equal(existsSync(markerPath), false, "local scope 不应冻结机器级来源合并");
+
+    // 登录企业账号切到新 UID scope：一次性合并 global 与 users/tiankd，旧对话找回。
+    process.env[ZCODE_DATA_SCOPE_ENV_KEY] = "uid-enterprise";
+    resetZCodeDataScopeCache();
+    const enterpriseReport = runUpgradeRepairForCurrentScope({
+      osUsername: "tiankd",
+      homeDir,
+      throwOnError: true,
+    });
+    assert.equal(enterpriseReport.applied, true);
+    assert.deepEqual(enterpriseReport.mergedLegacyScopes.sort(), ["global", "users/tiankd"]);
+    assert.equal(JSON.parse(await readFile(markerPath, "utf8")).done, true);
+    const enterpriseDb = openDb(
+      join(dataRoot, "users", "uid-enterprise", "cli", "db", "db.sqlite"),
+    );
+    try {
+      assert.ok(enterpriseDb.prepare("SELECT 1 FROM session WHERE id = ?").get("sess_local_old"));
+      assert.ok(
+        enterpriseDb.prepare("SELECT 1 FROM session WHERE id = ?").get("sess_username_old"),
+      );
+    } finally {
+      enterpriseDb.close();
+    }
+
+    // 再切第二个企业 UID：机器级标记生效，不再跨账号回灌旧数据。
+    process.env[ZCODE_DATA_SCOPE_ENV_KEY] = "uid-second";
+    resetZCodeDataScopeCache();
+    const secondReport = runUpgradeRepairForCurrentScope({
+      osUsername: "tiankd",
+      homeDir,
+      throwOnError: true,
+    });
+    assert.deepEqual(secondReport.mergedLegacyScopes, []);
+    assert.equal(secondReport.mergedSessions, 0);
+    assert.equal(
+      existsSync(join(dataRoot, "users", "uid-second", "cli", "db", "db.sqlite")),
+      false,
+    );
+  } finally {
+    setDataBaseDir(null);
+    await rm(baseDir, { recursive: true, force: true });
+  }
+});
+
 test("升级迁移：旧用户名作用域在新 UID 作用域无数据时整套迁入，原文件保留", async () => {
   const baseDir = await mkdtemp(join(tmpdir(), "upgrade-repair-username-"));
   try {
