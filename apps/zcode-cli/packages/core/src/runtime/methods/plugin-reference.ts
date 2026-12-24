@@ -20,17 +20,23 @@ async function collectLiveMcpServers(
   toolDisallowlist: readonly string[] | undefined,
 ): Promise<LivePluginMcpServer[]> {
   if (!runtime.mcpPort) return [];
-  // initializeMcp 幂等；turn loop 的首个 provider 请求前本来就会等它，
-  // 这里提前 await 不增加额外等待。引用绝不触发 connect/reconnect/OAuth——只读取现状。
-  await runtime.initializeMcp(traceContext);
+  // 与本次工具投影共用当前快照：引用不另等连接。background 策略下初始化也不等 MCP 启动。
+  await runtime.initializeMcp(traceContext, {
+    background: runtime.mcpStartupPolicy === "background",
+  });
   const statuses = await runtime.mcpPort.status();
-  const snapshot = runtime.mcpSession?.startup ? await runtime.mcpSession.startup : undefined;
+  // mock 端口没有 getToolSnapshot 时读启动快照（阻塞策略下已就绪），真实端口只读当前视图。
+  const liveTools =
+    typeof runtime.mcpPort.getToolSnapshot === "function"
+      ? (runtime.mcpSession?.read().tools ?? [])
+      : ((runtime.mcpSession?.startup ? await runtime.mcpSession.startup : undefined)?.tools ??
+        []);
   const registeredToolNames = new Set(runtime.getTools().map((tool) => tool.name));
   // 与 turn-loop 的 provider 工具过滤保持完全相同的“完整工具名”语义；
   // 带参数的执行规则不会把整个工具从 provider 工具表移除，不能在 reminder 侧扩大解释。
   const turnDisallowedToolNames = new Set(toolDisallowlist ?? []);
   const providerVisibleToolCounts = new Map<string, number>();
-  for (const descriptor of snapshot?.tools ?? []) {
+  for (const descriptor of liveTools) {
     // provider-visible = 启动快照里的 tool 先通过 Session 全局 allow/disallow 注册过滤，
     // 再通过本轮 toolDisallowlist。根因：只看 registry 会把“本轮隐藏、全局仍注册”的
     // MCP tool 误算成可见能力，reminder 会声称一个 provider 实际拿不到的 server。

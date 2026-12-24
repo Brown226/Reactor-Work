@@ -289,7 +289,7 @@ export interface AgentRuntimeCoreMethods {
     toolDisallowlist?: readonly string[],
   ): Promise<void>;
   startMcpStartup(traceContext: TraceContext): Promise<McpConnectionSnapshot> | undefined;
-  initializeMcp(traceContext: TraceContext): Promise<void>;
+  initializeMcp(traceContext: TraceContext, options?: { background?: boolean }): Promise<void>;
   refreshMcpToolsIfChanged(traceContext: TraceContext): Promise<void>;
   discoverSkillsForContext(traceContext: TraceContext): Promise<SkillLoadOutcome | undefined>;
   createConfigOnlyContextSnapshot(workingDirectory: string): ContextSourceSnapshot;

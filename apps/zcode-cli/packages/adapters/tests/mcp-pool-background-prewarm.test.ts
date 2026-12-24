@@ -128,4 +128,68 @@ describe("MCP pool background prewarm", () => {
     await lease.close();
     await pool.close();
   });
+
+  it("deferLazyServers 时三个重型本地插件不随会话启动，startLazyServers 后才连接", async () => {
+    const tmp = mkdtempSync(join(tmpdir(), "mcp-pool-lazy-"));
+    tempDirs.push(tmp);
+    process.env.ZCODE_DATA_BASE_DIR = tmp;
+
+    const started: string[] = [];
+    const pool = createMcpConnectionPool({
+      createAdapter: ({ serverName }): McpPort => {
+        let state: McpServerStatus = {
+          status: "connecting",
+          transport: "stdio",
+          toolCount: 0,
+          updatedAt: new Date().toISOString(),
+        };
+        return {
+          connectServer: vi.fn(async () => {
+            started.push(serverName);
+            state = { ...state, status: "connected", toolCount: 1 };
+            return state;
+          }),
+          disconnectServer: vi.fn(async () => state),
+          listTools: vi.fn(async () =>
+            state.status === "connected"
+              ? [
+                  {
+                    name: `${serverName}_tool`,
+                    description: "fixture",
+                    inputSchema: { type: "object" },
+                  } as never,
+                ]
+              : [],
+          ),
+          status: vi.fn(async () => ({ [serverName]: state })),
+          close: vi.fn(async () => undefined),
+        } as unknown as McpPort;
+      },
+    });
+
+    const lease = pool.acquireLease({ sessionId: "s-lazy" });
+    const snapshot = await lease.connectConfiguredServers(
+      {
+        "plugin:file-tools:file-tools": stdio("file-tools@zcode-plugins-official"),
+        "plugin:ocr-tools:ocr-tools": stdio("ocr-tools@zcode-plugins-official"),
+        "plugin:dwg-tools:dwg-tools": stdio("dwg-tools@zcode-plugins-official"),
+        core_fs: stdio(),
+      },
+      { deferLazyServers: true },
+    );
+    expect(snapshot.statuses.core_fs?.status).toBe("connected");
+    expect(started).toEqual(["core_fs"]);
+
+    await lease.startLazyServers?.();
+    await flush();
+    expect(started.sort()).toEqual([
+      "core_fs",
+      "plugin:dwg-tools:dwg-tools",
+      "plugin:file-tools:file-tools",
+      "plugin:ocr-tools:ocr-tools",
+    ]);
+
+    await lease.close();
+    await pool.close();
+  });
 });

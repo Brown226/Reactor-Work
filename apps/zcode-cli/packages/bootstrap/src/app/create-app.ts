@@ -1207,6 +1207,7 @@ export async function createZCodeApp(options: ZCodeAppOptions): Promise<ZCodeApp
           ? (options.skillPort ?? (await skillCatalogPending))
           : undefined,
       mcpPort,
+      mcpStartupPolicy: options.mcpStartupPolicy,
       mcpConfigurationSource: await mcpConfigurationSourcePending,
       mcpToolCatalogPort: options.mcpToolCatalogPort,
       eventSink: options.eventSink,

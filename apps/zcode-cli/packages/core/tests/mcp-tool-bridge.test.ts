@@ -246,21 +246,18 @@ describe("MCP tool bridge", () => {
     ).toBeDefined();
   });
 
-  it("continues turn startup with connected MCP tools after the startup wait budget", async () => {
-    const sessionId = createSessionId("mcp-startup-budget");
+  it("background startup policy does not wait for connections and picks up late tools on the next turn", async () => {
+    const sessionId = createSessionId("mcp-background-startup");
     const traceContext = createRootTraceContext({ sessionId });
     const connect = Promise.withResolvers<
       Awaited<ReturnType<McpPort["connectConfiguredServers"]>>
     >();
+    let tools: Awaited<ReturnType<McpPort["listTools"]>> = [];
+    const startLazyServers = vi.fn(async () => undefined);
     const mcpPort = createMockMcpPort({
       connectConfiguredServers: () => connect.promise,
-      listTools: async () => [
-        {
-          description: "Read documents",
-          serverName: "documents",
-          toolName: "lookup",
-        },
-      ],
+      listTools: async () => tools,
+      startLazyServers,
       toolListRevision: () => 1,
     });
     const runtime = createTestAgentRuntime(
@@ -275,23 +272,36 @@ describe("MCP tool bridge", () => {
       {
         eventStore: createTestSessionEventStore(),
         mcpPort,
+        mcpStartupPolicy: "background",
         traceContext,
       },
     );
-    vi.useFakeTimers();
-    try {
-      const initialization = (
-        runtime as unknown as {
-          initializeMcp(trace: typeof traceContext): Promise<void>;
-        }
-      ).initializeMcp(traceContext);
-      await vi.advanceTimersByTimeAsync(2_000);
-      await initialization;
-      expect(runtime.getToolRegistry().get("mcp__documents__lookup")).toBeDefined();
-    } finally {
-      vi.useRealTimers();
-      connect.resolve({ statuses: {}, tools: [] });
-    }
+    const initialize = (
+      runtime as unknown as {
+        initializeMcp(
+          trace: typeof traceContext,
+          options?: { background?: boolean },
+        ): Promise<void>;
+      }
+    ).initializeMcp.bind(runtime);
+
+    // 连接尚未完成时回合直接放行，不注册任何工具；同时触发用到才连的重插件。
+    await initialize(traceContext, { background: true });
+    expect(startLazyServers).toHaveBeenCalled();
+    expect(runtime.getToolRegistry().get("mcp__documents__lookup")).toBeUndefined();
+
+    // 后台连接完成后，下一次初始化看到新快照并补齐工具（不能因已初始化过而永久跳过）。
+    tools = [
+      {
+        description: "Read documents",
+        serverName: "documents",
+        toolName: "lookup",
+        inputSchema: { type: "object" },
+      },
+    ];
+    connect.resolve({ statuses: {}, tools });
+    await initialize(traceContext, { background: true });
+    expect(runtime.getToolRegistry().get("mcp__documents__lookup")).toBeDefined();
   });
 
   it("classifies the reserved node_repl js tool as high-risk system execution", () => {

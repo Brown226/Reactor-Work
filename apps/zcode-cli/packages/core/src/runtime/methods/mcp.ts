@@ -8,7 +8,7 @@ import { registerMcpTools, traceContextToLogContext } from "../deps.js";
 import type { McpConnectionSnapshot, McpServerConfig, TraceContext } from "../deps.js";
 import type { AgentRuntimeInternal } from "../internal.js";
 import type {
-  McpToolDescriptor,
+  McpToolDefinition,
   PluginReferenceCatalog,
   WaitForMcpServersOutput,
 } from "@zcode/contracts";
@@ -18,8 +18,6 @@ import type { McpServerWaitPort } from "../../tool/types.js";
 
 /** session 启动等待 OAuth 授权的上限；授权事务本身继续存活。agent-runtime 构造 McpSession 也用它。 */
 export const MCP_SESSION_OAUTH_AUTHORIZATION_TIMEOUT_MS = 15_000;
-/** 回合开始最多等待 MCP 启动多久；超时先用已连接工具继续，未完成连接在后续回合刷新。 */
-export const MCP_TURN_STARTUP_WAIT_MS = 2_000;
 
 export async function refreshWorkspaceTrustAdmission(
   runtime: AgentRuntimeInternal,
@@ -163,25 +161,43 @@ export function startMcpStartup(
 export async function initializeMcp(
   this: AgentRuntimeInternal,
   traceContext: TraceContext,
+  options: { background?: boolean } = {},
 ): Promise<void> {
-  if (this.mcpToolsRegistered) return;
-
-  const startup = this.startMcpStartup(traceContext);
   const mcpPort = this.mcpPort;
-  if (!startup || !mcpPort) {
+  if (!mcpPort || this.config.mcp?.enabled === false) {
     this.mcpToolsRegistered = true;
     return;
   }
+  const session = this.mcpSession;
   const serverCount = Object.keys(this.config.mcp?.servers ?? {}).length;
 
   try {
+    this.startMcpStartup(traceContext);
     await refreshWorkspaceTrustAdmission(this, traceContext);
-    // 工具版本号在等待前捕获，避免“启动刚好完成”与 listTools 之间漏掉刷新。
-    const revisionBeforeWait = mcpPort.toolListRevision?.();
-    const snapshot = await waitForMcpStartupWithinBudget(startup, MCP_TURN_STARTUP_WAIT_MS);
-    this.shutdownSignal.throwIfAborted();
-    const startupPending = snapshot === null;
-    const descriptors = snapshot ? snapshot.tools : await mcpPort.listTools();
+    if (options.background === true) {
+      // 用到才连：interactive 背景策略下，重型本地插件在会话首条真实用户回合才触发连接；
+      // 不等待连接完成，工具在后续回合由快照补齐。
+      void mcpPort.startLazyServers?.();
+    }
+    // 每回合都按当前会话快照重入（与官方 v4.0.0 一致）：background 策略下不等启动，
+    // 后台连接完成后下一回合 read() 能看到新工具并补注册；工具签名不变则直接跳过。
+    let descriptors: readonly McpToolDefinition[];
+    if (session && typeof mcpPort.getToolSnapshot === "function") {
+      await session.prepare(options.background === true);
+      this.shutdownSignal.throwIfAborted();
+      descriptors = session.read().tools;
+    } else if (options.background) {
+      descriptors = await mcpPort.listTools();
+    } else {
+      // mock 端口没有 getToolSnapshot 时沿用启动快照；阻塞策略仍等启动完成。
+      const snapshot = session?.startup ? await session.startup : undefined;
+      this.shutdownSignal.throwIfAborted();
+      descriptors = snapshot ? snapshot.tools : await mcpPort.listTools();
+    }
+    const signature = mcpToolsSignature(descriptors);
+    if (signature === this.mcpToolsSignature) return;
+    // 重注册前先注销上一份快照，避免旧工具残留。
+    for (const name of this.registeredMcpToolNames ?? []) this.registry.unregister(name);
     const registered = registerMcpTools(this.registry, mcpPort, descriptors, {
       allowedTools: this.config.toolAllowlist,
       disallowedTools: this.config.toolDisallowlist,
@@ -192,25 +208,9 @@ export async function initializeMcp(
       // 插件 UI：display.ui 需要 server → pluginId 的归属；catalog 是 session 冻结的唯一权威。
       pluginIdByServerName: buildPluginIdByServerName(this.config.pluginReferenceCatalog),
     });
-    if (registered.length > 0) {
-      this.invalidateToolCache();
-    }
-    // A7：记住注册集合与签名，回合边界 refreshMcpToolsIfChanged 据此判断是否重注册。
     this.registeredMcpToolNames = registered;
-    this.mcpToolsSignature = mcpToolsSignature(descriptors);
-    // 超时继续时记录等待前的版本号：后台启动完成后版本号会递增，下一回合可补齐工具。
-    this.mcpToolListRevision = revisionBeforeWait;
-    if (startupPending) {
-      this.logger?.warn("MCP startup wait budget exceeded; continuing with available tools", {
-        ...traceContextToLogContext(traceContext),
-        event: "mcp.startup.wait_budget_exceeded",
-        module: "core.runtime",
-        registeredToolCount: registered.length,
-        serverCount,
-        status: "waiting",
-        waitMs: MCP_TURN_STARTUP_WAIT_MS,
-      });
-    }
+    this.mcpToolsSignature = signature;
+    this.invalidateToolCache();
     this.logger?.info("MCP tools registered", {
       ...traceContextToLogContext(traceContext),
       event: "mcp.tools.registered",
@@ -218,10 +218,9 @@ export async function initializeMcp(
       registeredToolCount: registered.length,
       serverCount,
       status: "completed",
-      ...(startupPending ? { startupPending: true } : {}),
+      ...(options.background ? { background: true } : {}),
     });
   } catch (error) {
-    this.mcpToolsRegistered = true;
     this.logger?.warn("MCP initialization failed", {
       ...traceContextToLogContext(traceContext),
       error: error instanceof Error ? error.message : String(error),
@@ -231,23 +230,6 @@ export async function initializeMcp(
     });
   }
   this.mcpToolsRegistered = true;
-}
-
-async function waitForMcpStartupWithinBudget(
-  startup: Promise<McpConnectionSnapshot>,
-  waitMs: number,
-): Promise<McpConnectionSnapshot | null> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  try {
-    return await Promise.race([
-      startup,
-      new Promise<null>((resolve) => {
-        timer = setTimeout(() => resolve(null), waitMs);
-      }),
-    ]);
-  } finally {
-    if (timer !== undefined) clearTimeout(timer);
-  }
 }
 
 /**
@@ -264,7 +246,7 @@ function buildPluginIdByServerName(
   return map;
 }
 
-function mcpToolsSignature(descriptors: readonly McpToolDescriptor[]): string {
+function mcpToolsSignature(descriptors: readonly McpToolDefinition[]): string {
   return descriptors
     .map((tool) => `${tool.serverName}\u0001${tool.toolName}\u0001${tool.description ?? ""}`)
     .sort()
@@ -284,7 +266,7 @@ export async function refreshMcpToolsIfChanged(
   if (!mcpPort || !this.mcpToolsRegistered) return;
   const revision = mcpPort.toolListRevision?.();
   if (revision === undefined || revision === this.mcpToolListRevision) return;
-  let descriptors: McpToolDescriptor[];
+  let descriptors: McpToolDefinition[];
   try {
     descriptors = await mcpPort.listTools();
   } catch {

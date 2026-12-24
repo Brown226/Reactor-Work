@@ -55,6 +55,8 @@ import {
 import { formatTotalTokensReminder } from "../../context/total-tokens.js";
 import {
   evaluateRapidRefill,
+  isAutomationMutationRestrictedTurn,
+  isOffPeakCreateRestrictedTurn,
   MAX_CONSECUTIVE_RAPID_REFILLS,
   RAPID_REFILL_TOOL_TURN_THRESHOLD,
   recordCompactHistoryRound,
@@ -108,8 +110,14 @@ export async function runRegularTurnLoop(
       }
     }
 
+    // 与官方 v4.0.0 一致：交互入口可配 background 策略，普通回合不等 MCP 冷启动；
+    // 自动任务与闲时派发轮次仍强制阻塞等待，避免工具未就绪导致定时任务静默缺能力。
+    const mcpBackground =
+      this.mcpStartupPolicy === "background" &&
+      !isAutomationMutationRestrictedTurn(state) &&
+      !isOffPeakCreateRestrictedTurn(state);
     const finishMcp = beginLocalTurnPreparation(state.turnTraceContext, "mcp");
-    await this.initializeMcp(state.turnTraceContext);
+    await this.initializeMcp(state.turnTraceContext, { background: mcpBackground });
     // tools/list_changed 只在回合开始前生效。
     await this.refreshMcpToolsIfChanged(state.turnTraceContext);
     finishMcp();

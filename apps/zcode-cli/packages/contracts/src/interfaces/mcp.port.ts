@@ -464,6 +464,11 @@ export interface McpConnectOptions {
    * 项目；连接池分组仍按 workspaceIdentity || workingDirectory（stdio 进程的工作目录就是 cwd）。
    */
   workspaceKey?: string;
+  /**
+   * 用到才连：会话打开/恢复时不拉起重型本地插件，由 startLazyServers() 在首条真实用户回合触发。
+   * 只有交互入口的 background 启动策略会传 true。
+   */
+  deferLazyServers?: boolean;
 }
 
 export interface McpCallToolRequest {
@@ -600,6 +605,8 @@ export interface McpPort {
     servers: Record<string, McpServerConfig>,
     options?: McpConnectOptions,
   ): Promise<McpConnectionSnapshot>;
+  /** 用到才连：拉起 connectConfiguredServers(deferLazyServers) 推迟的重型插件；不实现即无推迟。 */
+  startLazyServers?(): Promise<void>;
   connectServer(
     name: string,
     config: McpServerConfig,

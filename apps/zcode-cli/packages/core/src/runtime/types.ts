@@ -383,6 +383,12 @@ export interface MemoryRuntimeConfig {
   workspaceIdentity?: string;
 }
 
+/**
+ * 回合开始等 MCP 启动的策略：blocking（默认）等全部 server 启动完成；
+ * background 不等，先用当前快照里的工具，后续回合按新快照补齐。桌面与 TUI 交互入口用 background。
+ */
+export type McpStartupPolicy = "blocking" | "background";
+
 export interface AgentRuntimeDeps {
   /** 只读目录入口；必须同步读取内存，不在请求收集阶段进行 I/O。 */
   getAgentDefinitions?: GetAgentDefinitions;
@@ -423,6 +429,8 @@ export interface AgentRuntimeDeps {
   pdfDocumentPort?: PdfDocumentPort;
   skillPort?: SkillPort;
   mcpPort?: McpPort;
+  /** 默认 "blocking"；交互入口传 "background"，避免插件冷启动拖慢首个回合。 */
+  mcpStartupPolicy?: McpStartupPolicy;
   /** MCP 配置变更源：接上后改 MCP 配置不需要重启会话。缺席时只读启动时的 config.mcp。 */
   mcpConfigurationSource?: McpConfigurationSource;
   /** 进程级工具目录缓存：命中时首轮请求不必等 live MCP 初始化完成。 */

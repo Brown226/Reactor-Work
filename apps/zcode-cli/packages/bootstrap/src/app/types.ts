@@ -91,6 +91,7 @@ import type {
   LockPendingInputEditResult,
   McpAppProvidedToolDefinition,
   McpAppProvidedToolExecutor,
+  McpStartupPolicy,
   ModelExecutionContext,
   PresentationSurface,
   ProviderRuntimeHeadersPort,
@@ -244,6 +245,8 @@ export interface ZCodeAppOptions {
   mcpPort?: McpPort;
   /** 由宿主提供 per-app lease；产出的端口归 app 所有。 */
   mcpPortFactory?: (input: { workingDirectory?: string }) => McpPort;
+  /** 回合开始等 MCP 启动的策略，默认 blocking；交互入口传 background。 */
+  mcpStartupPolicy?: McpStartupPolicy;
   permissionBroker?: PermissionBrokerPort;
   eventSink?: SessionEventSink;
   onOffPeakLifecycleEvent?: (event: import("@zcode/shared").OffPeakLifecycleNotification) => void;

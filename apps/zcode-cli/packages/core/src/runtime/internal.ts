@@ -52,6 +52,7 @@ import type {
   AgentRuntimeDeps,
   BackgroundTaskNotificationSealReason,
   PendingModelChangeTimeline,
+  McpStartupPolicy,
   ProviderRuntimeHeadersPort,
   MainTurnCacheHitAggregate,
   RuntimeTurnFileChangeMap,
@@ -149,6 +150,7 @@ export interface AgentRuntimeInternal
    * 启动流程在 methods/mcp.ts，但状态与目录只从它读。
    */
   mcpSession?: McpSession;
+  mcpStartupPolicy: McpStartupPolicy;
   residencyBlockingWorkCount: number;
   residencyBlockingWork: Set<Promise<unknown>>;
   mcpInitialized: boolean;

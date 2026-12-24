@@ -37,6 +37,19 @@ const MCP_BACKGROUND_PREWARM_PLUGIN_IDS: ReadonlySet<string> = new Set([
 ]);
 const DEFAULT_STALE_LOCK_MS = 120_000;
 const DEFAULT_POLL_MS = 250;
+// 用到才连：3 个携带原生/重型引擎的本地插件不随会话打开/恢复冷启动，
+// 等会话首条真实用户回合才由 startLazyServers() 拉起（打开多会话时不再一次起几十个 node）。
+const MCP_LAZY_START_PLUGIN_IDS: ReadonlySet<string> = new Set([
+  "file-tools@zcode-plugins-official",
+  "ocr-tools@zcode-plugins-official",
+  "dwg-tools@zcode-plugins-official",
+]);
+
+function isLazyStartPlugin(config: McpServerConfig): boolean {
+  const pluginId =
+    config.type === "stdio" ? config.env?.[ZCODE_PLUGIN_ID_ENV_KEY]?.trim().toLowerCase() : "";
+  return Boolean(pluginId && MCP_LAZY_START_PLUGIN_IDS.has(pluginId));
+}
 
 export function partitionMcpServerEntriesForStartup(
   entries: ReadonlyArray<readonly [string, McpServerConfig]>,
@@ -226,6 +239,9 @@ export function createMcpConnectionPool(options: McpConnectionPoolOptions): McpC
     const sessionId = leaseOptions.sessionId?.trim() || undefined;
     const leased = new Map<string, string>();
     const configuredServers = new Map<string, McpServerConfig>();
+    // 用到才连：被推迟的重型插件及其连接选项，startLazyServers() 时再 acquire。
+    const deferredServers = new Map<string, McpServerConfig>();
+    let deferredConnectOptions: McpConnectOptions = {};
     const appListeners = new Map<string, Set<{ listener: () => void; off: () => void }>>();
     const invalidateApps = (serverName: string) => {
       const watchers = appListeners.get(serverName);
@@ -692,7 +708,19 @@ export function createMcpConnectionPool(options: McpConnectionPoolOptions): McpC
         // 与其他 MCP 同刻并发拉起并撞 30s 超时（实测 MCP 连接中位耗时从 4.4s 飙到 32s、大量恢复卡 20~90s）。
         // 必须在池层做 Office 后台串行预热，且不阻塞核心 eager 工具快照返回；每完成一个推送一次快照。
         const { eager, background } = partitionMcpServerEntriesForStartup(Object.entries(servers));
-        const eagerConnecting = eager.map(([serverName, config]) =>
+        // 用到才连：background 启动策略下，重型本地插件先登记为 deferred，不随会话启动 acquire；
+        // 等首条真实用户回合调用 startLazyServers() 再拉起。
+        deferredServers.clear();
+        const lazyEntries: Array<readonly [string, McpServerConfig]> = [];
+        const eagerEntries: Array<readonly [string, McpServerConfig]> = [];
+        for (const entry of eager) {
+          if (connectOptions.deferLazyServers && isLazyStartPlugin(entry[1])) lazyEntries.push(entry);
+          else eagerEntries.push(entry);
+        }
+        for (const [serverName, config] of lazyEntries) deferredServers.set(serverName, config);
+        const { signal: _callerSignal, ...poolOwnedOptions } = connectOptions;
+        deferredConnectOptions = poolOwnedOptions;
+        const eagerConnecting = eagerEntries.map(([serverName, config]) =>
           acquire(serverName, config, connectOptions),
         );
         void (async () => {
@@ -706,7 +734,6 @@ export function createMcpConnectionPool(options: McpConnectionPoolOptions): McpC
                 async () => {
                   signal.throwIfAborted();
                   // 连接归池所有，不把单次 caller 的 signal 传给池内连接，避免取消等待误杀共享 entry。
-                  const { signal: _callerSignal, ...poolOwnedOptions } = connectOptions;
                   await acquire(serverName, config, poolOwnedOptions);
                 },
                 { signal },
@@ -721,6 +748,22 @@ export function createMcpConnectionPool(options: McpConnectionPoolOptions): McpC
         await Promise.all(eagerConnecting);
         callerSignal(connectOptions.signal).throwIfAborted();
         return await wait(snapshot(), callerSignal(connectOptions.signal));
+      },
+      async startLazyServers(): Promise<void> {
+        if (leaseClosed || closed || deferredServers.size === 0) return;
+        const pending = [...deferredServers];
+        deferredServers.clear();
+        // 连接归池所有：不传 caller signal、也不等连接完成（调用方回合不阻塞）。
+        await Promise.allSettled(
+          pending.map(async ([serverName, config]) => {
+            try {
+              await acquire(serverName, config, deferredConnectOptions);
+            } catch {
+              // 单个插件连接失败只反映在自身状态里，不影响其余插件与回合。
+            }
+          }),
+        );
+        if (!leaseClosed && !closed) notifySnapshot();
       },
       async connectServer(
         serverName: string,

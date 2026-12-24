@@ -143,6 +143,7 @@ import type {
   EditPendingInputOptions,
   EditPendingInputResult,
   LockPendingInputEditResult,
+  McpStartupPolicy,
 } from "./types.js";
 import type { AgentRuntimeInternal } from "./internal.js";
 import { InMemoryRuntimeTaskRegistry, type RuntimeTaskRegistry } from "../runtime-task/registry.js";
@@ -230,6 +231,7 @@ export class AgentRuntime {
    * 后续状态读取（classifyServer、WaitForMcpServers、工具目录）只读它。
    */
   private mcpSession?: McpSession;
+  private mcpStartupPolicy: McpStartupPolicy;
   private residencyBlockingWorkCount = 0;
   private readonly residencyBlockingWork = new Set<Promise<unknown>>();
   private ownedWorkClose?: Promise<void>;
@@ -383,6 +385,7 @@ export class AgentRuntime {
     this.contextSourcePort = deps.contextSourcePort;
     this.skillPort = deps.skillPort;
     this.mcpPort = deps.mcpPort;
+    this.mcpStartupPolicy = deps.mcpStartupPolicy ?? "blocking";
     // 会话级 MCP 视图。启动流程仍走 methods/mcp.ts 的 startMcpStartup（含本地日志与
     // workspace 隔离），但启动结果与后续状态都经这里读；configuration 每轮从 config.mcp 取，
     // 未接 McpConfigurationSource 时不订阅外部变更（见 docs/mcp/mcp-session-and-wait-tool.md）。
@@ -400,6 +403,8 @@ export class AgentRuntime {
           workingDirectory: this.workingDirectory,
           workspaceIdentity: config.workspaceIdentity?.toString(),
           ...(config.workspaceKey ? { workspaceKey: config.workspaceKey } : {}),
+          // 用到才连：仅交互入口的 background 策略推迟重型本地插件，等首条真实用户回合再拉起。
+          deferLazyServers: this.mcpStartupPolicy === "background",
         },
         logger: this.logger,
         trackStartup: (promise) => runtime.trackResidencyBlockingWork(promise),

@@ -380,6 +380,8 @@ export async function runZCodeProtocolAgent(
                   }),
               }
             : {}),
+          // 桌面交互入口：首个请求不等全部 MCP server，自动任务轮次仍由 runtime 改为等待。
+          mcpStartupPolicy: "background",
           skillCatalogSourceRegistry,
           providerEndpointRoutingPort,
           officialCommandEnv: (sessionId, workspace, observer) =>
