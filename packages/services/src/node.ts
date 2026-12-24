@@ -42,6 +42,7 @@ export type {
 } from "#src/app-control/contract.js";
 export { createRemoteProjectService } from "#src/remote-projects/index.js";
 import { getZCodeDataRootDir as projectDataRoot } from "#src/paths.js";
+import { REACTOR_DESKTOP_POLICY_FILE_NAME, REACTOR_DESKTOP_POLICY_PATH_ENV } from "@zcode/shared";
 import { getDataBaseDir, getTasksIndexDatabasePath } from "#src/paths.js";
 import { createGitWorktreeRepo } from "#src/git/managed-worktree/index.js";
 import { createGitCommandProvider } from "#src/git/providers/gitCommandProvider.js";
@@ -3113,7 +3114,25 @@ export function createLocalServices(options: {
       // Host 是旧配置迁移的唯一写入者。Agent spawn 前等待初始化完成，避免 Worker
       // 先拿到尚不存在的 provider_config.json 并发布短暂空 Registry。
       await providerConfigRuntime.start();
+      // 企业受管会话（本地持有 Server-V2 令牌、未登出，含离线 token 过期但仍有本地凭据）：
+      // 显式给 Agent 注入策略文件路径，使 CLI 在策略尚未首次落盘/文件损坏时按办公 fail-closed。
+      // 登出/未登录/本地应急模式没有令牌，不注入该变量，保持本地独立使用原行为。
+      let managedPolicyEnv: Record<string, string> = {};
+      try {
+        const tokensRaw = await credentialService.load(SERVER_V2_CREDENTIAL_KEYS.tokens);
+        if (tokensRaw?.trim()) {
+          managedPolicyEnv = {
+            [REACTOR_DESKTOP_POLICY_PATH_ENV]: join(
+              projectDataRoot(),
+              REACTOR_DESKTOP_POLICY_FILE_NAME,
+            ),
+          };
+        }
+      } catch {
+        // 凭据读取异常不阻断 Agent spawn；CLI 仍会读默认同路径策略文件。
+      }
       return {
+        ...managedPolicyEnv,
         ...buildAgentRuntimeEnv({
           httpProxy: agentNetwork.httpProxy,
           noProxy: agentNetwork.noProxy,

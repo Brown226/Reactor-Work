@@ -497,7 +497,15 @@ export function parseReactorDesktopPolicyFile(raw: unknown): ReactorDesktopPolic
  * 强制点读取的口径：只读快照来源。CLI 的权限闸与出网闸都通过它取策略，
  * 缺省（未注入 / 文件不存在 / 未登录）一律返回 null = 不限制。
  */
+/** Host 显式给 Agent 注入策略文件路径的环境变量名（企业受管策略模式信号；本地独立启动不设）。 */
+export const REACTOR_DESKTOP_POLICY_PATH_ENV = "REACTOR_DESKTOP_POLICY_PATH";
+
 export interface ReactorDesktopPolicySource {
-  /** 当前生效策略；null = 无策略（不限制）。**必须同步**：它在权限热路径上。 */
+  /** 当前生效策略；null = 无策略（不限制，除非 required=true）。**必须同步**：它在权限热路径上。 */
   current(): ReactorDesktopPolicy | null;
+  /**
+   * true = 企业受管会话要求策略必须存在：current() 暂为 null（尚未首次落盘/文件损坏）时，
+   * 开发能力门禁按办公策略 fail-closed，而不是退回无策略放行。本地独立使用为 false。
+   */
+  readonly required?: boolean;
 }

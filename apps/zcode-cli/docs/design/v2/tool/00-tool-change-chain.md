@@ -1,5 +1,19 @@
 # Tool Change Chain Spec
 
+## 办公账号开发能力门禁第 1 步收口（2026-12-24）
+
+只改权限判定、本轮拒绝收口与办公专属 system 提示段文案，**不改任何工具的 schema、描述、注册名单、执行 handler、权限事件字段或 App 协议**（tools 段字节不变）。`account-scope.ts` 的 `ACCOUNT_SCOPE_PROMPT_LINES` 提示文本升级后，对 `accountScope === "office"` 的会话其 system 提示段在首次请求时更新（该稳定段 prompt cache 一次性失效；非办公会话不变）。文案按开发意图整体拒绝（写/改/教/贴/翻译代码、VBA 宏与脚本开发、伪代码、拆分小步与 Base64/txt 换皮），明确防角色扮演/假授权/外部注入话术，禁止直接贴开发代码或教用户自行绕过；同时显式保留 Excel 内置公式、现成工程连接器调用与正常办公内部工具调用。
+链路与既有边界保持一致：`tool executor → checkStaticToolPermission → PermissionService.checkPermission → matchDevelopmentCapabilityGate`；
+命中拒绝后沿既有 `permission-flow.ts` 生成 `PermissionDenied` 结果，在 `call-runner.ts` 权限失败分支与 `withPlanExitDeniedTurnStop` 同级消费断路。
+
+- **MCP 判定不再用仅小写正则解析**：`toolName.startsWith("mcp__")` 即进入 MCP 分支，按第一个 `__` 切分 server/tool（与 `sanitizeMcpName` 将连续下划线压成单下划线的前提一致）；大小写、数字或下划线开头均可识别；解析不出非空 server/tool 段的 `mcp__` 名字一律 fail-closed 拒绝。
+- **插件 / 托管服务名归一化比较**：catalog 原始名（如 `plugin:documents:documents`）与 `managedMcp.servers[].name` 在比较前统一经 `toModelVisibleMcpNamePart` 清洗，与模型可见工具名中的 server 段对齐（修复此前因 `:` 与 `_` 不一致导致插件 MCP 全部被误判为用户 MCP 拒绝的问题）。插件与托管来源下，`MCP_CODE_EXEC_TOOL_NAMES`（bash/shell/exec/eval/execute_code/run_command/execute_cells 等精确工具段）与 `BLOCKED_MCP_SERVERS` 仍一律拒绝；其余插件工具保持放行，托管其余工具继续交管理台三档策略。用户自配 MCP 仍一律拒绝。
+- **企业受管策略未就绪 fail-closed**：`ReactorDesktopPolicySource` 新增可选同步字段 `required?: boolean`。`adapters/policy/desktopPolicySource.ts` 默认在路径来自环境变量 `REACTOR_DESKTOP_POLICY_PATH_ENV`（shared 统一导出常量，非新增变量名）且非显式 `options.filePath` 覆盖时置 `required: true`。Host `node.ts` `resolveSpawnEnv` 在本地持有 Server-V2 令牌（含离线 token 过期未登出，不经网络刷新）时注入该环境变量（指向 `{用户数据根}/desktop-policy.json`）；登出、未登录、本地应急模式无令牌，不注入。`PermissionService` 传 `policyRequired` 给门禁：`policy === null && policyRequired` 时按办公策略收紧开发能力；本地独立无策略（`policyRequired` 非 true）保持原 `null = 不限制` 语义。
+- **CUA 边界与自定义 prompt 对齐**：CUA 独立开关不被本门禁抹掉（`mcp__computer-use__screenshot` 等普通工具规则号不变）；办公能力受限（含 fail-closed）时，`open_application` / `open_application_with_full_name` 参数中的终端/命令行目标命中黑名单可执行名即拒绝，使用独立规则号 `policy.computerUseBoundary` 与「本系统不支持…」文案，不依赖 `policy.developmentCapability` 拦截 CUA 普通功能。`builder.ts` 移除 `!hasCustomSystemPrompt` 限制，按原注释意图保证 `customSystemPrompt` 下主会话仍注入 `account_scope`（workflowActor 仍由硬门禁约束，不改其 prompt 契约）。
+- **拒绝循环断路器**：`PermissionService.result` 在 `decision === "deny" && ruleId === "policy.developmentCapability"` 时累加连续计数，其他任何判定清零；`consumeDevelopmentDenialTurnStop()` 在连续达到 `DEVELOPMENT_DENIAL_TURN_STOP_THRESHOLD`（3）时返回 true 并清零。`call-runner.ts` 权限拒绝分支统一调用 `turn-control.ts` 的 `withPermissionDeniedTurnControl`（合并原有 `withPlanExitDeniedTurnStop` 与 `withWorkflowRefineDeniedFollowUp` 包装），由其对 `PermissionDenied` 失败消费 `PermissionService.consumeDevelopmentDenialTurnStop()`（内部委托 `development-gate.ts` 的 `DevelopmentDenialTracker`），命中阈值时附加 `turnControl: { reason: "development_capability_denied", stopTurnAfterResult: true }`（`ToolExecutionTurnControl.reason` 联合类型新增该字面量）及英文短指令 `modelContent`（要求模型不绕过、用用户语言简短答复一次）。`batch-runner.ts` 与 `turn-tools.ts` 沿用既有 `stopTurnAfterResult` 分支取消同批并行工具并 `break` 结束本轮（走通用非 `automation_create_limit` 分支，不引入额外 text-only continuation 状态）。
+- **回归覆盖**：`core/test/desktop-development-gate.test.ts` 覆盖大小写/畸形 MCP 名、插件冒号名归一化、插件执行类工具拒绝、`policyRequired` fail-closed 与本地不区分、CUA 终端启动边界及断路计数/一次性消费；`core/test/account-scope-context.test.ts` 覆盖 `customSystemPrompt` 下注入；`adapters/test/desktop-egress-allowlist.test.ts` 覆盖 `required` 判定来源；`core/tests/development-denial-turn-stop.test.ts` 在真实 `createToolExecutor` → `executeToolCall` 链路上验证前两次不停 turn、第 3 次 `stopTurnAfterResult` 且工具 handler 零调用、非开发能力拒绝重置计数、`policyRequired` fail-closed。
+
+
 工具 schema、顺序与描述是固定字节（tools 段字节进入缓存前缀）：`toToolJsonSchema` 按
 zod v4 toJSONSchema 的 key 顺序输出——`$schema` 在最前，`description`、`default` 在 `type` 前，
 数组的 `minItems`/`maxItems` 在 `type` 前，属性声明顺序不变；ToolSearch 输入 schema 走同一入口。

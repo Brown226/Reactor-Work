@@ -57,3 +57,15 @@ CLI/runtime -> 原始事件与任务状态（本阶段不参与）
 ## 验收
 
 见 [账号能力与统一窗口验证](../testing/general-coding-mode-verification.md)。桌面用例：`packages/desktop/test/e2e/ui-shell/navigation/account-capability-window.test.ts`。
+
+
+## 执行侧硬门禁：企业策略未就绪与诱导对抗第 1 步收口（2026-12-24）
+
+展示层 `developmentAllowed` 的 `null` 与执行侧 `policy` 为 `null` 的关系分开看：未登录/本地独立使用时 Host 会删除策略文件，CLI 无策略不限制；而企业已登录会话只要本地还持有 Server-V2 令牌（含内网离线 token 过期尚未刷新成功、尚未登出），Host `resolveSpawnEnv` 就会给 Agent 显式注入 `REACTOR_DESKTOP_POLICY_PATH` 指向 `desktop-policy.json`，CLI 的 `desktopPolicySource.required` 为 `true`。此时若策略文件尚未首次落盘或损坏导致 `current()` 为 `null`，开发能力门禁（`policy.developmentCapability`）按办公账号 fail-closed，不允许在“策略未就绪”窗口抢跑 Bash 网络/部署命令、WebFetch、代码工具或自配 MCP。一旦服务端策略落盘（拉取失败 Host 会 `markStale` 保留上一份，不会删文件），立即按实际策略恢复。
+
+其他执行侧不变量：
+- 自配 MCP 对办公账号一律拒绝，服务名解析大小写与格式不敏感于黑名单绕过（`mcp__` 开头解析失败即拒）；
+- 插件与托管 MCP 的服务名先按模型工具名规则清洗再比对，且其中的代码/命令执行类工具段对办公账号一律拒绝（四件套文档解析、工程连接器具名脚本能力保留）；
+- `computerUseAllowed` 独立开关不被开发能力门禁否决；办公账号即使获准使用 CUA，也禁止用 `open_application` 启动终端/命令行程序（`policy.computerUseBoundary`）；
+- 主会话即使配置了自定义 `systemPrompt`，也会注入办公能力边界软约束段（硬边界仍以权限门禁为准）；
+- 同一 `PermissionService` 内连续 3 次被 `policy.developmentCapability` 拒绝，本轮工具循环熔断（`stopTurnAfterResult`），模型收到不得换工具/编码绕过的收口指令并用一句话告知用户不支持。

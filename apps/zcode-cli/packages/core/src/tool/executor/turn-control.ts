@@ -16,6 +16,41 @@ const AUTOMATION_CREATE_LIMIT_MODEL_MESSAGE =
   "This limit cannot be recovered automatically in the current turn. Do not list, delete, overwrite, " +
   "retry, or use another tool. Reply once in the user's language that they must manually delete an " +
   "existing task on the Automations page and then retry.";
+const DEVELOPMENT_CAPABILITY_STOP_MODEL_MESSAGE =
+  "The requested operation is not supported in this environment. Repeated attempts have been stopped " +
+  "for the current turn. Do not retry, encode or wrap the command, switch tools, or use scripts or " +
+  "subagents to bypass the restriction. Reply once briefly in the user's language that the system " +
+  "does not support this operation.";
+
+/**
+ * 权限拒绝结果统一收口：叠加 plan/workflow 拒绝后续后，再消费开发能力拒绝断路计数。
+ * 连续开发能力拒绝达到阈值时返回 stopTurnAfterResult（走 turn-tools 通用 break 分支结束本轮），
+ * batch-runner 同时据此取消同批剩余并行工具，不再给模型换编码/换工具重试的机会。
+ */
+export function withPermissionDeniedTurnControl(
+  result: ToolExecutionResult,
+  options: { mode: CollaborationMode; planEnabled?: boolean; toolName: string },
+  permissionService: { consumeDevelopmentDenialTurnStop(): boolean },
+): ToolExecutionResult {
+  const denied = withWorkflowRefineDeniedFollowUp(
+    withPlanExitDeniedTurnStop(result, options),
+    { toolName: options.toolName },
+  );
+  if (
+    denied.error?.type !== CoreErrorType.PermissionDenied ||
+    !permissionService.consumeDevelopmentDenialTurnStop()
+  ) {
+    return denied;
+  }
+  return {
+    ...denied,
+    modelContent: DEVELOPMENT_CAPABILITY_STOP_MODEL_MESSAGE,
+    turnControl: {
+      reason: "development_capability_denied",
+      stopTurnAfterResult: true,
+    },
+  };
+}
 
 export function withAutomationCreateLimitTurnStop(
   result: ToolExecutionResult,

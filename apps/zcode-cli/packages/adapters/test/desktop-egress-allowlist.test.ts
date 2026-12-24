@@ -134,3 +134,29 @@ test("策略文件：损坏内容不解释成限制", async (t) => {
   await writeFile(filePath, "{ not json", "utf8");
   assert.equal(source.current(), null);
 });
+
+test("策略源 required：Host 环境变量注入策略路径时标记必须策略；本地默认 false", async (t) => {
+  const { REACTOR_DESKTOP_POLICY_PATH_ENV } = await import("@zcode/shared");
+  const dir = await mkdtemp(join(tmpdir(), "reactor-policy-required-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const filePath = join(dir, "desktop-policy.json");
+
+  const managed = createDesktopPolicySource({
+    env: { [REACTOR_DESKTOP_POLICY_PATH_ENV]: filePath },
+  });
+  assert.equal(managed.required, true, "Host 注入策略路径环境变量时 required=true");
+  assert.equal(managed.current(), null, "文件未首次落盘时 current() 为 null，交由门禁 fail-closed");
+
+  // 文件损坏/不可解析时也为 null（由 required 让门禁 fail-closed），本地默认 source 仍 required=false。
+  await writeFile(filePath, "broken", "utf8");
+  assert.equal(managed.current(), null);
+
+  const local = createDesktopPolicySource({ env: {} });
+  assert.equal(local.required, false, "本地无 env 注入时 required=false");
+  const explicitFile = createDesktopPolicySource({ filePath });
+  assert.equal(
+    explicitFile.required,
+    false,
+    "测试显式 filePath 覆盖时默认 required=false，保持旧契约",
+  );
+});

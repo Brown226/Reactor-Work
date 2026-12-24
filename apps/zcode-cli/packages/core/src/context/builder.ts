@@ -136,7 +136,9 @@ export class ContextBuilder {
     //
     // 例外：办公账号的能力边界段不受 custom prompt 影响——它是账号安全边界，不是产品
     // 文案。自定义 prompt 会把整段替换掉，边界必须仍然在场。
-    if (!hasCustomSystemPrompt && !isWorkflowActor && this.config.accountScope === "office") {
+    // 修复：代码此前带了 `!hasCustomSystemPrompt`，与上方注释相反——用户配置自定义 systemPrompt
+    // 后办公边界段反而消失（提示注入常诱导把要求写进自定义 prompt）。按注释意图移到 custom 分支外。
+    if (!isWorkflowActor && this.config.accountScope === "office") {
       sections.push(buildAccountScopeSection());
     }
 

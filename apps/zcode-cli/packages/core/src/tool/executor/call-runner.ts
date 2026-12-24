@@ -57,9 +57,9 @@ import { createToolModelStatusSink, withDefaultToolModelStatusSink } from "./mod
 import { runToolCallWithTelemetry } from "./telemetry.js";
 import {
   withAutomationCreateLimitTurnStop,
+  withPermissionDeniedTurnControl,
   withPlanExitDeniedTurnStop,
   withTerminalToolTurnStop,
-  withWorkflowRefineDeniedFollowUp,
 } from "./turn-control.js";
 import { mergeToolExecutionTelemetry, readToolExecutionTelemetry } from "../handlers/tool-perf.js";
 import type { ToolExecuteOptions, ToolExecutorDeps } from "./types.js";
@@ -433,14 +433,9 @@ async function executeToolCallImpl(
     );
     if (!permissionResult.allowed) {
       const result = withHookAdditionalContexts(
-        withWorkflowRefineDeniedFollowUp(
-          withPlanExitDeniedTurnStop(permissionResult.result, {
-            mode,
-            planEnabled: deps.sessionModePort?.isPlanEnabled?.(),
-            toolName: canonicalToolCall.name,
-          }),
-          { toolName: canonicalToolCall.name },
-        ),
+        withPermissionDeniedTurnControl(permissionResult.result, {
+          mode, planEnabled: deps.sessionModePort?.isPlanEnabled?.(), toolName: canonicalToolCall.name,
+        }, deps.permissionService),
         await formatPreToolHookContexts(),
       );
       if (result.error?.type === CoreErrorType.PermissionDenied) {

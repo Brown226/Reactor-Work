@@ -26,7 +26,7 @@ import {
   type ReactorDesktopPolicySource,
 } from "@zcode/shared";
 import { resolvePlanModeTransitionPermission } from "./plan-mode-policy.js";
-import { matchDevelopmentCapabilityGate } from "./development-gate.js";
+import { DevelopmentDenialTracker, matchDevelopmentCapabilityGate } from "./development-gate.js";
 import { webFetchRuleSubjects, wildcardToRegExp } from "./rule-matching.js";
 import { isPreapprovedWorkflowDraftWrite } from "./workflow-draft-path.js";
 import { applyPermissionUpdates } from "../tool/executor/permission-rules.js";
@@ -120,6 +120,8 @@ export class PermissionService {
   private sessionRules: PermissionRuleset = { version: 1 };
   /** 最近一次见到的组织策略版本（治理吸收第二批）：undefined = 从未见过（老服务端/未登录）。 */
   private lastPolicyVersion: string | undefined;
+  /** 连续开发能力拒绝计数器：其他判定即清零，供本轮工具循环断路器消费。 */
+  private readonly developmentDenials = new DevelopmentDenialTracker();
 
   constructor(private config: PermissionConfig = defaultPermissionConfig) {}
 
@@ -169,6 +171,7 @@ export class PermissionService {
     // 放在一切模式语义之前，yolo 与会话级 always-allow 都不能绕。
     const developmentGate = matchDevelopmentCapabilityGate(policy, context.toolName, context.input, {
       pluginMcpServers: this.config.pluginMcpServerNames,
+      policyRequired: this.config.desktopPolicy?.required === true,
     });
     if (developmentGate) {
       return this.deny(context, capability, developmentGate.ruleId, developmentGate.reason);
@@ -928,6 +931,11 @@ export class PermissionService {
     return this.result("deny", context, capability, ruleId, reason);
   }
 
+  /** 连续开发能力拒绝达到阈值时消费一次并清零（供工具执行器请求本轮停止）。 */
+  consumeDevelopmentDenialTurnStop(): boolean {
+    return this.developmentDenials.consumeTurnStop();
+  }
+
   private result(
     decision: PermissionBehavior,
     context: PermissionContext,
@@ -935,6 +943,7 @@ export class PermissionService {
     ruleId: string,
     reason?: string,
   ): PermissionDecisionResult {
+    this.developmentDenials.record(decision, ruleId);
     return {
       decision,
       allowed: decision === "allow",
