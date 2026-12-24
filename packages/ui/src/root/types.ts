@@ -93,6 +93,11 @@ export interface RootProps {
    */
   lockedServerUrl?: string;
   /**
+   * 预填的服务端地址：仅作为登录页「服务端地址」输入框的初始值，字段仍可见、可编辑。
+   * 桌面端由安装包内置预设（server-preset.json）经 main 启动参数传入；未提供时不预填。
+   */
+  initialServerUrl?: string;
+  /**
    * 是否启用「我的空间」入口（每用户 1GB 空间的资产管理面板）。
    * Web 宿主传 true；桌面端不传 → 不渲染入口，行为零变化。
    */

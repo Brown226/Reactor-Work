@@ -17,6 +17,7 @@ export function EnterpriseLoginScreen({
   onComplete,
   showWindowControls = false,
   lockedServerUrl,
+  initialServerUrl,
 }: {
   onComplete: (reason: LoginCompleteReason) => void | Promise<void>;
   /** 自绘标题栏平台（Windows / 非 macOS 桌面）必须显示最小化/最大化/关闭，否则登录页无法关窗或缩窗。 */
@@ -26,6 +27,11 @@ export function EnterpriseLoginScreen({
    * 传入后登录页不再显示地址输入框；桌面端不传，保持可编辑。
    */
   lockedServerUrl?: string;
+  /**
+   * 预填的服务端地址（桌面端安装包内置预设）。登录页里该地址区默认折叠成一行摘要，
+   * 点开可查看/修改；不传时地址输入框照常平铺显示。
+   */
+  initialServerUrl?: string;
 }) {
   const { intl } = useZCodeIntl();
 
@@ -56,6 +62,7 @@ export function EnterpriseLoginScreen({
             variant="login"
             onLoggedIn={() => onComplete("enterprise")}
             {...(lockedServerUrl?.trim() ? { lockedServerUrl } : {})}
+            {...(initialServerUrl?.trim() ? { initialServerUrl } : {})}
           />
         </div>
 

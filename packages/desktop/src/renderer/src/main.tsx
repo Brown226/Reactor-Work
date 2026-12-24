@@ -142,6 +142,7 @@ const supportsSettings = readBooleanFlag("supportsSettings", true);
 const initialWorkspaceAbsPath = readStringFlag("initialWorkspacePath");
 const initialWorkspacePurpose = readStringFlag("initialWorkspacePurpose");
 const unavailableWorkspacePath = readStringFlag("unavailableWorkspacePath");
+const initialServerUrl = readStringFlag("initialServerUrl");
 const windowKind = readStringFlag("windowKind");
 const initialLocaleFlag = readStringFlag("locale");
 const initialLocale: Locale = isLocale(initialLocaleFlag) ? initialLocaleFlag : DEFAULT_LOCALE;
@@ -399,6 +400,7 @@ function initializeBusinessRoot(port: MessagePort): void {
             initialWorkspacePurpose === "conversation" ? "conversation" : "project"
           }
           unavailableWorkspacePath={unavailableWorkspacePath}
+          initialServerUrl={initialServerUrl}
         />
       </ZCodeIntlProvider>
     </AppErrorBoundary>,

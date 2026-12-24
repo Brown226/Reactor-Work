@@ -17,7 +17,14 @@
  * 登录页与设置页都固定使用账号密码表单，不再提供「旧版登录 / 新版登录」切换。
  * 从 1.5 起全面迁移到 Server-V2 协议，由 Host 启动时固定装配。
  */
-import { EyeIcon, EyeOffIcon, Loader2, LogIn, TriangleAlertIcon } from "lucide-react";
+import {
+  ChevronDownIcon,
+  EyeIcon,
+  EyeOffIcon,
+  Loader2,
+  LogIn,
+  TriangleAlertIcon,
+} from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { isCredentialDecryptError } from "@zcode/shared";
 // 应急口令判定要在 UI 层也用同一份常量：不能在这里另抄一个字符串，
@@ -28,10 +35,12 @@ import {
   TID_REACTOR_SERVER_PASSWORD_INPUT,
   TID_REACTOR_SERVER_STATUS,
   TID_REACTOR_SERVER_URL_INPUT,
+  TID_REACTOR_SERVER_URL_TOGGLE,
   TID_REACTOR_SERVER_USERNAME_INPUT,
 } from "@zcode/shared/test-ids";
 import { Alert, AlertDescription } from "@/components/ui/alert.js";
 import { Button } from "@/components/ui/button.js";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible.js";
 import { Input } from "@/components/ui/input.js";
 import { useReactorServer } from "@/hooks/useReactorServer.js";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
@@ -47,6 +56,7 @@ export function ReactorServerLoginForm({
   onLoggedIn,
   submitLabelId = "settings.reactorServer.login",
   lockedServerUrl,
+  initialServerUrl,
 }: {
   variant: ReactorServerLoginFormVariant;
   /** 登录成功后的收尾动作（设置页用来刷新状态，登录页用来进入工作区）。 */
@@ -58,14 +68,27 @@ export function ReactorServerLoginForm({
    * 桌面端不传 → 完全保持原有行为（用户可编辑地址）。
    */
   lockedServerUrl?: string;
+  /**
+   * 预填的服务端地址。作为「服务端地址」输入框的初始值，用户可随时改指向另一台服务端。
+   * 登录页传入时地址区默认折叠为一行摘要（点开可查看/修改）；未提供时地址框照常平铺显示。
+   * 来源：安装包内置的 server-preset.json（桌面端 main 经 loadWindow 的 query 传入）。
+   */
+  initialServerUrl?: string;
 }) {
   const { intl } = useZCodeIntl();
   const { status, busy, error, loginWithPassword } = useReactorServer();
-  const [serverUrl, setServerUrl] = useState(lockedServerUrl?.trim() ?? "");
+  const [serverUrl, setServerUrl] = useState(
+    lockedServerUrl?.trim() || initialServerUrl?.trim() || "",
+  );
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [passwordVisible, setPasswordVisible] = useState(false);
+  // 登录页：安装包预置了服务端地址时，地址区默认折叠成一行摘要（点开可看可改）。
+  const [serverSettingsOpen, setServerSettingsOpen] = useState(false);
   const configuredServerUrl = status?.serverUrl ?? null;
+  // 仅桌面端「安装包预置地址」这条路径才折叠；没预置（普通安装）时地址框照常显示，
+  // 否则首次登录的人连填地址的地方都找不到。锁定地址（Web 端）本来就不显示地址区。
+  const hasPresetServerUrl = !lockedServerUrl?.trim() && Boolean(initialServerUrl?.trim());
   useEffect(() => {
     if (!configuredServerUrl) return;
     // 已配置过地址时回填成草稿，省掉每次重新登录手抄内网地址；
@@ -324,8 +347,55 @@ export function ReactorServerLoginForm({
         {/* 登录页不显示地址说明：首次登录的人还没有"网关端口"的概念，
             这行只会增加噪音；设置页仍保留该说明（见下方 settings 变体）。
             锁定地址时整块隐藏：Web 端的地址由 web 容器下发，用户无从选择，
-            展示一个不可编辑的内网服务名只会让人困惑。 */}
-        {lockedServerUrl?.trim() ? null : (
+            展示一个不可编辑的内网服务名只会让人困惑。
+            安装包预置了地址（桌面端）时默认折叠成一行摘要：登录只要填账号密码，
+            点开仍能查看和修改地址，地址有出入时用户可以自行改。 */}
+        {lockedServerUrl?.trim() ? null : hasPresetServerUrl ? (
+          <Collapsible open={serverSettingsOpen} onOpenChange={setServerSettingsOpen}>
+            <CollapsibleTrigger asChild>
+              <button
+                type="button"
+                data-testid={TID_REACTOR_SERVER_URL_TOGGLE}
+                className="flex w-full items-center gap-2 rounded-lg border border-border bg-surface px-3 py-2 text-left text-ui-sm text-foreground-subtle transition-colors hover:border-border-hover hover:bg-hover"
+              >
+                <span className="shrink-0">
+                  {intl.formatMessage({ id: "settings.reactorServer.serverUrl" })}
+                </span>
+                <span
+                  className="min-w-0 flex-1 truncate text-right font-mono text-ui-xs"
+                  title={serverUrl}
+                >
+                  {serverUrl}
+                </span>
+                <ChevronDownIcon
+                  aria-hidden="true"
+                  className={`size-3.5 shrink-0 transition-transform ${
+                    serverSettingsOpen ? "rotate-180" : ""
+                  }`}
+                />
+              </button>
+            </CollapsibleTrigger>
+            <CollapsibleContent>
+              <div className="pt-3">
+                <LoginField label={intl.formatMessage({ id: "settings.reactorServer.serverUrl" })}>
+                  <Input
+                    size="lg"
+                    autoFocus
+                    data-testid={TID_REACTOR_SERVER_URL_INPUT}
+                    value={serverUrl}
+                    disabled={isBusy || entering}
+                    placeholder={intl.formatMessage({
+                      id: "settings.reactorServer.serverUrlPlaceholder",
+                    })}
+                    className="h-10 font-mono"
+                    onChange={(event) => setServerUrl(event.target.value)}
+                    onKeyDown={onEnter}
+                  />
+                </LoginField>
+              </div>
+            </CollapsibleContent>
+          </Collapsible>
+        ) : (
           <LoginField label={intl.formatMessage({ id: "settings.reactorServer.serverUrl" })}>
             <Input
               size="lg"

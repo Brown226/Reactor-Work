@@ -49,7 +49,7 @@ import {
   safeStorage,
 } from "electron";
 import { randomUUID } from "node:crypto";
-import { mkdirSync, readdirSync } from "node:fs";
+import { mkdirSync, existsSync, readdirSync, readFileSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { BroadcastHub } from "./broadcastHub.js";
 import { bindDatabaseStartupRelay } from "./databaseStartupRelay.js";
@@ -85,6 +85,8 @@ export interface WindowBootstrapOptions {
   unavailableWorkspacePath?: string;
   windowKind?: "main" | "update-status";
   locale?: string;
+  /** 预填到登录页「服务端地址」输入框的初始值（可编辑）；未传时读 userData 下的 server-preset.json。 */
+  initialServerUrl?: string;
 }
 
 export interface HostInitMessage {
@@ -210,6 +212,34 @@ export function prewarmHostCompileCache(hostProcessLocalEnv: Record<string, stri
   }
 }
 
+export const SERVER_PRESET_FILE_NAME = "server-preset.json";
+
+/**
+ * 读取安装包内置的服务端地址预设：`<userData>/server-preset.json`（形如
+ * `{ "serverUrl": "http://10.x.x.x:8791" }`）。
+ *
+ * 由「安装包后处理工具」生成的壳在安装前写入，登录页只把它当输入框初始值（可继续编辑）。
+ * 文件不存在、解析失败或不是 http/https 地址时返回 undefined —— 保持登录页原行为，
+ * 绝不让损坏的预设阻断启动。
+ */
+export function readServerPresetUrl(): string | undefined {
+  try {
+    const presetPath = join(app.getPath("userData"), SERVER_PRESET_FILE_NAME);
+    if (!existsSync(presetPath)) return undefined;
+    const parsed: unknown = JSON.parse(readFileSync(presetPath, "utf8"));
+    if (parsed == null || typeof parsed !== "object") return undefined;
+    const serverUrl = (parsed as { serverUrl?: unknown }).serverUrl;
+    if (typeof serverUrl !== "string") return undefined;
+    const url = serverUrl.trim();
+    if (!url) return undefined;
+    const candidate = new URL(url);
+    if (candidate.protocol !== "http:" && candidate.protocol !== "https:") return undefined;
+    return url;
+  } catch {
+    return undefined;
+  }
+}
+
 export function loadWindow(
   win: BrowserWindow,
   page: "index" | "login" = "index",
@@ -226,6 +256,7 @@ export function loadWindow(
       unavailableWorkspacePath: bootstrap?.unavailableWorkspacePath,
       windowKind: bootstrap?.windowKind,
       locale: bootstrap?.locale,
+      initialServerUrl: bootstrap?.initialServerUrl ?? readServerPresetUrl(),
     }).filter((entry): entry is [string, string] => entry[1] != null),
   );
 

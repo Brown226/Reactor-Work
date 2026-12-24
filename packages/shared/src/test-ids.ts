@@ -999,6 +999,8 @@ export const TID_REACTOR_SERVER_STATUS = "reactor-server-status";
 export const TID_REACTOR_SERVER_SYNC_MODELS = "reactor-server-sync-models";
 /** 企业服务端登录表单（设置页分区与首启登录页共用同一份实现）：服务端地址输入框 */
 export const TID_REACTOR_SERVER_URL_INPUT = "reactor-server-url-input";
+/** 登录页预置地址折叠条（点开可查看/修改服务端地址） */
+export const TID_REACTOR_SERVER_URL_TOGGLE = "reactor-server-url-toggle";
 /** 企业服务端登录表单：企业账号 */
 export const TID_REACTOR_SERVER_USERNAME_INPUT = "reactor-server-username-input";
 /** 设置弹窗右下角「完成」按钮 */

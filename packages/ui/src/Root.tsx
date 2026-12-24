@@ -269,6 +269,7 @@ function RootInner({
   supportsEmbeddedBrowser: explicitSupportsEmbeddedBrowser,
   allowRemoteWorkspace = true,
   lockedServerUrl,
+  initialServerUrl,
   mySpaceEnabled = false,
   // [本地定制] 知识库主视图开关（宿主挂了 /api/knowledge/owned 网关才为 true）。
   knowledgeEnabled = false,
@@ -1802,6 +1803,7 @@ function RootInner({
             onComplete={handleWelcomeScreenComplete}
             showWindowControls={Boolean(isWindowsDesktop || (isDesktop && !isMacDesktop))}
             {...(lockedServerUrl?.trim() ? { lockedServerUrl } : {})}
+            {...(initialServerUrl?.trim() ? { initialServerUrl } : {})}
           />
         </Suspense>
       </RootShell>

@@ -1,0 +1,439 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Reactor 安装包 · 服务器地址注入</title>
+    <style>
+      :root {
+        --bg: #f3f5f8;
+        --card: #ffffff;
+        --text: #1c2430;
+        --muted: #6b7685;
+        --line: #dde3ea;
+        --accent: #2563eb;
+        --accent-hover: #1d4ed8;
+        --ok: #15803d;
+        --ok-bg: #effaf3;
+        --err: #b91c1c;
+        --err-bg: #fef2f2;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        background: var(--bg);
+        color: var(--text);
+        font-family: "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", system-ui, sans-serif;
+        display: flex;
+        justify-content: center;
+        padding: 36px 16px 48px;
+      }
+      .card {
+        width: 100%;
+        max-width: 680px;
+        background: var(--card);
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        padding: 28px 30px 22px;
+        box-shadow: 0 12px 40px rgba(28, 36, 48, 0.08);
+        align-self: flex-start;
+      }
+      .badge {
+        display: inline-block;
+        font-size: 12px;
+        color: var(--accent);
+        background: #eff4ff;
+        border-radius: 999px;
+        padding: 2px 10px;
+        margin-bottom: 10px;
+      }
+      h1 {
+        font-size: 21px;
+        margin: 0 0 8px;
+      }
+      .sub {
+        margin: 0 0 22px;
+        color: var(--muted);
+        font-size: 13.5px;
+        line-height: 1.65;
+      }
+      .field {
+        display: block;
+        margin-bottom: 16px;
+      }
+      .field > span {
+        display: block;
+        font-size: 13px;
+        font-weight: 600;
+        margin-bottom: 6px;
+      }
+      .field small {
+        display: block;
+        margin-top: 6px;
+        color: var(--muted);
+        font-size: 12px;
+        line-height: 1.5;
+      }
+      input[type="text"] {
+        width: 100%;
+        height: 38px;
+        padding: 0 11px;
+        font-size: 13.5px;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        color: var(--text);
+        font-family: Consolas, "Microsoft YaHei UI", monospace;
+        outline: none;
+        background: #fff;
+      }
+      input[type="text"]:focus {
+        border-color: var(--accent);
+        box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+      }
+      .row {
+        display: flex;
+        gap: 8px;
+      }
+      .row input {
+        flex: 1;
+      }
+      button {
+        font-family: inherit;
+        cursor: pointer;
+        border-radius: 8px;
+        font-size: 13.5px;
+        border: 1px solid transparent;
+        transition: background 0.12s ease, border-color 0.12s ease, opacity 0.12s ease;
+      }
+      button:disabled {
+        opacity: 0.55;
+        cursor: not-allowed;
+      }
+      .secondary {
+        height: 38px;
+        padding: 0 14px;
+        background: #fff;
+        border-color: var(--line);
+        color: var(--text);
+        white-space: nowrap;
+      }
+      .secondary:hover:not(:disabled) {
+        border-color: #b9c3cf;
+        background: #f8fafc;
+      }
+      .primary {
+        width: 100%;
+        height: 44px;
+        margin-top: 4px;
+        background: var(--accent);
+        color: #fff;
+        font-size: 15px;
+        font-weight: 600;
+      }
+      .primary:hover:not(:disabled) {
+        background: var(--accent-hover);
+      }
+      .advanced {
+        margin: 0 0 16px;
+        font-size: 13px;
+        color: var(--muted);
+      }
+      .advanced summary {
+        cursor: pointer;
+        user-select: none;
+        margin-bottom: 10px;
+      }
+      .result {
+        margin-top: 20px;
+        border-radius: 10px;
+        padding: 14px 16px;
+        font-size: 13.5px;
+        line-height: 1.7;
+      }
+      .result.hidden {
+        display: none;
+      }
+      .result.ok {
+        background: var(--ok-bg);
+        border: 1px solid #bfe8cd;
+      }
+      .result.err {
+        background: var(--err-bg);
+        border: 1px solid #f3c1c1;
+      }
+      .result h2 {
+        font-size: 14.5px;
+        margin: 0 0 8px;
+      }
+      .result.ok h2 {
+        color: var(--ok);
+      }
+      .result.err h2 {
+        color: var(--err);
+      }
+      .result .kv {
+        display: grid;
+        grid-template-columns: 76px 1fr;
+        gap: 2px 10px;
+        word-break: break-all;
+      }
+      .result .kv dt {
+        color: var(--muted);
+      }
+      .result .kv dd {
+        margin: 0;
+        font-family: Consolas, "Microsoft YaHei UI", monospace;
+      }
+      .result pre {
+        margin: 8px 0 0;
+        padding: 10px;
+        border-radius: 8px;
+        background: rgba(0, 0, 0, 0.05);
+        white-space: pre-wrap;
+        word-break: break-all;
+        font-size: 12px;
+        line-height: 1.55;
+        max-height: 220px;
+        overflow: auto;
+      }
+      .actions {
+        display: flex;
+        gap: 8px;
+        margin-top: 12px;
+      }
+      footer {
+        margin-top: 20px;
+        padding-top: 14px;
+        border-top: 1px dashed var(--line);
+        color: #98a2b0;
+        font-size: 12px;
+        display: flex;
+        justify-content: space-between;
+        gap: 12px;
+      }
+      footer button {
+        background: none;
+        border: none;
+        color: #98a2b0;
+        font-size: 12px;
+        padding: 0;
+        text-decoration: underline;
+      }
+      footer button:hover {
+        color: var(--muted);
+      }
+    </style>
+  </head>
+  <body>
+    <main class="card">
+      <div class="badge">内部后处理工具</div>
+      <h1>Reactor 安装包 · 服务器地址注入</h1>
+      <p class="sub">
+        给已经打好的 Windows 安装包预填登录页的「服务端地址」——地址框仍然可见、可改，用户只需填账号密码。原安装包一个字节不改，几秒出包。
+      </p>
+
+      <form id="form" autocomplete="off">
+        <label class="field">
+          <span>原始安装包（.exe）</span>
+          <div class="row">
+            <input
+              id="input"
+              type="text"
+              spellcheck="false"
+              placeholder="例如 packages\desktop\dist\Reactor-1.5.8-win-x64.exe"
+            />
+            <button type="button" id="pick" class="secondary">选择文件…</button>
+          </div>
+        </label>
+
+        <label class="field">
+          <span>服务器地址</span>
+          <input id="url" type="text" spellcheck="false" placeholder="http://10.102.2.39:8791" />
+          <small>必须 http:// 或 https:// 开头；会写进安装包，作为登录页「服务端地址」的初始值。</small>
+        </label>
+
+        <label class="field">
+          <span>输出文件</span>
+          <input id="out" type="text" spellcheck="false" placeholder="留空则生成到安装包同目录，文件名加 -patched" />
+          <small id="outHint">默认：安装包同目录，文件名加 -patched.exe。</small>
+        </label>
+
+        <details class="advanced">
+          <summary>高级选项</summary>
+          <label class="field">
+            <span>应用数据目录名（%APPDATA% 下）</span>
+            <input id="appDir" type="text" value="睿核智伴" spellcheck="false" />
+            <small>正式版保持「睿核智伴」；只有预览版（userData 为「睿核智伴 Preview」）才需要改。</small>
+          </label>
+        </details>
+
+        <button id="submit" type="submit" class="primary">生成 patched 安装包</button>
+      </form>
+
+      <section id="result" class="result hidden"></section>
+
+      <footer>
+        <span>本地工具 · 只在这台电脑上跑 · 不上传任何文件</span>
+        <button type="button" id="shutdown">退出工具</button>
+      </footer>
+    </main>
+
+    <script>
+      const $ = (id) => document.getElementById(id);
+      const form = $("form");
+      const inputEl = $("input");
+      const urlEl = $("url");
+      const outEl = $("out");
+      const appDirEl = $("appDir");
+      const submitEl = $("submit");
+      const pickEl = $("pick");
+      const resultEl = $("result");
+      let outTouched = false;
+      let lastAutoOut = "";
+
+      function defaultOutFor(inputPath) {
+        const trimmed = inputPath.trim();
+        if (!trimmed) return "";
+        return trimmed.replace(/\.exe$/i, "") + "-patched.exe";
+      }
+
+      function syncAutoOut() {
+        const next = defaultOutFor(inputEl.value);
+        if (!outTouched || outEl.value === lastAutoOut) {
+          outEl.value = next;
+          lastAutoOut = next;
+        }
+      }
+
+      inputEl.addEventListener("input", syncAutoOut);
+      outEl.addEventListener("input", () => {
+        outTouched = outEl.value.trim() !== "" && outEl.value !== lastAutoOut;
+        if (!outEl.value.trim()) outTouched = false;
+      });
+
+      fetch("/api/defaults")
+        .then((r) => r.json())
+        .then((d) => {
+          if (d.input) inputEl.value = d.input;
+          if (d.url) urlEl.value = d.url;
+          if (d.appDir) appDirEl.value = d.appDir;
+          syncAutoOut();
+        })
+        .catch(() => {});
+
+      pickEl.addEventListener("click", async () => {
+        pickEl.disabled = true;
+        pickEl.textContent = "选择中…";
+        try {
+          const r = await fetch("/api/pick", { method: "POST" });
+          const d = await r.json();
+          if (d.path) {
+            inputEl.value = d.path;
+            outTouched = false;
+            syncAutoOut();
+          }
+        } catch (e) {
+          showError("打开文件选择框失败：" + e.message);
+        } finally {
+          pickEl.disabled = false;
+          pickEl.textContent = "选择文件…";
+        }
+      });
+
+      function el(tag, attrs, children) {
+        const node = document.createElement(tag);
+        if (attrs) for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+        if (children != null) node.textContent = children;
+        return node;
+      }
+
+      function showError(message) {
+        resultEl.className = "result err";
+        resultEl.replaceChildren(el("h2", null, "没生成成功"), el("pre", null, message || "未知错误"));
+      }
+
+      form.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const inputPath = inputEl.value.trim();
+        const serverUrl = urlEl.value.trim();
+        if (!inputPath) {
+          showError("请先选择原始安装包");
+          inputEl.focus();
+          return;
+        }
+        if (!serverUrl) {
+          showError("请填写服务器地址（http:// 或 https:// 开头）");
+          urlEl.focus();
+          return;
+        }
+        submitEl.disabled = true;
+        submitEl.textContent = "正在生成，大约 5 秒…";
+        resultEl.className = "result hidden";
+        try {
+          const response = await fetch("/api/run", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              input: inputPath,
+              url: serverUrl,
+              out: outEl.value.trim(),
+              appDir: appDirEl.value.trim(),
+            }),
+          });
+          const data = await response.json();
+          if (!data.ok) {
+            showError([data.stderr || data.stdout || data.error || "生成失败", data.stdout && data.stderr ? data.stdout : ""].filter(Boolean).join("\n\n"));
+            return;
+          }
+          const seconds = (data.elapsedMs / 1000).toFixed(1);
+          resultEl.className = "result ok";
+          const title = el("h2", null, "已生成 ✓");
+          const kv = el("dl", { class: "kv" });
+          const rows = [
+            ["输出文件", data.outFile],
+            ["预置地址", serverUrl],
+            ["生成耗时", seconds + " 秒"],
+          ];
+          for (const [k, v] of rows) {
+            kv.append(el("dt", null, k), el("dd", null, v || "-"));
+          }
+          const actions = el("div", { class: "actions" });
+          const openBtn = el("button", { type: "button", class: "secondary" }, "打开所在文件夹");
+          openBtn.addEventListener("click", () => {
+            fetch("/api/reveal", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ path: data.outFile }),
+            }).catch(() => {});
+          });
+          const againBtn = el("button", { type: "button", class: "secondary" }, "再生成一个");
+          againBtn.addEventListener("click", () => {
+            inputEl.value = "";
+            outEl.value = "";
+            outTouched = false;
+            lastAutoOut = "";
+            resultEl.className = "result hidden";
+            inputEl.focus();
+          });
+          actions.append(openBtn, againBtn);
+          const log = el("pre", null, data.stdout || "");
+          resultEl.replaceChildren(title, kv, actions, log);
+        } catch (e) {
+          showError("调用本地服务失败：" + e.message);
+        } finally {
+          submitEl.disabled = false;
+          submitEl.textContent = "生成 patched 安装包";
+        }
+      });
+
+      $("shutdown").addEventListener("click", () => {
+        fetch("/api/shutdown", { method: "POST" }).catch(() => {});
+        document.body.innerHTML =
+          '<main class="card"><h1>已退出</h1><p class="sub">可以关掉这个页面了。下次使用重新双击 scripts\\patch-installer-server-url-ui.cmd。</p></main>';
+      });
+    </script>
+  </body>
+</html>
