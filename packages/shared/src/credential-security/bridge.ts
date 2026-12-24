@@ -1,6 +1,5 @@
 import { randomUUID } from "node:crypto";
 import type { CredentialCipher } from "./contract.js";
-import { isLegacySafeStorageCiphertext } from "./credentialFileState.js";
 
 import {
   credentialCipherRequestSchema,
@@ -46,8 +45,9 @@ export function createCredentialCipherBridge(send: (request: CredentialCipherReq
   }
   return {
     cipher: {
-      needsMigration: (value) =>
-        !value.startsWith("enc:v2:") || isLegacySafeStorageCiphertext(value),
+      // 1.1.1 的 safeStorage（enc:v2:<base64>）本身就是目标格式，绝不再迁去 keyring os: 密文；
+      // 只把更老的 enc:v1: 惰性迁到 Main safeStorage。
+      needsMigration: (value) => value.startsWith("enc:v1:"),
       encrypt: (value) => request("encrypt", value),
       decrypt: (value) => request("decrypt", value),
     },

@@ -804,7 +804,15 @@ export async function createZCodeApp(options: ZCodeAppOptions): Promise<ZCodeApp
     let initialShellSelectionPromise: Promise<ExecutionShellSelection> | undefined;
     const resolveInitialShellSelection = (): Promise<ExecutionShellSelection> => {
       initialShellSelectionPromise ??= (async () =>
-        (await options.resolveInitialBashShellSelection?.()) ?? (await resolveDefaultShellSelection()))();
+        (await options.resolveInitialBashShellSelection?.()) ?? (await resolveDefaultShellSelection()))().catch(
+        async (error: unknown) => {
+          // 兜底：任何 shell 解析异常都回落本机默认 shell，且缓存 resolved 值而非 rejected Promise。
+          logger.warn("Initial shell selection failed; using default shell", {
+            error: error instanceof Error ? error.message : String(error),
+          });
+          return resolveDefaultShellSelection();
+        },
+      );
       return initialShellSelectionPromise;
     };
     const initializeSessionShellEnvironment = async (): Promise<void> => {

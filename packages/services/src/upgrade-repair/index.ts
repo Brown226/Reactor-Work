@@ -384,7 +384,23 @@ export function runUpgradeRepairForCurrentScope(
     warnings: [],
   };
   const marker = readMarker(paths.markerPath);
-  if (marker?.revision === revision) return report;
+  if (marker?.revision === revision) {
+    // 本 scope 已完成当前版本修复，说明来源合并已经做过：补写机器级来源合并标记，
+    // 冻结后续切换登录 UID / scope 时再次合并旧目录（秒退，不做任何数据库写入）。
+    if (!readMarker(paths.sourceMergeMarkerPath)) {
+      try {
+        writeMarker(paths.sourceMergeMarkerPath, {
+          done: true,
+          revision,
+          completedAt: new Date().toISOString(),
+          inheritedFrom: "scope-repair-marker",
+        });
+      } catch {
+        /* 标记写失败不影响本次秒退，下次启动再补。 */
+      }
+    }
+    return report;
+  }
   report.applied = true;
   const computerControlIncluded = options.computerControlIncluded ?? stageAtLeast("1.6");
   const errors: string[] = [];
@@ -474,6 +490,12 @@ export function runUpgradeRepairForCurrentScope(
   report.warnings.push(...errors);
   if (errors.length === 0) {
     try {
+      writeMarker(paths.sourceMergeMarkerPath, {
+        done: true,
+        revision,
+        scope: paths.scope,
+        completedAt: new Date().toISOString(),
+      });
       writeMarker(paths.markerPath, {
         revision,
         scope: paths.scope,

@@ -315,7 +315,12 @@ export function createProjectService(options: {
         let project = repo
           .readTree({ includeTasks: false })
           .projects.find((item) => item.id === id);
-        if (!project) throw new Error("project.not-found");
+        if (!project) {
+          // 草稿持久化的 projectId 已被删除或来自其他 scope：按普通草稿目录降级准备，不让首发报 project.not-found。
+          const fallbackPath = join(options.workspaceDirectory, `draft-${draftId ?? id}`);
+          await mkdir(fallbackPath, { recursive: true });
+          return { workspacePath: fallbackPath, additionalDirectories: [], projectId: null };
+        }
         if (remoteOwner && project.roots.length !== 1)
           throw new Error("project.remote-single-root-required");
         if (!project.roots.length) {

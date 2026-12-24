@@ -23,7 +23,8 @@
       "env": {
         "ZCODE_WORKSPACE_ROOT": "${ZCODE_PROJECT_DIR}"
       },
-      "isolation": "workspace"
+      "isolation": "workspace",
+      "timeoutMs": 600000
     }
   },
   "ui": {

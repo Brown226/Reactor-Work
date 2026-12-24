@@ -3687,9 +3687,13 @@ async function requestSessionRuntimePreferences(
         diagnostic,
       );
     }
-    if (error instanceof ProtocolRequestError && (error.code === -32601 || error.code === -32020)) {
-      // 兼容旧 Host 或无 Host 的纯 CLI 创建路径；Memory 服从产品默认关闭，
-      // 增强搜索维持原有默认开启，其他协议/传输错误仍阻止 runtime 创建。
+    if (
+      (error instanceof ProtocolRequestError &&
+        (error.code === -32601 || error.code === -32020 || error.code === -32022)) ||
+      errorMessage.includes("Client request timed out")
+    ) {
+      // 兼容旧 Host / 无 Host 纯 CLI / Host 繁忙超时：偏好读取失败只降级默认配置，
+      // 绝不因 session/requestRuntimePreferences 超时而中止 runtime 创建或老会话 resume。
       return {
         askUserQuestionAutoResolutionEnabled: true,
         memoryEnabled: false,
@@ -3744,18 +3748,27 @@ async function resolveSessionStartupPreferences(
     nativeSearchEnhancementsEnabled: runtimePreferences.nativeSearchEnhancementsEnabled,
     toolSearchMode: runtimePreferences.toolSearchMode,
     resolveInitialBashShellSelection: async () => {
-      const executionPreferences = await requestSessionRuntimePreferences(
-        context,
-        sessionId,
-        "user-execution",
-        trace,
-        undefined,
-        workspace,
-      );
-      return resolveProtocolBashShellSelection(
-        context,
-        executionPreferences.integratedTerminalShell,
-      );
+      // shell 偏好读取失败或 Host 超时一律回落本机默认 shell：终端偏好不是会话恢复的生死线。
+      try {
+        const executionPreferences = await requestSessionRuntimePreferences(
+          context,
+          sessionId,
+          "user-execution",
+          trace,
+          undefined,
+          workspace,
+        );
+        return await resolveProtocolBashShellSelection(
+          context,
+          executionPreferences.integratedTerminalShell,
+        );
+      } catch (error) {
+        context.logger?.warn("user-execution shell preference unavailable; using default shell", {
+          sessionId,
+          error: error instanceof Error ? error.message : String(error),
+        });
+        return resolveProtocolBashShellSelection(context, undefined);
+      }
     },
   };
 }
@@ -3782,8 +3795,17 @@ async function materializeSessionRecord(
         const directorySession = session
           ? await resolvePersistedDirectorySession(context, session, workspace, true)
           : null;
-        if (!directorySession) throw new Error("project.session-lineage-invalid");
-        directorySessionId = directorySession.id;
+        if (!directorySession) {
+          if (!resume) throw new Error("project.session-lineage-invalid");
+          // 跨作用域合并后的老会话目录/归属字段可能与本次打开参数不同：只跳过目录偏好归属优化，
+          // 不抛 project.session-lineage-invalid 阻断老会话恢复。
+          context.logger?.warn(
+            "Persisted directory lineage unresolved on resume; using sessionId for preferences",
+            { sessionId, workspaceKey: workspace.workspaceKey },
+          );
+        } else {
+          directorySessionId = directorySession.id;
+        }
       }
     }
     // 冷恢复曾把 child 当主任务查项目。反向请求直接带持久化归属，避免 Host 再发

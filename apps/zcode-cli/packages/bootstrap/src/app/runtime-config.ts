@@ -98,6 +98,20 @@ export function resolveAppRuntimeConfig(input: {
     ...(options.runtimeConfig?.mcp?.servers ?? configResult.config.mcp.servers),
     ...builtInMcpServers,
   };
+  // 办公套件（doc/pdf/ppt/xls）的 plugin.json 历史上漏写 timeoutMs（默认仅 30s）。用户机实测 Node MCP
+  // 冷启动普遍 25~64s，30s 超时会杀进程重连死循环；这里按名称/路径兜底到与 file-tools 一致的 600s，
+  // 对已缓存的旧 plugin.json 与协议传入 mcpServers 两条来源同时生效。
+  for (const [name, config] of Object.entries(configuredMcpServers)) {
+    if (config.type !== "stdio") continue;
+    const shortName = name.split(":").at(-1) ?? name;
+    const joinedArgs = (config.args ?? []).join(" ").replaceAll("\\", "/");
+    const isOffice =
+      ["documents", "pdf", "presentations", "spreadsheets"].includes(shortName) ||
+      /\/(documents|pdf|presentations|spreadsheets)(-plugin)?\//.test(joinedArgs);
+    if (isOffice && (config.timeoutMs ?? 0) < 600_000) {
+      configuredMcpServers[name] = { ...config, timeoutMs: 600_000 };
+    }
+  }
   const trustedOfficialCuaServerNames = resolveTrustedOfficialCuaServerNames(
     configuredMcpServers,
     pluginMcpServers ?? {},

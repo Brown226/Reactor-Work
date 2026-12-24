@@ -363,6 +363,7 @@ export function spawnHostProcess(
     legacySafeStorage: {
       isEncryptionAvailable: () => safeStorage.isEncryptionAvailable(),
       decryptString: (encrypted) => safeStorage.decryptString(encrypted),
+      encryptString: (plainText) => safeStorage.encryptString(plainText),
     },
   });
   const glmBinaryPath = resolveBundledGlmBinaryPath();

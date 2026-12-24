@@ -126,7 +126,10 @@ function resolveDirectories(
   const cwd = row ? String(row.root_path) : task.workspacePath;
   const workspacePath =
     row && typeof row.worktree_root === "string" ? String(row.workspace_path) : cwd;
-  const project = row?.project_id ? requireProject(db, String(row.project_id)) : null;
+  // 跨作用域合并/旧数据残留的 project_id 可能不在当前 projects 表：按无项目归属继续解析目录，不阻断老会话恢复。
+  const project = row?.project_id
+    ? (readProjects(db).find((entry) => entry.id === String(row.project_id)) ?? null)
+    : null;
   if (project && row?.host_id !== project.hostId) throw new Error("project.host-mismatch");
   assertRemoteTaskDirectories(
     ownerHostId,
@@ -664,7 +667,15 @@ export class ProjectRepository implements ProjectRepositoryContract, ProjectData
         if (readTask(this.db, { ...input.task, taskId: legacyId })) taskId = legacyId;
       }
       const task = { ...input.task, taskId: taskId ?? `sess_${randomUUID()}` };
-      const placement = resolveWorktreePlacement(input);
+      // UI 草稿或跨作用域数据可能携带已不存在/已软删的 projectId（实测 4 秒内 8 次 project.not-found 阻断发送）：
+      // 降级为普通工作区任务（project_id = NULL）继续创建，不抛 project.not-found / project.deleted 阻断首发。
+      const requestedProject = input.projectId
+        ? readProjects(this.db).find((entry) => entry.id === input.projectId)
+        : undefined;
+      const effectiveProject =
+        requestedProject && !requestedProject.deleted ? requestedProject : null;
+      const effectiveProjectId = effectiveProject?.id ?? null;
+      const placement = resolveWorktreePlacement({ ...input, projectId: effectiveProjectId });
       // Bug 原因：App Control 分叉曾在这里按 workspace 写子任务行，之后 CLI 事实到达时行已有归属，
       // 首次上报的继承被跳过，worktree 中分叉出的子任务 cwd 被记成项目主目录，删除闸门也放行它。
       // 两个首次写入点共用同一个继承函数（§3.6）。
@@ -679,14 +690,12 @@ export class ProjectRepository implements ProjectRepositoryContract, ProjectData
       if (!readTask(this.db, task)) {
         assertRemoteTaskDirectories(
           this.ownerHostId,
-          input.projectId ? requireProject(this.db, input.projectId) : null,
+          effectiveProject,
           task.workspacePath,
           input.additionalDirectories,
         );
-        if (input.projectId) {
-          const project = requireProject(this.db, input.projectId);
-          if (project.deleted && input.additionalDirectories === undefined)
-            throw new Error("project.deleted");
+        if (effectiveProject) {
+          const project = effectiveProject;
           if (project.hostId !== host) throw new Error("project.cross-host-move");
           if (
             input.additionalDirectories === undefined &&
@@ -705,7 +714,7 @@ export class ProjectRepository implements ProjectRepositoryContract, ProjectData
             task.taskId,
             host,
             placement?.cwd ?? inherited?.rootPath ?? task.workspacePath,
-            input.projectId,
+            effectiveProjectId,
             OWNERSHIP_DECIDED,
             input.additionalDirectories === undefined
               ? (inherited?.executionDirectories ?? null)
@@ -741,8 +750,7 @@ export class ProjectRepository implements ProjectRepositoryContract, ProjectData
       const row = readTask(this.db, input.task);
       // 旧初始化逻辑曾把纯预留行的 cli_created_at 写成 0；0 代表无 CLI 事实，仍可安全释放。
       // host_id 尚未初始化的纯预留行（NULL）同样不属于其他 Host，不能因此拒绝释放。
-      const otherHost =
-        row?.host_id != null && row.host_id !== (this.ownerHostId ?? "local");
+      const otherHost = row?.host_id != null && row.host_id !== (this.ownerHostId ?? "local");
       const hasCliFact = row?.cli_created_at != null && Number(row.cli_created_at) > 0;
       if (row && (otherHost || hasCliFact)) return "kept";
       if (row)

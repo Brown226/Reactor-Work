@@ -1562,25 +1562,9 @@ export function createLocalServices(options: {
       }
     },
   });
-  // 升级后首次启动的旧凭据可能整库损坏/旧 safeStorage 不可解密：先备份再自动恢复，
-  // 避免 Provider 初始化直接失败；用户随后按正常登录流程重新登录即可。
-  void (async () => {
-    const recoveryLogger = createServiceLogger("credential-recovery");
-    try {
-      const inspected = await credentialService.inspectStore();
-      if (inspected.status === "healthy") return;
-      const recovered = await credentialService.recoverStore(inspected.fingerprint);
-      if (recovered.status === "recovered") {
-        recoveryLogger.info(undefined, "自动恢复损坏的凭据库完成，需重新登录", {
-          backupPath: recovered.backupPath,
-        });
-      }
-    } catch (error) {
-      recoveryLogger.warn(undefined, "启动时自动检查/恢复凭据库失败（已忽略）", {
-        error: error instanceof Error ? error.message : String(error),
-      });
-    }
-  })();
+  // 固化：启动时不再后台自动 inspectStore/recoverStore 清空凭据库（曾把完好的 1.1.1 safeStorage
+  // 凭据整库清成 {} 并推进代次，导致 Provider 初始化与并发请求集体报 Credential store changed）。
+  // 单条不可解密由 credentialService.load 按未设置返回 null，用户按需重登对应项即可。
   const resolveCurrentZCodeEndpointOrigin = async () => {
     // 企业版运行时端点唯一真相 = 登录时填写的企业服务端地址（legacy 与 V2 凭据都读）。
     // 未登录/服务端无此能力时回落到 env/设置；两者都没有则返回空占位，不回落官方 zcode.z.ai。

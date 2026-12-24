@@ -28,6 +28,7 @@ export interface UpgradeRepairPaths {
   userConfigPath: string;
   appConfigDir: string;
   markerPath: string;
+  sourceMergeMarkerPath: string;
   backupDir: string;
 }
 
@@ -70,14 +71,16 @@ function isPathInside(pathValue: string, rootValue: string): boolean {
 
 function currentProfileSegment(homeDir: string): string {
   const normalized = normalizeComparablePath(homeDir);
-  const match = normalized.match(/^[a-z]:\/users\/([^/]+)/) ?? normalized.match(/^\/(?:home|users)\/([^/]+)/);
+  const match =
+    normalized.match(/^[a-z]:\/users\/([^/]+)/) ?? normalized.match(/^\/(?:home|users)\/([^/]+)/);
   return match?.[1] ?? normalized.split("/").filter(Boolean).at(-1) ?? "";
 }
 
 function otherUserProfileSegment(pathValue: string, homeDir: string): string | null {
   if (isPathInside(pathValue, homeDir)) return null;
   const normalized = normalizeComparablePath(pathValue);
-  const match = normalized.match(/^[a-z]:\/users\/([^/]+)/) ?? normalized.match(/^\/(?:home|users)\/([^/]+)/);
+  const match =
+    normalized.match(/^[a-z]:\/users\/([^/]+)/) ?? normalized.match(/^\/(?:home|users)\/([^/]+)/);
   if (!match) return null;
   const segment = match[1] ?? "";
   if (!segment) return null;
@@ -120,10 +123,7 @@ function collectWorkspacePaths(rootDir: string): string[] {
       const db = openExistingSqlite(sessionDbPath, "legacy session db");
       if (db) {
         try {
-          if (
-            tableExists(db, "session") &&
-            tableColumns(db, "session").includes("directory")
-          ) {
+          if (tableExists(db, "session") && tableColumns(db, "session").includes("directory")) {
             const rows = db.prepare("SELECT DISTINCT directory FROM session").all() as Array<{
               directory?: unknown;
             }>;
@@ -242,8 +242,20 @@ export function resolveRepairSources(options: UpgradeRepairOptions = {}): Repair
   const osUsername =
     options.osUsername?.trim() || userInfo().username || process.env.USERNAME || basename(homeDir);
 
+  // 固化来源合并（1.5.10）：
+  // 1. 来源合并按机器只做一次（标记放在未分 scope 的 dataRoot/v2/ 下，不随登录 UID/scope 变化而重跑）；
+  // 2. 只合并未分 scope 的 global 和操作系统同名 scope（users/{osUsername}，1.1.1 本机老数据），
+  //    绝不合并其他企业账号 UUID scope 或按工作区重合猜出来的目录，杜绝跨账号互并与反复回灌旧数据。
+  const sourceMergeMarkerPath = join(dataRoot, "v2", "upgrade-source-merge.json");
+  let sourceMergeDone = false;
+  try {
+    sourceMergeDone = JSON.parse(readFileSync(sourceMergeMarkerPath, "utf8"))?.done === true;
+  } catch {
+    sourceMergeDone = false;
+  }
+
   const legacySources: LegacyDataSource[] = [];
-  if (!isLocalScope) {
+  if (!isLocalScope && !sourceMergeDone) {
     legacySources.push({
       kind: "global",
       label: "global",
@@ -264,7 +276,7 @@ export function resolveRepairSources(options: UpgradeRepairOptions = {}): Repair
         homeDir,
         knownWorkspacePaths,
       );
-      if (!ownedBy) continue;
+      if (ownedBy !== "os-username") continue;
       legacySources.push({
         kind: "legacy-scope",
         label: `users/${scopeName}`,
@@ -282,13 +294,15 @@ export function resolveRepairSources(options: UpgradeRepairOptions = {}): Repair
     if (!snapshotRoots.includes(dir)) snapshotRoots.push(dir);
   };
   addSnapshotRoot(join(targetRoot, "v2", "sessions"));
-  if (!isLocalScope) addSnapshotRoot(join(dataRoot, "v2", "sessions"));
-  for (const source of legacySources) addSnapshotRoot(source.snapshotDir);
-  // 旧版 .zcode 快照与 .zcode-bak 备份（来自较早版本的本地目录约定）。
-  addSnapshotRoot(join(baseDir, ".zcode", "v2", "sessions"));
-  addSnapshotRoot(join(baseDir, ".zcode-bak", "v2", "sessions"));
-  addSnapshotRoot(join(homeDir, ".zcode", "v2", "sessions"));
-  addSnapshotRoot(join(homeDir, ".zcode-bak", "v2", "sessions"));
+  if (!isLocalScope && !sourceMergeDone) {
+    addSnapshotRoot(join(dataRoot, "v2", "sessions"));
+    for (const source of legacySources) addSnapshotRoot(source.snapshotDir);
+    // 旧版 .zcode 快照与 .zcode-bak 备份只在首次来源合并时读取一次，切账号后不再跨 scope 捞快照。
+    addSnapshotRoot(join(baseDir, ".zcode", "v2", "sessions"));
+    addSnapshotRoot(join(baseDir, ".zcode-bak", "v2", "sessions"));
+    addSnapshotRoot(join(homeDir, ".zcode", "v2", "sessions"));
+    addSnapshotRoot(join(homeDir, ".zcode-bak", "v2", "sessions"));
+  }
 
   const paths: UpgradeRepairPaths = {
     baseDir,
@@ -304,6 +318,7 @@ export function resolveRepairSources(options: UpgradeRepairOptions = {}): Repair
     userConfigPath: join(dataRoot, "cli", "config.json"),
     appConfigDir,
     markerPath: join(appConfigDir, "upgrade-repair.json"),
+    sourceMergeMarkerPath,
     backupDir: join(appConfigDir, "upgrade-backups"),
   };
 

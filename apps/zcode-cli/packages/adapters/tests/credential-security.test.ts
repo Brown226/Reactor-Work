@@ -546,12 +546,10 @@ describe("legacy Electron safeStorage v2 migration", () => {
     };
   }
 
-  it("migrates legacy safeStorage records without losing values", async () => {
+  it("keeps 1.1.1 safeStorage records in place without migrating to keyring os: ciphertext", async () => {
     const fixture = await setup();
-    await writeFile(
-      fixture.file,
-      JSON.stringify({ token: legacyValue("token-a"), other: legacyValue("token-b") }),
-    );
+    const original = JSON.stringify({ token: legacyValue("token-a"), other: legacyValue("token-b") });
+    await writeFile(fixture.file, original);
     const safeStorage = safeStorageAdapter();
     const cipher = createSystemCredentialCipher({
       filePath: fixture.file,
@@ -563,13 +561,34 @@ describe("legacy Electron safeStorage v2 migration", () => {
 
     expect(await store.load("token")).toBe("token-a");
     expect(await store.load("other")).toBe("token-b");
-    const migrated = JSON.parse(await readFile(fixture.file, "utf8"));
-    expect(migrated.token).toMatch(/^enc:v2:os:/);
-    expect(migrated.other).toMatch(/^enc:v2:os:/);
-    expect(safeStorage.calls.decrypt).toBe(2);
+    // 固化：1.1.1 safeStorage 格式本身即目标格式，不再迁往 os:，文件保持原样。
+    expect(await readFile(fixture.file, "utf8")).toBe(original);
   });
 
-  it("reads mixed legacy and current records and converges them to the current format", async () => {
+  it("writes new values via safeStorage as 1.1.1 enc:v2:<base64> format when encryptString is provided", async () => {
+    const fixture = await setup();
+    const adapter = {
+      isEncryptionAvailable: async () => true,
+      encryptString: async (plain: string) => Buffer.from(`legacy:${plain}`, "utf8"),
+      decryptString: async (buf: Buffer) => {
+        const raw = buf.toString("utf8");
+        if (!raw.startsWith("legacy:")) throw new Error("bad ciphertext");
+        return raw.slice("legacy:".length);
+      },
+    };
+    const cipher = createSystemCredentialCipher({
+      filePath: fixture.file,
+      env: {},
+      keyStore: fixture.keyStore,
+      legacySafeStorage: adapter,
+    });
+    const encrypted = await cipher.encrypt("hello-safe-storage");
+    expect(encrypted.startsWith("enc:v2:")).toBe(true);
+    expect(encrypted.startsWith("enc:v2:os:") || encrypted.startsWith("enc:v2:env:")).toBe(false);
+    expect(await cipher.decrypt(encrypted)).toBe("hello-safe-storage");
+  });
+
+  it("reads mixed legacy and current records without rewriting legacy safeStorage", async () => {
     const fixture = await setup();
     const currentCipher = createSystemCredentialCipher({
       filePath: fixture.file,
@@ -577,10 +596,8 @@ describe("legacy Electron safeStorage v2 migration", () => {
       keyStore: fixture.keyStore,
     });
     const current = await currentCipher.encrypt("current-value");
-    await writeFile(
-      fixture.file,
-      JSON.stringify({ current, legacy: legacyValue("legacy-value") }),
-    );
+    const legacy = legacyValue("legacy-value");
+    await writeFile(fixture.file, JSON.stringify({ current, legacy }));
     const safeStorage = safeStorageAdapter();
     const migratingCipher = createSystemCredentialCipher({
       filePath: fixture.file,
@@ -592,14 +609,19 @@ describe("legacy Electron safeStorage v2 migration", () => {
 
     expect(await store.load("current")).toBe("current-value");
     expect(await store.load("legacy")).toBe("legacy-value");
-    const migrated = JSON.parse(await readFile(fixture.file, "utf8"));
-    expect(migrated.current).toMatch(/^enc:v2:os:/);
-    expect(migrated.legacy).toMatch(/^enc:v2:os:/);
+    const stored = JSON.parse(await readFile(fixture.file, "utf8"));
+    expect(stored.current).toBe(current);
+    expect(stored.legacy).toBe(legacy);
   });
 
-  it("preserves the original file when safeStorage is unavailable", async () => {
+  it("skips only the unreadable key when safeStorage is unavailable and keeps original file", async () => {
     const fixture = await setup();
-    const original = JSON.stringify({ token: legacyValue("token-a") });
+    const goodValue = await createSystemCredentialCipher({
+      filePath: fixture.file,
+      env: {},
+      keyStore: fixture.keyStore,
+    }).encrypt("keep-me");
+    const original = JSON.stringify({ token: legacyValue("token-a"), plain: goodValue });
     await writeFile(fixture.file, original);
     const cipher = createSystemCredentialCipher({
       filePath: fixture.file,
@@ -609,16 +631,20 @@ describe("legacy Electron safeStorage v2 migration", () => {
     });
     const store = createSharedZCodeCredentialStore({ filePath: fixture.file, cipher });
 
-    await expect(store.load("token")).rejects.toHaveProperty(
-      "code",
-      "CREDENTIAL_SECURE_STORAGE_UNAVAILABLE",
-    );
+    expect(await store.load("token")).toBeNull();
+    // 其余 key 不受影响，原文件不被清空或重写。
+    expect(await store.load("plain")).toBe("keep-me");
     expect(await readFile(fixture.file, "utf8")).toBe(original);
   });
 
-  it("preserves the original file when legacy decryption fails", async () => {
+  it("skips only the undecryptable legacy key and preserves other credentials and file bytes", async () => {
     const fixture = await setup();
-    const original = JSON.stringify({ token: legacyValue("token-a") });
+    const goodValue = await createSystemCredentialCipher({
+      filePath: fixture.file,
+      env: {},
+      keyStore: fixture.keyStore,
+    }).encrypt("good-secret");
+    const original = JSON.stringify({ token: legacyValue("token-a"), good: goodValue });
     await writeFile(fixture.file, original);
     const cipher = createSystemCredentialCipher({
       filePath: fixture.file,
@@ -628,16 +654,15 @@ describe("legacy Electron safeStorage v2 migration", () => {
     });
     const store = createSharedZCodeCredentialStore({ filePath: fixture.file, cipher });
 
-    await expect(store.load("token")).rejects.toHaveProperty(
-      "code",
-      "ZCODE_CREDENTIAL_DECRYPT_FAILED",
-    );
+    expect(await store.load("token")).toBeNull();
+    expect(await store.load("good")).toBe("good-secret");
     expect(await readFile(fixture.file, "utf8")).toBe(original);
   });
 
-  it("marks legacy safeStorage v2 for migration through the Host bridge", () => {
+  it("never marks any enc:v2 format for migration through the Host bridge", () => {
     const bridge = createCredentialCipherBridge(() => undefined);
-    expect(bridge.cipher.needsMigration?.(legacyValue("token"))).toBe(true);
+    expect(bridge.cipher.needsMigration?.(legacyValue("token"))).toBe(false);
+    expect(bridge.cipher.needsMigration?.("enc:v1:old")).toBe(true);
     expect(bridge.cipher.needsMigration?.("enc:v2:os:retained")).toBe(false);
     expect(bridge.cipher.needsMigration?.("enc:v2:env:retained")).toBe(false);
   });

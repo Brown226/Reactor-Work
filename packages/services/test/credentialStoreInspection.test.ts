@@ -42,21 +42,21 @@ async function setup() {
   };
 }
 
-test("inspectStore 标记无法解密的 legacy safeStorage 存储", async () => {
+test("legacy safeStorage 单条解不开时 inspectStore 仍判 healthy，load 只跳过单条且保留原文件", async () => {
   const fixture = await setup();
   try {
-    await writeFile(fixture.file, JSON.stringify({ token: legacyValue }));
+    const original = JSON.stringify({ token: legacyValue });
+    await writeFile(fixture.file, original);
     const service = createCredentialService({ cipherProvider: cipher({ failDecrypt: true }) });
-    const result = await service.inspectStore();
-    assert.equal(result.status, "legacy-safe-storage");
-    if (result.status !== "legacy-safe-storage") return;
-    assert.match(result.fingerprint, /^[a-f0-9]{64}$/);
+    assert.deepEqual(await service.inspectStore(), { status: "healthy" });
+    assert.equal(await service.load("token"), null);
+    assert.equal(await readFile(fixture.file, "utf8"), original);
   } finally {
     await fixture.dispose();
   }
 });
 
-test("inspectStore 不把可迁移的 legacy safeStorage 记录标记为损坏", async () => {
+test("inspectStore 不把可解密的 legacy safeStorage 记录标记为损坏", async () => {
   const fixture = await setup();
   try {
     await writeFile(fixture.file, JSON.stringify({ token: legacyValue }));
@@ -67,15 +67,31 @@ test("inspectStore 不把可迁移的 legacy safeStorage 记录标记为损坏",
   }
 });
 
-test("recoverStore 对 legacy-safe-storage 指纹执行确认恢复", async () => {
+test("recoverStore 拒绝清空仅含 legacy safeStorage 的完好 JSON（指纹匹配也不清库）", async () => {
   const fixture = await setup();
   try {
-    await writeFile(fixture.file, JSON.stringify({ token: legacyValue }));
+    const original = JSON.stringify({ token: legacyValue });
+    await writeFile(fixture.file, original);
     const service = createCredentialService({ cipherProvider: cipher({ failDecrypt: true }) });
-    const inspection = await service.inspectStore();
-    assert.equal(inspection.status, "legacy-safe-storage");
-    if (inspection.status !== "legacy-safe-storage") return;
-    const recovered = await service.recoverStore(inspection.fingerprint);
+    const crypto = await import("node:crypto");
+    const fingerprint = crypto.createHash("sha256").update(original).digest("hex");
+    const recovered = await service.recoverStore(fingerprint);
+    assert.equal(recovered.status, "changed");
+    assert.equal(await readFile(fixture.file, "utf8"), original);
+  } finally {
+    await fixture.dispose();
+  }
+});
+
+test("JSON 真正损坏时手动 recoverStore 仍可用且保留备份", async () => {
+  const fixture = await setup();
+  try {
+    await writeFile(fixture.file, "{broken-json");
+    const service = createCredentialService({ cipherProvider: cipher() });
+    const inspected = await service.inspectStore();
+    assert.equal(inspected.status, "corrupt");
+    if (inspected.status !== "corrupt") return;
+    const recovered = await service.recoverStore(inspected.fingerprint);
     assert.equal(recovered.status, "recovered");
     assert.deepEqual(JSON.parse(await readFile(fixture.file, "utf8")), {});
   } finally {

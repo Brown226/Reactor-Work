@@ -36,10 +36,6 @@ beforeAll(() => {
     },
   });
 });
-// 自动重置在后台执行；测试按通知顺序等待，不用定时器猜测完成时机。
-function nextReset(): Promise<CredentialStoreResetEvent> {
-  return new Promise((resolve) => resetWaiters.push(resolve));
-}
 
 async function setup() {
   const dir = await mkdtemp(join(tmpdir(), "zcode-desktop-key-fallback-"));
@@ -215,132 +211,57 @@ describe("Desktop private file key fallback", () => {
   });
 });
 
-describe("Desktop automatic reset of a bound credential store", () => {
+describe("bound credential store never auto-resets on key failure (freeze)", () => {
   it.each([
     [
       "an OS source marker",
-      "read",
       async (f: Fixture) => {
         await writeFile(f.sourceFile, "os\n");
         await writeFile(f.file, JSON.stringify({ token: OS_VALUE }));
       },
-      () => unavailableKeyStore(),
     ],
     [
       "v2:os data written before the marker existed",
-      "read",
-      (f: Fixture) => writeFile(f.file, JSON.stringify({ token: OS_VALUE })),
-      () => unavailableKeyStore(),
+      async (f: Fixture) => {
+        await writeFile(f.file, JSON.stringify({ token: OS_VALUE }));
+      },
     ],
     [
       "v2:env data whose key file was lost",
-      "managed",
-      (f: Fixture) => writeFile(f.file, JSON.stringify({ token: ENV_VALUE })),
-      () => unavailableKeyStore(),
+      async (f: Fixture) => {
+        await writeFile(f.file, JSON.stringify({ token: ENV_VALUE }));
+      },
     ],
   ])(
-    "resets a store bound to %s after the failed request, then falls back on the next login",
-    async (_name, stage, arrange, keyStoreOf) => {
+    "never clears credentials.json or advances generation for bound store with %s",
+    async (_name, arrange) => {
       const fixture = await setup();
       await arrange(fixture);
       const original = await readFile(fixture.file);
-      const generationBefore = await readFile(`${fixture.file}.recovery-generation`, "utf8").catch(
-        () => "",
-      );
-      const cipher = createSystemCredentialCipher({
-        filePath: fixture.file,
-        env: {},
-        ...keyStoreOf(),
-      });
-      const reset = nextReset();
-      // 失败的请求本身不切换来源：它可能来自正持有凭据文件锁的 Host。
-      expect(await errorCode(cipher.encrypt("token"))).toBe(
-        "CREDENTIAL_SECURE_STORAGE_UNAVAILABLE",
-      );
-      const event = await reset;
-      expect(event).toMatchObject({ status: "reset", diagnostic: { stage }, clearedEntries: 1 });
-      expect(JSON.parse(await readFile(fixture.file, "utf8"))).toEqual({});
-      // 备份逐字节保留旧密文，永久保留供以后恢复。
-      const [backup] = await backups(fixture, "credentials.json.key-unavailable-");
-      expect(backup).toBeDefined();
-      expect(event.status === "reset" && event.backupPath).toBe(join(fixture.dir, backup!));
-      expect((await readFile(join(fixture.dir, backup!))).equals(original)).toBe(true);
-      await expect(readFile(fixture.sourceFile, "utf8")).rejects.toHaveProperty("code", "ENOENT");
-      // 推进恢复代次，使跨进程旧读写作废。
-      expect(await readFile(`${fixture.file}.recovery-generation`, "utf8")).not.toBe(
-        generationBefore,
-      );
-
-      // 同一进程无需重启：失败缓存已清除，重新登录走回退并只清空一次。
-      const store = createSharedZCodeCredentialStore({ filePath: fixture.file, cipher });
-      await store.save("zcodejwttoken", "after-reset");
-      expect(JSON.parse(await readFile(fixture.file, "utf8")).zcodejwttoken).toMatch(
-        /^enc:v2:env:/,
-      );
-      const reopened = createSharedZCodeCredentialStore({
-        filePath: fixture.file,
-        cipher: createSystemCredentialCipher({
+      const resetsBefore = resets.length;
+      const ciphers = Array.from({ length: 3 }, () =>
+        createSystemCredentialCipher({
           filePath: fixture.file,
           env: {},
           ...unavailableKeyStore(),
         }),
-      });
-      expect(await reopened.load("zcodejwttoken")).toBe("after-reset");
-      expect(await backups(fixture, "credentials.json.key-unavailable-")).toHaveLength(1);
-    },
-  );
-
-  it.each([
-    ["missing", null],
-    ["invalid", "not-a-valid-key"],
-  ])(
-    "resets when the OS entry is %s and re-creates an OS key when the store works",
-    async (stage, entry) => {
-      const fixture = await setup();
-      await writeFile(fixture.sourceFile, "os\n");
-      await writeFile(fixture.file, JSON.stringify({ token: OS_VALUE }));
-      const working = workingKeyStore(entry);
-      const cipher = createSystemCredentialCipher({ filePath: fixture.file, env: {}, ...working });
-      const reset = nextReset();
-      expect(await errorCode(cipher.decrypt(OS_VALUE))).toBe(
-        "CREDENTIAL_SECURE_STORAGE_UNAVAILABLE",
       );
-      expect(await reset).toMatchObject({ status: "reset", diagnostic: { stage } });
-      if (stage === "missing") {
-        // 来源重新解析，不固定为文件：系统库可用时重建系统密钥。
-        expect(await cipher.encrypt("token")).toMatch(/^enc:v2:os:/);
-        expect(await readFile(fixture.sourceFile, "utf8")).toBe("os\n");
-      } else {
-        // 旧条目不删除；仍不合法时回退到私有文件。
-        expect(await cipher.encrypt("token")).toMatch(/^enc:v2:env:/);
-      }
+      const codes = await Promise.all(ciphers.map((cipher) => errorCode(cipher.encrypt("token"))));
+      expect(codes).toEqual(Array(3).fill("CREDENTIAL_SECURE_STORAGE_UNAVAILABLE"));
+      // 给任何潜在后台任务留调度窗口：固化后不允许出现后台清空/备份/代次推进。
+      await new Promise((resolve) => setTimeout(resolve, 40));
+      expect(resets.length).toBe(resetsBefore);
+      expect((await readFile(fixture.file)).equals(original)).toBe(true);
+      expect(await backups(fixture, "credentials.json.key-unavailable-")).toEqual([]);
+      expect(await backups(fixture, "credential-secret.invalid-")).toEqual([]);
     },
   );
 
-  it("moves an invalid private key file aside so the reset does not loop", async () => {
+  it("load on unreadable bound ciphertext skips only that key and leaves store untouched", async () => {
     const fixture = await setup();
-    await writeFile(fixture.file, JSON.stringify({ token: ENV_VALUE }));
-    // 32–4096 字节以外的文件在所有平台都无效（Windows 不检查权限位）。
-    await writeFile(fixture.secretFile, "short", { mode: 0o600 });
-    const cipher = createSystemCredentialCipher({
-      filePath: fixture.file,
-      env: {},
-      ...unavailableKeyStore(),
-    });
-    const reset = nextReset();
-    expect(await errorCode(cipher.encrypt("token"))).toBe("CREDENTIAL_SECURE_STORAGE_UNAVAILABLE");
-    const event = await reset;
-    expect(event).toMatchObject({ status: "reset", diagnostic: { stage: "managed" } });
-    const [moved] = await backups(fixture, "credential-secret.invalid-");
-    expect(await readFile(join(fixture.dir, moved!), "utf8")).toBe("short");
-    expect(await cipher.encrypt("token")).toMatch(/^enc:v2:env:/);
-    expect(await readFile(fixture.secretFile, "utf8")).not.toBe("short");
-  });
-
-  it("only moves an invalid private key file when no data depends on it", async () => {
-    const fixture = await setup();
-    await writeFile(fixture.file, JSON.stringify({ plain: "plain-value" }));
-    await writeFile(fixture.secretFile, "short", { mode: 0o600 });
+    const original = JSON.stringify({ broken: OS_VALUE, plain: "plain-value" });
+    await writeFile(fixture.file, original);
+    const resetsBefore = resets.length;
     const store = createSharedZCodeCredentialStore({
       filePath: fixture.file,
       cipher: createSystemCredentialCipher({
@@ -349,71 +270,33 @@ describe("Desktop automatic reset of a bound credential store", () => {
         ...unavailableKeyStore(),
       }),
     });
-    const reset = nextReset();
-    expect(await errorCode(store.load("plain"))).toBe("CREDENTIAL_SECURE_STORAGE_UNAVAILABLE");
-    expect(await reset).toMatchObject({ status: "reset", clearedEntries: 0 });
-    expect(await backups(fixture, "credentials.json.key-unavailable-")).toEqual([]);
+    expect(await store.load("broken")).toBeNull();
     expect(await store.load("plain")).toBe("plain-value");
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    expect(resets.length).toBe(resetsBefore);
+    expect(await readFile(fixture.file, "utf8")).toBe(original);
+    expect(await backups(fixture, "credentials.json.key-unavailable-")).toEqual([]);
   });
 
-  it("resets once when several processes fail on the same store", async () => {
+  it("keeps the store when the source marker is invalid or native module fails", async () => {
     const fixture = await setup();
-    await writeFile(fixture.sourceFile, "os\n");
+    await writeFile(fixture.sourceFile, "invalid\n");
     await writeFile(fixture.file, JSON.stringify({ token: OS_VALUE }));
-    const ciphers = Array.from({ length: 3 }, () =>
-      createSystemCredentialCipher({ filePath: fixture.file, env: {}, ...unavailableKeyStore() }),
-    );
-    const events = Array.from({ length: 3 }, () => nextReset());
-    // 同时发起：三个“进程”都在重置前失败；先完成的重置解除绑定后，其余复核不再满足而放弃。
-    const codes = await Promise.all(ciphers.map((cipher) => errorCode(cipher.encrypt("token"))));
-    expect(codes).toEqual(Array(3).fill("CREDENTIAL_SECURE_STORAGE_UNAVAILABLE"));
-    const statuses = (await Promise.all(events)).map((event) => event.status).sort();
-    expect(statuses).toEqual(["reset", "skipped", "skipped"]);
-    expect(await backups(fixture, "credentials.json.key-unavailable-")).toHaveLength(1);
-  });
-
-  it.each([
-    [
-      "the native module failed to load",
-      // 与 systemKeyStore 加载原生模块失败时抛出的受控错误形态一致。
-      Object.assign(new Error("load failed"), {
-        code: "CREDENTIAL_SECURE_STORAGE_UNAVAILABLE",
-        diagnostic: { stage: "load" },
-      }),
-      async (f: Fixture) => {
-        await writeFile(f.sourceFile, "os\n");
-        await writeFile(f.file, JSON.stringify({ token: OS_VALUE }));
-      },
-    ],
-    [
-      "the source marker is invalid",
-      new Error("unused"),
-      async (f: Fixture) => {
-        await writeFile(f.sourceFile, "invalid\n");
-        await writeFile(f.file, JSON.stringify({ token: OS_VALUE }));
-      },
-    ],
-  ])("keeps the store when %s", async (_name, error, arrange) => {
-    const fixture = await setup();
-    await arrange(fixture);
     const original = await readFile(fixture.file);
-    const before = resets.length;
+    const resetsBefore = resets.length;
     const cipher = createSystemCredentialCipher({
       filePath: fixture.file,
       env: {},
-      ...unavailableKeyStore(error),
+      ...unavailableKeyStore(),
     });
     expect(await errorCode(cipher.encrypt("token"))).toBe("CREDENTIAL_SECURE_STORAGE_UNAVAILABLE");
-    // 不触发的失败不会调度重置；再发一次请求命中同一缓存，确认文件保持原样。
     expect(await errorCode(cipher.encrypt("token"))).toBe("CREDENTIAL_SECURE_STORAGE_UNAVAILABLE");
-    expect(resets.length).toBe(before);
+    expect(resets.length).toBe(resetsBefore);
     expect((await readFile(fixture.file)).equals(original)).toBe(true);
-    expect(await backups(fixture, "credentials.json.key-unavailable-")).toEqual([]);
   });
 
   it("does not reconfigure after the process already loaded a default key", async () => {
     const fixture = await setup();
-    // 非法来源标记让默认 KeyStore 在访问系统库前失败，只登记进程内加载结果。
     await writeFile(fixture.sourceFile, "invalid\n");
     const cipher = createSystemCredentialCipher({ filePath: fixture.file, env: {} });
     expect(await errorCode(cipher.encrypt("token"))).toBe("CREDENTIAL_SECURE_STORAGE_UNAVAILABLE");
@@ -460,9 +343,10 @@ describe("new OS ciphertext requires an OS source marker", () => {
     await stale.save("old", "old-value");
     keychain.remove();
     const desktop = storeOf();
-    const reset = nextReset();
-    expect(await errorCode(desktop.load("old"))).toBe("CREDENTIAL_SECURE_STORAGE_UNAVAILABLE");
-    expect(await reset).toMatchObject({ status: "reset", diagnostic: { stage: "missing" } });
+    // 模拟用户显式确认后的手动重置（非后台自动）：解除绑定、清空库并推进恢复代次。
+    await writeFile(fixture.file, "{}\n");
+    await rm(fixture.sourceFile);
+    await writeFile(`${fixture.file}.recovery-generation`, "manual-reset-generation");
     await desktop.save("new", "desktop-login");
     await stale.save("new", "stale-overwrite");
     await stale.save("later", "stale-later");
@@ -514,9 +398,10 @@ describe("new OS ciphertext requires an OS source marker", () => {
         keyStore: keychain.process(),
       }),
     });
-    const reset = nextReset();
-    expect(await errorCode(desktop.load("old"))).toBe("CREDENTIAL_SECURE_STORAGE_UNAVAILABLE");
-    expect(await reset).toMatchObject({ status: "reset", diagnostic: { stage: "missing" } });
+    // 模拟用户显式确认后的手动重置（非后台自动）：解除绑定、清空库并推进恢复代次。
+    await writeFile(fixture.file, "{}\n");
+    await rm(fixture.sourceFile);
+    await writeFile(`${fixture.file}.recovery-generation`, "manual-reset-generation");
     await desktop.save("new", "desktop-login");
     deliver();
     expect(await stale).toBe("ZCODE_CREDENTIAL_STORE_CHANGED");

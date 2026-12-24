@@ -27,6 +27,8 @@ export interface CredentialKeyStore {
 export interface LegacySafeStorageAdapter {
   isEncryptionAvailable(): boolean | Promise<boolean>;
   decryptString(encrypted: Buffer): string | Promise<string>;
+  /** 1.1.1 写入格式（enc:v2:<base64url>）；Desktop Main 注入，Host 经 bridge 使用。 */
+  encryptString?(plainText: string): Buffer | Promise<Buffer>;
 }
 export interface SystemCredentialCipherOptions {
   filePath: string;

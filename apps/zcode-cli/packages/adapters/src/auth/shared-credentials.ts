@@ -112,23 +112,38 @@ export function createSharedZCodeCredentialStore(
   const env = options.env ?? process.env;
   const filePath = resolveSharedZCodeCredentialsPath(options);
   const cipher = options.cipher ?? createSystemCredentialCipher({ env, filePath });
+  // 单条解密失败只把该 key 当未设置，绝不抛错拖垮整批登录态读取。
+  const decryptOrNull = async (raw: string | undefined): Promise<string | null> => {
+    if (raw === undefined) return null;
+    try {
+      return await cipher.decrypt(raw);
+    } catch {
+      return null;
+    }
+  };
   const readCurrent = async () => {
-    // 普通读取不取得写锁（慢写入曾让登录读取等锁超时），由读取前后的恢复代次校验拒绝旧结果。
-    // 只有仍含旧格式值时才进入变更锁迁移，迁移写入与恢复共用同一代次屏障。
     const current = await readRawCredentialRecord(filePath);
     if (!Object.values(current).some((value) => cipher.needsMigration?.(value))) return current;
     return withCredentialFileMutation(filePath, async () => {
       const locked = await readRawCredentialRecord(filePath, true);
-      const migrated = await migrateCredentialRecord(locked, cipher);
-      if (migrated) await writeCredentialRecordLocked(filePath, migrated);
-      return migrated ?? locked;
+      try {
+        const migrated = await migrateCredentialRecord(locked, cipher);
+        if (migrated) await writeCredentialRecordLocked(filePath, migrated);
+        return migrated ?? locked;
+      } catch {
+        return locked;
+      }
     });
   };
   type RawMutation = (raw: Record<string, string>) => void | boolean | Promise<void | boolean>;
   const commit = (mutation: RawMutation) =>
     commitRawCredentialRecord(filePath, async (raw) => {
-      const migrated = await migrateCredentialRecord(raw, cipher);
-      if (migrated) Object.assign(raw, migrated);
+      try {
+        const migrated = await migrateCredentialRecord(raw, cipher);
+        if (migrated) Object.assign(raw, migrated);
+      } catch {
+        // 迁移失败不阻塞本次写入，仅基于原始记录变更目标 key。
+      }
       return mutation(raw);
     });
   const mutate = async (mutation: RawMutation) => {
@@ -141,7 +156,7 @@ export function createSharedZCodeCredentialStore(
       await Promise.all(
         keys.map(async (key) => {
           const value = raw[validateCredentialKey(key)];
-          return [key, value === undefined ? null : await cipher.decrypt(value)];
+          return [key, await decryptOrNull(value)];
         }),
       ),
     );
@@ -191,7 +206,7 @@ export function createSharedZCodeCredentialStore(
   const loadOAuthSessionSnapshot = async (): Promise<Record<string, string | null>> => {
     const raw = await readCurrent();
     const activeRaw = raw[SHARED_ZCODE_CREDENTIAL_KEYS.activeProvider];
-    const provider = activeRaw === undefined ? null : await cipher.decrypt(activeRaw);
+    const provider = await decryptOrNull(activeRaw);
     const keys = [
       SHARED_ZCODE_CREDENTIAL_KEYS.activeProvider,
       SHARED_ZCODE_CREDENTIAL_KEYS.zcodeJwtToken,
@@ -205,12 +220,7 @@ export function createSharedZCodeCredentialStore(
         : []),
     ];
     return Object.fromEntries(
-      await Promise.all(
-        keys.map(async (key) => [
-          key,
-          raw[key] === undefined ? null : await cipher.decrypt(raw[key]),
-        ]),
-      ),
+      await Promise.all(keys.map(async (key) => [key, await decryptOrNull(raw[key])])),
     );
   };
 
@@ -325,11 +335,7 @@ export function createSharedZCodeCredentialStore(
 
     async load(key: string): Promise<string | null> {
       const rawCredentials = await readCurrent();
-      const rawValue = rawCredentials[validateCredentialKey(key)];
-      if (rawValue === undefined) {
-        return null;
-      }
-      return cipher.decrypt(rawValue);
+      return decryptOrNull(rawCredentials[validateCredentialKey(key)]);
     },
 
     loadMany,

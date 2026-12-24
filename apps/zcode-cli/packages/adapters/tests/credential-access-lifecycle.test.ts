@@ -99,14 +99,9 @@ describe("system credential access lifecycle", () => {
     try {
       await writeFile(filePath, JSON.stringify({ profile: "legacy" }));
       const store = createSharedZCodeCredentialStore({ filePath, cipher: bridge.cipher });
-      await expect(store.load("profile")).rejects.toHaveProperty(
-        "code",
-        "CREDENTIAL_CIPHER_INVALID_PAYLOAD",
-      );
-      await expect(store.load("profile")).rejects.toHaveProperty(
-        "code",
-        "CREDENTIAL_CIPHER_INVALID_PAYLOAD",
-      );
+      // 解密桥异常按未设置跳过返回 null；连续两次完成即证明迁移锁已释放、无死锁。
+      await expect(store.load("profile")).resolves.toBeNull();
+      await expect(store.load("profile")).resolves.toBeNull();
     } finally {
       bridge.dispose();
     }
@@ -221,10 +216,7 @@ describe("system credential access lifecycle", () => {
     backend.fail = true;
     for (let i = 0; i < 3; i++) {
       const store = createSharedZCodeCredentialStore({ filePath, env: {} });
-      await expect(store.load("zcodejwttoken")).rejects.toHaveProperty(
-        "code",
-        "CREDENTIAL_SECURE_STORAGE_UNAVAILABLE",
-      );
+      await expect(store.load("zcodejwttoken")).resolves.toBeNull();
     }
     backend.fail = false;
     await expect(

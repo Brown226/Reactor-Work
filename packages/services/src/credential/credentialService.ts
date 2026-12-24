@@ -1,6 +1,5 @@
 import {
   createSystemCredentialCipher,
-  isLegacySafeStorageCiphertext,
   migrateCredentialRecord,
 } from "@zcode/shared/credential-security";
 import { readFile, writeFile } from "node:fs/promises";
@@ -145,6 +144,23 @@ export function createCredentialService(
   dependencies: CredentialServiceDependencies = {},
 ): LocalCredentialService {
   const ciphers = new Map<string, CredentialCipherProvider>();
+  // 单条密文解不开（如换 Windows 用户后旧 DPAPI 值不可解、单条 os: 密钥丢失）只当该 key 未设置，
+  // 绝不清文件、不推代次，也不让其余 token/key 一起失效。
+  async function decryptSingle(
+    cipher: CredentialCipherProvider,
+    key: string,
+    raw: string,
+  ): Promise<string | null> {
+    try {
+      return await cipher.decrypt(raw);
+    } catch (error) {
+      logger.warn(undefined, "单条凭据解密失败，按未设置跳过（不影响其他凭据）", {
+        key,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return null;
+    }
+  }
   function cipherForFile(file: string): CredentialCipherProvider {
     if (dependencies.cipherProvider) return dependencies.cipherProvider;
     let cipher = ciphers.get(file);
@@ -157,33 +173,23 @@ export function createCredentialService(
   /** 调用方必须已在 withCredentialFileMutation 内；迁移写入与恢复共用同一代次屏障。 */
   async function readCurrentLocked(file: string) {
     const current = await readAll(file, true);
-    const migrated = await migrateCredentialRecord(current, cipherForFile(file));
-    if (migrated) await writeAll(file, migrated);
-    return migrated ?? current;
+    // 惰性迁移只做尽力而为：迁移写失败时返回原记录，由单条 load 自行解密/跳过，绝不阻断读取。
+    try {
+      const migrated = await migrateCredentialRecord(current, cipherForFile(file));
+      if (migrated) await writeAll(file, migrated);
+      return migrated ?? current;
+    } catch (error) {
+      logger.warn(undefined, "凭据惰性迁移跳过（保留原密文继续读取）", {
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return current;
+    }
   }
   async function readCurrent(file: string) {
-    // 普通读取不取得写锁（慢写入曾让登录读取等锁超时），由读取前后的恢复代次校验拒绝旧结果。
-    // 只有仍含旧格式值时才进入变更锁迁移一次。
     const current = await readAll(file);
     const cipher = cipherForFile(file);
     if (!Object.values(current).some((value) => cipher.needsMigration?.(value))) return current;
     return withCredentialFileMutation(file, () => readCurrentLocked(file));
-  }
-
-  async function isLegacySafeStorageUnrecoverable(raw: Buffer, file: string): Promise<boolean> {
-    const record = parseRecord(raw);
-    const legacyValues = Object.values(record).filter(isLegacySafeStorageCiphertext);
-    if (legacyValues.length === 0) return false;
-    const cipher = cipherForFile(file);
-    for (const value of legacyValues) {
-      try {
-        await cipher.decrypt(value);
-      } catch (error) {
-        if (isCredentialDecryptError(error)) return true;
-        throw error;
-      }
-    }
-    return false;
   }
 
   return {
@@ -201,9 +207,7 @@ export function createCredentialService(
         if (isCorruptRecord(raw)) {
           return { status: "corrupt" as const, fingerprint: fingerprint(raw) };
         }
-        if (await isLegacySafeStorageUnrecoverable(raw, file)) {
-          return { status: "legacy-safe-storage" as const, fingerprint: fingerprint(raw) };
-        }
+        // 只要 JSON 结构完好即视为健康：旧 safeStorage 单条解不开在 load 层按未设置跳过，绝不判整库损坏。
         return { status: "healthy" as const };
       });
     },
@@ -221,11 +225,8 @@ export function createCredentialService(
         }
         // 旧确认不可清空另一窗口修复的库，也不可恢复已被替换的另一份损坏内容。
         if (fingerprint(raw) !== expected) return { status: "changed" as const };
-        if (
-          !isCorruptRecord(raw) &&
-          !(await isLegacySafeStorageUnrecoverable(raw, file))
-        )
-          return { status: "changed" as const };
+        // 只允许清理真正 JSON 结构损坏的文件；旧 safeStorage 值永不触发整库清空。
+        if (!isCorruptRecord(raw)) return { status: "changed" as const };
         let backupPath = await backupCorruptFile(file);
         if (!(await readFile(backupPath)).equals(raw)) {
           // 旧备份可能因中断而不完整，不能覆盖证据，也不能让明确确认后的恢复永久卡住。
@@ -314,7 +315,7 @@ export function createCredentialService(
         await Promise.all(
           validatedKeys.map(async (key) => [
             key,
-            creds[key] === undefined ? null : await cipherProvider.decrypt(creds[key]),
+            creds[key] === undefined ? null : await decryptSingle(cipherProvider, key, creds[key]),
           ]),
         ),
       );
@@ -400,7 +401,7 @@ export function createCredentialService(
         return null;
       }
 
-      return await cipherProvider.decrypt(rawValue);
+      return await decryptSingle(cipherProvider, validatedKey, rawValue);
     },
 
     async save(key: string, value: string, assertCurrent?: () => void): Promise<void> {

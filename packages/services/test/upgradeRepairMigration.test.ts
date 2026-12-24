@@ -287,7 +287,7 @@ async function seedUpgradeFixture(baseDir: string): Promise<{
   const dataRoot = join(baseDir, ".reactor");
   const scopeRoot = join(dataRoot, "users", "uid-current");
   const globalRoot = dataRoot;
-  const legacyUserRoot = join(dataRoot, "users", "user");
+  const legacyUserRoot = join(dataRoot, "users", "tiankd");
   const foreignRoot = join(dataRoot, "users", "other");
   for (const dir of [
     join(scopeRoot, "v2"),
@@ -560,7 +560,7 @@ test("升级迁移：合并旧作用域和全局会话/任务、恢复快照、�
     const report = runUpgradeRepairForCurrentScope(options);
     assert.equal(report.applied, true);
     assert.equal(report.revision, UPGRADE_REPAIR_REVISION);
-    assert.deepEqual(report.mergedLegacyScopes.sort(), ["global", "users/user"]);
+    assert.deepEqual(report.mergedLegacyScopes.sort(), ["global", "users/tiankd"]);
     assert.equal(report.restoredSnapshotTasks, 1);
     assert.ok(report.deletedGhostTasks >= 2);
     assert.equal(report.archivedDanglingTasks, 1);
@@ -733,6 +733,82 @@ test("升级迁移：全新安装无旧数据时不备份、不建库，只写�
     if (previousScopeEnv === undefined) delete process.env[ZCODE_DATA_SCOPE_ENV_KEY];
     else process.env[ZCODE_DATA_SCOPE_ENV_KEY] = previousScopeEnv;
     resetZCodeDataScopeCache();
+    setDataBaseDir(null);
+    await rm(baseDir, { recursive: true, force: true });
+  }
+});
+
+test("升级迁移固化：来源合并按机器只做一次，切 scope 不重并、不合并工作区猜测的 users/user", async () => {
+  const baseDir = await mkdtemp(join(tmpdir(), "upgrade-repair-freeze-"));
+  try {
+    setDataBaseDir(baseDir);
+    process.env[ZCODE_DATA_SCOPE_ENV_KEY] = "uid-a";
+    resetZCodeDataScopeCache();
+    const homeDir = join(baseDir, "home", "tiankd");
+    const dataRoot = join(baseDir, ".reactor");
+    const guessRoot = join(dataRoot, "users", "user");
+    await mkdir(join(dataRoot, "v2"), { recursive: true });
+    await mkdir(join(dataRoot, "cli", "db"), { recursive: true });
+    await mkdir(join(guessRoot, "v2"), { recursive: true });
+    await mkdir(join(guessRoot, "cli", "db"), { recursive: true });
+    await mkdir(join(homeDir, "proj"), { recursive: true });
+    createSessionDb(join(dataRoot, "cli", "db", "db.sqlite"), SESSION_SCHEMA_OLD, [
+      {
+        id: "sess_global_once",
+        directory: join(homeDir, "proj"),
+        title: "Global once",
+        created: 10,
+        updated: 11,
+        messageCount: 1,
+      },
+    ]);
+    createSessionDb(join(guessRoot, "cli", "db", "db.sqlite"), SESSION_SCHEMA_OLD, [
+      {
+        id: "sess_user_guess",
+        directory: join(homeDir, "proj"),
+        title: "Guess scope",
+        created: 12,
+        updated: 13,
+        messageCount: 1,
+      },
+    ]);
+
+    const reportA = runUpgradeRepairForCurrentScope({
+      osUsername: "tiankd",
+      homeDir,
+      throwOnError: true,
+    });
+    assert.equal(reportA.applied, true);
+    assert.ok(reportA.mergedLegacyScopes.includes("global"));
+    assert.ok(!reportA.mergedLegacyScopes.includes("users/user"), "不合并工作区猜测的 users/user");
+    const markerPath = join(dataRoot, "v2", "upgrade-source-merge.json");
+    assert.equal(JSON.parse(await readFile(markerPath, "utf8")).done, true);
+
+    // 切到另一个登录 UID：不再合并 global，也不把其他目录并进新 scope。
+    process.env[ZCODE_DATA_SCOPE_ENV_KEY] = "uid-b";
+    resetZCodeDataScopeCache();
+    const reportB = runUpgradeRepairForCurrentScope({
+      osUsername: "tiankd",
+      homeDir,
+      throwOnError: true,
+    });
+    assert.deepEqual(reportB.mergedLegacyScopes, []);
+    assert.equal(reportB.mergedSessions, 0);
+
+    // 已完成当前 revision 的 scope 秒退并补写机器级来源合并标记（机器标记被删时也不触发重并）。
+    await rm(markerPath, { force: true });
+    const scopeBMarker = join(dataRoot, "users", "uid-b", "v2", "upgrade-repair.json");
+    assert.equal(existsSync(scopeBMarker), true);
+    process.env[ZCODE_DATA_SCOPE_ENV_KEY] = "uid-b";
+    resetZCodeDataScopeCache();
+    const reportBAgain = runUpgradeRepairForCurrentScope({
+      osUsername: "tiankd",
+      homeDir,
+      throwOnError: true,
+    });
+    assert.equal(reportBAgain.applied, false);
+    assert.equal(JSON.parse(await readFile(markerPath, "utf8")).done, true);
+  } finally {
     setDataBaseDir(null);
     await rm(baseDir, { recursive: true, force: true });
   }

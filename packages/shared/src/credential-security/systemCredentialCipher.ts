@@ -8,7 +8,6 @@ import {
   credentialGeneration,
   withFileLock,
 } from "../node/privateFilePersistence.js";
-import { RESET_STAGES, resetBoundCredentialStore } from "./boundStoreReset.js";
 import {
   CREDENTIAL_SOURCE_FILE,
   OS_CIPHERTEXT_PREFIX,
@@ -428,29 +427,8 @@ export function createSystemCredentialCipher(
       // 锁内失败都已带诊断；未取得锁的失败保持原错误（调用方据锁超时错误码判断），只通知。
       if (!options.keyStore)
         notifyKeyFailure(diagnosticOf(error) ?? { stage: "lock", ...nativeErrorCodes(error) });
-      // 只处理锁内、已缓存的失败：未取得锁的失败未缓存，下一次请求会重新加载。
-      // 不能在本次请求里重置：请求可能来自正持有凭据文件锁的 Host，在这里取文件锁会互相等待。
-      const diagnostic = diagnosticOf(error);
-      const fallback = privateFileKeyFallback;
-      if (fallback && lockAcquired && diagnostic && RESET_STAGES.has(diagnostic.stage)) {
-        void resetBoundCredentialStore({
-          filePath,
-          cache,
-          failed: pendingKey,
-          diagnostic,
-          isManagedSecretValid: () =>
-            resolveManagedSecret({ filePath, env: {} }, true).then(
-              (value) => value !== undefined,
-              () => false,
-            ),
-        }).then((event) => {
-          try {
-            fallback.onReset?.(event);
-          } catch {
-            /* 观察者只用于日志，异常不能改变凭据结果。 */
-          }
-        });
-      }
+      // 固化：已绑定凭据库在 keyring 读取失败时只通知诊断，绝不在后台清空 credentials.json
+      // 或推进恢复代次（自动清库曾引发 Credential store changed 雪崩）。保留手动确认恢复入口。
     });
     return pendingKey;
   };
@@ -458,8 +436,9 @@ export function createSystemCredentialCipher(
     async initialize() {
       await getKey(true);
     },
-    needsMigration: (value) =>
-      !value.startsWith(SYSTEM_PREFIX) || isLegacySafeStorageCiphertext(value),
+    // 任何 enc:v2:（1.1.1 safeStorage、os:、env:）都可直接读取，不做读时迁移重写；
+    // 只把非 v2 的旧格式（enc:v1:/明文遗留）惰性迁到当前写入格式。
+    needsMigration: (value) => !value.startsWith(SYSTEM_PREFIX),
     async shareKeyWithCopiedCredentials(targetFilePath, targetKeyStore) {
       // 修复原因（ZCT-2120723935487688704）：系统条目按凭据文件路径区分，切换数据存储路径
       // 只复制 credentials.json 与 credential-source；新根没有条目，来源又固定为 os，
@@ -526,6 +505,18 @@ export function createSystemCredentialCipher(
       });
     },
     async encrypt(value) {
+      // 回 1.1.1 方式：桌面端优先写 Electron safeStorage（enc:v2:<base64url>），不写 keyring os: 密文。
+      const adapter = options.legacySafeStorage;
+      if (adapter?.encryptString) {
+        try {
+          if (await adapter.isEncryptionAvailable()) {
+            const encrypted = await adapter.encryptString(value);
+            return `${SYSTEM_PREFIX}${Buffer.from(encrypted).toString("base64url")}`;
+          }
+        } catch {
+          // safeStorage 临时不可用时回落既有密钥路径，保证登录/保存不中断。
+        }
+      }
       const { key, source } = await getKey(true);
       const fingerprint = keyFingerprint(key);
       return `${SYSTEM_PREFIX}${source}:${fingerprint}:${seal(value, key)}`;
@@ -533,11 +524,16 @@ export function createSystemCredentialCipher(
     async decrypt(value) {
       if (!value.startsWith(SYSTEM_PREFIX)) {
         if (value.startsWith("enc:") && !value.startsWith(LEGACY_PREFIX)) throw decryptError();
-        const { legacySecret } = await getKey(true);
-        return createLegacyCredentialCipher({
-          ...env,
-          ZCODE_CREDENTIAL_SECRET: legacySecret,
-        }).decrypt(value);
+        // enc:v1: 优先用环境派生钥直接解（不碰 keyring）；解不开再回退托管 legacySecret。
+        try {
+          return createLegacyCredentialCipher(env).decrypt(value);
+        } catch {
+          const { legacySecret } = await getKey(true);
+          return createLegacyCredentialCipher({
+            ...env,
+            ZCODE_CREDENTIAL_SECRET: legacySecret,
+          }).decrypt(value);
+        }
       }
       if (isLegacySafeStorageCiphertext(value)) {
         const adapter = options.legacySafeStorage;
