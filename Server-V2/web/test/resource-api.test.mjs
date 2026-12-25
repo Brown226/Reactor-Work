@@ -47,3 +47,17 @@ test("技能上传代理允许 500 MiB 包并保留 multipart 开销", () => {
   }
   assert.doesNotMatch(matchingLocation("/api/v1/kb/id/documents"), /proxy_read_timeout/)
 })
+
+test("软件更新安装包上传不受 nginx 大小限制", () => {
+  const config = readFileSync(new URL("../nginx/app.conf", import.meta.url), "utf8")
+  const locations = [...config.matchAll(/location ~ (\S+) \{([^}]+)\}/g)].map(
+    ([, pattern, body]) => ({ pattern: new RegExp(pattern), body })
+  )
+  const body = locations.find(({ pattern }) =>
+    pattern.test("/api/admin/v1/updates/releases/123/file")
+  )?.body
+  assert.match(body, /client_max_body_size 0;/)
+  assert.match(body, /proxy_request_buffering off;/)
+  assert.match(body, /proxy_read_timeout 30m;/)
+  assert.match(body, /proxy_send_timeout 30m;/)
+})
