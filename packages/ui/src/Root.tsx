@@ -652,7 +652,10 @@ function RootInner({
       rootProviderAvailability.hydrated || rootModelSelectionRead.state.status === "error",
   });
   const isWebRemoteControlRoot = Boolean(webRemoteControlWorkspaceSwitcher);
+  // 免登录运维台（Web 平台 webSessionAuth === false）没有企业身份，不要求登录；桌面端与登录态 Web 行为不变。
+  const enterpriseLoginRequired = platform.webSessionAuth !== false;
   const providerAvailabilityLoginEntryGuardEnabled =
+    enterpriseLoginRequired &&
     shouldEnableProviderAvailabilityLoginEntryGuard({
       isWebRemoteControlRoot,
     });
@@ -1768,7 +1771,7 @@ function RootInner({
     onCreateTask: handleCreateTask,
     onOpenWorkspace: handleOpenWorkspace,
     allowOpenWorkspace,
-    onLogin: !user ? handleOpenLoginEntry : undefined,
+    onLogin: enterpriseLoginRequired && !user ? handleOpenLoginEntry : undefined,
     onLogout: user ? handleLogout : undefined,
     user,
   };
@@ -1927,7 +1930,7 @@ function RootInner({
               allowRemoteWorkspace={allowRemoteWorkspace}
               handleBackFromSettings={handleBackFromSettings}
               handleLogout={user ? handleLogout : undefined}
-              onLogin={!user ? handleOpenLoginEntry : undefined}
+              onLogin={enterpriseLoginRequired && !user ? handleOpenLoginEntry : undefined}
               user={user}
               reconnectingRemoteWorkspaceKeys={reconnectingRemoteWorkspaceKeys}
               remoteWorkspaceRecoveryByWorkspaceKey={remoteWorkspaceRecoveryByWorkspaceKey}
