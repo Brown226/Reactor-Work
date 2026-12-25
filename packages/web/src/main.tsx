@@ -48,10 +48,6 @@ import type {
 } from "@zcode/shared";
 import { DesktopCommandIds, PLATFORM_UNAVAILABLE_REASON } from "@zcode/shared";
 import { WEB_DEFAULT_THEME, resolveWebInitialTheme } from "./webThemeSeed.js";
-import { lockDevModeForWeb } from "@zcode/ui";
-
-// 网页宿主不开放连点解锁本地模型旁路（桌面端不受影响）。
-lockDevModeForWeb();
 
 function resolveWebThemePreference(defaultTheme: Theme = WEB_DEFAULT_THEME): Theme {
   const saved = localStorage.getItem("zcode-theme");
@@ -230,8 +226,6 @@ function createWebPlatform(): IPlatformService {
   ]);
   return {
     canSelectFilePath: false,
-    // 浏览器宿主无法直接打开本地文件；轻办公判据依赖该事实（docs/specs/2026-12-22-web-office-focus-mode.md）。
-    canOpenLocalFiles: false,
     unavailableReason: (feature) =>
       unavailableFeatures.has(feature) ? PLATFORM_UNAVAILABLE_REASON : null,
     // Web 端无法打开系统目录选择框

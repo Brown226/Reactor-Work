@@ -62,10 +62,8 @@ import { WorkspaceSidebarCollapsedRail } from "@/WorkspaceSidebar/WorkspaceSideb
 import { SidebarBottomActivity } from "@/sidebar-activity/SidebarBottomActivity.js";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 import { useTabStoreApi } from "@/store/TabStoreProvider.js";
-import { resolveWebOfficeFocused } from "@/project-sidebar/contract.js";
-import { useOptionalPlatform } from "@/hooks/usePlatform.js";
 import { useZCodeSessionStore } from "@/store/zcodeSessionStore.js";
-import { useZCodeStore, useZCodeStoreWithDefault } from "@/store/StoreProvider.js";
+import { useZCodeStore } from "@/store/StoreProvider.js";
 import { useCodingPlanUpgradeDialog } from "@/settings/CodingPlanUpgradeDialogProvider.js";
 export { attachRemoteProjectWorkspace } from "@/project-sidebar/remote-navigation.js";
 export { useRemoteWorkspaceConnectionGate } from "@/project-sidebar/useRemoteWorkspaceConnectionGate.js";
@@ -114,14 +112,6 @@ export const ProjectSidebar = memo(function ProjectSidebar(props: ProjectSidebar
   const [creating, setCreating] = useState(false);
   const [worktreeProject, setWorktreeProject] = useState<VirtualProject | null>(null);
   const managedWorktreeService = useManagedWorktreeService();
-  const platform = useOptionalPlatform();
-  const developmentAllowed = useZCodeStoreWithDefault((state) => state.developmentAllowed, null);
-  const webOfficeFocused = resolveWebOfficeFocused({
-    webSessionAuth: platform?.webSessionAuth === true,
-    canOpenLocalFiles: platform?.canOpenLocalFiles,
-    isWebRemoteControl: props.isWebRemoteControl === true,
-    developmentAllowed,
-  });
   // 入口条件：桌面、非手机远控壳、Host 提供服务；是否 Git 仓库交给弹窗空状态表达。
   const canManageWorktrees = Boolean(
     managedWorktreeService && props.isDesktop && !props.isWebRemoteControl,
@@ -333,13 +323,6 @@ export const ProjectSidebar = memo(function ProjectSidebar(props: ProjectSidebar
                     <div className="flex flex-col gap-3 pb-3">
                       {homeOnlySwitcher ? (
                         <HomeOnlyWorkspaceRows switcher={homeOnlySwitcher} />
-                      ) : webOfficeFocused ? (
-                        <ProjectTaskRows
-                          kind="timeline"
-                          tasks={selectProjectRows(tree, { kind: "timeline" })}
-                          onSelect={onSelectTask}
-                          refresh={refresh}
-                        />
                       ) : view === "projects" ? (
                         <>
                           <ProjectTaskRows

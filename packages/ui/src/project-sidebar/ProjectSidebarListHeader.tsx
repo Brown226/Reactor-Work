@@ -1,9 +1,6 @@
 import { memo, type Ref } from "react";
 import { Bell, Clock, Folder, Hash, ListFilter, Search } from "lucide-react";
 import type { ProjectSidebarProps, ProjectSidebarView } from "@/project-sidebar/contract.js";
-import { resolveWebOfficeFocused } from "@/project-sidebar/contract.js";
-import { useOptionalPlatform } from "@/hooks/usePlatform.js";
-import { useZCodeStoreWithDefault } from "@/store/StoreProvider.js";
 import { Button } from "@/components/ui/button.js";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 import { formatCommandShortcutLabel } from "@/lib/keyboardShortcuts.js";
@@ -30,14 +27,6 @@ export const ProjectSidebarListHeader = memo(function ProjectSidebarListHeader({
   groupedActionsRef?: Ref<HTMLDivElement>;
 }) {
   const { intl } = useZCodeIntl();
-  const platform = useOptionalPlatform();
-  const developmentAllowed = useZCodeStoreWithDefault((state) => state.developmentAllowed, null);
-  const webOfficeFocused = resolveWebOfficeFocused({
-    webSessionAuth: platform?.webSessionAuth === true,
-    canOpenLocalFiles: platform?.canOpenLocalFiles,
-    isWebRemoteControl: false,
-    developmentAllowed,
-  });
   return (
     <div
       className="flex min-w-0 shrink-0 items-center gap-1 px-2 pb-2"
@@ -69,7 +58,6 @@ export const ProjectSidebarListHeader = memo(function ProjectSidebarListHeader({
           <Search className="size-3.5" />
         </Button>
       </ControlHintTooltip>
-      {webOfficeFocused ? null : (
       <DropdownMenu>
         <ControlHintTooltip title={intl.formatMessage({ id: "project.view" })}>
           <DropdownMenuTrigger asChild>
@@ -116,7 +104,6 @@ export const ProjectSidebarListHeader = memo(function ProjectSidebarListHeader({
           </DropdownMenuRadioGroup>
         </DropdownMenuContent>
       </DropdownMenu>
-      )}
     </div>
   );
 });

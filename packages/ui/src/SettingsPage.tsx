@@ -28,7 +28,6 @@ import type {
   ZCodeInteractionBehavior,
 } from "@zcode/shared";
 import { BUILTIN_MODEL_PROVIDER_IDS, isLocale } from "@zcode/shared";
-import { resolveWebOfficeFocused } from "@/project-sidebar/contract.js";
 import {
   TID_SETTINGS_BACK_BUTTON,
   TID_SETTINGS_DONE_BUTTON,
@@ -41,8 +40,7 @@ import { Button } from "@/components/ui/button.js";
 import { toast } from "@/components/ui/toast.js";
 import { DesktopWindowFrame } from "@/DesktopWindowFrame.js";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
-import { usePlatform, useOptionalPlatform } from "@/hooks/usePlatform.js";
-import { useZCodeStoreWithDefault } from "@/store/StoreProvider.js";
+import { usePlatform } from "@/hooks/usePlatform.js";
 import { logger } from "@/logger.js";
 import { getPathLeaf } from "@/lib/path.js";
 import { useProviderSettingsView } from "@/hooks/useProviderSettingsView.js";
@@ -345,14 +343,6 @@ export function SettingsPage({
   // 组织策略未开放时整项从导航消失（不是点进去才提示未开放）。
   const computerUseAllowed = useZCodeStore((state) => state.computerUseAllowed);
   const browserUseAllowed = useZCodeStore((state) => state.browserUseAllowed);
-  const platformCtx = useOptionalPlatform();
-  const developmentAllowed = useZCodeStoreWithDefault((state) => state.developmentAllowed, null);
-  const webOfficeFocused = resolveWebOfficeFocused({
-    webSessionAuth: platformCtx?.webSessionAuth === true,
-    canOpenLocalFiles: platformCtx?.canOpenLocalFiles,
-    isWebRemoteControl,
-    developmentAllowed,
-  });
   const { settingsSectionGroups, settingsSections } = useMemo(
     () =>
       createSettingsPageConfig({
@@ -361,7 +351,6 @@ export function SettingsPage({
         isWindowsDesktop: Boolean(isWindowsDesktop),
         computerUseAllowed,
         browserUseAllowed,
-        webOfficeFocused,
       }),
     [
       devModeUnlocked,
@@ -370,21 +359,7 @@ export function SettingsPage({
       isWindowsDesktop,
       computerUseAllowed,
       browserUseAllowed,
-      webOfficeFocused,
     ],
-  );
-  const webOfficeVisibleIds = useMemo(
-    () => new Set<SettingsSectionId>(settingsSections.map((section) => section.id)),
-    [settingsSections],
-  );
-  const resolveVisibleSection = useCallback(
-    (target: SettingsSectionId, fallback: SettingsSectionId = "general") =>
-      resolveSettingsSectionForPlatform(
-        resolveSettingsSection(target, fallback),
-        settingsSections.filter((s) => webOfficeVisibleIds.has(s.id)),
-        webOfficeFocused ? "general" : fallback,
-      ),
-    [settingsSections, webOfficeFocused, webOfficeVisibleIds],
   );
   const isLinuxDesktop = Boolean(isDesktop && !isMacDesktop && !isWindowsDesktop);
   const usesInlineWindowControls = Boolean(isWindowsDesktop || isLinuxDesktop);
@@ -395,8 +370,7 @@ export function SettingsPage({
     const initialSection = consumeInitialSettingsSection("general");
     const visibleInitialSection = resolveSettingsSectionForPlatform(
       initialSection,
-      settingsSections.filter((s) => webOfficeVisibleIds.has(s.id)),
-      webOfficeFocused ? "general" : "general",
+      settingsSections,
     );
     // 设置页首次挂载时也要写入当前落点。否则用户直接打开再退出，
     // 下一次仍可能因为没有偏好记录而回到旧默认入口。
@@ -745,14 +719,12 @@ export function SettingsPage({
   const requestMigrationDialog = useZCodeStore((state) => state.requestOnboardingDialog);
   const setActiveSettingsSection = useCallback(
     (section: SettingsSectionId, fallbackSection: SettingsSectionId = activeSection) => {
-      const resolvedSection = webOfficeFocused
-        ? resolveVisibleSection(section, "general")
-        : resolveSettingsSection(section, fallbackSection);
+      const resolvedSection = resolveSettingsSection(section, fallbackSection);
       setSearchTarget(null);
       setActiveSection(resolvedSection);
       writeLastSettingsSectionPreference(resolvedSection);
     },
-    [activeSection, webOfficeFocused, resolveVisibleSection],
+    [activeSection],
   );
   const navigateToSettingsSection = (section: SettingsSectionId, setting?: SettingsSearchId) => {
     setPluginNavigationOrigin(undefined);
