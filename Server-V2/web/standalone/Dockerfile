@@ -4,7 +4,7 @@
 #   db / rustfs / backend(control) / proxy / admin
 #
 # 构建（上下文必须是 Server-V2/web，才能拿到 dist）：
-#   docker build -f standalone/Dockerfile -t reactor-v2-admin:1.5.0 .
+#   docker build -f standalone/Dockerfile -t reactor-v2-admin:1.5.12 .
 #
 # 上游默认按本仓当前部署命名；换环境时用环境变量覆盖：
 #   -e CONTROL_UPSTREAM=backend:8080 -e PROXY_UPSTREAM=proxy:8080
