@@ -3,12 +3,12 @@
 # 基于交付用的 reactor-web 镜像，额外装宿主机运维需要的命令行工具：
 # docker CLI（通过挂载宿主 /var/run/docker.sock 管容器）、进程/网络/文件排障工具。
 #
-# ⚠ 该镜像刻意以最高权限运行（privileged + pid:host + 宿主 / 挂载 + docker.sock），
-# 只允许平台管理员登录（REACTOR_WEB_ADMIN_ONLY=1）。不要用它跑普通用户流量。
+# ⚠ 该镜像刻意以最高权限且免登录运行（privileged + pid:host + 宿主 / 挂载 + docker.sock），
+# 仅供管理员在内网管理网段使用。不要用它跑普通用户流量，也不要暴露到公网。
 #
-# 构建：docker build -t reactor-ops:v<version> deploy/ops
-# 基础镜像默认 reactor-web:v<version>，可用 --build-arg BASE_IMAGE=... 覆盖。
-ARG BASE_IMAGE=reactor-web:v1.5.0
+# 构建：docker build -t reactor-ops:v1.5.12 deploy/ops
+# 基础镜像默认 reactor-web:v1.5.12，可用 --build-arg BASE_IMAGE=... 覆盖。
+ARG BASE_IMAGE=reactor-web:v1.5.12
 FROM ${BASE_IMAGE}
 
 USER root
@@ -23,14 +23,14 @@ RUN apt-get update \
 
 # 运维台的默认工作区是宿主根（挂载到 /host），agent 一进来就在服务器视角。
 ENV ZCODE_SERVER_WORKSPACE=/host \
-    REACTOR_WEB_ADMIN_ONLY=1 \
+    REACTOR_WEB_SESSION_AUTH=0 \
     REACTOR_WEB_PRIVILEGED=1 \
     ZCODE_WEB_USER_SANDBOX=0 \
     PORT=3040
 
 EXPOSE 3040
 # 首次启动且没有旧凭据数据时，自动生成运维台 root 工作区的 credential-secret；
-# 特权模式（REACTOR_WEB_PRIVILEGED=1）不经过普通用户沙箱初始化，缺这个文件会导致登录 502。
+# 特权模式（REACTOR_WEB_PRIVILEGED=1）不经过普通用户沙箱初始化，缺这个文件会导致凭据不可用。
 RUN printf '%s\n' \
       '#!/bin/sh' \
       'set -e' \

@@ -16,6 +16,7 @@ import {
   setStreamClientId,
   type Theme,
   installPageWatermark,
+  showModelProviderWithoutDevTap,
 } from "@zcode/ui";
 import "@zcode/ui/styles.css";
 // 全局页面水印：Web 端所有页面（含登录、分享页与主界面）统一叠加。
@@ -98,6 +99,8 @@ const webAuthService = createWebAuthService();
 
 interface WebBootstrapResult {
   wsUrl: string;
+  /** 服务端是否启用企业会话；免登录运维台为 false。 */
+  authRequired?: boolean;
   initialWorkspaceAbsPath?: string;
   initialWorkspaceIdentity?: string;
   initialTaskId?: string;
@@ -210,7 +213,7 @@ async function renderConversationSharePage(): Promise<void> {
   );
 }
 
-function createWebPlatform(): IPlatformService {
+function createWebPlatform(authRequired = true): IPlatformService {
   // 浏览器沙箱做不到、桌面端才有的能力：UI 据此把入口置灰并悬停说明，
   // 而不是让用户点了才收到失败提示。清单与文案定义在 @zcode/shared。
   const unavailableFeatures = new Set<PlatformFeatureId>([
@@ -382,7 +385,7 @@ function createWebPlatform(): IPlatformService {
     },
     // Web 也有"重启"语义（刷新）：把它声明成能力位，登录成功后走与桌面端同一条重启路径
     supportsAppRelaunch: true,
-    webSessionAuth: true,
+    webSessionAuth: authRequired,
     setApplicationLocale: (_locale) => Promise.resolve(),
     setTitleBarTheme: () => Promise.resolve(),
     getDeviceId: () => {
@@ -430,6 +433,7 @@ async function resolveWebBootstrap(): Promise<WebBootstrapResult> {
       typeof serverInfo.identityUrl === "string" ? serverInfo.identityUrl.trim() : "";
     return {
       wsUrl,
+      authRequired: serverInfo.authRequired === true,
       ...(workspace?.path ? { initialWorkspaceAbsPath: workspace.path } : {}),
       ...(workspace?.workspaceIdentity
         ? { initialWorkspaceIdentity: workspace.workspaceIdentity }
@@ -615,7 +619,9 @@ async function bootstrapWebApp() {
     const services = await connectViaWebSocket(bootstrap.wsUrl, {
       onClose: () => {},
     });
-    const platform = createWebPlatform();
+    // 免登录运维台：直接开放「模型设置」，不必连点版本号解锁开发者模式；桌面端不调用。
+    if (bootstrap.authRequired === false) showModelProviderWithoutDevTap();
+    const platform = createWebPlatform(bootstrap.authRequired === true);
     document.title = "睿核智伴智能应用";
 
     root.render(
@@ -629,7 +635,7 @@ async function bootstrapWebApp() {
             services={services}
             platform={platform}
             {...(bootstrap.lockedServerUrl ? { lockedServerUrl: bootstrap.lockedServerUrl } : {})}
-            mySpaceEnabled={true}
+            mySpaceEnabled={bootstrap.authRequired === true}
             // [本地定制] 知识库主视图：Web 宿主已挂 /api/knowledge/owned 网关（
             // packages/server/src/knowledge/routes.ts），这里开启入口。
             knowledgeEnabled={true}

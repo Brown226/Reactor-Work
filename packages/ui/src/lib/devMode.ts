@@ -38,6 +38,17 @@ const listeners = new Set<() => void>();
 /** main 广播/本地变化统一走这里上报；未挂载桌面平台（Web、测试）时为 null。 */
 let reportUnlockState: ((unlocked: boolean) => void) | null = null;
 
+// 免登录运维台直接进入「模型设置」，不需要连点版本号解锁；桌面端和登录态 Web 都不调用。
+let modelProviderDirectlyVisible = false;
+
+export function showModelProviderWithoutDevTap(): void {
+  modelProviderDirectlyVisible = true;
+}
+
+export function isModelProviderDirectlyVisible(): boolean {
+  return modelProviderDirectlyVisible;
+}
+
 export function isDevModeUnlocked(): boolean {
   return devModeUnlocked;
 }
