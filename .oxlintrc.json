@@ -240,6 +240,8 @@
     // 上游 app/ui/src 的窗口壳（chat.js / team.js / app.js），同样是原样移植。
     "packages/ui/src/bot/shell",
     "packages/zcode-cua",
+    // 官方 Windows CUA 运行时原样 vendor 进仓，不按本仓规范改写。
+    "third-party/zcode-cua-runtime",
     "docs/electron"
   ]
 }
