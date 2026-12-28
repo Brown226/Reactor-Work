@@ -837,16 +837,36 @@ const UPDATE_STATUS_WINDOW_TRAFFIC_LIGHT_POSITION = { x: 10, y: 10 } as const;
 const mainSettingService = createSettingService();
 // Host 写凭据时使用 Electron safeStorage（enc:v2:<base64>）；Main 必须注入同样的
 // legacySafeStorage 适配器才能解出 serverUrl/token，否则自动更新会把已登录的企业服务端当成未配置。
-const mainCredentialCipher = createSystemCredentialCipher({
-  filePath: join(getAppConfigDir(), "credentials.json"),
-  legacySafeStorage: {
-    isEncryptionAvailable: () => safeStorage.isEncryptionAvailable(),
-    decryptString: (encrypted) => safeStorage.decryptString(encrypted),
-    encryptString: (plainText) => safeStorage.encryptString(plainText),
-  },
-});
+// 按当前数据根路径缓存：bootstrap 可能在模块加载后通过 setDataBaseDir 改写数据根，
+// 提前绑定 filePath 会让系统密钥条目的路径和 Host 侧不一致。
+const mainCredentialCiphers = new Map<
+  string,
+  ReturnType<typeof createSystemCredentialCipher>
+>();
+function getMainCredentialCipher() {
+  const filePath = join(getAppConfigDir(), "credentials.json");
+  let cipher = mainCredentialCiphers.get(filePath);
+  if (!cipher) {
+    cipher = createSystemCredentialCipher({
+      filePath,
+      legacySafeStorage: {
+        isEncryptionAvailable: () => safeStorage.isEncryptionAvailable(),
+        decryptString: (encrypted) => safeStorage.decryptString(encrypted),
+        encryptString: (plainText) => safeStorage.encryptString(plainText),
+      },
+    });
+    mainCredentialCiphers.set(filePath, cipher);
+  }
+  return cipher;
+}
 function createMainCredentialService() {
-  return createCredentialService({ cipherProvider: mainCredentialCipher });
+  return createCredentialService({
+    cipherProvider: {
+      encrypt: (value) => getMainCredentialCipher().encrypt(value),
+      decrypt: (value) => getMainCredentialCipher().decrypt(value),
+      needsMigration: (value) => getMainCredentialCipher().needsMigration?.(value) ?? false,
+    },
+  });
 }
 const webRemoteControlCredentialService = createMainCredentialService();
 const appLaunchGate = createAppLaunchGate();

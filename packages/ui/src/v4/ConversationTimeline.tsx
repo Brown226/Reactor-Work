@@ -1981,9 +1981,6 @@ function ConversationTimelineImpl({
       className={cn(
         "relative flex min-h-0 flex-1 flex-col",
         compactForRemoteControl && "min-w-0",
-        // 原先消息层的 mask 靠 scroll 回调追赶合成滚动，快速滚动会闪黑并漏字。
-        // 把底部留白移到视口外，由原生 overflow 裁剪；输入框仍在同一视口内 sticky。
-        hasBottomDock && !centeredEmptyLayout && !floatingComposerDock && "pb-4",
       )}
     >
       {selectionActions ? (
@@ -2269,7 +2266,10 @@ function ConversationTimelineImpl({
                     ? "mt-3 shrink-0"
                     : centeredEmptyLayout
                       ? "shrink-0"
-                      : "sticky bottom-0",
+                      : // 会话态吸底输入区：全宽实心背景覆盖到面板底边，顶部 24px 渐隐。
+                        // 之前底部 16px 留白挂在 timeline 根容器（滚动视口外）且 dock 外壳透明，
+                        // 消息滚动时会从输入框圆角、两侧以及输入框下方缝隙里露出来。
+                        "chat-composer-dock-backdrop sticky bottom-0 pt-6 pb-4",
               )}
             >
               <div

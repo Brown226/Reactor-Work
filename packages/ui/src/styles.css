@@ -2614,6 +2614,27 @@ body {
   );
 }
 
+/* 会话态吸底 composer 的全宽遮罩：输入框下方（含 16px 底部留白）与两侧必须是实心底色，
+   顶部 24px 渐隐衔接消息列表，避免滚动消息从输入框下缘、圆角或两侧缝隙透出。
+   背景主题下主内容区的 --color-background 是半透明 scrim，这里改用不透明的背景基色。 */
+.chat-composer-dock-backdrop {
+  background-image: linear-gradient(
+    to top,
+    var(--color-background) 0,
+    var(--color-background) calc(100% - 1.5rem),
+    transparent 100%
+  );
+}
+
+[data-app-background] [data-app-background-primary] .chat-composer-dock-backdrop {
+  background-image: linear-gradient(
+    to top,
+    var(--app-background-base, var(--color-background)) 0,
+    var(--app-background-base, var(--color-background)) calc(100% - 1.5rem),
+    transparent 100%
+  );
+}
+
 /* 文件视图保留任务面板用于位移动效，延伸横线必须随原面板一起隐藏。 */
 [data-workspace-shell]:has([data-project-sidebar-panel="navigation"][aria-hidden="true"])
   [data-sidebar-divider-extension] {
