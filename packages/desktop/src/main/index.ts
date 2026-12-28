@@ -53,6 +53,7 @@ import {
   nativeImage,
   net,
   protocol,
+  safeStorage,
   session,
   shell,
   webContents,
@@ -266,6 +267,7 @@ import { createDesktopHelpConfigReader } from "./desktopHelpConfig.js";
 import { registerPlatformIpcHandlers } from "./desktopMainIpcPlatform.js";
 import { createExecutableFileOpenConfirmer } from "@desktop/main/file-open-apps/index.js";
 import {
+  createSystemCredentialCipher,
   enablePrivateFileKeyFallback,
   observeCredentialKeyFailures,
 } from "@zcode/shared/credential-security";
@@ -833,12 +835,25 @@ const UPDATE_STATUS_WINDOW_PROGRESS_HEIGHT = 224;
 const UPDATE_STATUS_WINDOW_READY_HEIGHT = UPDATE_STATUS_WINDOW_PROGRESS_HEIGHT - 54;
 const UPDATE_STATUS_WINDOW_TRAFFIC_LIGHT_POSITION = { x: 10, y: 10 } as const;
 const mainSettingService = createSettingService();
-const webRemoteControlCredentialService = createCredentialService();
+// Host 写凭据时使用 Electron safeStorage（enc:v2:<base64>）；Main 必须注入同样的
+// legacySafeStorage 适配器才能解出 serverUrl/token，否则自动更新会把已登录的企业服务端当成未配置。
+const mainCredentialCipher = createSystemCredentialCipher({
+  filePath: join(getAppConfigDir(), "credentials.json"),
+  legacySafeStorage: {
+    isEncryptionAvailable: () => safeStorage.isEncryptionAvailable(),
+    decryptString: (encrypted) => safeStorage.decryptString(encrypted),
+    encryptString: (plainText) => safeStorage.encryptString(plainText),
+  },
+});
+function createMainCredentialService() {
+  return createCredentialService({ cipherProvider: mainCredentialCipher });
+}
+const webRemoteControlCredentialService = createMainCredentialService();
 const appLaunchGate = createAppLaunchGate();
 const appLaunchCoordinator = createAppLaunchCoordinator(appLaunchGate);
-const appTelemetryCredentialService = createCredentialService();
-const autoUpdateCredentialService = createCredentialService();
-const connectedServerCredentialService = createCredentialService();
+const appTelemetryCredentialService = createMainCredentialService();
+const autoUpdateCredentialService = createMainCredentialService();
+const connectedServerCredentialService = createMainCredentialService();
 async function resolveCurrentZCodeEndpointOrigin() {
   // 企业版运行时端点唯一真相 = 登录时填写的企业服务端地址。
   // 未登录/无此能力时返回空占位（env 与 .env 也不再有官方默认），绝不回落 zcode.z.ai。
