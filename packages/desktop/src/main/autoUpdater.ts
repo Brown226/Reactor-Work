@@ -28,6 +28,7 @@ import { ManifestUpdateProvider, getElectronReleasePlatform } from "./manifestUp
 export const CHECK_FOR_UPDATE_MENU_ID = "check-for-update";
 const AUTO_UPDATE_POLL_INTERVAL_MS = 15 * 60 * 1000;
 const AUTO_UPDATE_VISIBLE_POLL_INTERVAL_MS = 2 * 60 * 1000;
+const NO_ENTERPRISE_SERVER_ERROR = "未配置企业服务端，已跳过自动更新检查";
 const UPDATE_FEED_URL_ENV = "ZCODE_UPDATE_FEED_URL";
 const UPDATE_FEED_URL_SWITCH = "--zcode-update-feed-url";
 const DEV_AUTO_UPDATE_ENV = "ZCODE_AUTO_UPDATE_DEV";
@@ -855,14 +856,14 @@ function applyManifestUpdateProvider(options: InitAutoUpdaterOptions): void {
       // 内网部署：正式包没有企业服务端时不做更新检查，绝不回落官方更新源。
       // 开发构建仍允许走官方/自定义 feed，便于本地验证更新器本身。
       if (app.isPackaged) {
-        throw new Error("未配置企业服务端，已跳过自动更新检查");
+        throw new Error(NO_ENTERPRISE_SERVER_ERROR);
       }
       const origin = await (
         options.resolveEndpointOrigin ?? (() => resolveRuntimeZCodeEndpointOrigin(process.env))
       )();
       if (!origin?.trim()) {
         // 企业版不回落官方更新源：没有企业服务端时直接跳过检查。
-        throw new Error("未配置企业服务端，已跳过自动更新检查");
+        throw new Error(NO_ENTERPRISE_SERVER_ERROR);
       }
       // 通用后端覆盖不是更新发布授权；正式包只允许既有官方 HTTPS 入口。
       if (
@@ -1118,6 +1119,15 @@ function handleAutoUpdateFailure(error: unknown, source: string) {
   }
   const failedInstall = quitAndInstallState === "installing";
   const message = error instanceof Error ? error.message : String(error);
+  if (source.endsWith("check failed") && message.includes(NO_ENTERPRISE_SERVER_ERROR)) {
+    // 未登录企业服务端时没有更新源属预期状态，按静默跳过处理，避免误报「检查更新失败」；登录后的轮询会继续检查。
+    logger.info("[auto-update] enterprise server not configured; skip update check");
+    clearAvailableUpdateState();
+    clearDownloadingUpdateState();
+    clearReadyUpdateState();
+    setAutoUpdaterMenuState({ kind: "idle", enabled: true });
+    return;
+  }
   const failedDownload =
     menuState.kind === "download-progress"
       ? {
@@ -2213,10 +2223,17 @@ export function checkForUpdateMenuClick(originWindow?: BrowserWindow | null) {
   })()
     .catch((err) => {
       if (isUpdateTargetLocked()) return;
+      const message = err instanceof Error ? err.message : String(err);
+      if (message.includes(NO_ENTERPRISE_SERVER_ERROR)) {
+        // 未配置企业服务端属预期状态，与启动检查一致静默跳过，不弹「检查更新失败」。
+        logger.info("[auto-update] manual check skipped: enterprise server not configured");
+        manualCheckWebContentsId = null;
+        return;
+      }
       logger.error("[auto-update] manual check failed:", err);
       sendManualCheckResult({
         kind: "error",
-        message: err instanceof Error ? err.message : String(err),
+        message,
       });
     })
     .finally(() => {

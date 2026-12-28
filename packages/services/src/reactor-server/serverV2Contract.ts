@@ -139,6 +139,8 @@ export interface CreateServerV2ServiceOptions {
   readonly auditFlushIntervalMs?: number;
   readonly onLoginSuccess?: () => unknown;
   readonly onLogout?: () => unknown;
+  /** 升级后 serverUrl 凭据不可解密时，原子清理坏条目并用安装包预置地址回填；由宿主注入。 */
+  readonly recoverUnreadableServerUrl?: () => Promise<string | null>;
 }
 
 export class ServerV2ReauthenticationRequiredError extends Error {

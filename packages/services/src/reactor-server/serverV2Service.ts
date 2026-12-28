@@ -179,7 +179,12 @@ export function createServerV2Service(
 
   async function loadServerUrl(): Promise<string | null> {
     if (cachedServerUrl !== undefined) return cachedServerUrl;
-    cachedServerUrl = (await loadCredential(SERVER_V2_CREDENTIAL_KEYS.serverUrl))?.trim() || null;
+    let url = (await loadCredential(SERVER_V2_CREDENTIAL_KEYS.serverUrl))?.trim() || null;
+    if (!url && options.recoverUnreadableServerUrl) {
+      // 旧版升级后 serverUrl 密文可能与当前系统密钥不匹配，自动清理坏条目并用预置地址回填。
+      url = (await options.recoverUnreadableServerUrl())?.trim() || null;
+    }
+    cachedServerUrl = url;
     return cachedServerUrl;
   }
 
@@ -1353,6 +1358,7 @@ export function createServerV2Service(
 
   if (options.bootstrapOnStart === true) {
     void (async () => {
+      await loadServerUrl();
       if ((await loadTokens()) === null) {
         await policyCache.clear();
         return;

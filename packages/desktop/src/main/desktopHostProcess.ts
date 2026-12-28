@@ -413,6 +413,8 @@ export function spawnHostProcess(
       ...buildHostE2ECoverageEnv(),
       ...hostCompileCacheEnv(),
       ZCODE_PROCESS_LABEL: label,
+      // 旧版升级后凭据密文解不开时，Host 用安装包预置地址自动回填 serverUrl。
+      ZCODE_REACTOR_SERVER_URL_PRESET: readServerPresetUrl() ?? "",
       // 本地知识库：地址与 token 交给 Host，CLI 子进程继承后 knowledge 工具才能检索。
       ...(dependencies.localKnowledgeGatewayAuth
         ? {

@@ -2584,6 +2584,15 @@ export function createLocalServices(options: {
       ? { gatewayBaseUrl: process.env.REACTOR_GATEWAY_URL.trim() }
       : {}),
     ...reactorServerHooks,
+    recoverUnreadableServerUrl: async () => {
+      const key = SERVER_V2_CREDENTIAL_KEYS.serverUrl;
+      const preset = process.env.ZCODE_REACTOR_SERVER_URL_PRESET?.trim();
+      const recovered = await credentialService.deleteUnreadable([key], {
+        ...(preset ? { replacements: { [key]: preset } } : {}),
+      });
+      if (!recovered) return null;
+      return (await credentialService.load(key))?.trim() || null;
+    },
   });
   const sessionReportingLogger = createServiceLogger("sessionReporting");
   const sessionReporter = serverV2Service
