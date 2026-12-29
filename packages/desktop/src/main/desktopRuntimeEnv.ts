@@ -16,6 +16,7 @@ import {
   ZCODE_RUNTIME_ENV_KEY,
   ZCODE_VERSION,
   RELEASE_STAGE,
+  SOURCE_SERVER_RELEASE_DESCRIPTOR_FILE_NAME,
   USER_DATA_DIR_NAME,
   stageAtLeast,
   buildZCodeToolEnvPassthroughEnv,
@@ -110,6 +111,7 @@ export type RemoteAssetDirs = Pick<
   "mockCdnDir" | "remoteCdnBaseUrl" | "remoteCdnBaseUrls" | "remoteCacheDir"
 > & {
   sourceServerArtifactPolicy?: SourceServerArtifactPolicy;
+  bundledReleaseDir?: string;
 };
 type LocalRuntimeEnv = Record<string, string | undefined>;
 
@@ -341,6 +343,20 @@ function resolveRemoteAssetCacheDir(localEnv: LocalRuntimeEnv = {}): string {
   return join(getElectronAppPath("userData"), "remote-assets-cache");
 }
 
+// 构建期内置的远程运行包（安装包 resources/remote-assets/releases/<version>）：
+// 存在同版本 descriptor 时直接暴露给连接流程，本地上传安装，不依赖 CDN / 环境变量。
+function resolveBundledRemoteAssetsDir(): string | undefined {
+  if (!isElectronAppPackaged()) return undefined;
+  const bundledDir = join(process.resourcesPath, "remote-assets");
+  const descriptorPath = join(
+    bundledDir,
+    "releases",
+    ZCODE_VERSION,
+    SOURCE_SERVER_RELEASE_DESCRIPTOR_FILE_NAME,
+  );
+  return existsSync(descriptorPath) ? bundledDir : undefined;
+}
+
 export function resolveRemoteAssetDirs(
   options: ResolveRemoteCdnOptions = {},
   localEnv: LocalRuntimeEnv = {},
@@ -348,14 +364,15 @@ export function resolveRemoteAssetDirs(
   const remoteCdnBaseUrls = resolveRemoteCdnBaseUrls(options, localEnv);
   const remoteCdnBaseUrl = remoteCdnBaseUrls[0];
 
-  // remote 资源之前和 desktop 本地 provider 资源共用安装包内路径，
-  // 结果打包后会把整套 Linux 远程运行时一起塞进 .app，和“remote 资源走 CDN / mock-cdn”的职责边界冲突。
-  // 这里改成显式分流：开发态只读仓库里的 mock-cdn；生产态统一走 CDN + 本地缓存目录，
-  // 不再暴露任何安装包内 remote-assets 路径，避免 remote 资源再次被塞回安装包。
+  // remote 资源默认开发态读仓库 mock-cdn，生产态走 CDN + 本地缓存；
+  // 内网版可由 electron-builder extraResources 显式内置 resources/remote-assets，
+  // 存在内置包时连接远程设备优先本地校验上传，不再依赖外部 CDN。
   // 功能开关：开发态默认继续走 mock-cdn，只有显式打开开关才切到公网 CDN。
   // 这样能兼容离线开发场景，同时允许在开发环境提前验证真实 CDN 下载链路。
   if (isElectronAppPackaged() || shouldUseRemoteCdnInDevelopment(localEnv)) {
+    const bundledReleaseDir = resolveBundledRemoteAssetsDir();
     return {
+      ...(bundledReleaseDir ? { bundledReleaseDir } : {}),
       remoteCdnBaseUrl,
       remoteCdnBaseUrls,
       remoteCacheDir: resolveRemoteAssetCacheDir(localEnv),

@@ -115,6 +115,22 @@ async function resolveLocalDescriptor(
   return { archive, archivePath };
 }
 
+// 安装包内置的远程运行包（resources/remote-assets/releases/<version>）：
+// 命中目标平台时直接本地校验并上传安装，不走网络、不受连接表单“资源下载方式”影响。
+// 安装包可能只内置部分架构，未内置的 target 返回 null 回退原有 CDN/缓存流程。
+async function resolveBundledRelease(
+  remoteAssets: WindowRemoteAssetDirs,
+  target: string,
+): Promise<{ archive: SourceServerReleaseArchive; archivePath: string } | null> {
+  if (!remoteAssets.bundledReleaseDir) return null;
+  const releaseDir = join(remoteAssets.bundledReleaseDir, "releases", ZCODE_VERSION);
+  const descriptorPath = join(releaseDir, SOURCE_SERVER_RELEASE_DESCRIPTOR_FILE_NAME);
+  if (!(await pathExists(descriptorPath))) return null;
+  const descriptor = readDescriptor(await readFile(descriptorPath, "utf8"));
+  if (!descriptor.archives.some((candidate) => candidate.target === target)) return null;
+  return await resolveLocalDescriptor(releaseDir, target);
+}
+
 async function resolveRemoteDescriptor(
   remoteAssets: WindowRemoteAssetDirs,
   cacheRoot: string | null,
@@ -322,6 +338,20 @@ async function resolveReleaseAsset(
         urls: local.archive.urls,
       };
     }
+  }
+
+  // 内网安装包内置运行包优先于“资源下载方式”：即使用户之前保存过远端服务器下载，
+  // 只要内置了对应平台也直接本地上传，避免内网环境回退到不可达的 CDN。
+  const bundled = await resolveBundledRelease(remoteAssets, target);
+  if (bundled) {
+    return {
+      localArchivePath: bundled.archivePath,
+      target,
+      version: ZCODE_VERSION,
+      sha256: bundled.archive.sha256,
+      sizeBytes: bundled.archive.sizeBytes,
+      urls: bundled.archive.urls,
+    };
   }
 
   const resolvedDescriptor = await resolveRemoteDescriptor(
