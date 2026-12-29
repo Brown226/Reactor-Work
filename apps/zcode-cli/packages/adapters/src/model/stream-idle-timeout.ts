@@ -2,25 +2,16 @@ import { DEFAULT_MODEL_STREAM_IDLE_TIMEOUT_MS } from "@zcode/contracts";
 
 export { DEFAULT_MODEL_STREAM_IDLE_TIMEOUT_MS } from "@zcode/contracts";
 
-export const MODEL_STREAM_IDLE_TIMEOUT_RETRY_INCREMENT_MS = 30_000;
-
 export function resolveModelStreamIdleTimeoutMs(options: {
   baseTimeoutMs?: number;
+  /** 保留入参兼容既有调用；单次流空闲超时不再随重试次数膨胀，避免多次重试等待时间失控。 */
   retryNumber?: number;
 }): number {
   const baseTimeoutMs =
     options.baseTimeoutMs === undefined || !Number.isFinite(options.baseTimeoutMs)
       ? DEFAULT_MODEL_STREAM_IDLE_TIMEOUT_MS
       : options.baseTimeoutMs;
-  if (baseTimeoutMs <= 0) {
-    return baseTimeoutMs;
-  }
-
-  const retryNumber =
-    options.retryNumber === undefined || !Number.isFinite(options.retryNumber)
-      ? 0
-      : Math.max(0, Math.floor(options.retryNumber));
-  return baseTimeoutMs + retryNumber * MODEL_STREAM_IDLE_TIMEOUT_RETRY_INCREMENT_MS;
+  return baseTimeoutMs;
 }
 
 class ModelStreamIdleTimeoutError extends Error {

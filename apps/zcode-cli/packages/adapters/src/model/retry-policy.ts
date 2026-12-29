@@ -10,10 +10,13 @@ export type ResolvedAiSdkModelRetryOptions = Required<AiSdkModelRetryOptions>;
 
 type EnvRecord = Record<string, string | undefined>;
 
-const DEFAULT_MAX_RETRIES = 10;
+// 原默认 10 次重试（退避最高 60s）最坏退避超过 8 分钟，会把一次 502 拖成长时间无响应；
+// 2 次重试对内网网关偶发抖动又缺少余量。取 4 次重试（共 5 次尝试，退避 2/4/8/16s、30s 封顶），
+// 仍可用 ZCODE_MODEL_RETRY_* 环境变量按需覆盖。
+const DEFAULT_MAX_RETRIES = 4;
 const DEFAULT_RETRY_BASE_DELAY_MS = 2_000;
 const DEFAULT_RETRY_BACKOFF_FACTOR = 2;
-const DEFAULT_RETRY_MAX_DELAY_MS = 60_000;
+const DEFAULT_RETRY_MAX_DELAY_MS = 30_000;
 
 const ENV_MODEL_RETRY_MAX_RETRIES = "ZCODE_MODEL_RETRY_MAX_RETRIES";
 const ENV_MODEL_RETRY_BASE_DELAY_MS = "ZCODE_MODEL_RETRY_BASE_DELAY_MS";

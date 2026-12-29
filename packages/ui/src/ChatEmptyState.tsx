@@ -4,8 +4,7 @@
  * 从 ChatView.tsx 拆出的 workspace 路径工具函数和空态下拉菜单组件。
  */
 /* eslint-disable max-lines -- 空态工作区菜单集中维护本地、远程与会话 workspace 的筛选和切换交互，局部样式扩展需保持同一套语义。 */
-import type { ReactNode } from "react";
-import { useMemo, useState } from "react";
+import { lazy, Suspense, useMemo, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button.js";
 import {
   DropdownMenu,
@@ -35,7 +34,6 @@ import {
   hasRemoteWorkspaceIdentity,
 } from "@/lib/remoteWorkspaceHistory.js";
 import { logger } from "@/logger.js";
-import { SSHDialog } from "@/SSHDialog.js";
 import {
   resolveWorkspaceKey,
   type RemoteTarget,
@@ -49,6 +47,10 @@ import {
   TID_COMPOSER_WORKSPACE_TRIGGER,
 } from "@zcode/shared/test-ids";
 import { runUserAction, runUserActionAsync } from "@/lib/userActionTelemetry.js";
+
+const LazySSHDialog = lazy(async () => ({
+  default: (await import("@/SSHDialog.js")).SSHDialog,
+}));
 export {
   getScratchWorkspaceLocationHint,
   getScratchWorkspaceNameErrorKind,
@@ -217,6 +219,8 @@ export function ChatEmptyWorkspacePreviewMenu({
 }) {
   const { intl } = useZCodeIntl();
   const [sshDialogOpen, setSshDialogOpen] = useState(false);
+  // 首次打开后才挂载并保持挂载：避免静态拉入远程连接重组件，同时保留后台连接进度语义。
+  const [sshDialogEverOpened, setSshDialogEverOpened] = useState(false);
   const [workspaceSearchQuery, setWorkspaceSearchQuery] = useState("");
   const showRemoteConnectionEntry = useRemoteConnectionEntryVisibility();
   // Web 普通模式没有完整远程 workspace 会话链路，不能只依赖全局 feature visibility。
@@ -419,7 +423,10 @@ export function ChatEmptyWorkspacePreviewMenu({
                     trigger: "menu",
                     workspaceKind: "remote",
                   },
-                  operation: () => setSshDialogOpen(true),
+                  operation: () => {
+                    setSshDialogEverOpened(true);
+                    setSshDialogOpen(true);
+                  },
                   completed: { resultSource: "local_commit" },
                   failureStage: "dialog_open",
                 });
@@ -452,18 +459,23 @@ export function ChatEmptyWorkspacePreviewMenu({
           ) : null}
         </div>
       </DropdownMenuContent>
-      {canUseRemoteWorkspace ? (
-        <SSHDialog
-          onConnect={onConnectRemote}
-          onSelectProject={onSelectRemoteProject}
-          onCancelSession={onCancelRemoteProject}
-          localWorkspacePath={localWorkspacePathForRemoteConnection}
-          isWindowsDesktop={isWindowsDesktop}
-          remoteWorkspaceSessions={remoteWorkspaceSessions}
-          open={sshDialogOpen}
-          onOpenChange={setSshDialogOpen}
-          hideTriggerWhenClosed
-        />
+      {canUseRemoteWorkspace && sshDialogEverOpened ? (
+        <Suspense fallback={null}>
+          <LazySSHDialog
+            onConnect={onConnectRemote}
+            onSelectProject={onSelectRemoteProject}
+            onCancelSession={onCancelRemoteProject}
+            localWorkspacePath={localWorkspacePathForRemoteConnection}
+            isWindowsDesktop={isWindowsDesktop}
+            remoteWorkspaceSessions={remoteWorkspaceSessions}
+            open={sshDialogOpen}
+            onOpenChange={(open) => {
+              if (open) setSshDialogEverOpened(true);
+              setSshDialogOpen(open);
+            }}
+            hideTriggerWhenClosed
+          />
+        </Suspense>
       ) : null}
     </DropdownMenu>
   );

@@ -64,7 +64,7 @@ export const WORKFLOW_QUOTA_PROVIDER_CODES: ReadonlySet<string> = new Set([
  * 同一次请求里连续 10 次都是不认识的码（全是它时退避后约 6 分钟），就当它是确定性的，以 kind
  * `other` 停下（可 Resume）。数的是**连续**出现，不是尝试次数：中间夹一次别的失败（网络错误、
  * 5xx、限流）就从零重数——「9 次网络错误后来一次未知码」只算 1 次，不该停（MR !3072 评审）。
- * 与主对话的 `DEFAULT_MAX_RETRIES = 10` 同量级。
+ * 属于 workflow 独立的未识别业务码连续失败上限，与主对话默认重试次数解耦。
  */
 export const WORKFLOW_UNRECOGNIZED_CODE_MAX_CONSECUTIVE = 10;
 

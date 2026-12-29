@@ -12,7 +12,9 @@ import { cn } from "../lib/utils.js";
 import { CheckIcon, CopyIcon, Maximize2Icon, WrapTextIcon } from "lucide-react";
 import type { ComponentProps, CSSProperties, HTMLAttributes } from "react";
 import {
+  Suspense,
   createContext,
+  lazy,
   useCallback,
   useContext,
   useEffect,
@@ -21,7 +23,6 @@ import {
   useState,
 } from "react";
 import type { BundledTheme } from "shiki";
-import { CodeViewer } from "@/components/ui/code-viewer.js";
 import { ControlHintTooltip } from "@/ControlHintTooltip.js";
 import { FileDisplayIcon, resolveFileDisplayDescriptor } from "@/lib/fileDisplay.js";
 import { isMermaidLanguage, shouldRenderMermaidCodeBlock } from "@/lib/mermaidLanguage.js";
@@ -29,11 +30,21 @@ import {
   getCurrentMermaidDocumentVisibility,
   resolveMermaidAutoRenderDecision,
 } from "@/lib/mermaidRenderBudget.js";
-import { MermaidBlock } from "@/components/ai-elements/mermaid-block.js";
-import { DiagramPreviewDialog } from "@/components/ai-elements/diagram-preview-dialog.js";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 import { logger } from "@/logger.js";
 import type { Theme } from "@/useTheme.js";
+
+// Mermaid 插件顶层实例化很重，@pierre/diffs 体量大，二者都不进入首屏静态依赖图。
+const LazyCodeViewer = lazy(async () => ({
+  default: (await import("@/components/ui/code-viewer.js")).CodeViewer,
+}));
+const LazyMermaidBlock = lazy(async () => ({
+  default: (await import("@/components/ai-elements/mermaid-block.js")).MermaidBlock,
+}));
+const LazyDiagramPreviewDialog = lazy(async () => ({
+  default: (await import("@/components/ai-elements/diagram-preview-dialog.js"))
+    .DiagramPreviewDialog,
+}));
 
 // Types
 type CodeBlockProps = HTMLAttributes<HTMLDivElement> & {
@@ -346,46 +357,52 @@ export const CodeBlock = ({
         {children}
         <div className={cn("p-2 pt-0 pb-3", contentClassName)}>
           {shouldRenderMermaid ? (
-            <MermaidBlock
-              code={code}
-              theme={appTheme}
-              onOpenPreview={openMermaidPreview}
-              onPreviewSvgChange={setMermaidPreviewSvg}
-              // className={cn(children ? "border-t border-border" : null)}
-            />
+            <Suspense fallback={<pre className="m-0 overflow-auto p-2 text-ui-xs">{code}</pre>}>
+              <LazyMermaidBlock
+                code={code}
+                theme={appTheme}
+                onOpenPreview={openMermaidPreview}
+                onPreviewSvgChange={setMermaidPreviewSvg}
+                // className={cn(children ? "border-t border-border" : null)}
+              />
+            </Suspense>
           ) : (
-            <CodeViewer
-              code={code}
-              enableSyntaxHighlighting={enableSyntaxHighlighting}
-              language={language}
-              showLineNumbers={showLineNumbers}
-              theme={theme}
-              wrapLongLines={isWrapped}
-              focusedRange={focusedRange}
-              focusRequestId={focusRequestId}
-              markedLines={markedLines}
-              className="bg-transparent"
-              fontSizePx={fontSizePx}
-              // markdown 代码块外层是 bg-card，但 CodeViewer 默认把 @pierre/diffs 背景设成 background。
-              // 这里仅覆盖 markdown CodeBlock 入口，避免侧边栏文件预览的背景层级被一起改掉。
-              style={
-                {
-                  "--diffs-bg": "var(--color-card)",
-                  "--diffs-light-bg": "var(--color-card)",
-                  "--diffs-dark-bg": "var(--color-card)",
-                  "--diffs-gap-block": "0px",
-                } as CSSProperties
-              }
-            />
+            <Suspense fallback={<pre className="m-0 overflow-auto p-2 text-ui-xs">{code}</pre>}>
+              <LazyCodeViewer
+                code={code}
+                enableSyntaxHighlighting={enableSyntaxHighlighting}
+                language={language}
+                showLineNumbers={showLineNumbers}
+                theme={theme}
+                wrapLongLines={isWrapped}
+                focusedRange={focusedRange}
+                focusRequestId={focusRequestId}
+                markedLines={markedLines}
+                className="bg-transparent"
+                fontSizePx={fontSizePx}
+                // markdown 代码块外层是 bg-card，但 CodeViewer 默认把 @pierre/diffs 背景设成 background。
+                // 这里仅覆盖 markdown CodeBlock 入口，避免侧边栏文件预览的背景层级被一起改掉。
+                style={
+                  {
+                    "--diffs-bg": "var(--color-card)",
+                    "--diffs-light-bg": "var(--color-card)",
+                    "--diffs-dark-bg": "var(--color-card)",
+                    "--diffs-gap-block": "0px",
+                  } as CSSProperties
+                }
+              />
+            </Suspense>
           )}
         </div>
         {shouldRenderMermaid && mermaidPreviewSvg ? (
-          <DiagramPreviewDialog
-            open={mermaidPreviewOpen}
-            onOpenChange={setMermaidPreviewOpen}
-            svg={mermaidPreviewSvg}
-            title={intl.formatMessage({ id: "codeBlock.mermaid.ariaLabel" })}
-          />
+          <Suspense fallback={null}>
+            <LazyDiagramPreviewDialog
+              open={mermaidPreviewOpen}
+              onOpenChange={setMermaidPreviewOpen}
+              svg={mermaidPreviewSvg}
+              title={intl.formatMessage({ id: "codeBlock.mermaid.ariaLabel" })}
+            />
+          </Suspense>
         ) : null}
       </CodeBlockContainer>
     </CodeBlockContext.Provider>
