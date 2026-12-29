@@ -16,7 +16,6 @@ import {
   ZCODE_RUNTIME_ENV_KEY,
   ZCODE_VERSION,
   RELEASE_STAGE,
-  SOURCE_SERVER_RELEASE_DESCRIPTOR_FILE_NAME,
   USER_DATA_DIR_NAME,
   stageAtLeast,
   buildZCodeToolEnvPassthroughEnv,
@@ -111,7 +110,7 @@ export type RemoteAssetDirs = Pick<
   "mockCdnDir" | "remoteCdnBaseUrl" | "remoteCdnBaseUrls" | "remoteCacheDir"
 > & {
   sourceServerArtifactPolicy?: SourceServerArtifactPolicy;
-  bundledReleaseDir?: string;
+  offlineAssetsDir?: string;
 };
 type LocalRuntimeEnv = Record<string, string | undefined>;
 
@@ -343,18 +342,13 @@ function resolveRemoteAssetCacheDir(localEnv: LocalRuntimeEnv = {}): string {
   return join(getElectronAppPath("userData"), "remote-assets-cache");
 }
 
-// 构建期内置的远程运行包（安装包 resources/remote-assets/releases/<version>）：
-// 存在同版本 descriptor 时直接暴露给连接流程，本地上传安装，不依赖 CDN / 环境变量。
-function resolveBundledRemoteAssetsDir(): string | undefined {
-  if (!isElectronAppPackaged()) return undefined;
-  const bundledDir = join(process.resourcesPath, "remote-assets");
-  const descriptorPath = join(
-    bundledDir,
-    "releases",
-    ZCODE_VERSION,
-    SOURCE_SERVER_RELEASE_DESCRIPTOR_FILE_NAME,
-  );
-  return existsSync(descriptorPath) ? bundledDir : undefined;
+// 离线远程资源目录：环境变量 ZCODE_REMOTE_OFFLINE_ASSETS_DIR 可指到任意位置，
+// 默认 userData/remote-assets-offline。连接 Linux 远程设备时若该目录有当前版本运行包则直接本地校验上传，
+// 没有则静默走原下载/缓存流程（使用的人少，不占设置界面，也不进安装包）。
+function resolveOfflineRemoteAssetsDir(localEnv: LocalRuntimeEnv = {}): string {
+  const overrideDir = resolveEnvValue("ZCODE_REMOTE_OFFLINE_ASSETS_DIR", localEnv);
+  if (overrideDir) return resolve(overrideDir);
+  return join(getElectronAppPath("userData"), "remote-assets-offline");
 }
 
 export function resolveRemoteAssetDirs(
@@ -363,16 +357,15 @@ export function resolveRemoteAssetDirs(
 ): RemoteAssetDirs {
   const remoteCdnBaseUrls = resolveRemoteCdnBaseUrls(options, localEnv);
   const remoteCdnBaseUrl = remoteCdnBaseUrls[0];
+  const offlineAssetsDir = resolveOfflineRemoteAssetsDir(localEnv);
 
   // remote 资源默认开发态读仓库 mock-cdn，生产态走 CDN + 本地缓存；
-  // 内网版可由 electron-builder extraResources 显式内置 resources/remote-assets，
-  // 存在内置包时连接远程设备优先本地校验上传，不再依赖外部 CDN。
+  // 离线远程运行包外置在 offlineAssetsDir（不进安装包）。
   // 功能开关：开发态默认继续走 mock-cdn，只有显式打开开关才切到公网 CDN。
   // 这样能兼容离线开发场景，同时允许在开发环境提前验证真实 CDN 下载链路。
   if (isElectronAppPackaged() || shouldUseRemoteCdnInDevelopment(localEnv)) {
-    const bundledReleaseDir = resolveBundledRemoteAssetsDir();
     return {
-      ...(bundledReleaseDir ? { bundledReleaseDir } : {}),
+      offlineAssetsDir,
       remoteCdnBaseUrl,
       remoteCdnBaseUrls,
       remoteCacheDir: resolveRemoteAssetCacheDir(localEnv),
@@ -382,6 +375,7 @@ export function resolveRemoteAssetDirs(
   const developmentMockCdnDir = resolveAvailableDevelopmentMockCdnDir();
   return {
     ...(developmentMockCdnDir ? { mockCdnDir: developmentMockCdnDir } : {}),
+    offlineAssetsDir,
     // Bug 原因：ZCODE_ENV 表示测试/生产产品环境，dev:desktop 也可能取 production；
     // 同版本开发制品刷新必须由未打包 Electron 这一运行形态显式授权。
     sourceServerArtifactPolicy: "development-content-addressed",
