@@ -12,6 +12,7 @@ import {
 
 export interface WindowRemoteAssetDirs {
   mockCdnDir?: string;
+  bundledReleaseDir?: string;
   remoteCdnBaseUrl?: string;
   remoteCdnBaseUrls?: string[];
   remoteCacheDir?: string;

@@ -1,5 +1,5 @@
 /* eslint-disable max-lines -- Electron Builder config keeps related packaging hooks together so build order stays explicit. */
-import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { readdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -94,6 +94,16 @@ const shouldEnableMacSigning =
   process.env.ZCODE_ENABLE_MAC_SIGN === "1" && Boolean(macSigningIdentity);
 const workspaceRoot = resolve(import.meta.dirname, "../..");
 const desktopPackageRoot = import.meta.dirname;
+// 内置远程运行包按根 package.json 版本取目录，避免读到上一轮遗留的 build-meta.json。
+const workspacePackageVersion = JSON.parse(
+  readFileSync(resolve(workspaceRoot, "package.json"), "utf8"),
+).version;
+const bundledRemoteAssetsReleaseDir = resolve(
+  desktopPackageRoot,
+  "mock-cdn",
+  "releases",
+  workspacePackageVersion,
+);
 // Computer Use Helper（macOS .app、Windows runtime）随真实 producer 或 vendored 官方 Windows
 // 运行时打包；开源占位包且无 vendored 资产时跳过随包资源与校验。
 const hasRealComputerUseProducer = isRealComputerUseProducerInstalled({ desktopPackageRoot });
@@ -1172,6 +1182,19 @@ export default {
       to: `tools/${toolId}`,
       filter: ["**/*"],
     })),
+    // 远程设备连接用的 Source Server 完整发行包（descriptor + 目标平台归档）：
+    // 内网打包前先执行 pnpm prepare:remote-assets:linux 写入 mock-cdn/releases/<version>，
+    // 装进 resources/remote-assets 后连接远程设备直接本地校验上传，不依赖 CDN / 环境变量。
+    // 未提前准备时跳过该条目，不影响其它平台正常打包。
+    ...(existsSync(join(bundledRemoteAssetsReleaseDir, "source-server-release.json"))
+      ? [
+          {
+            from: bundledRemoteAssetsReleaseDir,
+            to: `remote-assets/releases/${workspacePackageVersion}`,
+            filter: ["source-server-release.json", "zcode-server-*.tar.gz"],
+          },
+        ]
+      : []),
   ],
   // pnpm 依赖图不完整时禁止仅记录警告并继续生成安装包；afterPack 只能补齐可解析依赖，
   // collector 已确认缺失的生产依赖必须在打包阶段停止。

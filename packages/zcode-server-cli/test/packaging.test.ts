@@ -2,7 +2,7 @@ import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { gunzipSync } from "node:zlib";
@@ -613,6 +613,48 @@ describe("stageRelease", () => {
     ).toBe(
       manifest.components.find((entry: { id: string }) => entry.id === "official-plugins").sha256,
     );
+  });
+
+  it("prunes dwg-tools build debris and non-target platform assets from official plugins", async () => {
+    const fixture = await makeStageFixture();
+    const officialPluginsDir = join(await makeTempDir(), "packages");
+    await writeOfficialPluginFixture(officialPluginsDir, "dwg-tools-plugin", {
+      mcpEntry: "dist/mcp/server.js",
+    });
+    const pluginDir = join(officialPluginsDir, "dwg-tools-plugin");
+    const fixtureFiles = [
+      "dist/dwg-sidecar/win-x64/dwg-sidecar.exe",
+      "assets/linux-x64/dwg-sidecar/linux-x64/dwg-sidecar",
+      "assets/linux-x64/dwg-sidecar/linux-x64/dwg-sidecar.pdb",
+      "assets/win32-x64/dwg-sidecar/win-x64/dwg-sidecar.exe",
+      "tools/dwg-sidecar/bin/Release/net9.0/linux-x64/System.Private.CoreLib.dll",
+    ];
+    for (const relativePath of fixtureFiles) {
+      const fullPath = join(pluginDir, relativePath);
+      await mkdir(dirname(fullPath), { recursive: true });
+      await writeFile(fullPath, relativePath, "utf8");
+    }
+
+    const staged = await stageRelease({
+      ...fixture,
+      target: "linux-x64",
+      appVersion: "test",
+      archive: false,
+      officialPluginsDir,
+    });
+    const stagedPluginDir = join(staged.releaseDir, "runtime/packages/dwg-tools-plugin");
+
+    await expect(
+      stat(join(stagedPluginDir, "assets/linux-x64/dwg-sidecar/linux-x64/dwg-sidecar")),
+    ).resolves.toBeDefined();
+    for (const pruned of [
+      "assets/linux-x64/dwg-sidecar/linux-x64/dwg-sidecar.pdb",
+      "assets/win32-x64",
+      "dist/dwg-sidecar",
+      "tools",
+    ]) {
+      await expect(stat(join(stagedPluginDir, pruned))).rejects.toThrow();
+    }
   });
 
   it.each(["SKILL.md", "patterns.md", "examples.md", "entire-pack"])(

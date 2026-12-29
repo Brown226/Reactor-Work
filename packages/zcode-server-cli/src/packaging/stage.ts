@@ -64,9 +64,37 @@ const WINDOWS_LAUNCHER = [
   "",
 ].join("\r\n");
 
+/**
+ * 官方插件目录里混有本地构建残留（尤其 dwg 的 tools/bin/obj、多平台 assets 与 dist 下的
+ * sidecar 副本）。发行包只带目标平台运行所需文件，避免把数百 MB 与本机架构无关的产物打进
+ * 远端 Server 归档。
+ */
+function officialPluginCopyFilter(
+  name: string,
+  relativePath: string,
+  target: ServerTarget,
+  keepDwgAssets: boolean,
+): boolean {
+  if (name !== "dwg-tools-plugin") return true;
+  const segments = relativePath.split(sep);
+  const top = segments[0];
+  if (top === "tools" || top === "src" || top === "test" || top === "dist-types" || top === ".turbo") {
+    return false;
+  }
+  if (top === "dist" && segments[1] === "dwg-sidecar") return false;
+  if (top === "assets") {
+    if (!keepDwgAssets) return false;
+    if (segments.length === 1) return true;
+    if (segments[1] !== target) return false;
+    if (segments[segments.length - 1]?.endsWith(".pdb")) return false;
+  }
+  return true;
+}
+
 async function copyDirectoryIfPresent(
   sourceDir: string | undefined,
   targetDir: string,
+  target: ServerTarget,
 ): Promise<string[]> {
   if (!sourceDir) return [];
   try {
@@ -95,7 +123,18 @@ async function copyDirectoryIfPresent(
   }
   for (const name of names) {
     const stagedDir = join(targetDir, name);
-    await copyPackageDir(join(sourceDir, name), stagedDir);
+    let keepDwgAssets = false;
+    if (name === "dwg-tools-plugin") {
+      try {
+        await access(join(sourceDir, name, "assets", target));
+        keepDwgAssets = true;
+      } catch {
+        keepDwgAssets = false;
+      }
+    }
+    await copyPackageDir(join(sourceDir, name), stagedDir, (relativePath) =>
+      officialPluginCopyFilter(name, relativePath, target, keepDwgAssets),
+    );
     await assertOfficialPluginRuntime(stagedDir, name);
   }
   return names.map((name) => name.replace(/-plugin$/u, ""));
@@ -320,6 +359,7 @@ export async function stageRelease(options: StageOptions): Promise<StagedRelease
   const plugins = await copyDirectoryIfPresent(
     options.officialPluginsDir,
     join(runtimeDir, "packages"),
+    options.target,
   );
 
   const launcherPath = join(
