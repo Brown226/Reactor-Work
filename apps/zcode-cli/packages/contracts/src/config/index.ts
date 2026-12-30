@@ -282,7 +282,9 @@ export type UiLocale = SupportedLocale | "auto";
 export type UiThemeMode = "dark" | "light";
 export type UiThemePreference = UiThemeMode | "auto";
 
-export const DEFAULT_MODEL_STREAM_IDLE_TIMEOUT_MS = 600_000;
+// 计时覆盖首个流事件到达前的等待（含网关排队），每次读到 chunk 重置；120s 无事件视为流停滞。
+// 内网网关排队首 token 实测可超过 30s，默认值需保留余量，避免把正常排队误判为死流并触发重试。
+export const DEFAULT_MODEL_STREAM_IDLE_TIMEOUT_MS = 120_000;
 
 export interface ModelStreamConfig {
   idleTimeoutMs: number;

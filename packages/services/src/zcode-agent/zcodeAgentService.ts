@@ -7151,28 +7151,23 @@ export function createZCodeAgentService(
       // 若 Account Config 尚未到达，首帧会先按缺少 Account Overlay 的 Registry 解析；这里只建立
       // Account Config 顺序屏障，不提升模型执行权限。ZCode Built-in / Personal 仍由 Worker 维护。
       const providerRegistryStartedAt = performance.now();
-      await ensureAccountProviderConfigSynced({
-        client,
-        reason: "conversation_subscribe",
-        workspace: params,
-        refreshRegistry: true,
-      });
-      const providerRegistrySyncMs = Math.max(
-        0,
-        Math.round(performance.now() - providerRegistryStartedAt),
-      );
-      const connection = resolveV4Connection(params);
-      const historyFirst = connection.historyFirst === true && (await supportsHistoryFirst(client));
-      const topic = conversationTopic(params.sessionId);
+      // 只读订阅不强制 providerRefreshRegistry：真实执行入口（session_create/resume/send/v4_command）
+      // 均已在执行前传 refreshRegistry: true。这里保留 Account Config revision 交付屏障，
+      // 避免只读历史打开排在一次网络级 Registry 刷新后面阻塞首帧。
+      let taskMetaReadMs = 0;
       const taskMetaStartedAt = performance.now();
-      const resumeThoughtLevel = await automationTaskIndexRepo
+      const resumeThoughtLevelPromise = automationTaskIndexRepo
         .getTaskMeta({
           workspacePath: params.workspacePath,
           workspaceIdentity: params.workspaceIdentity,
           taskId: params.sessionId,
         })
-        .then((meta) => meta?.thoughtLevel?.trim() || undefined)
+        .then((meta) => {
+          taskMetaReadMs = Math.max(0, Math.round(performance.now() - taskMetaStartedAt));
+          return meta?.thoughtLevel?.trim() || undefined;
+        })
         .catch((error) => {
+          taskMetaReadMs = Math.max(0, Math.round(performance.now() - taskMetaStartedAt));
           // desktop-continuous 的 V4 冷订阅绕过 task adapter，旧 session 没有
           // Agent durable selection 时也就丢了 task-local thought。索引读取失败仍允许只读恢复。
           logger.warn(undefined, "读取 V4 cold resume thought hint 失败，继续无 hint 订阅", {
@@ -7185,8 +7180,20 @@ export function createZCodeAgentService(
           });
           return undefined;
         });
+      await ensureAccountProviderConfigSynced({
+        client,
+        reason: "conversation_subscribe",
+        workspace: params,
+      });
+      const providerRegistrySyncMs = Math.max(
+        0,
+        Math.round(performance.now() - providerRegistryStartedAt),
+      );
+      const connection = resolveV4Connection(params);
+      const historyFirst = connection.historyFirst === true && (await supportsHistoryFirst(client));
+      const topic = conversationTopic(params.sessionId);
+      const resumeThoughtLevel = await resumeThoughtLevelPromise;
       const additionalDirectories = await readSessionDirectories(client, params);
-      const taskMetaReadMs = Math.max(0, Math.round(performance.now() - taskMetaStartedAt));
       const cliRequestStartedAt = performance.now();
       const result = await client.request(
         V4_METHODS.conversationSubscribe,

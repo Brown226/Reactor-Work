@@ -69,10 +69,10 @@ describe("AiSdkModelAdapter", () => {
     });
     expect(JSON.stringify(milestones)).not.toContain("private");
   });
-  it("extends SSE idle timeout by 30 seconds for each retry", () => {
-    expect(resolveModelStreamIdleTimeoutMs({})).toBe(600_000);
-    expect(resolveModelStreamIdleTimeoutMs({ retryNumber: 1 })).toBe(630_000);
-    expect(resolveModelStreamIdleTimeoutMs({ retryNumber: 2 })).toBe(660_000);
+  it("keeps SSE idle timeout flat across retries with a 120s default", () => {
+    expect(resolveModelStreamIdleTimeoutMs({})).toBe(120_000);
+    expect(resolveModelStreamIdleTimeoutMs({ retryNumber: 1 })).toBe(120_000);
+    expect(resolveModelStreamIdleTimeoutMs({ retryNumber: 2 })).toBe(120_000);
     expect(resolveModelStreamIdleTimeoutMs({ baseTimeoutMs: 0, retryNumber: 2 })).toBe(0);
   });
 
@@ -2418,14 +2418,14 @@ describe("AiSdkModelAdapter", () => {
     expect(attempts).toBe(1);
   });
 
-  it("uses ten retries by default and logs retry budget", async () => {
+  it("uses four retries by default and logs retry budget", async () => {
     const events: ModelNetworkStatusEvent[] = [];
     const logs: CapturedLog[] = [];
     let attempts = 0;
     const runtime: AiSdkModelRuntime = {
       async generateText() {
         attempts += 1;
-        if (attempts <= 10) {
+        if (attempts <= 4) {
           throw apiError("server busy", {
             isRetryable: true,
             responseHeaders: { "retry-after": "0" },
@@ -2465,21 +2465,21 @@ describe("AiSdkModelAdapter", () => {
 
     const retryEvents = events.filter((event) => event.type === "model_retry_scheduled");
     expect(result.text).toBe("eventually ok");
-    expect(attempts).toBe(11);
-    expect(retryEvents).toHaveLength(10);
+    expect(attempts).toBe(5);
+    expect(retryEvents).toHaveLength(4);
     expect(events[0]).toMatchObject({
       attempt: 1,
-      maxAttempts: 11,
+      maxAttempts: 5,
     });
     expect(retryEvents[retryEvents.length - 1]).toMatchObject({
-      attempt: 10,
+      attempt: 4,
       delayMs: 0,
-      maxAttempts: 11,
-      nextAttempt: 11,
+      maxAttempts: 5,
+      nextAttempt: 5,
     });
     expect(events[events.length - 1]).toMatchObject({
-      attempt: 11,
-      maxAttempts: 11,
+      attempt: 5,
+      maxAttempts: 5,
       type: "model_request_completed",
     });
     const retryLog = logs.find((entry) => entry.context?.event === "model.retry.scheduled");
@@ -2487,8 +2487,8 @@ describe("AiSdkModelAdapter", () => {
       level: "warn",
       message: "Model request retry scheduled",
       context: {
-        maxAttempts: 11,
-        maxRetries: 10,
+        maxAttempts: 5,
+        maxRetries: 4,
         status: "waiting",
       },
     });
@@ -2510,13 +2510,13 @@ describe("AiSdkModelAdapter", () => {
     });
   });
 
-  it("uses ten retries by default for HTTP 200 provider 1302 rate limits", async () => {
+  it("uses four retries by default for HTTP 200 provider 1302 rate limits", async () => {
     const events: ModelNetworkStatusEvent[] = [];
     let attempts = 0;
     const runtime: AiSdkModelRuntime = {
       async generateText() {
         attempts += 1;
-        if (attempts <= 10) {
+        if (attempts <= 4) {
           throw new ProviderBusinessError({
             providerCode: "1302",
             providerId: "account:bigmodel-individual-coding-plan",
@@ -2569,8 +2569,8 @@ describe("AiSdkModelAdapter", () => {
 
     const retryEvents = events.filter((event) => event.type === "model_retry_scheduled");
     expect(result.text).toBe("ok after rate limit retry");
-    expect(attempts).toBe(11);
-    expect(retryEvents).toHaveLength(10);
+    expect(attempts).toBe(5);
+    expect(retryEvents).toHaveLength(4);
     expect(events[1]).toMatchObject({
       reason: "rate_limited",
       retryable: true,
@@ -2579,26 +2579,26 @@ describe("AiSdkModelAdapter", () => {
     expect(retryEvents[0]).toMatchObject({
       attempt: 1,
       delayMs: 0,
-      maxAttempts: 11,
+      maxAttempts: 5,
       nextAttempt: 2,
       reason: "rate_limited",
     });
     expect(retryEvents[retryEvents.length - 1]).toMatchObject({
-      attempt: 10,
+      attempt: 4,
       delayMs: 0,
-      maxAttempts: 11,
-      nextAttempt: 11,
+      maxAttempts: 5,
+      nextAttempt: 5,
       reason: "rate_limited",
     });
   });
 
-  it("uses ten retries by default for HTTP 200 provider internal network failures", async () => {
+  it("uses four retries by default for HTTP 200 provider internal network failures", async () => {
     const events: ModelNetworkStatusEvent[] = [];
     let attempts = 0;
     const runtime: AiSdkModelRuntime = {
       async generateText() {
         attempts += 1;
-        if (attempts <= 10) {
+        if (attempts <= 4) {
           throw new ProviderBusinessError({
             providerId: "account:bigmodel-individual-coding-plan",
             providerKind: "anthropic",
@@ -2650,8 +2650,8 @@ describe("AiSdkModelAdapter", () => {
 
     const retryEvents = events.filter((event) => event.type === "model_retry_scheduled");
     expect(result.text).toBe("ok after internal network retry");
-    expect(attempts).toBe(11);
-    expect(retryEvents).toHaveLength(10);
+    expect(attempts).toBe(5);
+    expect(retryEvents).toHaveLength(4);
     expect(events[1]).toMatchObject({
       message: "Internal Network Failure",
       reason: "network_error",
@@ -2659,10 +2659,10 @@ describe("AiSdkModelAdapter", () => {
       statusCode: undefined,
     });
     expect(retryEvents[retryEvents.length - 1]).toMatchObject({
-      attempt: 10,
+      attempt: 4,
       delayMs: 0,
-      maxAttempts: 11,
-      nextAttempt: 11,
+      maxAttempts: 5,
+      nextAttempt: 5,
       reason: "network_error",
     });
   });
@@ -2785,7 +2785,7 @@ describe("AiSdkModelAdapter", () => {
     const runtime: AiSdkModelRuntime = {
       async generateText() {
         attempts += 1;
-        if (attempts <= 10) {
+        if (attempts <= 4) {
           throw apiError("server busy", {
             isRetryable: true,
             responseHeaders: { "retry-after": "0" },
@@ -2828,11 +2828,11 @@ describe("AiSdkModelAdapter", () => {
     });
 
     expect(result.text).toBe("after default retry");
-    expect(attempts).toBe(11);
-    expect(events[0]).toMatchObject({ maxAttempts: 11 });
+    expect(attempts).toBe(5);
+    expect(events[0]).toMatchObject({ maxAttempts: 5 });
   });
 
-  it("uses default exponential retry delays up to the one-minute cap", async () => {
+  it("uses default exponential retry delays up to the thirty-second cap", async () => {
     vi.useFakeTimers();
     const randomSpy = vi.spyOn(Math, "random").mockReturnValue(1);
     try {
@@ -2861,6 +2861,7 @@ describe("AiSdkModelAdapter", () => {
       };
       const adapter = new AiSdkModelAdapter({
         registry: registry(),
+        retry: { maxAttempts: 9 },
         runtime,
       });
 
@@ -2884,7 +2885,7 @@ describe("AiSdkModelAdapter", () => {
         expect(retryEvents()).toHaveLength(count);
       };
 
-      const expectedDelayMs = [2_000, 4_000, 8_000, 16_000, 32_000, 60_000, 60_000, 60_000];
+      const expectedDelayMs = [2_000, 4_000, 8_000, 16_000, 30_000, 30_000, 30_000, 30_000];
 
       for (const [index, delayMs] of expectedDelayMs.entries()) {
         await waitForRetryEvents(index + 1);
@@ -6898,7 +6899,7 @@ describe("AiSdkModelAdapter", () => {
     });
   });
 
-  it("uses request retry number when calculating SSE idle timeout", async () => {
+  it("keeps configured SSE idle timeout flat across request retry numbers", async () => {
     vi.useFakeTimers();
     try {
       const statusEvents: ModelNetworkStatusEvent[] = [];
@@ -6946,12 +6947,12 @@ describe("AiSdkModelAdapter", () => {
         await Promise.resolve();
         await vi.advanceTimersByTimeAsync(0);
       }
-      await vi.advanceTimersByTimeAsync(60_005);
+      await vi.advanceTimersByTimeAsync(5);
 
       expect(await resultPromise).toBeInstanceOf(AiSdkModelAdapterError);
       expect(statusEvents.find((event) => event.type === "model_stream_stalled")).toMatchObject({
-        message: "Model stream stalled: no event received for 60005ms.",
-        timeoutMs: 60_005,
+        message: "Model stream stalled: no event received for 5ms.",
+        timeoutMs: 5,
         type: "model_stream_stalled",
       });
     } finally {

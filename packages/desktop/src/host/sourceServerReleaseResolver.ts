@@ -115,20 +115,28 @@ async function resolveLocalDescriptor(
   return { archive, archivePath };
 }
 
-// 安装包内置的远程运行包（resources/remote-assets/releases/<version>）：
-// 命中目标平台时直接本地校验并上传安装，不走网络、不受连接表单“资源下载方式”影响。
-// 安装包可能只内置部分架构，未内置的 target 返回 null 回退原有 CDN/缓存流程。
-async function resolveBundledRelease(
+// 离线远程运行包目录（默认 userData/remote-assets-offline，可用 ZCODE_REMOTE_OFFLINE_ASSETS_DIR 改位置）：
+// 目录下直接放 source-server-release.json + 目标归档，或放进 <version>/releases/<version>/ 子目录均可。
+// 命中目标平台时本地校验并上传，不走网络；目录/当前版本描述符/目标归档不存在时返回 null 走原流程。
+async function resolveOfflineAssetsRelease(
   remoteAssets: WindowRemoteAssetDirs,
   target: string,
 ): Promise<{ archive: SourceServerReleaseArchive; archivePath: string } | null> {
-  if (!remoteAssets.bundledReleaseDir) return null;
-  const releaseDir = join(remoteAssets.bundledReleaseDir, "releases", ZCODE_VERSION);
-  const descriptorPath = join(releaseDir, SOURCE_SERVER_RELEASE_DESCRIPTOR_FILE_NAME);
-  if (!(await pathExists(descriptorPath))) return null;
-  const descriptor = readDescriptor(await readFile(descriptorPath, "utf8"));
-  if (!descriptor.archives.some((candidate) => candidate.target === target)) return null;
-  return await resolveLocalDescriptor(releaseDir, target);
+  const offlineDir = remoteAssets.offlineAssetsDir?.trim();
+  if (!offlineDir) return null;
+  const candidateDirs = [
+    offlineDir,
+    join(offlineDir, ZCODE_VERSION),
+    join(offlineDir, "releases", ZCODE_VERSION),
+  ];
+  for (const releaseDir of candidateDirs) {
+    const descriptorPath = join(releaseDir, SOURCE_SERVER_RELEASE_DESCRIPTOR_FILE_NAME);
+    if (!(await pathExists(descriptorPath))) continue;
+    const descriptor = readDescriptor(await readFile(descriptorPath, "utf8"));
+    if (!descriptor.archives.some((candidate) => candidate.target === target)) continue;
+    return await resolveLocalDescriptor(releaseDir, target);
+  }
+  return null;
 }
 
 async function resolveRemoteDescriptor(
@@ -340,17 +348,16 @@ async function resolveReleaseAsset(
     }
   }
 
-  // 内网安装包内置运行包优先于“资源下载方式”：即使用户之前保存过远端服务器下载，
-  // 只要内置了对应平台也直接本地上传，避免内网环境回退到不可达的 CDN。
-  const bundled = await resolveBundledRelease(remoteAssets, target);
-  if (bundled) {
+  // 离线远程运行包目录优先于“资源下载方式”：命中时直接本地上传，避免内网回退不可达的 CDN。
+  const offline = await resolveOfflineAssetsRelease(remoteAssets, target);
+  if (offline) {
     return {
-      localArchivePath: bundled.archivePath,
+      localArchivePath: offline.archivePath,
       target,
       version: ZCODE_VERSION,
-      sha256: bundled.archive.sha256,
-      sizeBytes: bundled.archive.sizeBytes,
-      urls: bundled.archive.urls,
+      sha256: offline.archive.sha256,
+      sizeBytes: offline.archive.sizeBytes,
+      urls: offline.archive.urls,
     };
   }
 
